@@ -115,7 +115,7 @@ function AccountRow({ planId, account, current, source, compact }: { planId: str
         aria-current={current ? "page" : undefined}
         className={cx(
           compact ? "col-span-3 grid grid-cols-subgrid" : "flex gap-2",
-          "group/account -mx-2.5 min-h-11 items-center rounded-tab px-2.5 py-1 text-[0.875rem] sm:py-0.5 sm:text-[0.8125rem] outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-7",
+          "group/account -mx-2.5 min-h-11 items-center rounded-tab px-2.5 py-1 text-[0.875rem] sm:py-0.5 sm:text-small outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-7",
         )}
       >
         {/* An account with nothing to approve gives its name the counts' column too. */}

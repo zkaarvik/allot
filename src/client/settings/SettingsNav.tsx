@@ -115,7 +115,7 @@ function Item({ link, title, on = false, note }: { link: LinkProps; title: strin
       <Link
         {...link}
         aria-current={on ? "page" : undefined}
-        className="-mx-2.5 flex min-h-11 items-center gap-2 rounded-tab px-2.5 py-1 text-[0.875rem] outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-9 lg:min-h-8"
+        className="-mx-2.5 flex min-h-11 items-center gap-2 rounded-tab px-2.5 py-1 text-[0.875rem] sm:text-body outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-9 lg:min-h-8"
       >
         <span className="min-w-0 leading-snug break-words">{title}</span>
         {note && <span className={cx("ml-auto flex-none text-small", note.todo ? "font-semibold text-negative" : "font-normal text-slate")}>{note.text}</span>}

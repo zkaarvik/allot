@@ -32,7 +32,7 @@ const variants: Record<ButtonVariant, string> = {
 
 const sizes = {
   medium: "min-h-11 px-4 py-2.5 sm:min-h-8 sm:px-3 sm:py-1",
-  small: "min-h-10 px-3.5 py-1.5 text-[0.875rem] sm:min-h-7 sm:px-2.5 sm:py-0.5 sm:text-[0.8125rem]",
+  small: "min-h-10 px-3.5 py-1.5 text-[0.875rem] sm:min-h-7 sm:px-2.5 sm:py-0.5 sm:text-small",
 };
 
 /**

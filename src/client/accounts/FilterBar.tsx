@@ -46,7 +46,7 @@ export function FilterBar({ accountId, accounts, groups, today, sharing, filters
     <search aria-label="Transactions" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <SearchBox value={filters.q ?? ""} onSearch={(q) => onChange({ q: q || undefined })} />
-        <Button className="sm:text-[0.8125rem]" aria-expanded={open} aria-controls={open ? panelId : undefined} onPress={() => setOpen(!open)}>
+        <Button className="sm:text-small" aria-expanded={open} aria-controls={open ? panelId : undefined} onPress={() => setOpen(!open)}>
           {count > 0 ? `Filters (${count})` : "Filters"}
         </Button>
         {sharing && <SharedChoices value={filters.shared} onChange={(shared) => onChange({ shared })} />}
@@ -123,7 +123,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (search: stri
       onSubmit={search}
       className="group relative min-w-0 flex-1 sm:max-w-[380px] sm:min-w-[160px]"
     >
-      <Input placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"} autoComplete="off" className={cx(inputClass, "pr-11 sm:h-8 sm:text-[0.8125rem] [&::-webkit-search-cancel-button]:hidden")} />
+      <Input placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"} autoComplete="off" className={cx(inputClass, "pr-11 sm:h-8 sm:text-small [&::-webkit-search-cancel-button]:hidden")} />
       <AriaButton aria-label="Empty the search" className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden">
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
           <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
