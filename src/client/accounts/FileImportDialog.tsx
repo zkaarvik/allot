@@ -10,6 +10,7 @@ import { Button as AriaButton, DropZone, FileTrigger, Label, ListBox, ListBoxIte
 import {
   type CsvMapping,
   type DateOrder,
+  decodeFile,
   fileParts,
   guessDateOrder,
   guessMapping,
@@ -61,7 +62,7 @@ function FileImport({ planId, account, onClose }: { planId: string; account: { i
   async function choose(file: File | undefined) {
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) return setChosen({ kind: "unreadable", name: file.name, message: "The file is larger than 20 MB. Export a shorter date range." });
-    const text = await file.text();
+    const text = decodeFile(new Uint8Array(await file.arrayBuffer()));
     if (isOfx(text)) {
       const accounts = parseOfx(text, currency).filter((a) => a.file.transactions.length > 0 || a.file.problems.length > 0);
       return setChosen(accounts.length > 0 ? { kind: "ofx", name: file.name, accounts } : { kind: "unreadable", name: file.name, message: "The file has no transactions." });

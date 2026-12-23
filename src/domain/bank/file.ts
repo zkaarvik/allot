@@ -24,6 +24,24 @@ export interface ParsedFile {
 }
 
 /**
+ * A bank file's text. Banks write UTF-8, UTF-16 (spreadsheet exports) or Windows-1252 (most OFX and QFX,
+ * and older CSVs), and what a file says about itself is often wrong or missing. So the bytes decide: a
+ * byte-order mark, then the zero bytes UTF-16 has in plain text, then UTF-8 if every byte fits it.
+ */
+export function decodeFile(bytes: Uint8Array): string {
+  const decode = (encoding: string) => new TextDecoder(encoding).decode(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decode("utf-16le");
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decode("utf-16be");
+  if (bytes.length >= 2 && bytes[0] !== 0 && bytes[1] === 0) return decode("utf-16le");
+  if (bytes.length >= 2 && bytes[0] === 0 && bytes[1] !== 0) return decode("utf-16be");
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    return decode("windows-1252");
+  }
+}
+
+/**
  * A file's transactions in parts of about `size` to send one at a time, oldest first. A day is never split:
  * the second of two alike on one day would look like a repeat of the first once that was saved.
  */

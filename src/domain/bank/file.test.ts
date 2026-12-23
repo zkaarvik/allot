@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileParts, guessDateOrder, guessMapping, isOfx, parseAmount, parseCsv, parseDate, parseOfx, readCsv } from "./file";
+import { decodeFile, fileParts, guessDateOrder, guessMapping, isOfx, parseAmount, parseCsv, parseDate, parseOfx, readCsv } from "./file";
 
 describe("amounts", () => {
   it.each([
@@ -28,6 +28,35 @@ describe("amounts", () => {
     expect(parseAmount("€ 12,50", "EUR")).toBeNull();
     expect(parseAmount("1.234", "BHD")).toBe(1234);
   });
+});
+
+describe("decodeFile", () => {
+  const text = "Date,Description,Amount\n2026-12-01,CAFÉ MÉTRO,-5.00\n";
+  const utf16 = (value: string, bigEndian = false) => {
+    const bytes = new Uint8Array(value.length * 2);
+    const view = new DataView(bytes.buffer);
+    [...value].forEach((ch, i) => view.setUint16(i * 2, ch.charCodeAt(0), !bigEndian));
+    return bytes;
+  };
+  /** Every character here has the same number in Windows-1252 as in Unicode. */
+  const windows1252 = (value: string) => Uint8Array.from(value, (ch) => ch.charCodeAt(0));
+
+  it.each([
+    ["UTF-8", new TextEncoder().encode(text)],
+    ["UTF-8 with a byte-order mark", new TextEncoder().encode(`\uFEFF${text}`)],
+    ["UTF-16", utf16(`\uFEFF${text}`)],
+    ["big-endian UTF-16", utf16(`\uFEFF${text}`, true)],
+    ["UTF-16 with no byte-order mark", utf16(text)],
+    ["big-endian UTF-16 with no byte-order mark", utf16(text, true)],
+    ["Windows-1252", windows1252(text)],
+  ])("reads %s", (_name, bytes) => expect(parseCsv(decodeFile(bytes))[1]).toEqual(["2026-12-01", "CAFÉ MÉTRO", "-5.00"]));
+
+  it("reads the accents in an OFX file written in Windows-1252", () => {
+    const ofx = "OFXHEADER:100\r\nENCODING:USASCII\r\nCHARSET:1252\r\n\r\n<OFX><STMTRS><ACCTID>1<BANKTRANLIST><STMTTRN><DTPOSTED>20261201<TRNAMT>-5.00<FITID>1<NAME>CAFÉ MÉTRO</STMTTRN></BANKTRANLIST></STMTRS></OFX>";
+    expect(parseOfx(decodeFile(windows1252(ofx)), "CAD")[0]?.file.transactions[0]?.description).toBe("CAFÉ MÉTRO");
+  });
+
+  it("reads an empty file as nothing", () => expect(decodeFile(new Uint8Array())).toBe(""));
 });
 
 describe("fileParts", () => {
