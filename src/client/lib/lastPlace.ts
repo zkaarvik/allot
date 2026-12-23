@@ -27,7 +27,8 @@ export function placeAt(pathname: string, search: object, thisMonth: string): La
   return null;
 }
 
-const key = (planId: string) => `allot-last-place:${planId}`;
+const PREFIX = "allot-last-place:";
+const key = (planId: string) => `${PREFIX}${planId}`;
 
 export function lastPlaces(planId: string): LastPlaces {
   try {
@@ -44,6 +45,11 @@ export function rememberPlace(planId: string, place: LastPlaces) {
   } catch {
     // Without storage, each section opens at its start.
   }
+}
+
+/** Forgets every plan's places. */
+export function forgetPlaces() {
+  for (const saved of Object.keys(localStorage)) if (saved.startsWith(PREFIX)) localStorage.removeItem(saved);
 }
 
 /** The month last open, or this month. */

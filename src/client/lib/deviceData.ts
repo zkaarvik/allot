@@ -4,6 +4,7 @@
  */
 import { clear, del } from "idb-keyval";
 import { useSyncExternalStore } from "react";
+import { forgetPlaces } from "./lastPlace";
 import { SAVED_DATA_KEY, stopSavingData } from "./savedData";
 
 let removed = false;
@@ -21,8 +22,10 @@ export function watchDataRemoved() {
   otherTabs.onmessage = () => {
     stopSavingData(true);
     sessionStorage.clear();
+    // A tab saves its last place and the plan data by itself, so it may have done so as the message came. Only
+    // these are removed: a tab that slept may hear of it much later.
+    forgetPlaces();
     show();
-    // In case it was being saved as the message came. Only this: a tab that slept may hear of it much later.
     void del(SAVED_DATA_KEY).catch(() => undefined);
   };
 }
