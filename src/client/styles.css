@@ -1,0 +1,352 @@
+@import "tailwindcss";
+@import "@fontsource-variable/gabarito/wght.css";
+@import "@fontsource-variable/figtree/wght.css";
+
+/* The room the open screen has beside the sidebar, whatever the window's width (`watchRoom` in lib/useBeside.ts). */
+@custom-variant roomy (html[data-roomy] &);
+@custom-variant tight (html:not([data-roomy]) &);
+
+/*
+ * Allot's design tokens: the Coin slot direction with the Sage palette (product plan §3, D29).
+ * Surfaces and lines are cool neutrals, so the only strong colours are the ones that mean something.
+ *
+ * Colours use light-dark(), so each token holds its light and dark value together. The theme follows
+ * the system setting; .theme-light and .theme-dark force one (the components page shows both).
+ * Components use these tokens only, never one-off values (technical design §14).
+ */
+
+:root {
+  color-scheme: light dark;
+}
+
+/* A panel's own padding. Not `sm:` classes in Panel, which would win over a screen's `pt-1.5`. */
+:root {
+  --panel-x: 18px;
+  --panel-y: 14px;
+}
+
+.theme-light {
+  color-scheme: light;
+}
+
+.theme-dark {
+  color-scheme: dark;
+}
+
+@theme {
+  /* Reset Tailwind's palette so only Allot's colours exist. */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Text and surfaces */
+  --color-ink: light-dark(#1f2a2e, #e8ecec); /* primary text, primary buttons */
+  --color-slate: light-dark(#4e595d, #a5afb2); /* secondary text, zero amounts */
+  --color-on-ink: light-dark(#ffffff, #13181b); /* text on an ink button */
+  --color-mist: light-dark(#eff1f1, #13181b); /* page background */
+  --color-chalk: light-dark(#f9fafa, #1c2326); /* panels */
+  --color-raised: light-dark(#ffffff, #283034); /* chips and controls on a panel */
+  --color-nav: light-dark(#dfe4e4, #303a3f); /* round icon buttons, filter pills, the highlighted item of a menu */
+  --color-track: light-dark(#dfe4e4, #0d1214); /* behind a row of tabs, whose open one is raised */
+  --color-night: light-dark(#1f2a2e, #0a0f11); /* dark in both themes: toasts, the status bar, a chart's details */
+  --color-on-night: #f9fafa;
+  --color-on-night-muted: #c8d0d2;
+  --color-rule: light-dark(#e0e4e4, #2a3337); /* lines between rows */
+  --color-edge: light-dark(#b3bcbe, #4a555a); /* dashed outlines of optional controls */
+
+  --color-edge-strong: light-dark(#707b7f, #7d898d); /* a field's outline while it's pointed at or typed in: at least 3:1 on panels */
+
+  /* The coin and the slot */
+  --color-marigold: #e8a33d; /* the coin, counts to approve; same in both themes */
+  --color-marigold-light: #f0bc66; /* the coin's inner ring */
+  --color-coin-edge: light-dark(#1f2a2e, #0a0f11);
+  --color-coin-text: #1f2a2e; /* text on marigold, always dark */
+  --color-well: light-dark(#e0e5e5, #0d1214); /* an empty slot */
+  --color-sage: light-dark(#b0d2c0, #2f5545); /* money left in a category */
+  --color-sage-deep: light-dark(#7cb497, #2c6d50); /* the fill of a wider screen's slim slots, and what's done */
+
+  /* Overspent and amounts */
+  --color-brick: light-dark(#b9443a, #b0443b); /* overspent slot */
+  --color-brick-stripe: light-dark(#a1382f, #973931); /* the overspent slot's stripe; darker, so white text passes 4.5:1 on both */
+  --color-on-brick: #ffffff; /* text on an overspent slot or coin */
+  --color-brick-well: light-dark(#f4dcd9, #3a2322); /* the well behind an overspent slot */
+  --color-negative: light-dark(#a1352c, #f1907f); /* negative balances as text */
+  --color-inflow: light-dark(#2b6a4d, #82cba6); /* inflows as text */
+
+  /* Things that need attention */
+  --color-approve: light-dark(#fcf3e2, #2a251c); /* the panel of transactions to approve */
+  --color-approve-rule: light-dark(#eedfc2, #3f3729);
+  --color-approve-edge: light-dark(#c6b189, #6b5b3c); /* dashed controls on that panel */
+  --color-needs: light-dark(#f6dfdb, #482926); /* a missing category */
+  --color-needs-text: light-dark(#8a2f26, #f5b9af);
+  --color-wheat: light-dark(#d9c27a, #c9b26a); /* the "Shared" marker */
+  --color-focus: light-dark(#1f2a2e, #e8a33d); /* focus rings */
+
+
+  /* Type */
+  --font-display: "Gabarito Variable", ui-rounded, system-ui, sans-serif; /* headings and large amounts */
+  --font-sans: "Figtree Variable", system-ui, sans-serif; /* everything else */
+
+  /* Type scale (px at the default 16 px root): page title 36, amount 34, panel title 20, small title 17, body 15, small 13 */
+  --text-hero: 2.25rem;
+  --text-hero--line-height: 1.1;
+  --text-amount: 2.125rem;
+  --text-amount--line-height: 1;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.2;
+  --text-subtitle: 1.0625rem;
+  --text-subtitle--line-height: 1.25;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.45;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.35;
+
+  /* Radii: panels are soft, controls a little tighter, slots and badges fully round */
+  --radius-panel: 22px;
+  --radius-nav: 14px;
+  --radius-control: 12px;
+  --radius-tab: 10px;
+  --radius-round: 9999px; /* slots and count badges */
+
+  /* Shadows: the slot's recess, and a soft one with a fine edge under what opens over the page. */
+  --shadow-well: inset 0 2px 3px light-dark(rgb(31 42 46 / 0.18), rgb(0 0 0 / 0.55));
+  --shadow-opening: inset 0 3px 5px rgb(0 0 0 / 0.6), 0 1.5px 0 light-dark(#ffffff, #4a555a); /* an opening in the page, with light on its front edge */
+  --shadow-pop: 0 12px 32px -12px light-dark(rgb(31 42 46 / 0.35), rgb(0 0 0 / 0.7)), 0 0 0 1px light-dark(#e0e4e4, #465157);
+
+  /* Motion: short, never blocking (technical design §14) */
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --default-transition-duration: 180ms;
+  --default-transition-timing-function: var(--ease-settle);
+}
+
+/*
+ * A wider screen is a ledger (product plan D34): square corners, smaller text and shallow rows, so more of the
+ * plan fits. A phone keeps the sizes above, made for a finger. The breakpoint is `sm`.
+ */
+@media (width >= 40rem) {
+  :root {
+    --radius-panel: 6px;
+    --radius-nav: 5px;
+    --radius-control: 5px;
+    --radius-tab: 4px;
+    --radius-round: 3px;
+    --text-hero: 1.25rem;
+    --text-title: 1.125rem;
+    --text-subtitle: 0.9375rem;
+    --text-body: 0.875rem;
+    --text-small: 0.78125rem;
+    --panel-x: 14px;
+    --panel-y: 10px;
+  }
+}
+
+/* Charts read these through var() in SVG and inline styles, so they're emitted even without a class using them. */
+@theme static {
+  /*
+   * Chart series (reports), in this fixed order and never cycled; a ninth folds into "Other". The order
+   * passes the colourblind checks on the panel (chalk) in both themes. In light, slots 2–5 are below 3:1
+   * against the panel, so every chart has its table under it.
+   */
+  --color-series-1: light-dark(#257de0, #338ced);
+  --color-series-2: light-dark(#f47230, #e76624);
+  --color-series-3: light-dark(#00b894, #00a888);
+  --color-series-4: light-dark(#f2a600, #d28e05);
+  --color-series-5: light-dark(#ee7fac, #e24d8b);
+  --color-series-6: light-dark(#008a17, #0aac23);
+  --color-series-7: light-dark(#6a4ce2, #9887ef);
+  --color-series-8: light-dark(#ec4647, #eb6263);
+  --color-series-other: light-dark(#a5aeb0, #566165);
+  --color-chart-single: light-dark(#2f7355, #62ab88); /* a chart with one series: a deep sage, like the rest of the app */
+  --color-chart-spending: light-dark(#8b979b, #65717a); /* spending beside income: neutral, so only money in has a colour */
+  --color-chart-grid: light-dark(#e0e4e4, #2a3337);
+  --color-chart-axis: light-dark(#b6bfc1, #4a555a);
+}
+
+
+@layer base {
+  /* A quick second tap is another tap, such as approving the next row, never a zoom. Pinching still zooms. */
+  html {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * Moving through the plan with the keyboard keeps what's focused clear of the bar that covers the top. Not
+   * scroll-padding on the page: the bar's own button would count as out of view, and focusing it would scroll up.
+   */
+  [data-plan-bar] ~ * :is(input, button, a) {
+    scroll-margin-top: calc(var(--status-bar, env(safe-area-inset-top)) + 64px);
+  }
+
+  /* On a wider screen that bar also has the money waiting, above the totals. */
+  @media (width >= 40rem) {
+    [data-plan-bar] ~ * :is(input, button, a) {
+      scroll-margin-top: calc(var(--status-bar, 0px) + 116px);
+    }
+  }
+
+  /* The same for an account's balances, with the names of the register's columns under them. */
+  [data-account-bar] ~ * :is(input, button, a) {
+    scroll-margin-top: calc(var(--status-bar, env(safe-area-inset-top)) + 88px);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    line-height: 1.15;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* iPhones zoom the page into a field with smaller text than this. */
+  @media (width < 40rem) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  /* With its own look, an iPhone's date field ignores the width and height it's given and runs off the screen. */
+  input[type="date"] {
+    appearance: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Popovers and the toast arrive with a short settle; off under reduced motion (rule above). */
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+/* A category's details, from the window's edge. */
+@keyframes slide-in {
+  from {
+    translate: 100% 0;
+  }
+}
+/* A phone's sheet, from the bottom of the screen, and what darkens the screen behind it. */
+@keyframes sheet {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes darken {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/*
+ * The last dollar gets a job: 1.25 s, not played under reduced motion (plan/coinDrop.ts).
+ *
+ *   0 ms crouch · 120 hop · 350 top · 580 meets the slot · 804 inside · then the $0.00 coin rises out
+ *
+ * One gravity for the hop and the fall: 38% of the coin up in 230 ms, so 148% down in 454 ms. The curves
+ * are exact parabolas: (1/3, 2/3, 2/3, 1) slows going up, and (1/3, 0, 2/3, 1/3) speeds up coming down.
+ * Nothing bounces after the landing: the toss is the fun part, and the end is calm.
+ */
+@keyframes coin-drop {
+  from {
+    animation-timing-function: ease-out;
+  }
+  9.6% {
+    translate: 0 0;
+    scale: 1.05 0.94;
+    animation-timing-function: cubic-bezier(0.333, 0.667, 0.667, 1);
+  }
+  28% {
+    translate: 0 -38%;
+    scale: 1 1;
+    animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0.333);
+  }
+  64.3%,
+  to {
+    translate: 0 110%;
+    scale: 1 1;
+  }
+}
+/* One turn, steady while it's in the air, and face on again as it meets the slot. */
+@keyframes coin-flip {
+  from,
+  9.6% {
+    transform: rotateX(0deg);
+    animation-timing-function: linear;
+  }
+  46.4%,
+  to {
+    transform: rotateX(360deg);
+  }
+}
+/*
+ * Opens under the coin as it hops, and closes behind the $0.00 coin once that's out. It grows from a dot
+ * by its sides, not by scale, so its ends stay round.
+ */
+@keyframes coin-slot {
+  from,
+  6% {
+    inset-inline: 44%;
+    opacity: 0;
+    animation-timing-function: ease-out;
+  }
+  10% {
+    opacity: 1;
+  }
+  26%,
+  82% {
+    inset-inline: -8%;
+    animation-timing-function: ease-in-out;
+  }
+  96% {
+    opacity: 1;
+  }
+  to {
+    inset-inline: 44%;
+    opacity: 0;
+  }
+}
+/* The $0.00 coin, rising out of the slot and slowing to a stop. */
+@keyframes coin-arrive {
+  from,
+  65% {
+    translate: 0 110%;
+    animation-timing-function: cubic-bezier(0.22, 0.8, 0.3, 1);
+  }
+  94%,
+  to {
+    translate: 0 0;
+  }
+}

@@ -1,0 +1,385 @@
+/**
+ * Deciding what a page of bank data does to an account (technical design §9.2). Pure: the service reads
+ * the rows this needs, calls `planPage`, turns the actions into row changes, and writes them with the
+ * new cursor in one batch.
+ *
+ * For each added transaction, in order:
+ * 1. skip it if its bank account feeds no Allot account, or it's dated before the account's start (the
+ *    later of where banks take over from YNAB and the day its source became active);
+ * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
+ * 3. pending → posted: update the pending transaction in place, keeping what the person set;
+ * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
+ *    same amount, date within 4 days, the closest date first;
+ * 5. match one from YNAB the same way, if the descriptions are alike. In the first 14 days
+ *    after the start, when another bank fed the account before, match that one's as well. Ones that aren't alike are offered while approving (`sameTransactions`);
+ * 6. otherwise insert it, waiting to be approved.
+ *
+ * Modified transactions change date, amount and description; removed ones are deleted if the bank
+ * created them, and otherwise kept, unlinked and flagged. The bank is the source of truth, so
+ * all of this applies to reconciled transactions too.
+ */
+import { addDays, daysBetween } from "../dates";
+import type { BankTxn } from "./types";
+
+/** How far apart a bank transaction and the one it matches may be dated (§9.2). */
+export const MATCH_DAYS = 4;
+/** How far before YNAB's last update banks start, since YNAB may not have had everything yet (§9.7). */
+export const LOOK_BACK_DAYS = 14;
+/** How long after a source starts the previous source's transactions are matched (§9.1). */
+export const OVERLAP_DAYS = 14;
+
+export type IdentifiedTxn = BankTxn & { providerTxnId: string };
+
+/** One bank account feeding one Allot account (an active `account_sources` row). */
+export interface Feed {
+  providerAccountId: string;
+  connectionAccountId: string;
+  accountId: string;
+  /** The first date taken: the later of where banks take over from YNAB and the source's `active_from`. */
+  startDate: string;
+  /** Whether the account had a source before this one (a YNAB import or another bank source). */
+  hasPreviousSource: boolean;
+  /**
+   * A file import (product plan §5.6). It runs beside any bank link, so a transaction that's already in
+   * the account from another source, or from an earlier file, counts as a duplicate at any date, not only
+   * after a switch.
+   */
+  file?: boolean;
+}
+
+/** What the pipeline needs to know about a transaction already in Allot. */
+export interface ExistingTxn {
+  id: string;
+  accountId: string;
+  date: string;
+  amount: number;
+  status: "pending" | "posted";
+  cleared: "uncleared" | "cleared" | "reconciled";
+  source: "manual" | "bank" | "file" | "ynab" | "settlement" | "adjustment";
+  externalId: string | null;
+  /** The bank account it's linked to; null if no bank source has matched it. */
+  connectionAccountId: string | null;
+  /** The payee's name, or the bank's text: compared with a bank description in the overlap. */
+  description: string | null;
+  /** The bank's own text, when YNAB or an earlier source had it. */
+  bankText?: string | null;
+  isTransfer: boolean;
+  deleted: boolean;
+}
+
+export type SkipReason = "no_account" | "before_start" | "duplicate";
+
+export type PageAction =
+  | { kind: "skip"; reason: SkipReason; txn: IdentifiedTxn }
+  | { kind: "insert"; feed: Feed; txn: IdentifiedTxn }
+  /** Step 3: the pending transaction `existingId` has posted as `txn`. */
+  | { kind: "post_pending"; existingId: string; feed: Feed; txn: IdentifiedTxn }
+  /** Steps 4 and 5: `existingId` is this bank transaction; the bank's data fills it in. */
+  | { kind: "match"; existingId: string; feed: Feed; txn: IdentifiedTxn; previousSource: boolean }
+  | { kind: "modify"; existingId: string; txn: IdentifiedTxn }
+  /** The bank removed a transaction it created: soft-delete it. */
+  | { kind: "remove"; existingId: string; wasPending: boolean }
+  /** The bank removed a transaction it matched (or a transfer's side): keep it, unlinked, to review. */
+  | { kind: "unmatch"; existingId: string }
+  /** A posted transaction missing from a push batch that covers its date: flag it, never remove it. */
+  | { kind: "flag"; existingId: string }
+  /** A change or removal for a transaction Allot doesn't have (before the start, or never sent). */
+  | { kind: "ignore"; providerTxnId: string };
+
+export interface PageInput {
+  feeds: readonly Feed[];
+  added: readonly IdentifiedTxn[];
+  modified?: readonly IdentifiedTxn[];
+  removed?: readonly { providerTxnId: string }[];
+  /**
+   * Transactions in the fed accounts that any step could touch: this source's rows with the page's IDs
+   * (deleted ones too), and rows dated within `MATCH_DAYS` of the page's added transactions.
+   */
+  existing: readonly ExistingTxn[];
+}
+
+/** Lowercase words of three or more letters or digits, without the ones every bank adds. */
+function words(text: string): Set<string> {
+  const noise = new Set(["the", "and", "pos", "purchase", "payment", "interac", "debit", "credit", "card", "www", "com", "inc", "ltd"]);
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !noise.has(w) && !/^\d+$/.test(w)),
+  );
+}
+
+/**
+ * Whether a bank description and an earlier source's payee look like the same merchant: a shared word,
+ * or one inside the other with spaces taken out ("TIMHORTONS" and "Tim Hortons"). Missing text on
+ * either side counts as alike, since the amount and date already agree.
+ */
+export function similarDescriptions(a: string | null, b: string | null): boolean {
+  if (!a?.trim() || !b?.trim()) return true;
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.size === 0 || wb.size === 0) return true;
+  for (const w of wa) if (wb.has(w)) return true;
+  const ca = [...wa].join("");
+  const cb = [...wb].join("");
+  return ca.length >= 4 && cb.length >= 4 && (ca.includes(cb) || cb.includes(ca));
+}
+
+/** Whether a bank transaction looks like one already in Allot: by its payee or the bank text it came with. A transfer has neither. */
+function alike(txn: IdentifiedTxn, e: ExistingTxn): boolean {
+  if (e.isTransfer) return true;
+  const theirs = [e.description, e.bankText].filter((t) => t?.trim());
+  if (theirs.length === 0) return true;
+  return [txn.description, txn.merchantName].some((text, i) => (i === 0 || text?.trim()) && theirs.some((t) => similarDescriptions(text ?? null, t ?? null)));
+}
+
+export interface SameCandidate {
+  id: string;
+  accountId: string;
+  date: string;
+  amount: number;
+}
+
+/**
+ * For bank transactions waiting to be approved, the one already in the same account that each may be: the
+ * same amount within `MATCH_DAYS`, whatever it's called. Each is offered once, the closest dates first.
+ */
+export function sameTransactions(waiting: readonly SameCandidate[], unmatched: readonly SameCandidate[]): Map<string, string> {
+  const options = waiting.flatMap((w) =>
+    unmatched
+      .filter((u) => u.accountId === w.accountId && u.amount === w.amount)
+      .map((u) => ({ w: w.id, u: u.id, gap: Math.abs(daysBetween(u.date, w.date)) }))
+      .filter((o) => o.gap <= MATCH_DAYS),
+  );
+  options.sort((a, b) => a.gap - b.gap || a.w.localeCompare(b.w) || a.u.localeCompare(b.u));
+  const same = new Map<string, string>();
+  const used = new Set<string>();
+  for (const { w, u } of options) {
+    if (same.has(w) || used.has(u)) continue;
+    same.set(w, u);
+    used.add(u);
+  }
+  return same;
+}
+
+export function planPage(input: PageInput): PageAction[] {
+  const feedsByProvider = new Map(input.feeds.map((f) => [f.providerAccountId, f]));
+  const sourceIds = new Set(input.feeds.map((f) => f.connectionAccountId));
+  /** This source's rows by bank account and ID. */
+  const bySourceId = new Map<string, ExistingTxn>();
+  for (const e of input.existing) {
+    if (e.connectionAccountId && e.externalId && sourceIds.has(e.connectionAccountId)) {
+      bySourceId.set(`${e.connectionAccountId}|${e.externalId}`, e);
+    }
+  }
+  const claimed = new Set<string>();
+  // A file's rows that are already here by ID can't also be another row's duplicate.
+  for (const txn of input.added) {
+    const feed = feedsByProvider.get(txn.providerAccountId);
+    const found = feed?.file ? bySourceId.get(`${feed.connectionAccountId}|${txn.providerTxnId}`) : undefined;
+    if (found) claimed.add(found.id);
+  }
+  /** Inserts planned in this page, by bank account and ID, so later entries in the page can change them. */
+  const inserts = new Map<string, Extract<PageAction, { kind: "insert" }>>();
+  const actions: PageAction[] = [];
+
+  const closest = (txn: IdentifiedTxn, candidates: ExistingTxn[]): ExistingTxn | undefined =>
+    candidates
+      .filter((e) => !claimed.has(e.id) && e.amount === txn.amount && Math.abs(daysBetween(e.date, txn.date)) <= MATCH_DAYS)
+      .sort((a, b) => Math.abs(daysBetween(a.date, txn.date)) - Math.abs(daysBetween(b.date, txn.date)) || (a.id < b.id ? -1 : 1))[0];
+
+  for (const txn of input.added) {
+    const feed = feedsByProvider.get(txn.providerAccountId);
+    if (!feed) {
+      actions.push({ kind: "skip", reason: "no_account", txn });
+      continue;
+    }
+    if (txn.date < feed.startDate) {
+      actions.push({ kind: "skip", reason: "before_start", txn });
+      continue;
+    }
+    const key = `${feed.connectionAccountId}|${txn.providerTxnId}`;
+    if (bySourceId.has(key) || inserts.has(key)) {
+      actions.push({ kind: "skip", reason: "duplicate", txn });
+      continue;
+    }
+
+    // 3. Pending → posted.
+    if (!txn.pending && txn.pendingProviderTxnId) {
+      const pendingKey = `${feed.connectionAccountId}|${txn.pendingProviderTxnId}`;
+      const planned = inserts.get(pendingKey);
+      if (planned) {
+        // Pending and posted in one page: insert the posted one instead.
+        inserts.delete(pendingKey);
+        planned.txn = txn;
+        inserts.set(key, planned);
+        continue;
+      }
+      const pending = bySourceId.get(pendingKey);
+      // A reconciled one linked while banks left those alone may say it's posted already.
+      if (pending && !pending.deleted && (pending.status === "pending" || pending.cleared === "reconciled") && !claimed.has(pending.id)) {
+        claimed.add(pending.id);
+        actions.push({ kind: "post_pending", existingId: pending.id, feed, txn });
+        continue;
+      }
+    }
+
+    const inAccount = input.existing.filter((e) => e.accountId === feed.accountId && !e.deleted);
+
+    // 4. A transaction a person entered.
+    const entered = closest(
+      txn,
+      inAccount.filter((e) => e.connectionAccountId === null && (e.source === "manual" || e.source === "settlement")),
+    );
+    if (entered) {
+      claimed.add(entered.id);
+      actions.push({ kind: "match", existingId: entered.id, feed, txn, previousSource: false });
+      continue;
+    }
+
+    // 5. YNAB's.
+    const fromYnab = closest(
+      txn,
+      input.existing.filter((e) => e.accountId === feed.accountId && !e.deleted && e.source === "ynab" && e.connectionAccountId === null && alike(txn, e)),
+    );
+    if (fromYnab) {
+      claimed.add(fromYnab.id);
+      actions.push({ kind: "match", existingId: fromYnab.id, feed, txn, previousSource: true });
+      continue;
+    }
+
+    // A file: the same transaction from any other source, or an earlier file, at any date.
+    if (feed.file) {
+      const same = closest(
+        txn,
+        inAccount.filter((e) => e.source !== "manual" && e.source !== "settlement" && e.source !== "adjustment").filter((e) => similarDescriptions(txn.description, e.description)),
+      );
+      if (same) {
+        claimed.add(same.id);
+        actions.push({ kind: "skip", reason: "duplicate", txn });
+        continue;
+      }
+    }
+
+    // A bank takes over what a file brought in, whenever it sends the same transaction.
+    if (!feed.file) {
+      const fromFile = closest(
+        txn,
+        inAccount.filter((e) => e.source === "file" && e.connectionAccountId !== feed.connectionAccountId).filter((e) => similarDescriptions(txn.description, e.description)),
+      );
+      if (fromFile) {
+        claimed.add(fromFile.id);
+        actions.push({ kind: "match", existingId: fromFile.id, feed, txn, previousSource: true });
+        continue;
+      }
+    }
+
+    // The previous bank, just after the switch.
+    if (feed.hasPreviousSource && txn.date < addDays(feed.startDate, OVERLAP_DAYS)) {
+      const earlier = closest(
+        txn,
+        inAccount.filter((e) => e.connectionAccountId !== null && e.connectionAccountId !== feed.connectionAccountId).filter((e) => similarDescriptions(txn.description, e.description)),
+      );
+      if (earlier) {
+        claimed.add(earlier.id);
+        actions.push({ kind: "match", existingId: earlier.id, feed, txn, previousSource: true });
+        continue;
+      }
+    }
+
+    const insert = { kind: "insert" as const, feed, txn };
+    inserts.set(key, insert);
+    actions.push(insert);
+  }
+
+  for (const txn of input.modified ?? []) {
+    const feed = feedsByProvider.get(txn.providerAccountId);
+    const key = feed ? `${feed.connectionAccountId}|${txn.providerTxnId}` : null;
+    const planned = key ? inserts.get(key) : undefined;
+    if (planned) {
+      planned.txn = txn;
+      continue;
+    }
+    const existing = key ? bySourceId.get(key) : undefined;
+    if (!existing || existing.deleted) {
+      actions.push({ kind: "ignore", providerTxnId: txn.providerTxnId });
+    } else {
+      actions.push({ kind: "modify", existingId: existing.id, txn });
+    }
+  }
+
+  for (const { providerTxnId } of input.removed ?? []) {
+    // A removal names only the transaction, not its account.
+    let handled = false;
+    for (const feed of input.feeds) {
+      const key = `${feed.connectionAccountId}|${providerTxnId}`;
+      const planned = inserts.get(key);
+      if (planned) {
+        inserts.delete(key);
+        actions.splice(actions.indexOf(planned), 1);
+        handled = true;
+        break;
+      }
+      const existing = bySourceId.get(key);
+      if (!existing || existing.deleted) continue;
+      handled = true;
+      // A pending transaction that posted in this page: banks also list the pending one as removed.
+      if (claimed.has(existing.id)) break;
+      if ((existing.source === "bank" || existing.source === "file") && !existing.isTransfer)
+        actions.push({ kind: "remove", existingId: existing.id, wasPending: existing.status === "pending" });
+      else actions.push({ kind: "unmatch", existingId: existing.id });
+      break;
+    }
+    if (!handled) actions.push({ kind: "ignore", providerTxnId });
+  }
+
+  return actions;
+}
+
+/**
+ * What a push batch's coverage implies (§9.1): this source's transactions dated inside a covered range
+ * that the batch doesn't carry. Pending ones count as removed; posted ones are only flagged.
+ */
+export function coverageGaps(
+  feeds: readonly Feed[],
+  coverage: readonly { providerAccountId: string; from: string; to: string }[],
+  sent: readonly IdentifiedTxn[],
+  existing: readonly ExistingTxn[],
+): { removed: { providerTxnId: string }[]; flagged: string[] } {
+  const sentIds = new Set(sent.map((t) => `${t.providerAccountId}|${t.providerTxnId}`));
+  const removed: { providerTxnId: string }[] = [];
+  const flagged: string[] = [];
+  for (const range of coverage) {
+    const feed = feeds.find((f) => f.providerAccountId === range.providerAccountId);
+    if (!feed) continue;
+    for (const e of existing) {
+      if (e.connectionAccountId !== feed.connectionAccountId || !e.externalId || e.deleted) continue;
+      if (e.date < range.from || e.date > range.to || sentIds.has(`${range.providerAccountId}|${e.externalId}`)) continue;
+      if (e.status === "pending") removed.push({ providerTxnId: e.externalId });
+      else flagged.push(e.id);
+    }
+  }
+  return { removed, flagged };
+}
+
+/**
+ * New line amounts when a transaction's amount changes, so the lines still add up. One line takes the
+ * new amount. A split puts the difference on its largest line (the first, on a tie) and is flagged for
+ * review, since only the person knows which part changed.
+ */
+export function linesForAmount<L extends { id: string; amount: number }>(
+  lines: readonly L[],
+  amount: number,
+): { lines: L[]; needsReview: boolean } {
+  const total = lines.reduce((sum, l) => sum + l.amount, 0);
+  if (total === amount || lines.length === 0) return { lines: [...lines], needsReview: false };
+  if (lines.length === 1) return { lines: [{ ...lines[0]!, amount }], needsReview: false };
+  let largest = 0;
+  lines.forEach((l, i) => {
+    if (Math.abs(l.amount) > Math.abs(lines[largest]!.amount)) largest = i;
+  });
+  return {
+    lines: lines.map((l, i) => (i === largest ? { ...l, amount: l.amount + amount - total } : l)),
+    needsReview: true,
+  };
+}

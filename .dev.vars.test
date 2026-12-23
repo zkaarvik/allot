@@ -1,0 +1,9 @@
+# Values for the Vitest run. Tests set their own Access settings where they need them.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=
+# 32 zero bytes: the right length, and plainly not a real key.
+TOKEN_ENC_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+# Plaid: tests pass their own client.
+PLAID_CLIENT_ID=
+PLAID_SECRET=

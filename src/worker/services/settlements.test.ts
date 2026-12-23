@@ -1,0 +1,237 @@
+import { env } from "cloudflare:workers";
+import { and, eq, isNull } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { ulid } from "ulid";
+import { beforeAll, describe, expect, it } from "vitest";
+import { cents } from "../../domain/money";
+import * as s from "../../db/schema";
+import { createAccount } from "./accounts";
+import { applyBankPage } from "./bankSync";
+import { createCategory, createGroup } from "./categories";
+import { addAllToDefault, moveItems } from "./settle";
+import { settlementDetails, settlementPreview, settleTab, undoSettlement } from "./settlements";
+import { shareLines } from "./sharedItems";
+import { createPair, createSharedCategories, setMappings, setSettlementAccount } from "./sharing";
+import { createTransaction } from "./transactions";
+import { accountTotalsStatement, rebuildStatements } from "./totals";
+import { undoActivity } from "./undo";
+import type { WriteContext } from "./write";
+
+const db = drizzle(env.DB, { schema: s });
+
+/** 1 p.m. on Dec 15, 2026 in Vancouver. */
+const NOW = Date.UTC(2026, 11, 15, 21);
+
+interface Side {
+  ctx: WriteContext;
+  plan: s.Plan;
+  chequing: string;
+  groceries: string;
+  dining: string;
+}
+
+let sam: Side;
+let riley: Side;
+let pair: s.SharingPair;
+let sharedGroceries: string;
+let sharedDining: string;
+let connectionAccountId: string;
+
+async function makePlan(householdId: string, user: s.User, name: string, person: string): Promise<Side> {
+  const planId = ulid();
+  await db.insert(s.plans).values({ id: planId, householdId, name, personName: person });
+  const ctx: WriteContext = { db, user, planId, now: NOW };
+  const group = (await createGroup(ctx, { name: "Everyday" })).value;
+  const groceries = (await createCategory(ctx, { groupId: group.id, name: "Groceries" })).value.id;
+  const dining = (await createCategory(ctx, { groupId: group.id, name: "Dining out" })).value.id;
+  const chequing = (await createAccount(ctx, { name: "Chequing", kind: "chequing", startingBalance: cents(100_000), date: "2026-11-01" })).value.id;
+  const plan = (await db.query.plans.findFirst({ where: eq(s.plans.id, planId) }))!;
+  return { ctx, plan, chequing, groceries, dining };
+}
+
+/** Spending in one plan, ticked as shared at 50/50; returns the item's id. */
+async function spend(side: Side, categoryId: string, amount: number, date = "2026-12-10") {
+  const t = (await createTransaction(side.ctx, { accountId: side.chequing, date, payee: "Shop", lines: [{ categoryId, amount: cents(-amount) }] })).value;
+  const line = (await db.query.transactionLines.findFirst({ where: eq(s.transactionLines.transactionId, t.id) }))!;
+  await shareLines(side.ctx, { lineIds: [line.id] });
+  return (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, line.id) }))!.id;
+}
+
+const defaultTab = async () => (await db.query.tabs.findFirst({ where: and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.isDefault, true), eq(s.tabs.status, "open")) }))!;
+const settlementRows = (planId: string) => db.query.transactions.findMany({ where: and(eq(s.transactions.planId, planId), eq(s.transactions.source, "settlement")) });
+
+async function expectConsistent() {
+  for (const side of [sam, riley]) expect(await rebuildStatements(db, side.plan.id, "2026-12")).toHaveLength(0);
+}
+
+beforeAll(async () => {
+  const householdId = ulid();
+  const user: s.User = { id: ulid(), householdId, email: `${ulid().toLowerCase()}@allot.test`, name: "Sam", defaultPlanId: null, createdAt: NOW, updatedAt: NOW };
+  await db.batch([db.insert(s.households).values({ id: householdId, name: "Test household" }), db.insert(s.users).values(user)]);
+  sam = await makePlan(householdId, user, "Sam's plan", "Sam");
+  riley = await makePlan(householdId, user, "Riley's plan", "Riley");
+  pair = await createPair(db, user, { planAId: sam.plan.id, planBId: riley.plan.id }, NOW);
+  const made = await createSharedCategories(db, user, ["Groceries", "Dining out"], NOW);
+  sharedGroceries = made.find((c) => c.name === "Groceries")!.id;
+  sharedDining = made.find((c) => c.name === "Dining out")!.id;
+  await setMappings(db, user, sam.plan, { import: [{ categoryId: sam.groceries, sharedCategoryId: sharedGroceries }, { categoryId: sam.dining, sharedCategoryId: sharedDining }] }, NOW);
+  // Riley's Dining out isn't mapped, so settling first asks where it goes.
+  await setMappings(db, user, riley.plan, { import: [{ categoryId: riley.groceries, sharedCategoryId: sharedGroceries }] }, NOW);
+
+  // Sam's chequing is fed by a Fake bank, for the e-Transfer.
+  const connectionId = ulid();
+  connectionAccountId = ulid();
+  await db.batch([
+    db.insert(s.connections).values({ id: connectionId, planId: sam.plan.id, provider: "fake", providerItemId: `item-${connectionId}`, institutionName: "TD" }),
+    db.insert(s.connectionAccounts).values({ id: connectionAccountId, connectionId, providerAccountId: "scotia-chq", name: "Scotiabank Chequing", mask: "4021" }),
+    db.insert(s.accountSources).values({ id: ulid(), accountId: sam.chequing, connectionAccountId, activeFrom: "2026-12-01" }),
+  ]);
+});
+
+describe("settling a tab", () => {
+  it("shows what stops it: a settlement account, a shared category with nowhere to go", async () => {
+    await spend(sam, sam.groceries, 10_000);
+    const dinner = await spend(riley, riley.dining, 4_000, "2026-12-12");
+    // Riley's dining isn't mapped, so the item has no shared category: Riley chooses one.
+    await db.update(s.sharedItems).set({ sharedCategoryId: sharedDining }).where(eq(s.sharedItems.id, dinner));
+    await addAllToDefault(sam.ctx);
+    const tab = await defaultTab();
+    const preview = await settlementPreview(db, sam.plan, tab.id);
+    expect(preview.result.netA).toBe(3_000);
+    expect(preview.problems).toEqual([
+      { planId: sam.plan.id, fix: { kind: "account" }, text: "In Sam's plan, choose a settlement account." },
+      { planId: riley.plan.id, fix: { kind: "category", sharedCategoryId: sharedDining }, text: "In Riley's plan, choose a category for Dining out settlements." },
+      { planId: riley.plan.id, fix: { kind: "account" }, text: "In Riley's plan, choose a settlement account." },
+    ]);
+    await expect(settleTab(sam.ctx, tab.id, { netA: 3_000 })).rejects.toMatchObject({ code: "settle_blocked" });
+  });
+
+  it("writes a mirrored transaction in each plan, closes the tab and logs it in both", async () => {
+    await setSettlementAccount(db, sam.ctx.user, sam.plan, sam.chequing, NOW);
+    await setSettlementAccount(db, riley.ctx.user, riley.plan, riley.chequing, NOW);
+    await setMappings(db, riley.ctx.user, riley.plan, { settlement: [{ sharedCategoryId: sharedDining, categoryId: riley.dining }] }, NOW);
+    const tab = await defaultTab();
+    const preview = await settlementPreview(db, riley.plan, tab.id);
+    expect(preview.problems).toEqual([]);
+    expect(preview.legs).toEqual([
+      expect.objectContaining({ personName: "Sam", payee: "Settle up: Riley", amount: 3_000, accountName: "Chequing", lines: [
+        expect.objectContaining({ categoryId: sam.groceries, categoryName: "Groceries", amount: 5_000 }),
+        expect.objectContaining({ categoryId: sam.dining, categoryName: "Dining out", amount: -2_000 }),
+      ] }),
+      expect.objectContaining({ personName: "Riley", payee: "Settle up: Sam", amount: -3_000, lines: [
+        expect.objectContaining({ categoryId: riley.groceries, amount: -5_000 }),
+        expect.objectContaining({ categoryId: riley.dining, amount: 2_000 }),
+      ] }),
+    ]);
+
+    // A tab that changed since the preview is refused.
+    await expect(settleTab(riley.ctx, tab.id, { netA: 2_500 })).rejects.toMatchObject({ code: "settlement_changed" });
+    const done = await settleTab(riley.ctx, tab.id, { netA: 3_000 });
+    expect(done.summary).toBe("Settled the Everyday expenses tab: Riley owes Sam $30.00");
+
+    const [samLeg] = await settlementRows(sam.plan.id);
+    const [rileyLeg] = await settlementRows(riley.plan.id);
+    expect(samLeg).toMatchObject({ amount: 3_000, date: "2026-12-15", cleared: "uncleared", accountId: sam.chequing });
+    expect(rileyLeg).toMatchObject({ amount: -3_000, accountId: riley.chequing });
+    expect((await db.query.tabs.findFirst({ where: eq(s.tabs.id, tab.id) }))!.status).toBe("closed");
+    const samLog = await db.query.activityLog.findFirst({ where: and(eq(s.activityLog.planId, sam.plan.id), eq(s.activityLog.action, "settlement.settle")) });
+    expect(samLog).toMatchObject({ summary: "Riley settled the Everyday expenses tab: Riley owes Sam $30.00", undoable: false });
+    await expectConsistent();
+    // It can be looked at again from either plan, as it was settled, also once a category has another name.
+    await db.update(s.categories).set({ name: "Food" }).where(eq(s.categories.id, sam.groceries));
+    const past = await settlementDetails(db, sam.plan, done.value.settlementId);
+    expect(past).toEqual({ id: done.value.settlementId, tabName: "Everyday expenses", settledAt: NOW, spending: { from: "2026-12-10", to: "2026-12-12" }, result: preview.result, legs: preview.legs });
+    expect(await settlementDetails(db, riley.plan, done.value.settlementId)).toEqual(past);
+    await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, sam.groceries));
+    await expect(settlementDetails(db, sam.plan, "nope")).rejects.toMatchObject({ code: "settlement_not_found" });
+    // Settled items can't move.
+    const item = (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.tabId, tab.id) }))!;
+    await expect(moveItems(sam.ctx, { itemIds: [item.id], tabId: null })).rejects.toMatchObject({ code: "shared_settled" });
+    await expect(settleTab(riley.ctx, tab.id, { netA: 3_000 })).rejects.toMatchObject({ code: "tab_closed" });
+  });
+
+  it("matches the e-Transfer from the bank, and undo keeps it as its own transaction to approve", async () => {
+    await applyBankPage(
+      { db, connectionId: (await db.query.connectionAccounts.findFirst({ where: eq(s.connectionAccounts.id, connectionAccountId) }))!.connectionId, now: NOW },
+      { added: [{ providerTxnId: "etr-1", providerAccountId: "scotia-chq", date: "2026-12-16", amount: 3_000, description: "INTERAC E-TRANSFER FROM RILEY", pending: false }] },
+    );
+    const [matched] = await settlementRows(sam.plan.id);
+    expect(matched).toMatchObject({ externalId: "etr-1", cleared: "cleared", date: "2026-12-16", deletedAt: null });
+    expect(await db.query.transactions.findMany({ where: eq(s.transactions.externalId, "etr-1") })).toHaveLength(1);
+
+    // Undo from the activity entry that settled it, in Riley's plan.
+    const entry = (await db.query.activityLog.findFirst({ where: and(eq(s.activityLog.planId, riley.plan.id), eq(s.activityLog.action, "settlement.settle")) }))!;
+    const undone = await undoActivity({ db, user: riley.ctx.user, now: NOW + 1000 }, entry.id);
+    expect(undone.summary).toBe("Undid the settlement of the Everyday expenses tab; the e-Transfer it matched now waits to be approved");
+    const [settlement] = await db.query.settlements.findMany();
+    await expect(settlementDetails(db, sam.plan, settlement!.id)).rejects.toMatchObject({ code: "already_undone" });
+    const bank = (await db.query.transactions.findMany({ where: eq(s.transactions.externalId, "etr-1") }))!;
+    expect(bank).toEqual([expect.objectContaining({ source: "bank", amount: 3_000, needsReview: true, deletedAt: null, connectionAccountId })]);
+    expect((await settlementRows(sam.plan.id)).every((t) => t.deletedAt !== null && t.externalId === null)).toBe(true);
+    expect((await settlementRows(riley.plan.id)).every((t) => t.deletedAt !== null)).toBe(true);
+    expect((await defaultTab()).status).toBe("open");
+    expect((await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, entry.id) }))!.undoneBy).toBe(undone.activityId);
+    await expect(undoActivity({ db, user: riley.ctx.user, now: NOW + 2000 }, entry.id)).rejects.toMatchObject({ code: "already_undone" });
+    await expectConsistent();
+  });
+
+  it("settling again takes the e-Transfer already waiting, so the money counts once", async () => {
+    const waiting = (await db.query.transactions.findFirst({ where: and(eq(s.transactions.externalId, "etr-1"), eq(s.transactions.source, "bank")) }))!;
+    // Split out by the undo, it's named from the bank's text like an import.
+    expect((await db.query.payees.findFirst({ where: eq(s.payees.id, waiting.payeeId!) }))!.name).not.toMatch(/settle up/i);
+
+    const tab = await defaultTab();
+    const settled = await settleTab(riley.ctx, tab.id, { netA: 3_000 });
+    expect(settled.value.matched).toBe(1);
+    expect(settled.summary).toBe("Settled the Everyday expenses tab: Riley owes Sam $30.00; matched the e-Transfer already in the bank");
+    const live = (await settlementRows(sam.plan.id)).filter((t) => t.deletedAt === null);
+    expect(live).toEqual([expect.objectContaining({ externalId: "etr-1", connectionAccountId, cleared: "cleared", date: "2026-12-16", amount: 3_000, needsReview: false })]);
+    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, waiting.id) })).toMatchObject({ deletedAt: NOW, externalId: null, connectionAccountId: null });
+    // Only one live transaction holds the e-Transfer.
+    const holders = await db.query.transactions.findMany({ where: eq(s.transactions.externalId, "etr-1") });
+    expect(holders.filter((t) => t.deletedAt === null)).toHaveLength(1);
+    // Riley's side has no waiting e-Transfer, so it's written as before.
+    expect((await settlementRows(riley.plan.id)).filter((t) => t.deletedAt === null)).toEqual([expect.objectContaining({ externalId: null, cleared: "uncleared" })]);
+    await expectConsistent();
+
+    // Undone again, the e-Transfer waits once more.
+    await undoSettlement({ ...sam.ctx, now: NOW + 3000 }, settled.value.settlementId);
+    const again = await db.query.transactions.findMany({ where: and(eq(s.transactions.externalId, "etr-1"), isNull(s.transactions.deletedAt)) });
+    expect(again).toEqual([expect.objectContaining({ source: "bank", needsReview: true })]);
+    await expectConsistent();
+  });
+
+  it("settles again as a new attempt; undoing it brings back items from a newer default tab", async () => {
+    const tab = await defaultTab();
+    const settled = await settleTab(sam.ctx, tab.id, { netA: 3_000 });
+    const attempts = await db.query.settlements.findMany({ where: eq(s.settlements.tabId, tab.id) });
+    expect(attempts.map((a) => [a.attempt, a.status]).sort()).toEqual([[1, "undone"], [2, "undone"], [3, "done"]]);
+
+    // A new item goes on a new default tab, since the first is settled.
+    const later = await spend(riley, riley.groceries, 2_000, "2026-12-14");
+    await addAllToDefault(riley.ctx, "Rest of December");
+    const newer = await defaultTab();
+    expect(newer.name).toBe("Rest of December");
+    expect(newer.id).not.toBe(tab.id);
+
+    const undone = await undoSettlement({ ...riley.ctx, now: NOW + 5000 }, settled.value.settlementId);
+    expect(undone.summary).toBe("Undid the settlement of the Everyday expenses tab; the e-Transfer it matched now waits to be approved");
+    expect((await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.id, later) }))!.tabId).toBe(tab.id);
+    expect(await db.query.tabs.findFirst({ where: eq(s.tabs.id, newer.id) })).toBeUndefined();
+    await expect(undoSettlement(riley.ctx, settled.value.settlementId)).rejects.toMatchObject({ code: "already_undone" });
+    await expectConsistent();
+  });
+
+  it("undoes a settlement whose transaction is reconciled", async () => {
+    const tab = await defaultTab();
+    const preview = await settlementPreview(db, sam.plan, tab.id);
+    const settled = await settleTab(sam.ctx, tab.id, { netA: preview.result.netA });
+    const leg = (await settlementRows(riley.plan.id)).find((t) => t.deletedAt === null)!;
+    await db.update(s.transactions).set({ cleared: "reconciled" }).where(eq(s.transactions.id, leg.id));
+    // Changed outside the app, so the stored balances are worked out again.
+    await db.batch([accountTotalsStatement(db, riley.plan.id)]);
+    await undoSettlement(sam.ctx, settled.value.settlementId);
+    expect((await settlementRows(riley.plan.id)).filter((t) => t.deletedAt === null)).toEqual([]);
+    await expectConsistent();
+  });
+});

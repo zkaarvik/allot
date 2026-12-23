@@ -1,0 +1,140 @@
+# Developing Allot
+
+[← Back to the README](../README.md)
+
+For anyone changing Allot's code. For how it works inside, read the [technical design](technical-design.md); for what it does and why, the [product plan](product-plan.md).
+
+## Local development
+
+You need:
+
+- **Node 24** or later
+- **Google Chrome**, for the browser and end-to-end tests
+- **A Plaid account**, only to work on Plaid (its Sandbox is enough)
+- **`cloudflared`**, only to receive Plaid webhooks locally
+
+No Cloudflare account is needed.
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars
+openssl rand -base64 32          # paste the result after TOKEN_ENC_KEY= in .dev.vars
+npm run db:migrate:local         # creates or updates the local database
+npm run dev                      # http://localhost:5173
+```
+
+There's no Cloudflare Access locally, so the app opens a dev picker instead. Select **Add test users** the first time, then choose Sam or Riley. Their plans are made up.
+
+### Local settings
+
+`.dev.vars` is ignored by git. Never put production values in it.
+
+| Name | Local value |
+| --- | --- |
+| `TOKEN_ENC_KEY` | 32 random bytes in base64. Encrypts stored bank logins, and is needed to link any bank, including the Fake bank. |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET` | Empty, or Plaid **Sandbox** keys. |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | Empty. |
+
+### Trying setup
+
+- **As a new install:** `npm run dev:fresh` serves Allot on http://localhost:5183 with an empty database, emptied again at each start. It leaves your everyday local data alone.
+- **As someone joining:** in the dev picker, enter an email that's new to Allot under **Or arrive with another email**.
+
+### Local data
+
+- **Where it lives:** `.cloudflare/state`, ignored by git. To use another folder, such as a copy for an experiment, set `ALLOT_STATE` to its path when starting the dev server.
+- **Starting the made-up budgets again:** run `await fetch("/api/dev/reset-budgets", { method: "POST" })` in the browser console on the dev server. This clears the test users' budgets first.
+- **Backups:** the dev server encrypts them to a key pair of its own, in `.cloudflare/dev-backup-key.txt`. It makes the pair the first time it starts. Without that file, the backups it made can't be opened.
+- **Real data:** keep bank files and YNAB exports in `private/`, and never commit them.
+
+### Banks in development
+
+The **Fake bank** is always available and needs no account. Choose **Link a bank** beside the accounts, as for any other bank.
+
+To use **Plaid's Sandbox**, put your Sandbox keys in `.dev.vars` and restart the dev server. For banks that sign in on their own site, add `http://localhost:5173/plaid/oauth` to the allowed redirect URIs in the Plaid Dashboard.
+
+**To receive Plaid's webhooks,** which can't reach localhost:
+
+1. With the dev server running, run `npm run plaid:tunnel` in another terminal. It prints a public `https://….trycloudflare.com` address that passes on only Plaid's webhooks.
+2. Link a Sandbox bank with that address. In the browser console on the dev server, run this with your plan's ID, which is in the page's address after `/plans/`:
+   ```js
+   await fetch("/api/dev/plaid/link", {
+     method: "POST",
+     headers: { "Content-Type": "application/json" },
+     body: JSON.stringify({ planId: "<plan id>", webhookBase: "<the tunnel's address>" }),
+   }).then((r) => r.json())
+   ```
+3. Watch the tunnel's terminal, which prints each webhook as it arrives. They're also kept in the `webhook_events` table.
+4. Press Ctrl-C to close the tunnel. Banks linked through it get no more webhooks, because the address is new each time.
+
+### If something goes wrong
+
+- **The page stays blank after installing packages:** restart `npm run dev`. A running server keeps serving the old bundles.
+- **A change to `cloudflare.config.ts` or `.dev.vars` has no effect:** restart `npm run dev`.
+
+## How Allot is built
+
+| Part | Built with |
+| --- | --- |
+| Front end | React, Vite, TanStack Router and Query, Tailwind, React Aria, Recharts |
+| API | Hono on a Cloudflare Worker, zod |
+| Database | Cloudflare D1 (SQLite) through Drizzle |
+| Background work | Cloudflare Workflows for bank syncs and backups, started by a daily and a weekly cron |
+| Backups | Cloudflare R2, encrypted with age |
+| Sign-in | Cloudflare Access, checked again by the Worker |
+| Tests | Vitest (Node, workerd and Chrome) and Playwright |
+
+Cloudflare's `cf` CLI, Vite plugin and Vitest plugin all read [`cloudflare.config.ts`](../cloudflare.config.ts). The project doesn't use Wrangler.
+
+```
+src/client/    the React app; file routes are in routes/
+src/worker/    the API: routes/, services/, queries/, bank providers/, workflows/
+src/domain/    pure TypeScript shared by both: money, the budget engine, settling up, YNAB mapping
+src/db/        the Drizzle schema
+migrations/    SQL migrations
+e2e/           Playwright tests
+scripts/       command-line tools
+private/       real financial data, ignored by git
+```
+
+## Tests and checks
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | Lints the code. |
+| `npm run typecheck` | Generates the Worker's types from `cloudflare.config.ts`, then type-checks everything. |
+| `npm test` | Runs the unit tests in Node, the component tests in Chrome, and the API tests in workerd with a local D1. |
+| `npm run build` | Builds the front end and the Worker into `.cloudflare/output`. |
+| `npm run check:size` | Checks the built Worker against the free plan's size limit. Run it after a build. |
+| `npm run test:e2e` | Runs the end-to-end tests in Chrome, on new local databases of their own. Add file names to run only those: `npm run test:e2e -- register.spec.ts`. One run at a time: a second waits for the first. |
+| `npm run ynab:check` | Imports and updates the real YNAB plans saved in `private/`, in a throwaway local database, and checks every figure against YNAB's. |
+| `npm run plaid:sandbox` | Runs the Plaid scenarios against Plaid's real Sandbox, with the keys in `.dev.vars` (about three minutes). |
+| `npm run backup:restore` | Lists the backups in R2, or restores one into a new local database: `-- <backup> --key <private key file>`. Add `--local` for backups made by the dev server, with **Back up now** in Settings. |
+| `npm run backup:upload` | Loads a restored backup into a new database on Cloudflare, over several days on the free plan: `-- <backup>`. See [Restoring](backups.md#restoring). |
+
+[CI](../.github/workflows/ci.yml) runs the first six on every push and pull request. It doesn't deploy.
+
+### When to run what
+
+- **While working:** the tests for what you're changing, such as `npx vitest run --project unit src/client/settle` or `npm run test:e2e -- settling.spec.ts`.
+- **Before committing:** `npm run lint`, `npm run typecheck`, `npm test`, and the end-to-end specs for the screens the change affects. Add `npm run build` and `npm run check:size` when dependencies, the build's settings or the Worker's imports change.
+- **When the YNAB import, following YNAB or the budget engine changes:** `npm run ynab:check` too, if you have plans in `private/`. `npm test` and CI don't run it.
+- **All the end-to-end tests:** only when a change can reach most screens, such as the shared controls in `src/client/ui`, routing, data loading, the test fixtures or a dependency update. CI runs them all on every push.
+
+### When to add an end-to-end test
+
+Add one only when a failure would lose or misstate money, block something done every day, or bring back a bug that really happened, and a unit, component or API test can't catch it. Layout, wording and decoration don't need one. Adding a step to a test that's already there is often enough.
+
+## Database changes
+
+1. Change [`src/db/schema.ts`](../src/db/schema.ts).
+2. Run `npm run db:generate` to write the migration. Rename the file, and its tag in `migrations/meta/_journal.json`, to something readable.
+3. Run `npm run db:migrate:local`.
+
+A migration reaches production before the new Worker does, so it has to work with the previous version too: add columns first and remove them in a later release.
+
+- **Renamed columns:** `db:generate` asks about them, so run it in a terminal. If you write the SQL by hand instead, run `db:generate` again afterwards and check that it finds no changes.
+- **Rebuilding a table that other rows point at,** such as `categories`, fails when the migration commits, even with `defer_foreign_keys`. In the migration, first move the rows that point at it into plain copies without foreign keys, then put them back after the rebuild.
+- **Try a risky migration on a copy first.** Stop the dev server, copy the local database out of `.cloudflare/state/v3/d1/`, and run the SQL on the copy with `sqlite3`.
+- **Changing how totals are worked out** (in a migration or the budget engine) leaves the stored totals out of date. The same release must make `npm run deploy` work them out again, on the computer it runs on and only when they're out of date. Nothing does that yet, because no change has needed it. Don't leave it to a request to the Worker: Cloudflare's free plan allows 10 ms of CPU time, too little to count on for a long history.
+- **Fixing local data:** `cf d1 query --local` doesn't work, so use a development route (`src/worker/routes/dev.ts`).

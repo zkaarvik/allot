@@ -1,0 +1,15 @@
+{
+  // Build and tool configuration that runs in Node.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Only what changed is checked again. Without this, every run checks everything.
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuild/node.tsbuildinfo",
+    "lib": ["ES2024"],
+    "types": ["node"],
+    // Scripts run in Node as they are, which needs the extension on an import.
+    "allowImportingTsExtensions": true
+  },
+  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "drizzle.config.ts", "eslint.config.js", "scripts/**/*.ts", "e2e/**/*.ts"]
+}

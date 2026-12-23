@@ -1,0 +1,241 @@
+/**
+ * Server data for one plan (technical design §14): queries keyed by plan and month, and the writes
+ * the plan screen makes, with optimistic updates so an amount changes the moment it's typed.
+ */
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { InferResponseType } from "hono/client";
+import { useEffect } from "react";
+import { fundedShare } from "../../domain/budget";
+import { type Cents, cents } from "../../domain/money";
+import { addMonths, type Month } from "../../domain/months";
+import { api, ApiError, call, SERVER_STOPPED } from "./api";
+import { refreshPlan, type RegisterTouch } from "./refreshPlan";
+import { showToast } from "./toast";
+import { announceChange, type ChangeMade, forgetChange } from "./undoKey";
+
+export const planApi = api.plans[":planId"];
+
+export type MonthView = InferResponseType<(typeof planApi.months)[":month"]["$get"], 200>;
+export type MonthCategory = MonthView["groups"][number]["categories"][number];
+export type AccountSummary = InferResponseType<typeof planApi.accounts.$get, 200>["accounts"][number];
+
+export const planKeys = {
+  all: (planId: string) => ["plan", planId] as const,
+  month: (planId: string, month: Month) => ["plan", planId, "month", month] as const,
+  accounts: (planId: string) => ["plan", planId, "accounts"] as const,
+};
+
+/** Whether a card has something to pay. It's marked, but not in red: owing on a card is ordinary. A loan's debt isn't marked, since it's paid down over years. */
+export const owesOnCard = (account: Pick<AccountSummary, "kind" | "balance" | "closed">) => account.kind === "credit_card" && account.balance < 0 && !account.closed;
+
+export const monthQuery = (planId: string, month: Month) =>
+  queryOptions({
+    queryKey: planKeys.month(planId, month),
+    queryFn: () => call(planApi.months[":month"].$get({ param: { planId, month } })),
+  });
+
+/** How long the open month is left alone before the ones beside it load, so going through months quickly loads only those opened. */
+const BESIDE_AFTER_MS = 300;
+
+/**
+ * Loads the months before and after the open one, so the arrows open them without a wait. `readAt` is when the
+ * open month was last read, or null while it's loading or can't be. A write reads it again, and makes the others
+ * out of date, so they load again too; ones that are still fresh aren't asked for.
+ */
+export function useMonthsBeside(planId: string, month: Month, readAt: number | null) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (readAt === null) return;
+    const timer = setTimeout(() => {
+      for (const step of [-1, 1]) void queryClient.prefetchQuery(monthQuery(planId, addMonths(month, step)));
+    }, BESIDE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [queryClient, planId, month, readAt]);
+}
+
+export const accountsQuery = (planId: string) =>
+  queryOptions({
+    queryKey: planKeys.accounts(planId),
+    queryFn: () => call(planApi.accounts.$get({ param: { planId } })),
+  });
+
+/**
+ * Each write gets its own key when it starts, and keeps the key across retries, so a retry after a
+ * lost response can't write twice (technical design §8).
+ */
+export type Keyed<T> = T & { key: string };
+export const withKey = <T,>(input: T): Keyed<T> => ({ ...input, key: crypto.randomUUID() });
+export const keyHeader = (key: string) => ({ headers: { "Idempotency-Key": key } });
+
+/**
+ * Retry a write only when the request may not have reached the server, or the server stopped. After a dropped
+ * connection the next try is refused as "offline" while it's checked, and the one after goes through if it's back.
+ * A write that was offline from the start isn't retried: it's refused at once, never sent later.
+ */
+export const retryWrite = (failures: number, error: Error) =>
+  error instanceof ApiError && (error.code === "network" || error.code === SERVER_STOPPED || (error.code === "offline" && failures > 0)) && failures < 2;
+
+/** The month view with one category's assigned amount changed by `delta`, as the server will work it out. */
+export function withAssigned(view: MonthView, categoryId: string, delta: number): MonthView {
+  if (delta === 0) return view;
+  return {
+    ...view,
+    waiting: cents(view.waiting - delta),
+    assigned: cents(view.assigned + delta),
+    groups: view.groups.map((g) => ({
+      ...g,
+      categories: g.categories.map((c) => {
+        if (c.id !== categoryId) return c;
+        const next = { ...c, assigned: cents(c.assigned + delta), available: cents(c.available + delta) };
+        return { ...next, funded: fundedShare(next) };
+      }),
+    })),
+  };
+}
+
+function useOptimisticMonth(planId: string, month: Month) {
+  const queryClient = useQueryClient();
+  const key = planKeys.month(planId, month);
+  return {
+    async apply(change: (view: MonthView) => MonthView) {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<MonthView>(key);
+      if (previous) queryClient.setQueryData<MonthView>(key, change(previous));
+      return { previous };
+    },
+    restore(context: { previous?: MonthView } | undefined) {
+      if (context?.previous) queryClient.setQueryData(key, context.previous);
+    },
+    /** Later months and account balances may change too, so refresh everything for the plan. */
+    settle: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+  };
+}
+
+export type Written = ChangeMade & { register?: RegisterTouch | null | undefined };
+
+/** After a write: remembers it for Ctrl-Z and says it (`announceChange`). After a failure: the error, in a toast. */
+function announce(planId: string, undo: (activityId: string) => void) {
+  return {
+    onSuccess: (result: Written) => announceChange(planId, result, undo),
+    onError: (error: Error) => showToast({ message: error.message, tone: "error" }),
+  };
+}
+
+const REFUSED_UNDOS = new Set(["undo_conflict", "already_undone", "not_undoable", "activity_not_found"]);
+
+export function useUndo(planId: string) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: ({ activityId, key }: Keyed<{ activityId: string }>) =>
+      call(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, keyHeader(key))),
+    retry: retryWrite,
+    onSuccess: (result, { activityId }) => {
+      forgetChange(planId, activityId);
+      showToast({ message: result.summary });
+    },
+    onError: (error, { activityId }) => {
+      // Refused for good, so Ctrl-Z goes on to the one before. Otherwise it can be tried again.
+      if (error instanceof ApiError && REFUSED_UNDOS.has(error.code)) forgetChange(planId, activityId);
+      showToast({ message: error.message, tone: "error" });
+    },
+    onSettled: (result) => {
+      // Undoing a merge puts its shared category matches back.
+      void queryClient.invalidateQueries({ queryKey: ["sharing"] });
+      return refreshPlan(queryClient, planId, result);
+    },
+  });
+  return (activityId: string) => mutation.mutate(withKey({ activityId }));
+}
+
+/** `delta` is the change from the current assigned amount, for the optimistic update. */
+export type AssignInput = { categoryId: string; amount: Cents; delta: number };
+export type MoveInput = { fromCategoryId: string; toCategoryId: string; amount: Cents };
+
+/** Sets a category's assigned amount for the month. */
+export function useAssign(planId: string, month: Month) {
+  const optimistic = useOptimisticMonth(planId, month);
+  const undo = useUndo(planId);
+  const messages = announce(planId, undo);
+  const mutation = useMutation({
+    mutationFn: ({ categoryId, amount, key }: Keyed<AssignInput>) =>
+      call(planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId, month, categoryId }, json: { amount } }, keyHeader(key))),
+    onMutate: ({ categoryId, delta }) => optimistic.apply((view) => withAssigned(view, categoryId, delta)),
+    onError: (error, _vars, context) => {
+      optimistic.restore(context);
+      messages.onError(error);
+    },
+    onSuccess: messages.onSuccess,
+    onSettled: optimistic.settle,
+    retry: retryWrite,
+  });
+  return (input: AssignInput) => mutation.mutate(withKey(input));
+}
+
+/** Moves money between two categories in the month. Covering overspending is a move. */
+export function useMove(planId: string, month: Month) {
+  const optimistic = useOptimisticMonth(planId, month);
+  const undo = useUndo(planId);
+  const messages = announce(planId, undo);
+  const mutation = useMutation({
+    mutationFn: ({ key, ...input }: Keyed<MoveInput>) =>
+      call(planApi.months[":month"].moves.$post({ param: { planId, month }, json: input }, keyHeader(key))),
+    onMutate: ({ fromCategoryId, toCategoryId, amount }) =>
+      optimistic.apply((view) => withAssigned(withAssigned(view, fromCategoryId, -amount), toCategoryId, amount)),
+    onError: (error, _vars, context) => {
+      optimistic.restore(context);
+      messages.onError(error);
+    },
+    onSuccess: messages.onSuccess,
+    onSettled: optimistic.settle,
+    retry: retryWrite,
+  });
+  return (input: MoveInput) => mutation.mutate(withKey(input));
+}
+
+/** Adds a category group, or a category to a group. Undo is offered like any other change. */
+export function useCreate(planId: string) {
+  const queryClient = useQueryClient();
+  const undo = useUndo(planId);
+  const messages = announce(planId, undo);
+  const options = {
+    retry: retryWrite,
+    onSuccess: messages.onSuccess,
+    onError: messages.onError,
+    onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+  };
+  const group = useMutation({
+    mutationFn: ({ key, name }: Keyed<{ name: string }>) => call(planApi.groups.$post({ param: { planId }, json: { name } }, keyHeader(key))),
+    ...options,
+  });
+  const category = useMutation({
+    mutationFn: ({ key, ...json }: Keyed<{ groupId: string; name: string }>) =>
+      call(planApi.categories.$post({ param: { planId }, json }, keyHeader(key))),
+    ...options,
+  });
+  return {
+    group: (name: string) => group.mutateAsync(withKey({ name })),
+    category: (groupId: string, name: string) => category.mutateAsync(withKey({ groupId, name })),
+  };
+}
+
+/**
+ * A write from a menu or dialog. The promise resolves with the result, or rejects so a dialog can
+ * show the problem in place; with `toastErrors` the problem shows in the toast instead.
+ */
+export function usePlanWrite<I, R extends Written>(planId: string, send: (input: I, key: string) => Promise<R>, { toastErrors = false } = {}) {
+  const queryClient = useQueryClient();
+  const undo = useUndo(planId);
+  const mutation = useMutation({
+    mutationFn: ({ input, key }: Keyed<{ input: I }>) => send(input, key),
+    retry: retryWrite,
+    onSuccess: (result: R) => announceChange(planId, result, undo),
+    onError: (error: Error) => {
+      if (toastErrors) showToast({ message: error.message, tone: "error" });
+    },
+    onSettled: (result: R | undefined) => refreshPlan(queryClient, planId, result),
+  });
+  return {
+    run: (input: I) => mutation.mutateAsync(withKey({ input })),
+    pending: mutation.isPending,
+  };
+}

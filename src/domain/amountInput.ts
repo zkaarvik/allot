@@ -1,0 +1,80 @@
+/**
+ * Reads an amount typed into a money field (product plan §5.1: fields accept maths).
+ *
+ * - "250", "$1,250.50", "−12" set the amount.
+ * - A leading operator works on the current amount: "+50" adds $50, "-20" takes off $20, "*2" doubles
+ *   it, "/2" halves it.
+ * - Expressions: "120 - 15.50", "3 * 40 + 10", with brackets.
+ *
+ * Returns whole minor units of `currency` (cents for CAD, yen for JPY), rounded half away from zero, or
+ * null when the text isn't an amount. A plain parser, never `eval`.
+ */
+import { type Cents, type CurrencyCode, amountText, fromDecimal } from "./money";
+
+export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
+  // "2 3" is a typo, not 23.
+  if (/[\d.]\s+[\d.]/.test(text)) return null;
+  const source = text.replace(/[\s,\p{Sc}]/gu, "").replace(/[−–]/g, "-").replace(/×/g, "*").replace(/÷/g, "/");
+  if (source === "") return null;
+
+  // A leading +, * or / changes the current amount. A leading "-" takes off the current amount too,
+  // except in a field holding $0.00, where "-20" means −$20.00.
+  const relative = /^[+*/]/.test(source) || (/^-/.test(source) && current !== 0);
+  const tokens = tokenize(relative ? `${amountText(current, currency)}${source}` : source);
+  if (!tokens) return null;
+
+  let index = 0;
+  const peek = () => tokens[index];
+  const take = () => tokens[index++];
+
+  function expression(): number | null {
+    let value = term();
+    while (value !== null && (peek() === "+" || peek() === "-")) {
+      const op = take();
+      const right = term();
+      if (right === null) return null;
+      value = op === "+" ? value + right : value - right;
+    }
+    return value;
+  }
+  function term(): number | null {
+    let value = factor();
+    while (value !== null && (peek() === "*" || peek() === "/")) {
+      const op = take();
+      const right = factor();
+      if (right === null) return null;
+      if (op === "/" && right === 0) return null;
+      value = op === "*" ? value * right : value / right;
+    }
+    return value;
+  }
+  function factor(): number | null {
+    const token = take();
+    if (token === "-") {
+      const inner = factor();
+      return inner === null ? null : -inner;
+    }
+    if (token === "(") {
+      const inner = expression();
+      return take() === ")" ? inner : null;
+    }
+    return typeof token === "number" ? token : null;
+  }
+
+  const result = expression();
+  if (result === null || index !== tokens.length || !Number.isFinite(result)) return null;
+  return fromDecimal(result, currency);
+}
+
+type Token = number | "+" | "-" | "*" | "/" | "(" | ")";
+
+function tokenize(source: string): Token[] | null {
+  const tokens: Token[] = [];
+  const pattern = /(\d+\.?\d*|\.\d+)|([+\-*/()])/y;
+  while (pattern.lastIndex < source.length) {
+    const match = pattern.exec(source);
+    if (!match) return null;
+    tokens.push(match[1] !== undefined ? Number(match[1]) : (match[2] as Token));
+  }
+  return tokens;
+}

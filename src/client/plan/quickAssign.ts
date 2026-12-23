@@ -1,0 +1,35 @@
+/** Quick-assign amounts and monthly targets (product plan §5.1), worked out from the month view. */
+import { type Cents, cents } from "../../domain/money";
+import type { MonthCategory } from "../lib/plan";
+
+export interface QuickAssign {
+  id: "last-assigned" | "last-spent" | "average-spent" | "target" | "zero";
+  label: string;
+  amount: Cents;
+}
+
+/** What a category's assigned amount could be set to. The details show which one it is already. */
+export function quickAssignOptions(category: MonthCategory): QuickAssign[] {
+  const options: QuickAssign[] = [
+    { id: "last-assigned", label: "Assigned last month", amount: cents(category.lastAssigned) },
+    { id: "last-spent", label: "Spent last month", amount: cents(category.lastSpent) },
+    { id: "average-spent", label: "3-month average", amount: cents(category.averageSpent) },
+  ];
+  if (category.monthlyTarget !== null) options.push({ id: "target", label: "Monthly target", amount: cents(category.monthlyTarget) });
+  // Enough to bring Available to $0.00: more for an overspent category, less for one with money left.
+  const toZero = category.assigned - category.available;
+  if (category.available !== 0 && toZero >= 0) {
+    options.push({ id: "zero", label: "Bring Available to zero", amount: cents(toZero) });
+  }
+  return options;
+}
+
+/** The categories assigned less than their target, with the amount that reaches it, and the total more needed. */
+export function targetShortfall(categories: MonthCategory[]) {
+  const below = categories.filter((c) => c.monthlyTarget !== null && c.assigned < c.monthlyTarget);
+  return {
+    amounts: below.map((c) => ({ categoryId: c.id, amount: cents(c.monthlyTarget as number) })),
+    total: cents(below.reduce((sum, c) => sum + ((c.monthlyTarget as number) - c.assigned), 0)),
+    count: below.length,
+  };
+}

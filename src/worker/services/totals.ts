@@ -1,0 +1,466 @@
+/**
+ * Keeps the stored monthly totals and account balances right after a change (technical design §6.2).
+ *
+ * The change hasn't been written yet: it goes in the same atomic batch as the totals. So this reads the
+ * stored data, applies the change in memory, runs the engine from the earliest month the change touches, for
+ * the categories it touches, and returns statements for only the rows whose values differ.
+ */
+import { and, asc, eq, getTableColumns, gte, isNotNull, isNull, max, min, not, or, type SQL, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import {
+  type BudgetState,
+  type EngineAccount,
+  type EngineAssignment,
+  type EngineCategory,
+  type EngineLine,
+  isEmptyMonth,
+  monthBefore,
+  type PlanData,
+  type PlanMonth,
+  rebuild,
+  recalculateFrom,
+} from "../../domain/budget";
+import { cents } from "../../domain/money";
+import { addMonths, laterMonth, type Month, monthOf } from "../../domain/months";
+import * as s from "../../db/schema";
+import { among } from "../chunks";
+import type { Db } from "../env";
+import { changedRows, type RowChange } from "./changes";
+
+/** Rows per multi-row upsert, within D1's 100 bound values per statement. */
+const ACCOUNT_ROWS_PER_STATEMENT = 25;
+
+/** Whether two versions of a row differ in any of these. A row that's added or removed always does. */
+const differ = <T>(before: T | null, after: T | null, facts: (row: T) => unknown[]) =>
+  !before || !after || facts(before).some((fact, i) => fact !== facts(after)[i]);
+
+/**
+ * The earliest month a change set affects, or "all" when it changes how the engine sees accounts or
+ * categories (which needs a rebuild). Null when it doesn't affect any totals: a payee, a memo, or a cleared
+ * mark. An account or category that's removed has no lines or assignments but those removed with it.
+ */
+export function earliestMonth(changes: readonly RowChange[]): Month | "all" | null {
+  let earliest: Month | null = null;
+  const consider = (month: Month) => {
+    if (earliest === null || month < earliest) earliest = month;
+  };
+  for (const change of changes) {
+    switch (change.table) {
+      case "transactions":
+        if (differ(change.before, change.after, (t) => [t.accountId, t.date, t.transferTransactionId === null, t.deletedAt === null])) {
+          for (const row of [change.before, change.after]) if (row) consider(monthOf(row.date));
+        }
+        break;
+      case "transaction_lines":
+        if (differ(change.before, change.after, (l) => [l.categoryId, l.month, l.amount])) {
+          for (const row of [change.before, change.after]) if (row) consider(row.month);
+        }
+        break;
+      case "assignments":
+        for (const row of [change.before, change.after]) if (row) consider(row.month);
+        break;
+      case "accounts":
+        if (change.before && change.after && change.before.onBudget !== change.after.onBudget) return "all";
+        break;
+      case "categories":
+        if (change.before && change.after && change.before.role !== change.after.role) return "all";
+        break;
+      default:
+        break;
+    }
+  }
+  return earliest;
+}
+
+interface TransactionFacts {
+  accountId: string;
+  isTransfer: boolean;
+  deleted: boolean;
+}
+
+/** Statements that bring the stored totals in line with the plan after `changes`. They go after the changes' own. */
+export async function totalsStatements(
+  db: Db,
+  planId: string,
+  changes: readonly RowChange[],
+  currentMonth: Month,
+  options: { rebuild?: boolean } = {},
+): Promise<BatchItem<"sqlite">[]> {
+  const accounts = options.rebuild ? ((await accountTotalsDiffer(db, planId)) ? [accountTotalsStatement(db, planId)] : []) : accountChangeStatements(db, changes);
+  return [...accounts, ...(await monthStatements(db, planId, changes, currentMonth, options))];
+}
+
+/** What a transaction adds to its account's stored figures. */
+function accountFigures(row: s.Transaction | null) {
+  if (!row || row.deletedAt !== null) return { balance: 0, clearedBalance: 0, toApprove: 0 };
+  return { balance: row.amount, clearedBalance: row.cleared === "uncleared" ? 0 : row.amount, toApprove: row.needsReview ? 1 : 0 };
+}
+
+/**
+ * Adds the difference the changed transactions make to their accounts, so no other transaction is read. A
+ * reconciliation marks its transactions outside the change set: they were cleared already, so nothing here changes.
+ */
+function accountChangeStatements(db: Db, changes: readonly RowChange[]): BatchItem<"sqlite">[] {
+  const gone = new Set(changes.flatMap((c) => (c.table === "accounts" && c.before && !c.after ? [c.before.id] : [])));
+  const differences = new Map<string, { balance: number; clearedBalance: number; toApprove: number }>();
+  const add = (row: s.Transaction | null, sign: 1 | -1) => {
+    // A removed account's totals go with it.
+    if (!row || gone.has(row.accountId)) return;
+    const total = differences.get(row.accountId) ?? { balance: 0, clearedBalance: 0, toApprove: 0 };
+    const own = accountFigures(row);
+    for (const k of ACCOUNT_VALUES) total[k] += sign * own[k];
+    differences.set(row.accountId, total);
+  };
+  for (const change of changes) {
+    if (change.table !== "transactions") continue;
+    add(change.before, -1);
+    add(change.after, 1);
+  }
+  const rows = [...differences].filter(([, d]) => ACCOUNT_VALUES.some((k) => d[k] !== 0)).map(([accountId, d]) => ({ accountId, ...d }));
+  const statements: BatchItem<"sqlite">[] = [];
+  for (let i = 0; i < rows.length; i += ACCOUNT_ROWS_PER_STATEMENT) {
+    statements.push(
+      db
+        .insert(s.accountTotals)
+        .values(rows.slice(i, i + ACCOUNT_ROWS_PER_STATEMENT))
+        .onConflictDoUpdate({
+          target: s.accountTotals.accountId,
+          set: Object.fromEntries(ACCOUNT_VALUES.map((k) => [k, sql`${s.accountTotals[k]} + ${sql.raw(`excluded.${s.accountTotals[k].name}`)}`])),
+        }),
+    );
+  }
+  return statements;
+}
+
+/** Every account's figures, added up from its transactions. */
+const accountsAddedUp = (planId: string) => sql`
+  SELECT a.id AS account_id, coalesce(sum(t.amount), 0) AS balance,
+    coalesce(sum(CASE WHEN t.cleared <> 'uncleared' THEN t.amount END), 0) AS cleared_balance, coalesce(sum(t.needs_review), 0) AS to_approve
+  FROM accounts a LEFT JOIN transactions t ON t.account_id = a.id AND t.deleted_at IS NULL
+  WHERE a.plan_id = ${planId} GROUP BY a.id`;
+
+/** Whether any account's stored figures aren't what its transactions add up to. */
+async function accountTotalsDiffer(db: Db, planId: string): Promise<boolean> {
+  const found = await db.all(sql`
+    SELECT 1 FROM (${accountsAddedUp(planId)}) r LEFT JOIN account_totals o ON o.account_id = r.account_id
+    WHERE r.balance <> coalesce(o.balance, 0) OR r.cleared_balance <> coalesce(o.cleared_balance, 0) OR r.to_approve <> coalesce(o.to_approve, 0) LIMIT 1`);
+  return found.length > 0;
+}
+
+/** Stores every account's figures again from its transactions, writing only those that differ: for imports, which store thousands at once. */
+export function accountTotalsStatement(db: Db, planId: string): BatchItem<"sqlite"> {
+  return db
+    .insert(s.accountTotals)
+    .select(sql`SELECT * FROM (${accountsAddedUp(planId)}) WHERE true`)
+    .onConflictDoUpdate({
+      target: s.accountTotals.accountId,
+      set: Object.fromEntries(ACCOUNT_VALUES.map((k) => [k, sql.raw(`excluded.${s.accountTotals[k].name}`)])),
+      setWhere: sql.raw(ACCOUNT_VALUES.map((k) => `account_totals.${s.accountTotals[k].name} <> excluded.${s.accountTotals[k].name}`).join(" OR ")),
+    });
+}
+
+async function monthStatements(
+  db: Db,
+  planId: string,
+  changes: readonly RowChange[],
+  currentMonth: Month,
+  options: { rebuild?: boolean },
+): Promise<BatchItem<"sqlite">[]> {
+  const touched = options.rebuild ? "all" : earliestMonth(changes);
+  if (touched === null) return [];
+
+  const [range] = await db
+    .select({ first: min(s.planMonths.month), last: max(s.planMonths.month) })
+    .from(s.planMonths)
+    .where(eq(s.planMonths.planId, planId));
+  const storedFirst = range?.first ?? null;
+  const storedLast = range?.last ?? null;
+  const through = storedLast ? laterMonth(currentMonth, storedLast) : currentMonth;
+
+  const changed = await loadChanged(db, planId, changes);
+  if (touched === "all" || storedFirst === null || storedLast === null || touched < storedFirst) {
+    const data = await loadPlanData(db, planId, changed, null, null);
+    return diffStatements(db, planId, rebuild(data, through, storedFirst ?? undefined), null, null);
+  }
+
+  // Start no later than the month after the last stored one, so the engine always has the month before.
+  const from = touched < addMonths(storedLast, 1) ? touched : addMonths(storedLast, 1);
+  const before = monthBefore(from);
+
+  // A category's months depend on no other's, so only the ones the change touches are worked out: on Cloudflare's
+  // free plan a request has 10 ms of CPU time, too little for every category since a month years ago. A month
+  // that isn't stored yet needs every category, to carry its money into it.
+  const last = [...changed.lines, ...changed.assignments.values()].reduce((m, x) => laterMonth(m, x.month), through);
+  const only = last === storedLast ? [...changed.touchedCategories] : null;
+
+  const [data, previous, [planMonth], others] = await Promise.all([
+    loadPlanData(db, planId, changed, from, only),
+    db
+      .select({ categoryId: s.categoryMonths.categoryId, available: s.categoryMonths.available })
+      .from(s.categoryMonths)
+      .where(and(eq(s.categoryMonths.planId, planId), eq(s.categoryMonths.month, before), only ? among(s.categoryMonths.categoryId, only) : undefined)),
+    db
+      .select({ fundsToDate: s.planMonths.fundsToDate, uncategorisedAvailable: s.planMonths.uncategorisedAvailable })
+      .from(s.planMonths)
+      .where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, before))),
+    only
+      ? db
+          .select({ month: s.categoryMonths.month, assigned: sql<number>`sum(${s.categoryMonths.assigned})`, overspent: sql<number>`sum(${s.categoryMonths.overspent})` })
+          .from(s.categoryMonths)
+          .where(and(eq(s.categoryMonths.planId, planId), gte(s.categoryMonths.month, before), not(among(s.categoryMonths.categoryId, only))))
+          .groupBy(s.categoryMonths.month)
+      : [],
+  ]);
+  const state = recalculateFrom(
+    data,
+    from,
+    through,
+    {
+      categoryMonths: previous.map((r) => ({ ...r, available: cents(r.available) })),
+      planMonth: planMonth ? { fundsToDate: cents(planMonth.fundsToDate), uncategorisedAvailable: cents(planMonth.uncategorisedAvailable) } : null,
+    },
+    others.map((o) => ({ month: o.month, assigned: cents(o.assigned), overspent: cents(o.overspent) })),
+  );
+  return diffStatements(db, planId, state, from, only);
+}
+
+interface Changed {
+  /** Every account and category of the plan, with the change applied. */
+  accounts: Map<string, EngineAccount>;
+  categories: Map<string, EngineCategory>;
+  /** The transactions the change touches, and every line they'll have. */
+  transactionIds: string[];
+  lines: EngineLine[];
+  /** The assignments the change touches, as they'll be: $0 for one it removes. */
+  assignments: Map<string, EngineAssignment>;
+  /** The categories whose months the change can alter: where its lines and assignments were, and where they'll be. */
+  touchedCategories: Set<string>;
+}
+
+/** The plan's accounts and categories, and everything the change touches, with the change applied. */
+async function loadChanged(db: Db, planId: string, changes: readonly RowChange[]): Promise<Changed> {
+  const transactionChanges = changedRows(changes, "transactions");
+  const lineChanges = changedRows(changes, "transaction_lines");
+  const transactionIds = new Set(transactionChanges.keys());
+  for (const change of changes) {
+    if (change.table === "transaction_lines") for (const row of [change.before, change.after]) if (row) transactionIds.add(row.transactionId);
+  }
+  const ids = [...transactionIds];
+
+  const [storedAccounts, storedCategories, storedLines] = await Promise.all([
+    db.select({ id: s.accounts.id, onBudget: s.accounts.onBudget }).from(s.accounts).where(eq(s.accounts.planId, planId)),
+    db.select({ id: s.categories.id, role: s.categories.role }).from(s.categories).where(eq(s.categories.planId, planId)),
+    ids.length === 0
+      ? []
+      : db
+          .select({
+            id: s.transactionLines.id,
+            transactionId: s.transactionLines.transactionId,
+            categoryId: s.transactionLines.categoryId,
+            amount: s.transactionLines.amount,
+            month: s.transactionLines.month,
+            accountId: s.transactions.accountId,
+            isTransfer: sql<number>`${s.transactions.transferTransactionId} IS NOT NULL`,
+            deleted: sql<number>`${s.transactions.deletedAt} IS NOT NULL`,
+          })
+          .from(s.transactionLines)
+          .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+          .where(among(s.transactionLines.transactionId, ids)),
+  ]);
+
+  const accounts = new Map<string, EngineAccount>(storedAccounts.map((a) => [a.id, a]));
+  for (const [id, row] of changedRows(changes, "accounts")) {
+    if (row) accounts.set(id, row);
+    else accounts.delete(id);
+  }
+  const categories = new Map<string, EngineCategory>(storedCategories.map((c) => [c.id, c]));
+  for (const [id, row] of changedRows(changes, "categories")) {
+    if (row) categories.set(id, row);
+    else categories.delete(id);
+  }
+
+  // A line can change on its own (a category's history moving elsewhere): its transaction is then as stored.
+  const facts = new Map<string, TransactionFacts | null>();
+  for (const l of storedLines) facts.set(l.transactionId, { accountId: l.accountId, isTransfer: Boolean(l.isTransfer), deleted: Boolean(l.deleted) });
+  for (const [id, row] of transactionChanges) {
+    facts.set(id, row && { accountId: row.accountId, isTransfer: row.transferTransactionId !== null, deleted: row.deletedAt !== null });
+  }
+
+  const lines: EngineLine[] = [];
+  for (const line of [...storedLines.filter((l) => !lineChanges.has(l.id)), ...lineChanges.values()]) {
+    if (!line) continue;
+    const transaction = facts.get(line.transactionId);
+    if (transaction === undefined) throw new Error(`A change to a line of transaction ${line.transactionId} must include the transaction's row.`);
+    if (!transaction || transaction.deleted) continue;
+    if (!accounts.has(transaction.accountId)) throw new Error(`Transaction in unknown account ${transaction.accountId}.`);
+    lines.push({
+      transactionId: line.transactionId,
+      accountId: transaction.accountId,
+      categoryId: line.categoryId,
+      month: line.month,
+      amount: cents(line.amount),
+      isTransfer: transaction.isTransfer,
+    });
+  }
+
+  const assignments = new Map<string, EngineAssignment>();
+  const touchedCategories = new Set(changedRows(changes, "categories").keys());
+  const touch = (row: { categoryId: string | null } | null) => {
+    if (row?.categoryId) touchedCategories.add(row.categoryId);
+  };
+  storedLines.forEach(touch);
+  for (const change of changes) {
+    if (change.table === "transaction_lines" || change.table === "assignments") [change.before, change.after].forEach(touch);
+    if (change.table !== "assignments") continue;
+    const row = (change.after ?? change.before)!;
+    assignments.set(assignmentKey(row), { categoryId: row.categoryId, month: row.month, amount: cents(change.after?.amount ?? 0) });
+  }
+  return { accounts, categories, transactionIds: ids, lines, assignments, touchedCategories };
+}
+
+const assignmentKey = (a: { month: string; categoryId: string }) => `${a.month}|${a.categoryId}`;
+
+/**
+ * What the engine needs from a month on (or from the start), for these categories (or all), with the change
+ * applied. D1 adds up the lines the change doesn't touch: its time doesn't count as the Worker's.
+ */
+async function loadPlanData(db: Db, planId: string, changed: Changed, from: Month | null, only: readonly string[] | null): Promise<PlanData> {
+  const { accounts, categories, assignments, transactionIds } = changed;
+  const income = [...categories.values()].filter((c) => c.role === "income").map((c) => c.id);
+  const onBudget = [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id);
+  const l = s.transactionLines;
+  const tx = s.transactions;
+  const sumsOf = (which: SQL | undefined) =>
+    db
+      .select({ categoryId: l.categoryId, month: l.month, amount: sql<number>`sum(${l.amount})`, transactions: sql<number>`count(DISTINCT ${l.transactionId})` })
+      .from(l)
+      .innerJoin(tx, eq(tx.id, l.transactionId))
+      .where(
+        and(
+          eq(l.planId, planId),
+          from === null ? undefined : gte(l.month, from),
+          which,
+          not(among(l.transactionId, transactionIds)),
+          isNull(tx.deletedAt),
+          among(tx.accountId, onBudget),
+          or(isNotNull(l.categoryId), isNull(tx.transferTransactionId)),
+        ),
+      )
+      .groupBy(l.categoryId, l.month);
+  const [sums, uncategorised, stored] = await Promise.all([
+    // Income and lines that need a category belong to the plan's own months, so they're always read. The two are
+    // asked for apart: joined with OR, SQLite reads every category's lines.
+    sumsOf(only ? among(l.categoryId, [...only, ...income]) : undefined),
+    only ? sumsOf(isNull(l.categoryId)) : [],
+    db
+      .select({ categoryId: s.assignments.categoryId, month: s.assignments.month, amount: s.assignments.amount })
+      .from(s.assignments)
+      .where(and(eq(s.assignments.planId, planId), from === null ? undefined : gte(s.assignments.month, from), only ? among(s.assignments.categoryId, only) : undefined)),
+  ]);
+
+  const inRange = (x: { month: Month }) => from === null || x.month >= from;
+  const wanted = only && new Set([...only, ...income]);
+  return {
+    accounts: [...accounts.values()],
+    categories: [...categories.values()].filter((c) => !wanted || wanted.has(c.id)),
+    lines: changed.lines.filter(inRange),
+    sums: [...sums, ...uncategorised].map((r) => ({ ...r, amount: cents(r.amount) })),
+    assignments: [
+      ...stored.filter((a) => !assignments.has(assignmentKey(a))).map((a) => ({ ...a, amount: cents(a.amount) })),
+      ...[...assignments.values()].filter((a) => a.amount !== 0 && inRange(a)),
+    ],
+  };
+}
+
+/** The columns of each stored table that are worked out. */
+const ACCOUNT_VALUES = ["balance", "clearedBalance", "toApprove"] as const;
+const CATEGORY_VALUES = ["assigned", "activity", "available", "overspent"] as const;
+const PLAN_VALUES = ["income", "uncategorised", "uncategorisedAvailable", "uncategorisedCount", "assigned", "overspentIn", "fundsToDate"] as const;
+
+/** Rows to insert, every column given, as one JSON value: far less work for the Worker than a bound value for each. */
+function rowsOf<T extends SQLiteTable>(table: T, rows: T["$inferInsert"][]) {
+  const names = Object.keys(getTableColumns(table));
+  const json = JSON.stringify(rows.map((row) => names.map((n) => (row as Record<string, unknown>)[n])));
+  return sql`SELECT ${sql.raw(names.map((_, i) => `value ->> ${i}`).join(", "))} FROM json_each(${json}) WHERE true`;
+}
+
+/** Statements for the rows that differ from what's stored, from a month on (or all), for these categories (or all). */
+async function diffStatements(db: Db, planId: string, state: BudgetState, from: Month | null, only: readonly string[] | null) {
+  const categoryWhere = and(
+    eq(s.categoryMonths.planId, planId),
+    from === null ? undefined : gte(s.categoryMonths.month, from),
+    only ? among(s.categoryMonths.categoryId, only) : undefined,
+  );
+  const storedCategoryRows = await db.select().from(s.categoryMonths).where(categoryWhere);
+  const stored = new Map(storedCategoryRows.map((r) => [`${r.month}|${r.categoryId}`, r]));
+
+  const upsertCategories: (typeof s.categoryMonths.$inferInsert)[] = [];
+  const deleteCategories: { month: string; categoryId: string }[] = [];
+  for (const row of state.categoryMonths) {
+    const key = `${row.month}|${row.categoryId}`;
+    const existing = stored.get(key);
+    stored.delete(key);
+    if (isEmptyMonth(row)) {
+      if (existing) deleteCategories.push(row);
+    } else if (!existing || CATEGORY_VALUES.some((k) => existing[k] !== row[k])) {
+      upsertCategories.push({ planId, ...row });
+    }
+  }
+  for (const leftover of stored.values()) deleteCategories.push(leftover);
+
+  const planWhere =
+    from === null ? eq(s.planMonths.planId, planId) : and(eq(s.planMonths.planId, planId), gte(s.planMonths.month, from));
+  const storedPlanRows = new Map(
+    (await db.select().from(s.planMonths).where(planWhere).orderBy(asc(s.planMonths.month))).map((r) => [r.month, r]),
+  );
+  const upsertPlan: (typeof s.planMonths.$inferInsert)[] = [];
+  for (const row of state.planMonths) {
+    const existing = storedPlanRows.get(row.month);
+    storedPlanRows.delete(row.month);
+    if (!existing || PLAN_VALUES.some((k) => existing[k] !== row[k as keyof PlanMonth])) upsertPlan.push({ planId, ...row });
+  }
+
+  const statements: BatchItem<"sqlite">[] = [];
+  if (upsertCategories.length > 0) {
+    statements.push(
+      db
+        .insert(s.categoryMonths)
+        .select(rowsOf(s.categoryMonths, upsertCategories))
+        .onConflictDoUpdate({
+          target: [s.categoryMonths.planId, s.categoryMonths.month, s.categoryMonths.categoryId],
+          set: Object.fromEntries(CATEGORY_VALUES.map((k) => [k, sql.raw(`excluded.${s.categoryMonths[k].name}`)])),
+        }),
+    );
+  }
+  if (deleteCategories.length > 0) {
+    const gone = JSON.stringify(deleteCategories.map((r) => [planId, r.month, r.categoryId]));
+    statements.push(
+      db.delete(s.categoryMonths).where(sql`(plan_id, month, category_id) IN (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(${gone}))`),
+    );
+  }
+  if (upsertPlan.length > 0) {
+    statements.push(
+      db
+        .insert(s.planMonths)
+        .select(rowsOf(s.planMonths, upsertPlan))
+        .onConflictDoUpdate({
+          target: [s.planMonths.planId, s.planMonths.month],
+          // Notes are the person's own text, so a recalculation never overwrites them.
+          set: Object.fromEntries(PLAN_VALUES.map((k) => [k, sql.raw(`excluded.${s.planMonths[k].name}`)])),
+        }),
+    );
+  }
+  for (const month of storedPlanRows.keys()) {
+    statements.push(db.delete(s.planMonths).where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, month))));
+  }
+  return statements;
+}
+
+/**
+ * Statements that would make the stored totals equal a rebuild from scratch. None means the stored
+ * totals are right: the nightly check and the tests use this, and "Rebuild totals" applies it.
+ */
+export function rebuildStatements(db: Db, planId: string, currentMonth: Month) {
+  return totalsStatements(db, planId, [], currentMonth, { rebuild: true });
+}

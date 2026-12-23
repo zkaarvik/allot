@@ -1,0 +1,530 @@
+# Allot — Product Plan
+
+Allot is a zero-based budgeting app for a household, usually two people. Each person runs their own plan: they budget only money they actually have, give every dollar a job, and let unspent money roll forward. Transactions arrive from their banks automatically. Shared expenses are marked as shared and settled between two plans inside the app.
+
+This doc covers **what** Allot does and **why**. The [technical design](technical-design.md) covers how. Comments in the code cite both, so section numbers stay the same. A few things described here aren't built yet, and say so.
+
+---
+
+## 1. Context and constraints
+
+| | Decision |
+|---|---|
+| Users | A household, usually two people. Not a commercial product. |
+| Plans | **One plan per person**, two to start. Anyone in the household can open and edit any plan through a plan switcher; your own plan opens by default. More plans can be added later, such as one for a relative (§10.6). |
+| Access | Behind Cloudflare Access. Identity comes from Cloudflare, so there's no sign-up or login in the app. |
+| Region | **Built in Canada, usable elsewhere.** Each plan has one currency, chosen when it's made; the household chooses the country its banks are in and its time zone (D33). Allot never converts between currencies (§11). |
+| Bank sync | **Core.** Allot is built around it. Accounts at banks Plaid doesn't cover are entered by hand or imported from files (D32). |
+| Joint accounts | A joint account goes in one person's plan. A better way to show a joint account (such as a mortgage) in both plans is a future feature (§11). |
+| Shared expenses | Built in (see §6). |
+| Mobile | Installable web app (PWA). Important, but it doesn't need everything desktop has (§9). |
+| History | The whole history can come from YNAB at setup (see §5.9). |
+| Notifications | None. In-app banners only. |
+| Cost | Plaid's free Trial plan (see §7). |
+
+## 2. Product principles
+
+1. **Real money only.** You can't budget income you haven't received yet.
+2. **One number at the top.** "Waiting for a job" is always the most visible thing on the screen. The goal is $0.
+3. **The bank does the typing.** The daily job is to *review and categorise* transactions, not enter them.
+4. **Fast review on a phone.** Clearing the day's new transactions takes under a minute.
+5. **Plain words.** No finance jargon and no guilt-based messaging.
+6. **Your data stays yours.** It's in your own Cloudflare account, and bank sync is replaceable (§7.1).
+7. **History is sacred.** Years of imported history must come across exactly, and nothing should quietly change it later.
+
+## 3. Brand
+
+**Name: Allot.** "To allot" means to hand out shares, which is exactly what the app does.
+
+**Logo concept:** a lowercase "a" drawn as a coin dropping into a slot. Solid and rounded, still readable at favicon size. Marigold on ink for the app icon.
+
+**Colours**
+
+The palette is **Sage**, chosen from four options (D29). Each colour has a dark-mode pair. Surfaces and lines are cool neutrals, not tinted green, so the green, marigold and brick that carry meaning stand out.
+
+| Role | Name | Light | Dark |
+|---|---|---|---|
+| Text, primary buttons | Ink | `#1F2A2E` | `#E8ECEC` |
+| Secondary text | Slate | `#4E595D` | `#A5AFB2` |
+| Background | Mist | `#EFF1F1` | `#13181B` |
+| Panels | Chalk | `#F9FAFA` | `#1C2326` |
+| Brand accent, "Waiting for a job", a category running low | Marigold | `#E8A33D` | `#E8A33D` |
+| Empty slot | Well | `#E0E5E5` | `#0D1214` |
+| Money left in a category, however full (on a phone) | Sage | `#B0D2C0` | `#2F5545` |
+| The same on a wider screen, and what's done, such as a finished step | Deep sage | `#7CB497` | `#2C6D50` |
+| Overspent | Brick | `#B9443A` | `#B0443B` |
+| "Shared" marker | Wheat | `#D9C27A` | `#C9B26A` |
+| Transactions to approve | Marigold tint | `#FCF3E2` | `#2A251C` |
+
+**Typefaces:** Gabarito for headings and large amounts, Figtree for everything else, both with tabular figures for money. Chosen from four pairings (D29).
+
+**Voice:** calm, a little dry, encouraging and never preachy. Examples (following the writing rules in §3.2):
+
+- Everything assigned: *"Every dollar has a job."*
+- Money to assign: *"$412 is waiting for a job."*
+- Overspent: *"Groceries is $38 over. Cover the $38 from another category?"*
+- New from the bank: *"6 new transactions from RBC to review."*
+- Bank needs attention: *"Scotiabank needs you to sign in again before Allot can sync your accounts."*
+- Settle up: *"You're owed $123.45 for shared spending since Nov 15."*
+
+**Glossary** (used everywhere in the app):
+
+| Term | Meaning |
+|---|---|
+| Waiting for a job | Money in budget accounts (cards count as negative) that isn't assigned to a category yet. It can go below $0 if you assign ahead |
+| Assigned | Money put in a category this month |
+| Spent | Transactions in that category this month |
+| Available | Money left in the category; it carries into next month |
+| Cover | Move money from one category to another to fix overspending |
+| Rollover | Available money carrying from one month to the next |
+| To approve | New transactions from the bank or an import that are waiting for approval. They're pinned to the top of their account. |
+| All accounts | Every account's transactions in one list, including everything to approve |
+| Connection | A link to one bank login, which can include several accounts |
+| Shared | A transaction (or part of one) that is split with another plan, normally your partner's |
+| Tab | A group of shared transactions that are settled together |
+| Settle up | Close a tab and record who owes whom |
+
+### 3.1 Design principles
+Good design is a requirement, not polish. **Function comes first, every time**, but Allot should feel delightful to use. It **must not look like a generic app**: anyone who has seen a dozen dashboards should notice it's different.
+
+**Function first**
+- The most important number on each screen is the most visible thing on it ("Waiting for a job" on the plan, the count to approve on each account).
+- Common tasks take the fewest steps: assigning, categorising, approving and ticking shared are one action each.
+- Money is always easy to read: aligned columns, figures of equal width (tabular numerals), clear signs and colours for negative amounts.
+- Nothing decorative slows a task down. Animations are short and never block input.
+
+**Not generic.** Avoid the look of a default component library or template:
+- no stock cards-with-shadows everywhere;
+- no purple or blue gradients, glassy blur, or glow;
+- no emoji used as icons;
+- no wall of identical KPI tiles;
+- no default font stack (the system font or Inter) as the brand face.
+
+Instead, build on the identity in §3: the coin and the slot from the logo, the ink-and-marigold palette, and a typeface pairing chosen for character and for excellent numbers.
+
+**Delight, in service of the task**
+- **Reaching $0** in "Waiting for a job" gets a small, satisfying moment: the logo's coin drop plays once over the coin.
+- **Moving money** between categories is visible: both amounts count to their new values.
+- **On the phone, transactions to approve work with swipes:** approve with one direction, open the details with the other. In the register, the first direction marks a transaction cleared or not cleared. Every swipe has a button equivalent.
+- **On desktop, the plan grid is keyboard-first:** type amounts, move from category to category with the arrow keys (from wherever a category was clicked, landing on its Assigned amount), and use shortcuts for quick-assign.
+- **Loading** uses layout-shaped placeholders, not spinners. While another month loads, the plan keeps its month, arrows and names, and only the figures are blank.
+- **Empty states** explain what will appear there and how to get it.
+- **Motion** respects the system's reduced-motion setting.
+
+**Chosen direction: Coin slot (D29).** Three directions were explored (Ledger, Signal and Coin slot), and Coin slot was chosen.
+- **Dense and flat on a wider screen (D34):** small corners, 28 px rows and no shadows, so as much of the money as possible is in view. The plan is one table, each group under its own band.
+- **Every account beside every screen (D34):** with room for it, a sidebar holds the sections, then each account with its balance and count to approve. On a narrower screen it's a slim strip of icons, and Accounts opens the list.
+- **A category's details beside the plan (D34):** with room for them, clicking anywhere in a category's row, or entering its Assigned field, shows what carried in, was assigned and was spent, amounts Assigned could be set to, spending by month, and the month's transactions. They follow the category being worked on. Elsewhere the name opens a menu with the same amounts to assign.
+- **Roomier on a phone:** rounded panels in Chalk on a Mist background, with large tap targets. The only shadows are the slots' inset shadows.
+- **The coin:** "Waiting for a job" is a marigold coin, the logo's coin, at the top of the plan. Its amount is beside it. On a wider screen that's the largest figure on the screen, in a bar that stays at the top.
+- **The slot:** each category's Available amount has a recessed slot, and the slot's fill shows how much is left. On a phone the amount sits inside it; on a wider screen the slot is slim, beside the amount, so the amounts read as a plain column. With less than a fifth left the fill is Marigold. An overspent category's slot is Brick, striped on a phone. The coin and the slots are the only round things on a wider screen's ledger.
+- **Red is for problems:** overspending, an overdrawn account, something missing. Owing on a card is ordinary, so its balance isn't red. A Marigold outline marks it as something to pay.
+- **Kept apart from YNAB's look:** no rounded green "available" pills.
+
+### 3.2 Writing rules
+All text in the app (labels, buttons, messages, errors, empty states, emails, docs shown to users) follows these rules.
+
+**Clear and precise**
+- **Name the thing.** Don't use "it", "this" or "that" unless what they refer to is in the same sentence and there's only one candidate. Repeat the noun instead: "Cover the $38 from another category?", not "Cover it?".
+- **Buttons say what they do, in as few words as possible:** "Save", "Delete", "Add". Name the object only when the screen doesn't already show it, or when a count or amount helps: "Approve 6 transactions", "Settle $123.45". Never "OK", "Submit", "Confirm" or "Yes".
+- **Leave out what people already know or can see.** No sentence that repeats a heading, a button or a label, and none that explains how budgeting works.
+- **Exact numbers:** amounts with `$` and two decimals, counts with their noun ("1 transaction", "6 transactions"), dates as "Dec 13" or "Dec 13, 2025" when the year isn't the current one.
+- **Errors say what happened, and what to do next:** "RBC didn't respond. Allot will try again in an hour, or you can sync now." Never "Something went wrong" on its own.
+- **Use the glossary terms** (§3), and always the same term for the same thing.
+- **Sentence case** for everything, including buttons and headings.
+- **Canadian English:** colour, cheque, cancelled, centre.
+- **Short sentences, active voice, no jargon.** Talk about the user's money, not the app's internals.
+- **Never judge spending.** Describe what happened, then offer the fix.
+
+**No AI tics.** These read as machine-written and are not allowed in app copy:
+- filler and hype words: *seamless(ly), effortless(ly), simply, just, easily, unlock, elevate, empower, supercharge, streamline, robust, delve, dive in, journey, magic, game-changer*;
+- chirpy openers and exclamations: *Let's…, Oops!, Uh-oh!, Great!, Awesome!, Voilà, Here's…*, and exclamation marks in general;
+- rhetorical patterns: *"It's not X, it's Y"*, *"Not only… but also…"*, *"Whether you're X or Y…"*, lists of three added only for rhythm, rhetorical questions;
+- em dashes used as decoration (use a full stop, comma or colon);
+- emoji;
+- vague hedges: *"You might want to consider…"*. Say what to do.
+
+**Checking:** a test scans the app's text for the banned words and patterns, and every new screen gets a copy review against these rules before it ships.
+
+## 4. How the money works
+
+This is the core of the product and must be precise.
+
+### 4.1 Accounts
+- **Budget accounts:** chequing, savings, cash and credit cards. Their balances feed the plan.
+- **Tracking accounts:** investments (RRSP, TFSA, FHSA, non-registered), mortgage, loans and other assets. They count toward net worth only.
+- **Several accounts from one bank login** are linked through a single connection. One Wealthsimple login might include chequing (budget), a TFSA and an RRSP (both tracking).
+
+### 4.2 Categories and months
+- **Income** goes into "Waiting for a job" for the month it arrives. It never goes straight into a category.
+- **Per category, per month:** `Available = last month's Available + Assigned − Spent`.
+- **Positive balances roll over** with no limit and no expiry.
+- **Assigning into future months** is allowed, so you can get a month ahead.
+- **Assigning ahead of income is allowed** (decided D31), as far ahead as you like, for money you expect to have. "Waiting for a job" goes below $0 and turns brick red, and stays red until income or money taken back from categories brings it to $0. Allot never takes money out of categories by itself.
+- **"Waiting for a job" is the same in every month**: today's figure, as YNAB shows Ready to Assign. A past month's own figure is usually income that got its jobs the month after, so it isn't shown.
+
+### 4.3 Overspending
+- **Overspending** on any budget account (chequing, savings, cash or a credit card): the category shows red during the month. If it isn't covered by month end, **the shortfall comes out of next month's "Waiting for a job"** and the category starts the new month at $0. A card is no different from chequing here (D1).
+- **Spending that needs a category** works the same way (D19): it sits in a red "Needs a category" row and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorising it moves it to its category, in the month it happened.
+
+### 4.4 Credit cards
+A credit card is a budget account like chequing whose balance is usually negative (D1). There are **no payment categories**.
+- **Spending on a card** comes out of its category, exactly like a debit purchase.
+- **Paying the card** (for example, a transfer from chequing to a card) is a transfer between budget accounts, so the plan doesn't change.
+- **Refunds and returns** go back to their category, like any refund.
+- **A card in credit** (overpaid, or after a refund) is simply money in a budget account.
+- **Cashback** and other rewards on a card are income when categorised as income.
+- **Interest and fees** are spending, categorised like anything else.
+- **Can the cards be paid?** If no category is overspent and "Waiting for a job" isn't below $0, the money to pay every card in full is in your accounts. The account list shows each card's balance.
+- **Debt you start with**, or carry past a month, counts against "Waiting for a job" like any other negative balance, so it shows red until it's covered. A debt you mean to pay down over years belongs in a loan (tracking) account instead.
+- **Compared with YNAB:** YNAB keeps a payment category per card, and has extra rules for cards in credit. Allot leaves both out. Your categories come across unchanged; "Waiting for a job" equals YNAB's Ready to Assign plus any surplus in YNAB's payment categories: money they hold beyond what the cards owe for categorised spending (§5.9).
+
+### 4.5 Transfers
+- Between two budget accounts: no category, and it doesn't affect the plan.
+- From a budget account to a tracking account (for example, a TFSA contribution): it's spending and needs a category.
+- **Matching:** when both sides of a transfer come in from the bank (the chequing debit and the card's payment credit), Allot suggests pairing them into one transfer.
+
+### 4.6 Pending vs posted
+- Pending bank transactions **appear and count against the plan right away**, because the money is spoken for. They're shown as "pending".
+- When the posted version arrives it **replaces** the pending one and keeps any category, memo, split or shared marking you already set.
+- If a pending transaction disappears (for example, a released hotel hold), it's removed, and its account notes the removal.
+
+## 5. V1 features
+
+### 5.1 Plan screen (giving every dollar a job)
+- Month grid: category groups and categories, with **Assigned / Spent / Available** columns.
+- A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
+- **A reminder under the banner** when transactions need a category, with their count and total (for example, "3 transactions need a category ($64.20)"). It opens them (D19).
+- Edit amounts inline. Fields accept maths (`+50`, `*2`).
+- **Cover overspending:** tap a red Available amount and pick a category with money to pull from.
+- **Move money** between any two categories.
+- **Quick-assign** per category: last month's assigned, last month's spent, the 3-month average spent, or enough to bring it to $0.
+- **Monthly target** per category ("I want $X here each month") plus an "assign all targets" button. Targets stay quiet (D34): a category only says how much is missing from its target, and nothing once it's reached. Richer goal types aren't included (§11).
+- An **"owed to you"** or **"you owe"** marker on categories with unsettled shared spending (for example, "Groceries: $62.00 owed to you"), so a category that looks overspent because of shared costs makes sense, and money that isn't all yours isn't mistaken for it (§6.4). It shows in the current month, which settling pays into, and never changes Available. A hidden category shows while it has one. An amount for a shared category with no category in the plan is listed above the groups, with a link to choose one.
+- Rename, reorder, hide or merge categories. Deleting a category asks where its history goes.
+- Month navigation and a notes field per month.
+- **Plan switcher:** open any plan in the household at any time, with no new sign-in, and edit it like your own (§10.6). The plan's name is always visible in the header, so it's clear whose plan is open.
+
+### 5.2 Approving transactions (in each account)
+Reviewing what came from the bank happens in the accounts themselves, not in a separate inbox (D30). This is the main daily task, especially on a phone.
+
+- New transactions from the bank or a file import wait **to approve**, pinned to the top of their own account, newest first.
+- **Every account shows its count** in the account list, so the account with new activity is one click or tap away. The navigation shows the total.
+- **All accounts** lists everything to approve from every account, for clearing it all in one pass.
+- Each one shows a **suggested category** from payee rules and history. One tap approves it; tap the category to change it.
+- **On desktop, one key does each thing** to the row in focus: J moves down and K up (or the arrows), A approves and goes to the next one, C changes the category, S shares, T makes the suggested transfer, M says it is the same as the one offered, and Ctrl-Z (Cmd-Z on a Mac) undoes, as everywhere. A row that needs a category goes to choosing one instead of being approved. Moving down from the last one goes on into the register below, and up from the register's first row comes back. C and S work on the register's rows too, and L there marks one cleared or not cleared, but leaves a reconciled one alone. Each list has its own list of keys.
+- **Approve all** approves the ones that are ready. Any transaction that needs a category stays until it has one.
+- **Mark as shared** while approving (§6.1). Payee rules can mark something shared by default (for example, the grocery store or Hydro).
+- Split, add a memo, or mark as a transfer while approving.
+- Sync problems ("Reconnect Scotiabank") show at the top of that account and in the account list.
+
+### 5.3 Transactions (register)
+- A register per account plus an "All accounts" view: date, payee, category, memo, outflow, inflow, cleared/pending status, and a shared marker.
+- **Manual entry** is supported for cash, accounts without sync, and corrections. Payee autocomplete fills in the last category used. It never replaces a category the person chose.
+- **Split transactions** across categories. The lines show under the transaction, joined to it, with their categories and amounts, and on desktop they're entered and changed there too. Each split line can be shared or not.
+- **Transfers** between accounts.
+- **Search and filter** by payee, category, amount, date, memo, account, status, or shared.
+- **Bulk edit:** recategorise, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted.
+- **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked.
+- **Scheduled transactions** (rent, salary) appear as upcoming and don't affect the plan until their date. A bank transaction that matches a scheduled one is paired with it automatically. A new transaction dated after today is scheduled; on its date it's entered, not cleared, with nothing to approve.
+
+### 5.4 Payee rules
+- **Clean names:** `TIM HORTONS #4412 TORONTO ON` becomes "Tim Hortons".
+- **Default category**, and optionally **default shared** with a default ratio.
+- **Canadian bank descriptors** handled out of the box: Interac e-Transfer sent/received, pre-authorised debits, bill payments, and cross-border card purchases (already converted to CAD).
+- Rules are created while approving ("Always categorise Tim Hortons as Coffee?") and edited on a Rules screen.
+- **Rules are seeded from the YNAB history:** each payee's most common category over the last couple of years.
+
+### 5.5 Bank sync
+- **Link a bank** through the provider's linking screen. Each bank login becomes one **connection**, and you choose which of its accounts to add (budget, tracking, or skip). Choosing **"link to an existing account"** connects it to an account brought over from YNAB, so history and new transactions end up in one register.
+- **Automatic sync** at least daily, plus a **"Sync now"** button.
+- **Matching:** manually entered, scheduled and settlement transactions are paired with the bank's version when it arrives, so nothing is counted twice.
+- **Remove a bank:** two choices. **Pause syncing** keeps the Plaid link so it can be resumed later without using a new link. **Remove the link at Plaid** ends it for good. Either way, the accounts and transactions stay in Allot as manual accounts.
+- **Connection health:** "Last synced 3h ago", and a clear **"Reconnect"** prompt when the bank needs you to sign in again. Reconnecting fixes the existing connection; it never creates a new one (this matters for the Plaid cap, §7.2).
+- **Balance check:** the bank's balance is shown next to Allot's balance, and any mismatch is flagged.
+- **Taking over from YNAB:** a bank starts two weeks before YNAB's last update (§5.9), with no date to choose. What both have is matched. When Allot isn't sure, it asks while approving: "May be Landlord on Dec 1", with a button that says it's the same transaction.
+
+### 5.6 File import (fallback)
+- CSV with a column-mapping wizard that remembers each account's mapping, plus OFX/QFX.
+- The same duplicate detection as bank sync: the bank's ID if present, otherwise the same amount, a date within ±3 days, and a similar payee.
+- Imported transactions wait to be approved at the top of their account.
+- For accounts that don't sync, and as a fallback when a connection is broken.
+
+### 5.7 Spending reports
+- **Spending by category:** donut or bar chart for any date range, with click-through to the transactions.
+- **Spending over time:** monthly trend per category or group. With 10 years of history, long ranges and year-over-year comparisons must be fast.
+- **Income vs spending:** monthly bars with the net amount.
+- **Net worth:** budget plus tracking accounts, minus debts, over time.
+- **Shared vs personal:** a toggle on spending reports to show **my share only** (shared transactions counted at your percentage, after settlement) or **full amounts**.
+- Filters for account, category and date range on every report. Export to CSV.
+
+### 5.8 Data
+- **Full export** (CSV and JSON) of the plan, transactions, categories, rules and tabs. _Not built yet:_ only reports can be exported, as CSV.
+- **Backups:** weekly, encrypted, kept in Cloudflare R2 for a year. Cloudflare's own Time Travel covers the last 7 days to the minute. Losing the server must never mean losing years of history. Details in the technical design §16.
+
+### 5.9 YNAB history import (one-time migration)
+Each person can import their own YNAB plan at setup. This must be **exact**.
+
+**What comes across**
+- **Accounts:** names, budget or tracking, open or closed. Closed accounts are kept for history.
+- **Category groups and categories**, including hidden ones (kept for history, hidden in the plan).
+- **Every transaction:** date, payee, category, memo, amounts, cleared/reconciled status, and splits.
+- **Transfers**, paired between both accounts.
+- **Monthly plan history:** what was assigned to each category, each month. This is what makes rollover and "Available" correct for past months.
+- **Credit cards** as ordinary budget accounts. YNAB's credit card payment categories, and money assigned to them, aren't imported (§4.4); the preview says so.
+- **Scheduled transactions** that are still upcoming.
+
+**What doesn't come across:** YNAB's own goal/target settings (Allot has monthly targets), transfers inside a split (technical design §10.3), flags, and anything that isn't a transaction or a plan amount. Allot has no flags: the single **shared** tick (§6.1) replaces them.
+
+**Verification:** after import, Allot shows a check screen comparing the YNAB figures with Allot's:
+- each account's balance today;
+- each category's Available amount this month;
+- "Waiting for a job" this month, against YNAB's Ready to Assign plus any surplus in YNAB's card payment categories (§4.4);
+- monthly totals for a sample of past months.
+
+Expected differences are shown as explained, not as errors: in a past month when a card was in credit (overpaid, or after a refund), YNAB's Ready to Assign can differ from Allot's for that month and sometimes the next, because YNAB handles a card's credit with rules of its own. The difference always clears.
+
+Anything that doesn't match is listed with the transactions involved. Every number should match, apart from what was changed in Allot since.
+
+**Following YNAB:** after the import you can keep budgeting in YNAB and try Allot alongside it. **Update from YNAB** brings in what changed since last time and checks every figure again. You can use Allot normally: what you change there is kept, listed, and one press puts back YNAB's version. Meanwhile bank links, bank files and settling up are off, because YNAB brings the transactions.
+
+**Leaving YNAB:** when you're satisfied, **Stop following YNAB** updates one last time, says how many figures still differ, and stops following. From then on, linked banks supply new transactions (§5.5).
+
+**Source:** YNAB's API, straight from the browser. You paste a YNAB access token and choose a plan; the token never reaches Allot's server, and the browser keeps it only if you ask it to. A file saved by the export script works too.
+
+**Scale:** 10 years of history and over 10,000 transactions is fine. All of it comes across, on Cloudflare's free plan. That plan limits how much can be saved in a day, so an import may take two or three days: it stops before the limit, says when it carries on, and does so by itself. The plan's other screens wait until it's finished. It can be run again from scratch.
+
+## 6. Shared expenses (settle up)
+
+The model comes from Evenly, an earlier app by Allot's author that splits shared expenses between two YNAB budgets. In Allot both plans live in the same app, so nothing has to be synced or written back.
+
+### 6.1 Marking something as shared
+- **Shared expenses stay in their normal category**, at the full amount, like any other transaction.
+- Mark a transaction, or one line of a split, as **shared** with a tick while adding or changing it, while approving, in the register, or by a payee rule. It then shows as "Shared" (§6.2).
+- **Share ratio:** defaults to the usual split (50/50 unless changed in Settings). Per item, choose 50/50, the usual split, "partner owes all of it", or a custom percentage.
+- **Partial sharing:** share only part of a transaction (for example, $40 of a $100 Costco run).
+- **Refunds** of shared purchases are shared too, and they reduce what's owed.
+- **Shared cash spending** is a transaction in a cash account, ticked as shared like any other.
+
+### 6.2 Shared states
+A shared item moves through three states, and the state is always visible wherever the transaction appears (accounts and Settle up).
+
+| State | Meaning | How it gets there | Marker |
+|---|---|---|---|
+| **Shared** | Ticked as shared, but not on a tab yet | Ticking the shared box, or a payee rule | Filled marker, wheat: the one that needs something done |
+| **On a tab** | Part of an open tab and counted in who owes whom | Added to a tab on the Settle up screen | Outlined marker, wheat: waiting to be settled |
+| **Settled** | Its tab has been settled | Settling the tab | Muted text with a tick, no marker |
+
+- **Ticking doesn't add an item to a tab by itself.** Shared items that aren't on a tab wait in a **list to add to a tab** at the top of the Settle up screen, from both plans. There you review them, adjust the ratio or shared amount if needed, and **add them to a tab**: one at a time, or "Add all" to the default tab.
+- **Unticking** an item that isn't on a tab simply makes it unshared. An item that's **on a tab** has to be removed from the tab first, which takes it back to "Shared". A **settled** item can't be changed without undoing the settlement.
+- **Filters** in the registers: "Not on a tab", "On a tab" and "Settled", so it's easy to find anything that's been ticked but not added to a tab yet. The first isn't called "Shared", because the ones on a tab are shared too.
+- The Settle up entry in the navigation shows a count of items waiting to be added.
+- Wheat is used rather than red for "Shared", because red (brick) already means overspent.
+
+### 6.3 The Settle up screen
+- Laid out like an account's register. At the top, and staying there as the page scrolls: **who owes whom**, with the sum behind it (what you paid less your share, or the other way round when you owe) and the Settle up button. Only items **on a tab** count.
+- Below it, the **list to add to a tab** (§6.2), then the **open tab**: every item on it from both plans, with date, payee, category, payer, cost, and what it does to the balance. The list says what the balance would be with those items added.
+- **By category** shows the same figures per category in place of the items.
+- **Either person can edit any shared item** (ratio, shared amount, remove it from the tab). Every change is logged and can be undone.
+- **The default tab is called "Everyday expenses"**, which sets it apart from a trip's, and can be renamed. After it's settled, adding items opens a new one. Opening any new tab asks for its name, with that one filled in.
+- **Several open tabs** are allowed, such as a separate "Japan trip" tab. One shows at a time, chosen by name at the top. Items can be moved between open tabs.
+- **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically.
+
+### 6.4 Settling
+1. Either person clicks **Settle up** on a tab.
+2. A preview shows the net amount and direction ("You owe your partner $123.45"), the per-category breakdown, and the exact transaction that will appear in **each** plan. If either plan has no settlement account, or no category for a shared one, it's chosen there, and saved in Settings for next time.
+3. On confirm, Allot creates **one settlement transaction in each plan**, in each person's chosen settlement account (normally chequing). It's split by category:
+   - For the person **owed money**: inflow lines into the categories where they paid more than their share. This reduces their spending to their true share.
+   - For the person who **owes**: outflow lines into their mapped categories for their share of what the other paid.
+   - The total of each transaction equals the e-Transfer amount.
+4. The tab is closed and frozen, and its **receipt** opens: who pays whom, with what each paid by shared category, and the dates the spending covers. It's an image to copy into a message such as Slack, save, or share from a phone. Both people read it, so it uses names rather than "you", and leaves out each plan's own categories and accounts. Recently settled opens it again.
+5. The person who owes sends the money themselves, such as by Interac e-Transfer. When it comes in through bank sync, it's **matched automatically** to the settlement transaction in both plans.
+6. **Undo a settlement:** removes both settlement transactions and reopens the tab. If a settlement has already been matched to the real e-Transfer, undo explains this and unmatches it first, so the bank transaction isn't lost.
+
+The settlement maths (per-category balances, ratios, and rounding so both sides mirror exactly) is in the technical design §11.
+
+## 7. Bank sync providers
+
+### 7.1 Connection layer
+All bank data goes through one **connection layer** with interchangeable providers. The rest of the app never knows which provider a transaction came from.
+
+| Provider | Use |
+|---|---|
+| **Plaid** | Production bank sync (primary) |
+| **Fake** | Local development and tests. Generates realistic data with no API calls (§7.4). |
+| **Plaid Sandbox** | Integration tests against Plaid's real API with test data. Free and unlimited. |
+| **File import** | Manual fallback (§5.6) |
+| **Browser extension** (not built) | **The planned backup to Plaid,** for a bank Plaid handles badly (D27). While you're on your bank's website, it would capture the transactions the site loads and send them to Allot with one click. No third party and no stored password. |
+| **SimpleFIN** (not built) | Another possible backup, if a bank breaks on Plaid or the Plaid Items run out |
+
+### 7.2 Plaid's free Trial plan
+Plaid's free **Trial plan** is open to new Plaid teams in the US and Canada created on or after 2026-04-15. It includes:
+- **real production bank data**, free;
+- **Transactions** (including on-demand refresh), Balance, Liabilities and Investments;
+- **a hard cap of 10 Production Items for the life of the plan.** An Item is one bank login. **Removing an Item doesn't free its slot.**
+- No expiry or API call limit is stated.
+- On a paid plan, the subscription products bill per Item per month.
+
+**Counting Items:** the cap is small, so the product needs to **show the count clearly** and avoid wasting slots.
+
+**Rules the product must follow:**
+1. **Never create production Items in development.** Use the Fake provider locally and Plaid Sandbox for integration tests.
+2. **Reconnect with Plaid's update mode**, which re-authenticates the existing Item rather than creating a new one.
+3. **Never delete and re-link** to fix a connection. Removing a bank you no longer want is fine. You can pause syncing and keep the link, or remove the link at Plaid, which still counts toward the 10 (D25).
+4. **Show the count:** the Connections screen shows "6 of 10 bank links used", and linking a new bank says it uses one.
+5. **One login, all its accounts:** link every account from a bank in one go.
+6. **Don't use slots on experiments.** Plaid is off until it's set up, and a plan that follows YNAB can't link a bank until it stops (§5.9).
+
+**Before signing up, check in Plaid's institution search** (the Sandbox can search institutions for free, so this uses no Items) that each of your banks supports Transactions, whether it uses OAuth, and which account types come through.
+
+**At the cap, or when a bank doesn't work:** use file import for that bank, or upgrade to Plaid's pay-as-you-go plan. An account can move to another source at any time; transactions from the old one stay, and the overlap is matched so nothing is doubled.
+
+### 7.3 Alternatives (Canada)
+
+| Provider | Canada? | Notes |
+|---|---|---|
+| **Plaid** | Yes | What Allot uses. The free Trial plan covers a household. |
+| **SimpleFIN Bridge** | Yes (reported) | The user pays about $15/year (allows 25 institutions). Read-only, daily refresh. A cheap backup. Check each bank in its search first. |
+| **Flinks** | Yes | Strong Canadian coverage, but enterprise contracts. Not practical. |
+| **MX** | Yes | Enterprise. Not practical. |
+| **Teller** | No | US only. |
+| **Browser extension** | Yes, any bank | The planned backup (see §7.1). Free, no third party, but you have to visit each bank's site, and each bank needs an adapter that breaks when the bank changes its site. |
+| **Bank alert emails, Apple Pay Shortcuts** | Yes | Instant but partial captures. Not needed: accuracy matters more than real time. |
+| **AI reading statements or pages** | Yes | Works with any bank for a few cents or less. Kept as an idea if an extension adapter becomes too costly to maintain. |
+| **A scraper that signs in for you** | — | Rejected: it means storing bank passwords and carries the most risk. |
+| **Canadian open banking** | Coming | The Consumer-Driven Banking Act passed in March 2026 and draft regulations were published in June 2026. Read access realistically arrives around late 2027. Revisit then. |
+
+### 7.4 Fake provider (development)
+The Fake provider has to be good enough to build and test almost everything without Plaid. It provides:
+- Made-up accounts under real banks' names: **RBC** chequing and savings, **Scotiabank** chequing, a **BMO** card, and **Wealthsimple** cash, TFSA and RRSP.
+- Realistic Canadian payees: grocery chains, Tim Hortons, BC Hydro, Compass Card, Interac e-Transfers (including ones for settlements), payroll deposits.
+- **Pending → posted** changes, including amount changes (tips, gas pre-authorisation) and pending transactions that vanish.
+- Duplicates and near-duplicates, to test matching.
+- Card payments that show up on both accounts, to test transfer matching.
+- Refunds, foreign-currency purchases (already in CAD), interest and fees.
+- **Errors:** "reconnect needed", an institution being down, partial syncs.
+- **A clock control** ("advance 1 day / 1 week") to simulate time passing.
+- **Overlap with YNAB:** transactions that duplicate the end of an imported YNAB history, to test matching when a bank takes over.
+
+## 8. Key flows
+
+1. **Setup (per person, once):**
+   1. Arrive through Cloudflare Access, and set up a plan (D35).
+   2. Import the YNAB history. Someone starting fresh adds accounts and chooses categories instead, and skips to linking banks.
+   3. Check that the numbers match.
+   4. Map categories to the shared categories.
+   5. Link banks to the existing accounts.
+   6. Keep Allot up to date from YNAB for as long as it helps, then stop following it (§5.9).
+   7. Bank sync takes over.
+2. **Daily (about 1 minute, on a phone):** open Accounts, approve the suggestions in each account with new transactions (or in All accounts), mark anything shared, done.
+3. **Payday:** income arrives, the banner lights up, and you use quick-assign until "Waiting for a job" is $0.
+4. **Overspent:** a red category appears; cover it from another category.
+5. **Settle up:**
+   1. Open Settle up and review the tab.
+   2. Settle; a settlement transaction appears in both plans.
+   3. Send the e-Transfer.
+   4. Bank sync matches it.
+6. **Monthly:** reconcile, glance at reports, plan next month.
+7. **A bank breaks:** a "Reconnect" banner appears, you sign in again (update mode), and sync resumes. No new Item is used.
+
+## 9. Platforms
+- **Desktop web** is the full app.
+- **Phone: installable web app (PWA).** It's built for the daily jobs, not for everything. No native apps.
+- Cloudflare Access with a long session on phones, so nobody has to sign in constantly.
+
+**What the phone does**
+
+| Area | Phone | Desktop |
+|---|---|---|
+| Approving (review, categorise, mark shared) | Full | Full |
+| Add a transaction | Full | Full |
+| Plan | View; assign, cover and move money | Full, including targets and managing categories |
+| Accounts and registers | View, search, edit one transaction | Full, including bulk edit and reconcile |
+| Settle up | View tabs, edit items, settle | Full |
+| Reports | One simple view: this month's spending by category | All reports |
+| Bank connections | Status and reconnect | Full, including linking new banks |
+| Plan switcher (any plan in the household) | Yes | Yes |
+| YNAB import, payee rules, settings | — | Desktop only |
+
+The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen). It isn't the desktop screen squeezed down.
+
+## 10. Further decisions
+These are also logged in §12.
+
+1. **What a settlement from another app becomes.** An ordinary transaction, imported with the YNAB history. Tabs from other apps aren't imported.
+2. **Trial runs and the switch.** YNAB stays the main record while Allot follows it, for as long as you like (§5.9, D37).
+3. **Transactions without a category** still count. They sit in a red **"Needs a category"** row on the plan, with a reminder under "Waiting for a job". They don't change "Waiting for a job" during the month; what's still uncategorised at month end comes out of next month's (§4.3).
+4. **Editing the past.** Any month can be edited, and changes ripple forward. Reconciled transactions aren't locked: they're edited and deleted like any other, without asking first. Changing one's amount or account makes it cleared instead of reconciled (a new category, payee, date or memo doesn't, since the bank's balance is the same), and marking it not cleared takes the mark off. The bank is the source of truth, so its updates change and remove reconciled transactions too, by the same rule for the mark. Imported history is treated like any other history.
+5. **Offline on the phone.** The PWA opens offline and shows the last-synced data read-only. Changes need a connection.
+6. **Household access.** Nothing is secret. Everyone in the household can open, read and edit every plan, through a **plan switcher**, with no need to sign in as someone else. Each person's own plan opens by default. A plan isn't tied to a login, so plans for other people can be added later (for example, a relative's plan). The activity log shows who changed what in which plan.
+7. **Undo.** There's an activity log with undo. It covers most changes, small ones included. A YNAB import can't be undone; it can be run again.
+8. **Shared categories.** Each person keeps their own categories, mapped to a short list of shared categories (§6.3).
+9. **Dark mode:** yes, following the system setting. The palette gets a dark version from the start.
+10. **Tags:** none.
+11. **Income breakdown:** no income categories. Income reports group income by payee (employer, interest, tax refunds). Settle-up money isn't income, because it goes back into spending categories (§6.4).
+12. **Locale:** English, Canadian formats (`$1,234.56`, dates like `Dec 13, 2026`), weeks start on Sunday, calendar months. Amounts are shown in the plan's currency (`¥1,234` in a plan in yen), and "today" is in the household's time zone, Pacific by default (D33).
+
+## 11. Not included
+- Notifications (in-app banners only)
+- Richer goal types (a target amount by a date, refill-up-to amounts)
+- Loan and debt payoff planner
+- Multi-currency: one plan in several currencies, or converting between them (cross-border purchases are handled in the plan's currency, as the bank converted them). A bank account in another currency than the plan's can't feed it.
+- Investment holdings and performance (balances only)
+- AI auto-categorisation beyond payee rules and history
+- Native mobile apps
+- Cash-flow forecasting
+- A shared household plan (each person keeps their own plan, and shared spending is settled up)
+- **Joint accounts shown in both plans**, for example a joint mortgage, where each person sees their share of the balance and payments. For now, a joint account lives in one person's plan.
+- Tags
+- Offline editing on the phone
+
+## 12. Decisions log
+Missing numbers no longer apply.
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Credit cards? | Yes, as budget accounts that work like chequing: no payment categories, and overspending on a card is ordinary overspending (§4.4). |
+| D2 | Overspending policy? | Cash overspending not covered by month end comes out of next month's "Waiting for a job" (§4.3). |
+| D3 | Audience? | A household, usually two people, behind Cloudflare Access. |
+| D4 | Plans? | One plan per person, two to start, and more later (such as a relative's). Anyone in the household can open and edit any plan through the plan switcher; your own plan opens by default. |
+| D5 | Region? | Canada and CAD by default. Other currencies and countries work through settings (D33). |
+| D6 | Bank sync? | Core to the app. |
+| D7 | Shared expenses? | Stay in their normal category, marked shared, and settled on a Settle up screen (§6). |
+| D8 | History? | All of it imported from YNAB, verified to match exactly (§5.9). |
+| D9 | Notifications? | None. |
+| D10 | Pending transactions? | Count against the plan right away; replaced when posted (§4.6). |
+| D11 | Bank sync provider? | Plaid Trial plan behind a connection layer, with a Fake provider for development (§7). |
+| D12 | Plaid's 10-Item cap? | Show the count clearly; work out the details at setup. |
+| D13 | Joint accounts? | A joint account goes in one person's plan. Showing one in both plans is a future feature. |
+| D14 | Flags? | None. A single **shared** tick replaces them. |
+| D16 | Mobile? | PWA with a focused feature set (§9). |
+| D19 | Uncategorised transactions? | A red "Needs a category" row, as in YNAB, with a reminder under the banner. It doesn't change "Waiting for a job" during the month; what's left at month end is overspending, taken from next month (§4.3). |
+| D20 | Editing the past? | Allowed, and changes ripple forward. Reconciled transactions too: they aren't locked, nothing asks first, and bank updates change them. |
+| D21 | Offline? | Read-only offline; changes need a connection. |
+| D22 | Undo? | Activity log with undo for big or destructive actions; small edits are a nice-to-have. |
+| D23 | Dark mode, tags, income, locale? | Dark mode yes; no tags; income grouped by payee; Canadian formats; the household's time zone, Pacific by default (D33). |
+| D24 | Shared states? | Three visible states: Shared, On a tab, Settled. "Shared" matches the "Share" button that leads to it. Ticking doesn't add to a tab; items are added on the Settle up screen (§6.2). |
+| D25 | Removing a bank? | Choose: **Pause syncing** (keep the Plaid link, can resume) or **Remove the link at Plaid**. Transactions stay either way. |
+| D26 | Backups? | Weekly, encrypted, stored in R2 by the Worker and kept for a year. |
+| D27 | Backup to Plaid? | A browser extension that captures your bank site's own data while you browse it. Built only when a bank needs it; an account can already move from one source to another. Real-time capture isn't a priority. |
+| D28 | Design and copy? | Design must be distinctive and delightful without putting function second; copy must be clear and precise with no AI tics (§3.1, §3.2). |
+| D29 | Visual direction? | **Coin slot**, chosen from three explored directions, with the **Sage** palette and **Gabarito and Figtree**, each chosen from four options. Kept clearly apart from YNAB's look (§3.1). |
+| D30 | Where are new transactions approved? | **In each account**, pinned to the top of its register, with a count per account and **All accounts** for one pass. No separate inbox (§5.2). |
+| D31 | Assigning money you don't have yet? | Allowed, as far ahead as you like. "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
+| D32 | Banks Plaid doesn't cover? | **Entered by hand, or imported from files.** The browser extension can come later. |
+| D33 | Plans outside Canada? | A plan's currency (any ISO 4217 currency) is chosen when the plan is made in Settings, and is fixed once the plan holds money. The household chooses the country whose banks Plaid offers and the time zone "today" follows; both default to Canada and Vancouver. One currency per plan and no conversion: a bank account or a YNAB plan in another currency can't come into it. |
+| D34 | How dense should the screens be? | **Flat and dense on a wider screen**, like a ledger: small corners, 28 px rows, the plan as one table, and a sidebar with the sections and every account beside every screen. It replaces D29's soft, rounded look there; the coin, the slot, the palette and the typefaces stay, and so does the phone's roomier layout. Targets show only what's missing. |
+| D35 | How does someone get started? | **Whoever Cloudflare Access lets in sets themselves up** the first time their email is seen: the first person makes the household, the rest join it. No invitations and no SQL. An empty plan asks for accounts and categories, or a YNAB import. |
+| D36 | How does the YNAB history fit Cloudflare's free plan? | **All of it, over a few days.** The import stops itself before the daily limit and carries on the next day, rather than leaving out older years or paying for a month. |
+| D37 | How do you switch from YNAB? | **Allot follows YNAB until you're satisfied.** You keep budgeting in YNAB, Allot updates from it when asked, and changes made in Allot are kept and listed. Budgeting fully in both was turned down: it doubles the work, and the two drift apart. |
+
+---
+
+### References
+- Plaid billing and Trial plan: https://plaid.com/docs/account/billing/
+- Plaid pricing: https://plaid.com/pricing/
+- Plaid institution coverage (US and Canada): https://plaid.com/docs/institutions/
+- Plaid supported institutions: https://support.plaid.com/hc/en-us/articles/17549112773783-What-institutions-does-Plaid-support
+- Plaid Canadian coverage expansion (2019): https://www.finextra.com/pressarticle/77834/plaid-expands-canadian-coverage
+- SimpleFIN Bridge: https://bridge.simplefin.org
+- Canada Gazette, proposed Consumer-Driven Banking Regulations (2026-06-27): https://gazette.gc.ca/rp-pr/p1/2026/2026-06-27/html/reg3-eng.html

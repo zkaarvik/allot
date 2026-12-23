@@ -1,0 +1,57 @@
+import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { useReadOnly } from "../lib/connection";
+import { cx } from "./cx";
+
+export type ButtonVariant =
+  /** The one main action in a view: "Assign $412.00", "Approve 2 transactions". */
+  | "primary"
+  /** Other actions beside it. */
+  | "secondary"
+  /** One action per row, such as Approve, where a filled button would be too loud. */
+  | "outline"
+  /** Settle up, and an action on a dark surface, such as Undo in a toast. */
+  | "coin"
+  /** Low-emphasis actions in a list or header. */
+  | "quiet";
+
+interface ButtonProps extends Omit<AriaButtonProps, "className"> {
+  variant?: ButtonVariant;
+  size?: "medium" | "small";
+  /** Pressing it saves a change (or opens what does), so it's off while Allot can't reach the server. */
+  saves?: boolean;
+  className?: string;
+}
+
+const variants: Record<ButtonVariant, string> = {
+  primary: "bg-ink font-bold text-on-ink data-hovered:bg-ink/90",
+  secondary: "bg-raised font-semibold text-ink data-hovered:bg-raised/70",
+  outline: "border-2 border-ink bg-raised font-bold text-ink data-hovered:bg-ink/5",
+  coin: "bg-marigold font-bold text-coin-text data-hovered:bg-marigold-light",
+  quiet: "bg-transparent font-semibold text-ink data-hovered:bg-ink/5",
+};
+
+const sizes = {
+  medium: "min-h-11 px-4 py-2.5 sm:min-h-8 sm:px-3 sm:py-1",
+  small: "min-h-10 px-3.5 py-1.5 text-[0.875rem] sm:min-h-7 sm:px-2.5 sm:py-0.5 sm:text-[0.8125rem]",
+};
+
+/**
+ * Allot's button, on React Aria's Button for keyboard, press and focus behaviour.
+ * Labels say what the button does, to what: "Approve 2 transactions", never "OK" (product plan §3.2).
+ */
+export function Button({ variant = "secondary", size = "medium", saves = false, className, isDisabled, ...props }: ButtonProps) {
+  const readOnly = useReadOnly();
+  return (
+    <AriaButton
+      {...props}
+      isDisabled={isDisabled || (saves && readOnly)}
+      className={cx(
+        "inline-flex cursor-default items-center justify-center gap-2 rounded-control transition-colors",
+        "data-pressed:scale-[0.98] data-disabled:opacity-50",
+        variants[variant],
+        sizes[size],
+        className,
+      )}
+    />
+  );
+}

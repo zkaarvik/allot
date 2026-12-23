@@ -1,0 +1,980 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type FormEvent, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import { Button as AriaButton } from "react-aria-components";
+import { type Cents, cents } from "../../domain/money";
+import { useWide } from "../accounts/rows";
+import { useReadOnly } from "../lib/connection";
+import { usePageTitle } from "../lib/pageTitle";
+import { useFormatMoney } from "../lib/planSettings";
+import { type Month, monthName } from "../../domain/months";
+import { useAssignMany, useCategoryWrites } from "../lib/manage";
+import { useShortcuts } from "../lib/shortcuts";
+import { useThisMonth } from "../lib/thisMonth";
+import { useDetailsPlace } from "../lib/useBeside";
+import { type MonthCategory, type MonthView, monthQuery, useAssign, useCreate, useMonthsBeside, useMove } from "../lib/plan";
+import { categoriesQuery } from "../lib/register";
+import { Blank } from "../ui/Blank";
+import { Button } from "../ui/Button";
+import { Coin, CoinAmount } from "../ui/Coin";
+import { ColumnTotal } from "../ui/ColumnTotal";
+import { CountedMoney, CountingScope } from "../ui/counting";
+import { cx } from "../ui/cx";
+import { useSideways } from "../ui/useSideways";
+import { Money } from "../ui/Money";
+import { NameDialog } from "../ui/NameDialog";
+import { Panel, rowRule } from "../ui/Panel";
+import { Slot, SlotLoading } from "../ui/Slot";
+import { Surface } from "../ui/Surface";
+import { useScrolledPast } from "../ui/useScrolledPast";
+import { AccountList } from "./AccountList";
+import { AssignedField, focusAssignedBeside } from "./AssignedField";
+import { useCoinDrop } from "./coinDrop";
+import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";
+import { CategoryDetails, CategoryDetailsLoading } from "./CategoryDetails";
+import { CategoryMenu, GroupMenu, nameButton } from "./CategoryMenu";
+import { GettingStarted } from "./GettingStarted";
+import { MonthNav } from "./MonthNav";
+import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
+import { OwedLink } from "./OwedLink";
+import { targetShortfall } from "./quickAssign";
+import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
+import { categoryTotals, planTotals } from "./totals";
+
+/**
+ * The grid's columns, shared by the bar, the group headings and the rows. On a phone, Spent is left out so
+ * the name, Assigned and the slot fit. On a wider screen the name gives up its room first, and then, by the
+ * plan's own width, the amounts tighten (under 596 px), Spent goes (under 500), and the slot leaves its amount
+ * alone (under 380). In less than `leastWidth` the table scrolls sideways.
+ */
+const columns = cx(
+  "grid grid-cols-[minmax(0,1fr)_84px_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
+  "sm:@min-[380px]/plan:grid-cols-[minmax(0,1fr)_88px_126px] sm:@min-[500px]/plan:grid-cols-[minmax(0,1fr)_92px_88px_146px]",
+  "sm:@min-[596px]/plan:grid-cols-[minmax(0,1fr)_100px_100px_166px] sm:@min-[820px]/plan:grid-cols-[minmax(0,1fr)_110px_110px_170px]",
+);
+
+/** The least the table takes: 160px for the name with Assigned and Available. */
+const leastWidth = "sm:min-w-[350px]";
+
+/** Each cell's place in the grid. The name and every amount share the first line, whether or not there are details under it. */
+const cell = {
+  name: "col-start-1 row-start-1",
+  details: "col-span-2 col-start-1 row-start-2 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1",
+  assigned: "col-start-2 row-start-1",
+  spent: "hidden sm:@min-[500px]/plan:col-start-3 sm:@min-[500px]/plan:row-start-1 sm:@min-[500px]/plan:block",
+  available: "col-start-3 row-start-1 sm:@min-[500px]/plan:col-start-4",
+};
+
+/** The end of a detail, which only screen readers get where the name needs the room. */
+const spareWords = "sm:@max-[596px]/plan:sr-only";
+
+/**
+ * On a wider screen the name stays in place while the amounts scroll sideways under it, with a shade along its edge.
+ * It needs its row's background to cover them, so every row has one.
+ */
+const fixedName =
+  "sm:sticky sm:left-0 sm:z-2 sm:col-start-1 sm:row-start-1 sm:self-stretch sm:bg-inherit sm:pl-2.5 sm:after:pointer-events-none sm:after:absolute sm:after:inset-y-0 sm:after:left-full sm:after:w-2 sm:after:bg-linear-to-r sm:after:from-ink/15 sm:after:to-transparent sm:after:opacity-0 sm:group-data-scrolled/sideways:after:opacity-100";
+
+/**
+ * A row's name with its details (what's owed, a target not reached). They come right after the name, so every row is
+ * one line, and in a column of their own where the plan is wide enough. A phone has them under the name, in the row's own grid.
+ */
+const nameAndDetails = cx("contents sm:flex sm:min-w-0 sm:items-center @min-[820px]/plan:grid @min-[820px]/plan:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]", fixedName);
+
+/** Details under the name are pulled up close to it, as far as a name of two lines allows. In a row they reach over the foot of the Assigned field, so only their link takes a press. */
+const underName = "-mt-2.5 min-h-8 sm:mt-0 sm:min-h-0 sm:flex-none sm:pr-2";
+
+/** Giving every dollar a job (product plan §5.1). */
+export function PlanScreen({ planId, month }: { planId: string; month: Month }) {
+  const view = useQuery(monthQuery(planId, month));
+  // The names are the same every month, so they show while a month's figures load.
+  const categoryList = useQuery({ ...categoriesQuery(planId), enabled: view.isPending });
+  // Income isn't in the plan: it goes to "Waiting for a job".
+  const names = categoryList.data?.groups.filter((g) => g.system !== "income").map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
+  const readOnly = useReadOnly();
+  useMonthsBeside(planId, month, view.isSuccess && !view.isFetching && !readOnly ? view.dataUpdatedAt : null);
+  const assign = useAssign(planId, month);
+  const move = useMove(planId, month);
+  usePageTitle(`${monthName(month, useThisMonth())} plan`);
+
+  const [editing, setEditing] = useState<MonthCategory | null>(null);
+  const [removing, setRemoving] = useState<RemoveRequest | null>(null);
+  // Kept from month to month, so a category can be followed back through the year.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const place = useDetailsPlace();
+  const beside = place !== "sheet";
+  const openGroup = view.data?.groups.find((g) => g.categories.some((c) => c.id === openId));
+  const open = openGroup?.categories.find((c) => c.id === openId);
+  const loadingGroup = beside && view.isPending ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
+  const loadingOpen = loadingGroup?.categories.find((c) => c.id === openId);
+  const actions: RowActions = {
+    planId,
+    onAssign: (category, amount) => assign({ categoryId: category.id, amount, delta: amount - category.assigned }),
+    onEdit: setEditing,
+    onRemove: (category, mode) => setRemoving({ category, mode }),
+    onDetails: setOpenId,
+    details: beside ? { openId: open?.id ?? null, onOpen: setOpenId, always: place === "side" } : null,
+  };
+  const isOpen = open !== undefined || loadingOpen !== undefined;
+  const over = place === "over" && isOpen;
+  /** Whether the details and notes have a column of their own. Otherwise the notes are under the plan. */
+  const inColumns = place === "side" || (place === "open" && isOpen);
+
+  // However a category was opened, the arrows go on from it to the next one's Assigned field, which has its own keys from there.
+  useShortcuts(beside && open !== undefined, (key, { target }) => {
+    if (!open || (key !== "arrowdown" && key !== "arrowup")) return false;
+    // Not from the sidebar. Nothing has the focus after a click on a row's empty part.
+    if (target !== document.body && !(target instanceof Element && target.closest(`main, #${DETAILS}`))) return false;
+    focusAssignedBeside(open.id, key === "arrowdown" ? 1 : -1);
+    return true;
+  });
+  // Over the plan, the details are in the way of it, so they go as other things that cover the screen do.
+  useShortcuts(over, (key) => {
+    if (key !== "escape") return false;
+    closeDetails();
+    return true;
+  });
+
+  function closeDetails() {
+    // A sheet puts the focus back by itself.
+    if (openId && beside) document.getElementById(nameId(openId))?.focus();
+    setOpenId(null);
+  }
+
+  /** Carries out a move, reading the latest amounts so quick changes in a row add up. */
+  function onMove(from: Pot, to: Pot, amount: Cents) {
+    const latest = (id: string) => view.data?.groups.flatMap((g) => g.categories).find((c) => c.id === id);
+    if (from.kind === "category" && to.kind === "category") {
+      move({ fromCategoryId: from.category.id, toCategoryId: to.category.id, amount });
+    } else if (to.kind === "category") {
+      const category = latest(to.category.id) ?? to.category;
+      assign({ categoryId: category.id, amount: cents(category.assigned + amount), delta: amount });
+    } else if (from.kind === "category") {
+      const category = latest(from.category.id) ?? from.category;
+      assign({ categoryId: category.id, amount: cents(category.assigned - amount), delta: -amount });
+    }
+  }
+
+  const details = view.data && open && openGroup && (
+    <CategoryDetails
+      key={open.id}
+      id={DETAILS}
+      planId={planId}
+      month={month}
+      category={open}
+      groupName={openGroup.name}
+      categories={visibleGroups(view.data).flatMap((g) => g.categories)}
+      waiting={view.data.waiting}
+      onMove={onMove}
+      onAssign={(amount) => actions.onAssign(open, amount)}
+      menu={
+        <CategoryMenu
+          planId={planId}
+          category={open}
+          group={openGroup}
+          onEdit={() => actions.onEdit(open)}
+          onRemove={(mode) => actions.onRemove(open, mode)}
+        />
+      }
+      onClose={closeDetails}
+    />
+  );
+
+  return (
+    <div className={cx("flex items-start gap-6 sm:gap-4", !inColumns && "flex-col")}>
+      <main className={cx("@container/plan flex w-full min-w-0 flex-col gap-3", inColumns && "flex-1")}>
+        {view.isError ? (
+          <Panel>
+            <p className="text-negative">{view.error.message}</p>
+            <Button className="mt-3" onPress={() => void view.refetch()}>
+              Try again
+            </Button>
+          </Panel>
+        ) : (
+          <CountingScope value={`${planId}/${month}`}>
+            <PlanMonth
+              planId={planId}
+              month={month}
+              view={view.data}
+              names={names}
+              openId={loadingOpen?.id}
+              covered={over}
+              onMove={onMove}
+              actions={actions}
+            />
+          </CountingScope>
+        )}
+      </main>
+      <aside
+        aria-label="Details, notes and accounts"
+        // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
+        className={cx(
+          "flex flex-col gap-[18px] sm:gap-2.5",
+          !inColumns && "w-full sm:max-w-[320px]",
+          inColumns && "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
+        )}
+      >
+        <div
+          className={
+            over
+              ? "fixed top-[var(--status-bar,0px)] right-0 bottom-0 z-30 w-[290px] animate-[slide-in_200ms_var(--ease-settle)] overflow-y-auto border-l border-rule bg-chalk shadow-pop"
+              : "contents"
+          }
+        >
+          {beside && details}
+          {loadingGroup && loadingOpen && (
+            <CategoryDetailsLoading id={DETAILS} planId={planId} month={month} category={loadingOpen} groupName={loadingGroup.name} onClose={closeDetails} />
+          )}
+        </div>
+        {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
+        {view.isPending && <MonthNotesLoading month={month} />}
+        {beside && <AccountList planId={planId} />}
+      </aside>
+      {view.data && <EditCategoryDialog planId={planId} category={editing} groups={view.data.groups} onClose={() => setEditing(null)} />}
+      {!beside && (
+        <Surface open={{ is: Boolean(details), onClose: closeDetails }} aria-label={open?.name ?? "Category"}>
+          {details}
+        </Surface>
+      )}
+      <RemoveCategoryDialog planId={planId} request={removing} onClose={() => setRemoving(null)} />
+    </div>
+  );
+}
+
+interface PlanMonthProps {
+  planId: string;
+  month: Month;
+  /** Undefined while it loads: the month's name and the ways to other months stay as they are, and its figures are blank. */
+  view: MonthView | undefined;
+  /** The groups and categories without figures, for while the month loads. Undefined until they've loaded too. */
+  names: NamedGroup[] | undefined;
+  /** The category whose details are open while the month loads. */
+  openId: string | undefined;
+  /** Whether a category's details are over the plan's right side. Its table then ends where they start. */
+  covered: boolean;
+  onMove: (from: Pot, to: Pot, amount: Cents) => void;
+  actions: RowActions;
+}
+
+/** What a group and its categories are called, without a month's figures. */
+interface NamedGroup {
+  id: string;
+  name: string;
+  hidden: boolean;
+  categories: (Pick<MonthCategory, "id" | "name" | "hidden" | "role"> & Partial<Pick<MonthCategory, "owed">>)[];
+}
+
+/** Hidden ones show while they have shared spending to settle, so what's owed is never out of sight. */
+const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) => (!group.hidden && !c.hidden) || Boolean(c.owed);
+
+/** The groups and categories that aren't hidden, and hidden ones with something to settle. */
+const visibleGroups = <G extends NamedGroup>({ groups }: { groups: G[] }) =>
+  groups.map((g): G => ({ ...g, categories: g.categories.filter((c) => categoryShown(g, c)) })).filter((g) => !g.hidden || g.categories.length > 0);
+
+/** The open category's details, and the name in the plan that opens a category's. */
+const DETAILS = "category-details";
+const nameId = (categoryId: string) => `category-${categoryId}`;
+
+function PlanMonth({ planId, month, view, names, openId, covered, onMove, actions }: PlanMonthProps) {
+  const [showHidden, setShowHidden] = useState(false);
+  const [renaming, setRenaming] = useState<Group | null>(null);
+  const writes = useCategoryWrites(planId);
+  const end = useRef<HTMLSpanElement>(null);
+
+  const visible = view ? visibleGroups(view) : [];
+  const categories = visible.flatMap((g) => g.categories);
+  const overspent = categories.filter((c) => c.available < 0);
+  const groups = view?.groups ?? [];
+  const hiddenCount = groups.reduce((n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length), 0);
+  const shown = showHidden && hiddenCount > 0 ? groups : visible;
+  const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
+  const wide = useWide();
+  // A plan without categories has no columns.
+  const hasColumns = view ? visible.length > 0 : names?.length !== 0;
+  const { head, body } = useSideways(`${wide}/${hasColumns}/${view === undefined}`);
+
+  return (
+    <>
+      {wide ? (
+        // One piece that stays at the top: the month with its money waiting, over the columns' names and totals.
+        <div data-plan-bar className="sticky top-[var(--status-bar,0px)] z-20 -mt-2.5 bg-mist pt-1.5">
+          <WaitingBar planId={planId} month={month} view={view} overspent={overspent} targets={categories} moveProps={moveProps} />
+          {hasColumns && (
+            // Apart from the table, so it can stay at the top of the page; it moves sideways with it.
+            <div className={cx("@container/plan", covered && besideDetails)}>
+              <div ref={head} className="group/sideways overflow-x-auto [scrollbar-width:none]">
+                <Totals month={month} view={view} />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <Waiting end={end} planId={planId} month={month} view={view} overspent={overspent} targets={categories} moveProps={moveProps} />
+          {hasColumns && <PlanBar end={end} month={month} view={view} firstOver={overspent[0]} moveProps={moveProps} />}
+        </>
+      )}
+      {view ? (
+        <>
+          {/* On a wider screen the groups are one table, each under its own band. */}
+          <Sideways table={body} covered={covered}>
+            <NeedsCategory planId={planId} view={view} />
+            <OwedUnplaced planId={planId} view={view} />
+            <GettingStarted planId={planId} hasCategories={visible.length > 0} addGroup={<AddGroup planId={planId} />} />
+            {shown.map((group) => (
+              <GroupPanel
+                key={group.id}
+                group={group}
+                // Moving up and down counts hidden groups and categories too, so the order is the same either way.
+                fullGroup={groups.find((g) => g.id === group.id) ?? group}
+                groups={groups}
+                moveProps={moveProps}
+                actions={actions}
+                onRenameGroup={() => setRenaming(group)}
+              />
+            ))}
+          </Sideways>
+          <div className="flex flex-wrap items-center gap-2">
+            {visible.length > 0 && <AddGroup planId={planId} />}
+            {hiddenCount > 0 && (
+              <Button variant="quiet" size="small" onPress={() => setShowHidden((v) => !v)} className="text-slate">
+                {showHidden ? "Leave out hidden categories" : `Show hidden categories (${hiddenCount})`}
+              </Button>
+            )}
+          </div>
+        </>
+      ) : (
+        <GroupsLoading table={body} covered={covered} groups={names && (showHidden ? names : visibleGroups({ groups: names }))} openId={openId} />
+      )}
+      <NameDialog
+        name={renaming?.name ?? null}
+        title={renaming ? `Rename ${renaming.name}` : ""}
+        label="Group name"
+        action="Rename"
+        onSave={(name) => writes.renameGroup.run({ groupId: renaming?.id ?? "", name })}
+        onClose={() => setRenaming(null)}
+      />
+    </>
+  );
+}
+
+/** Leaves the room that the details take over the plan, from the window's edge: their 290px, less the page's margin. */
+const besideDetails = "mr-[276px]";
+
+/** The plan's groups. On a wider screen they scroll sideways when there isn't room for the last of their columns. */
+function Sideways({ table, covered, children, ...props }: { table: RefObject<HTMLDivElement | null>; covered: boolean; children: ReactNode; role?: "group"; "aria-busy"?: boolean; "aria-label"?: string }) {
+  return (
+    <div className={cx("@container/plan relative sm:-mt-3", covered && besideDetails)}>
+      {/* What gets the focus is brought clear of the names. */}
+      <div ref={table} className="group/sideways peer sm:scroll-pl-[160px] sm:overflow-x-auto">
+        <div {...props} className={cx("flex flex-col gap-3 sm:gap-0", leastWidth)}>
+          {children}
+        </div>
+      </div>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 hidden w-3 bg-linear-to-l from-ink/15 to-transparent peer-data-more:sm:block" />
+    </div>
+  );
+}
+
+interface RowActions {
+  planId: string;
+  onAssign: (category: MonthCategory, amount: Cents) => void;
+  onEdit: (category: MonthCategory) => void;
+  /** Opens a category's details, wherever they go. */
+  onDetails: (categoryId: string) => void;
+  onRemove: (category: MonthCategory, mode: RemoveRequest["mode"]) => void;
+  /** Which category's details are open beside the plan, or null on a phone, where they're in a sheet over it. */
+  details: {
+    openId: string | null;
+    onOpen: (categoryId: string) => void;
+    /** Whether they always have their room. Otherwise opening them moves the columns, so using a row's amounts or links doesn't. */
+    always: boolean;
+  } | null;
+}
+
+type MoveProps = { categories: MonthCategory[]; waiting: Cents; onMove: PlanMonthProps["onMove"] };
+
+interface WaitingProps {
+  end: RefObject<HTMLSpanElement | null>;
+  planId: string;
+  month: Month;
+  /** Undefined while the month loads. */
+  view: MonthView | undefined;
+  overspent: MonthCategory[];
+  /** The categories whose targets "Assign all targets" fills. */
+  targets: MonthCategory[];
+  moveProps: MoveProps;
+}
+
+/** One thing to do about the plan, drawn as the main button or a lesser one. */
+type Action = (variant: "primary" | "secondary" | "quiet") => ReactNode;
+
+/** A button's words. On a phone the main one is beside the coin, so its amount is only for screen readers and a long name is cut off. */
+function Words({ action, amount, short }: { action: string; amount: string; short: boolean }) {
+  if (!short) return `${action}${amount}`;
+  return (
+    <>
+      <span aria-hidden="true" className="truncate sm:hidden">
+        {action}
+      </span>
+      <span className="max-sm:sr-only">{`${action}${amount}`}</span>
+    </>
+  );
+}
+
+/** What can be done about the money waiting, and about the first overspent category: above the plan and in its bar. */
+function moneyActions(waiting: Cents, firstOver: MonthCategory | undefined, moveProps: MoveProps, formatMoney: (amount: Cents) => string) {
+  const action =
+    (key: string, request: MoveRequest, label: string, amount: string): Action =>
+    (variant) => (
+      <MoveMoney key={key} request={request} {...moveProps}>
+        <Button saves variant={variant} size="small" className="max-w-full min-w-0 max-sm:px-3">
+          <Words action={label} amount={amount} short={variant === "primary"} />
+        </Button>
+      </MoveMoney>
+    );
+  const back = cents(-waiting);
+  const over = cents(-(firstOver?.available ?? 0));
+  return {
+    assign: waiting > 0 ? action("assign", { fixed: { kind: "waiting" }, direction: "from", amount: waiting }, "Assign", ` ${formatMoney(waiting)}`) : null,
+    takeBack: waiting < 0 ? action("take-back", { fixed: { kind: "waiting" }, direction: "to", amount: back }, "Take back", ` ${formatMoney(back)}`) : null,
+    cover: firstOver ? action("cover", { fixed: { kind: "category", category: firstOver }, direction: "to", amount: over }, `Cover ${firstOver.name}`, `, ${formatMoney(over)} over`) : null,
+  };
+}
+
+/** Everything that can be done about the money: assign it or take it back, reach the targets, cover a category, categorise. Nothing while the month loads. */
+function useActions({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
+  const formatMoney = useFormatMoney();
+  const assignMany = useAssignMany(planId, month);
+  const shortfall = targetShortfall(targets);
+  const waiting = cents(view?.waiting ?? 0);
+  // Only when the money is there: otherwise this would undo what the other actions ask for.
+  const reachTargets: Action | null =
+    shortfall.count > 0 && waiting >= shortfall.total
+      ? (variant) => (
+          <Button
+            key="targets"
+            saves
+            variant={variant}
+            size="small"
+            isDisabled={assignMany.pending}
+            onPress={() => void assignMany.run({ amounts: shortfall.amounts, reason: "targets" }).catch(() => {})}
+          >
+            Assign {formatMoney(shortfall.total)} to reach {shortfall.count === 1 ? "1 target" : `${shortfall.count} targets`}
+          </Button>
+        )
+      : null;
+  const categorise: Action | null =
+    // This month's are in their own row of the plan, which says the same.
+    view && view.needCategory.count > 0 && !needsCategoryShown(view)
+      ? () => (
+          <p key="categorise" className="text-small text-slate">
+            {view.needCategory.count === 1 ? "1 transaction needs" : `${view.needCategory.count} transactions need`} a category (
+            {formatMoney(cents(Math.abs(view.needCategory.total)))}).{" "}
+            <Link to="/plans/$planId/accounts" params={{ planId }} search={{ view: "all" }} className="font-semibold text-ink underline outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2">
+              Categorise
+            </Link>
+          </p>
+        )
+      : null;
+  return { ...moneyActions(waiting, overspent[0], moveProps, formatMoney), reachTargets, categorise };
+}
+
+/** The coin with the money waiting, dropping as the last dollar gets a job. */
+function WaitingCoin({ planId, view }: { planId: string; view: MonthView }) {
+  const coinDrop = useCoinDrop(planId, view);
+  return <Coin amount={cents(view.waiting)} size="bar" {...coinDrop} />;
+}
+
+/**
+ * Keeps an element's place as tall as it was while the month loads, so the plan doesn't move up while what can be
+ * done about the money is left out, and down again when it's back.
+ */
+function useHeldHeight(loading: boolean) {
+  const element = useRef<HTMLElement>(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    const el = element.current;
+    if (!el) return;
+    if (!loading) height.current = el.offsetHeight;
+    // Below the element, so what's in it stays where it was.
+    el.style.marginBottom = loading ? `${Math.max(0, height.current - el.offsetHeight)}px` : "";
+  });
+  return element;
+}
+
+/** On a wider screen: the month, the coin with the money waiting, and what to do about it, on one line. */
+function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
+  const section = useHeldHeight(!view);
+  const { assign, takeBack, cover, reachTargets, categorise } = useActions({ planId, month, view, overspent, targets, moveProps });
+  return (
+    <section ref={section} aria-label="Waiting for a job" className="flex min-h-13 flex-wrap items-center gap-x-5 gap-y-1 pb-1.5">
+      <MonthNav planId={planId} month={month} />
+      {view ? (
+        <WaitingCoin planId={planId} view={view} />
+      ) : (
+        <span className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="size-10 flex-none rounded-full bg-well" />
+          <Blank className="w-28 text-[1.75rem]" />
+        </span>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(assign ?? takeBack)?.("primary")}
+        {cover?.("secondary")}
+        {reachTargets?.("quiet")}
+      </div>
+      {categorise?.("secondary")}
+    </section>
+  );
+}
+
+/** On a phone: the coin with the money waiting, the most urgent thing to do, and the rest when asked. The month is in the header above. */
+function Waiting({ end, planId, month, view, overspent, targets, moveProps }: WaitingProps) {
+  const [showRest, setShowRest] = useState(false);
+  const restId = useId();
+  const section = useHeldHeight(!view);
+  const { assign, takeBack, cover, reachTargets, categorise } = useActions({ planId, month, view, overspent, targets, moveProps });
+  const [first, ...others] = [takeBack, cover, assign, reachTargets].filter((a) => a !== null);
+  const rest = categorise ? [categorise, ...others] : others;
+  return (
+    <section ref={section} aria-label="Waiting for a job" className="relative flex flex-col gap-2">
+      {/* As far above the section's end as the plan's bar stays below the top of the screen, so it leaves the screen as the whole section has gone. */}
+      <span ref={end} aria-hidden="true" className="absolute bottom-[var(--status-bar,env(safe-area-inset-top))]" />
+      <div className="flex min-h-11 items-center gap-2">
+        {view ? (
+          <WaitingCoin planId={planId} view={view} />
+        ) : (
+          <>
+            <span aria-hidden="true" className="size-10 flex-none rounded-full bg-well" />
+            <Blank className="w-28 text-[1.375rem]" />
+          </>
+        )}
+        <div className={cx("ml-auto flex min-w-0 items-center", rest.length > 0 && "-mr-2")}>
+          {first?.("primary")}
+          {rest.length > 0 && (
+            <Button
+              variant="quiet"
+              size="small"
+              aria-label={`${rest.length} more to sort out`}
+              aria-expanded={showRest}
+              aria-controls={showRest ? restId : undefined}
+              onPress={() => setShowRest((v) => !v)}
+              className="w-10 flex-none px-0! text-slate"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 transition-transform", showRest && "rotate-180")}>
+                <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </Button>
+          )}
+        </div>
+      </div>
+      {showRest && rest.length > 0 && (
+        <div id={restId} className="flex flex-col items-start gap-2">
+          {rest.map((action) => action("secondary"))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** On a wider screen: the columns' names, each with the month's total. */
+function Totals({ month, view }: { month: Month; view: MonthView | undefined }) {
+  const today = useThisMonth();
+  const totals = view ? planTotals(view) : null;
+  return (
+    <section aria-label={`Totals for ${monthName(month, today)}`} className={cx(columns, leastWidth, "min-h-10 border-b border-edge bg-mist")}>
+      <span aria-hidden="true" className={cx(fixedName, "flex items-end pb-0.5 text-small text-slate")}>
+        Category
+      </span>
+      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, "pr-2")} />
+      <ColumnTotal label="Spent" amount={totals?.spent ?? null} className={cell.spent} />
+      <ColumnTotal label="Available" amount={totals?.available ?? null} className={cx(cell.available, "pr-2")} />
+    </section>
+  );
+}
+
+interface PlanBarProps {
+  /** The end of the coin's section, which the bar stands in for once all of it has scrolled away. */
+  end: RefObject<HTMLSpanElement | null>;
+  month: Month;
+  /** Undefined while the month loads. */
+  view: MonthView | undefined;
+  firstOver: MonthCategory | undefined;
+  moveProps: MoveProps;
+}
+
+/** On a phone: the columns' names and the month's totals. It stays at the top, and holds the coin's amount once the coin has scrolled away. */
+function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
+  const formatMoney = useFormatMoney();
+  const today = useThisMonth();
+  const past = useScrolledPast(end);
+  const totals = view ? planTotals(view) : null;
+  const waiting = cents(view?.waiting ?? 0);
+  const { assign, takeBack, cover } = moneyActions(waiting, firstOver, moveProps, formatMoney);
+  return (
+    <section
+      aria-label={`Totals for ${monthName(month, today)}`}
+      data-plan-bar
+      className={cx(
+        "sticky top-[var(--status-bar,env(safe-area-inset-top))] z-20 -my-1 border-b bg-mist px-[14px] py-1 transition-colors",
+        // Covers the strip under a phone's own status bar, where rows would otherwise show above this one.
+        past ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist" : "border-transparent",
+        columns,
+      )}
+    >
+      {past && (
+        <div className={cx(cell.name, "flex min-w-0 animate-[rise_220ms_var(--ease-settle)] items-center gap-2.5")}>
+          {view ? <CoinAmount amount={waiting} /> : <Blank className="w-20 text-subtitle" />}
+          <span className="hidden flex-none @min-[820px]/plan:block">{(takeBack ?? assign ?? cover)?.("primary")}</span>
+        </div>
+      )}
+      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, "pr-1")} />
+      <ColumnTotal label="Spent" amount={totals?.spent ?? null} className={cell.spent} />
+      <ColumnTotal label="Available" amount={totals?.available ?? null} className={cx(cell.available, "pr-3")} />
+    </section>
+  );
+}
+
+type Group = MonthView["groups"][number];
+
+/** A panel on a phone. On a wider screen it has no box of its own, and is one stretch of the table. */
+const asTable = "max-sm:[--panel-x:14px] pt-1.5 pb-1.5 sm:rounded-none sm:bg-transparent sm:p-0";
+
+interface GroupPanelProps {
+  group: Group;
+  /** The group with its hidden categories, for its totals and for moving up and down. */
+  fullGroup: Group;
+  groups: Group[];
+  moveProps: MoveProps;
+  actions: RowActions;
+  onRenameGroup: () => void;
+}
+
+function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGroup }: GroupPanelProps) {
+  const planId = actions.planId;
+  const create = useCreate(planId);
+  const [adding, setAdding] = useState(false);
+  const totals = categoryTotals(fullGroup.categories);
+  const addLabel = `Add a category to ${group.name}`;
+  const addForm = adding && (
+    <AddForm field="Category name" onAdd={(name) => create.category(group.id, name)} onClose={() => setAdding(false)} className="py-1.5 sm:px-2.5" />
+  );
+  return (
+    <Panel aria-labelledby={`group-${group.id}`} className={cx(asTable, group.hidden && "opacity-70")}>
+      <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
+        {/* On a phone the name takes Assigned's place too, so most names fit; the bar still has the plan's total. */}
+        <div className={cx(cell.name, fixedName, "flex min-w-0 items-center gap-1 max-sm:col-span-2")}>
+          <h2 id={`group-${group.id}`} className="flex min-w-0 items-baseline font-display text-subtitle font-bold text-ink">
+            {group.system ? group.name : <GroupMenu planId={planId} group={fullGroup} groups={groups} onRename={onRenameGroup} />}
+            {group.hidden && <span className="ml-2 font-sans text-small font-semibold text-slate">Hidden</span>}
+          </h2>
+          {!group.system && group.categories.length > 0 && (
+            <Button saves variant="quiet" size="small" aria-label={addLabel} onPress={() => setAdding(true)} className="w-10 flex-none px-0! text-slate sm:min-h-6! sm:w-6">
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
+                <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </Button>
+          )}
+        </div>
+        {group.categories.length > 0 && (
+          <>
+            <GroupTotal label="Assigned" amount={totals.assigned} className={cx(cell.assigned, "pr-2 max-sm:hidden")} />
+            <GroupTotal label="Spent" amount={totals.spent} className={cell.spent} />
+            <GroupTotal label="Available" amount={totals.available} className={cx(cell.available, "pr-3 sm:pr-2")} />
+          </>
+        )}
+      </div>
+      {group.categories.map((category) => (
+        <CategoryRow key={category.id} category={category} moveProps={moveProps} actions={actions} />
+      ))}
+      {group.categories.length === 0 && (
+        <div className={cx("flex flex-wrap items-center gap-x-3 py-1.5 text-small text-slate sm:px-2.5", rowRule())}>
+          {group.name} has no categories yet.
+          {!group.system && !adding && (
+            <Button saves variant="quiet" size="small" onPress={() => setAdding(true)}>
+              {addLabel}
+            </Button>
+          )}
+        </div>
+      )}
+      {addForm}
+    </Panel>
+  );
+}
+
+/** Quiet: the categories are what matters, and this only sums them up. */
+function GroupTotal({ label, amount, className }: { label: string; amount: Cents; className: string }) {
+  return (
+    <span className={cx("text-right text-small text-slate", className)}>
+      <span className="sr-only">{label}: </span>
+      <CountedMoney amount={amount} />
+    </span>
+  );
+}
+
+/** The row of the category whose details are open, and its name, which has the mark. */
+const openRow = "bg-approve";
+const openName = "shadow-[inset_3px_0_0_var(--color-marigold)]";
+
+interface CategoryRowProps {
+  category: MonthCategory;
+  moveProps: MoveProps;
+  actions: RowActions;
+}
+
+function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
+  const readOnly = useReadOnly();
+  const formatMoney = useFormatMoney();
+  const { planId, onAssign, details: beside } = actions;
+  const open = beside?.openId === category.id;
+  const available = cents(category.available);
+  const overspent = available < 0;
+  const request: MoveRequest = overspent
+    ? { fixed: { kind: "category", category }, direction: "to", amount: cents(-available) }
+    : { fixed: { kind: "category", category }, direction: "from", amount: available };
+  // A target is quiet: only how much is missing from one that isn't reached.
+  const short = cents(Math.max(0, (category.monthlyTarget ?? 0) - category.assigned));
+  const details = short > 0 || category.owed !== 0;
+  /** Whether using a part of the row opens its details: any part once they have their room, and until then what isn't a control of its own. */
+  const opens = (target: EventTarget) => beside !== null && (beside.always || beside.openId !== null || !(target instanceof Element && target.closest("a, button, input")));
+  return (
+    <div
+      // A click anywhere in the row opens its details. Captured, since its buttons keep their clicks to themselves.
+      onClickCapture={beside ? (e) => opens(e.target) && beside.onOpen(category.id) : undefined}
+      // So does entering its Assigned field from the keyboard; open details follow the focus to any part of a row.
+      onFocus={beside ? (e) => (beside.openId || (beside.always && e.target instanceof HTMLInputElement)) && beside.onOpen(category.id) : undefined}
+      className={cx(
+        columns,
+        "min-h-11 sm:min-h-7 sm:border-nav",
+        rowRule(),
+        open ? openRow : "sm:bg-mist sm:hover:bg-[color-mix(in_srgb,var(--color-raised)_50%,var(--color-mist))]",
+        category.hidden && category.owed === 0 && "opacity-70",
+      )}
+    >
+      <span className={cx(nameAndDetails, open && openName)}>
+        <span className={cx(cell.name, "flex min-w-0 items-baseline gap-2 max-sm:items-center sm:pr-2", !details && "@min-[820px]/plan:col-span-2")}>
+          {beside ? (
+            <AriaButton
+              id={nameId(category.id)}
+              aria-expanded={open}
+              aria-controls={open ? DETAILS : undefined}
+              onPress={() => beside.onOpen(category.id)}
+              className={cx(nameButton, "font-medium")}
+            >
+              {category.name}
+            </AriaButton>
+          ) : (
+            // The whole height of the row opens it, and a long name takes two lines.
+            <AriaButton
+              aria-haspopup="dialog"
+              onPress={() => actions.onDetails(category.id)}
+              className={cx(nameButton, "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal")}
+            >
+              <span className="line-clamp-2 wrap-anywhere">{category.name}</span>
+            </AriaButton>
+          )}
+          {category.hidden && <span className="flex-none text-small font-semibold text-slate">Hidden</span>}
+        </span>
+        {details && (
+          <span className={cx(cell.details, underName, "pointer-events-none flex min-w-0 items-center gap-x-3 text-small whitespace-nowrap text-slate max-sm:flex-wrap sm:pl-1.5 sm:@max-[500px]/plan:hidden")}>
+            {category.owed !== 0 && <OwedLink planId={planId} category={category} spare={spareWords} className="pointer-events-auto max-sm:py-1.5" />}
+            {short > 0 && (
+              <span className={cx(category.owed !== 0 && "hidden @min-[820px]/plan:inline")}>
+                <Money amount={short} /> under<span className={spareWords}> target</span>
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+      <AssignedField className={cell.assigned} categoryId={category.id} categoryName={category.name} assigned={cents(category.assigned)} onAssign={(amount) => onAssign(category, amount)} />
+      <span className={cx(cell.spent, "text-right text-slate")}>
+        <Money amount={cents(-category.activity)} />
+      </span>
+      <MoveMoney request={request} {...moveProps}>
+        <AriaButton
+          isDisabled={readOnly}
+          aria-label={`${category.name}: ${formatMoney(available)} available. ${overspent ? `Cover ${category.name}` : `Move money from ${category.name}`}`}
+          className={cx(
+            cell.available,
+            "flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 sm:max-w-[150px] outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
+          )}
+        >
+          <Slot size="row" available={available} funded={category.funded} />
+        </AriaButton>
+      </MoveMoney>
+    </div>
+  );
+}
+
+/** Whether this month has spending without a category, which gets a row of its own. */
+const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0 || view.uncategorisedAvailable !== 0;
+
+/**
+ * Spending without a category (D19): it doesn't change "Waiting for a job" during the month, and what's
+ * left at month end is taken from next month's. Categorising the transactions empties it.
+ */
+function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
+  if (!needsCategoryShown(view)) return null;
+  const available = cents(view.uncategorisedAvailable);
+  const count = view.needCategory.count;
+  return (
+    <Panel aria-labelledby="needs-category" className={asTable}>
+      <div className={cx(columns, "min-h-11 sm:min-h-8 sm:bg-mist sm:py-1")}>
+        <div className={cx(nameAndDetails, "sm:flex-wrap sm:gap-x-4 @min-[820px]/plan:gap-x-0")}>
+          <h2 id="needs-category" className={cx(cell.name, "col-span-2 min-w-0 font-display text-subtitle font-bold @min-[820px]/plan:col-span-1")}>
+            Needs a category
+          </h2>
+          {count > 0 && (
+            <Link
+              to="/plans/$planId/accounts"
+              params={{ planId }}
+              search={{ view: "all" }}
+              // Without room beside the name this has a line of its own: it's something to do, not a note.
+              className={cx("col-span-2 col-start-1 row-start-2 -mt-3 min-h-8 sm:mt-0 sm:min-h-6 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1", "flex items-center justify-self-start rounded-tab text-small whitespace-nowrap font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus")}
+            >
+              Categorise {count}
+              <span className="sm:@max-[500px]/plan:sr-only">&nbsp;{count === 1 ? "transaction" : "transactions"}</span>
+            </Link>
+          )}
+        </div>
+        <span className={cx(cell.spent, "text-right text-slate")}>
+          <Money amount={cents(-view.uncategorised)} />
+        </span>
+        <span className={cx(cell.available, "flex w-full justify-self-end sm:max-w-[150px]")}>
+          <Slot size="row" available={available} funded={available > 0 ? 1 : 0} toSort />
+        </span>
+      </div>
+    </Panel>
+  );
+}
+
+/** What's owed for shared categories that have no category here yet, so it can't be shown beside one. */
+function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
+  return view.owedUnplaced.map(({ sharedCategoryId, name, amount }) => (
+    <p key={sharedCategoryId} className="flex flex-wrap items-baseline gap-x-3 px-3.5 py-1.5 text-small sm:px-2.5">
+      <span>
+        <Money amount={cents(Math.abs(amount))} /> {amount > 0 ? "owed to you" : "you owe"} for {name}, which has no category in this plan.
+      </span>
+      <Link
+        to="/plans/$planId/settings/$section"
+        params={{ planId, section: "shared-expenses" }}
+        hash="shared-categories"
+        className="rounded-tab font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        Choose a category<span className="sr-only"> for {name}</span>
+      </Link>
+    </p>
+  ));
+}
+
+interface AddFormProps {
+  field: string;
+  onAdd: (name: string) => Promise<unknown>;
+  onClose: () => void;
+  className?: string;
+}
+
+/** The name of a new group or category. It stays open after adding one, ready for the next. */
+function AddForm({ field, onAdd, onClose, className }: AddFormProps) {
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setSaving(true);
+    try {
+      await onAdd(name.trim());
+      setName("");
+    } catch {
+      // The toast already says what went wrong; keep the name so it can be fixed.
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className={cx("flex flex-wrap items-center gap-2", className)}>
+      <input
+        autoFocus
+        aria-label={field}
+        placeholder={field}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
+        className="h-9 min-w-0 flex-1 rounded-tab bg-raised px-3 outline-none focus-visible:outline-2 focus-visible:outline-focus"
+      />
+      <Button type="submit" variant="primary" size="small" isDisabled={saving || !name.trim()}>
+        Add
+      </Button>
+      <Button variant="quiet" size="small" onPress={onClose}>
+        Close
+      </Button>
+    </form>
+  );
+}
+
+/** "Add a group", which its name field takes the place of. */
+function AddGroup({ planId }: { planId: string }) {
+  const create = useCreate(planId);
+  const [open, setOpen] = useState(false);
+  if (open) return <AddForm field="Group name" onAdd={(name) => create.group(name)} onClose={() => setOpen(false)} />;
+  return (
+    <Button saves variant="quiet" size="small" onPress={() => setOpen(true)} className="self-start text-slate">
+      Add a group
+    </Button>
+  );
+}
+
+/** Where the names haven't loaded either. */
+const unnamed: { id: string; name: null; categories: { id: string; name: null }[] }[] = [4, 5].map((rows, i) => ({
+  id: `loading-${i}`,
+  name: null,
+  categories: Array.from({ length: rows }, (_, j) => ({ id: `loading-${i}-${j}`, name: null })),
+}));
+
+/** The plan's rows while a month loads: laid out as they will be, with their names, so only the figures change when it arrives. */
+function GroupsLoading({ table, covered, groups = unnamed, openId }: { table: RefObject<HTMLDivElement | null>; covered: boolean; groups?: NamedGroup[] | typeof unnamed; openId: string | undefined }) {
+  return (
+    <Sideways table={table} covered={covered} role="group" aria-busy aria-label="Loading the plan">
+      {groups.map((group) => (
+        <Panel key={group.id} className={asTable}>
+          <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
+            <h2 className={cx(cell.name, fixedName, "flex min-w-0 items-center font-display text-subtitle font-bold text-ink max-sm:col-span-2")}>
+              <span className="truncate">{group.name ?? <Blank className="w-32" />}</span>
+            </h2>
+            {group.categories.length > 0 && (
+              <>
+                <span className={cx(cell.assigned, "pr-2 text-right text-small max-sm:hidden")}>
+                  <Blank className="w-14" />
+                </span>
+                <span className={cx(cell.spent, "text-right text-small")}>
+                  <Blank className="w-14" />
+                </span>
+                <span className={cx(cell.available, "pr-3 text-right text-small sm:pr-2")}>
+                  <Blank className="w-14" />
+                </span>
+              </>
+            )}
+          </div>
+          {group.categories.map((category) => (
+            <div key={category.id} className={cx(columns, "min-h-11 sm:min-h-7 sm:border-nav", rowRule(), category.id === openId ? openRow : "sm:bg-mist")}>
+              <span className={cx(cell.name, fixedName, "flex min-w-0 items-center font-medium sm:pr-2", category.id === openId && openName)}>
+                <span className="truncate">{category.name ?? <Blank className="w-36" />}</span>
+              </span>
+              {/* The field and the slot, empty. On a phone the amount has no box. */}
+              <span aria-hidden="true" className={cx(cell.assigned, "pr-1 text-right sm:hidden")}>
+                <Blank className="w-12" />
+              </span>
+              <span aria-hidden="true" className={cx(cell.assigned, "h-[22px] rounded-tab border border-edge/60 bg-raised max-sm:hidden")} />
+              <span className={cx(cell.spent, "text-right")}>
+                <Blank className="w-12" />
+              </span>
+              <SlotLoading className={cx(cell.available, "justify-self-end sm:max-w-[150px]")} />
+            </div>
+          ))}
+        </Panel>
+      ))}
+    </Sideways>
+  );
+}

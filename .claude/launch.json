@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "allot-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "allot-fresh",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:fresh"],
+      "port": 5183
+    }
+  ]
+}

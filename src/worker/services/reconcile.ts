@@ -1,0 +1,115 @@
+/**
+ * Reconciling an account (product plan §5.3): its cleared balance is compared with the bank's, any
+ * difference can be put in as an adjustment, and what the bank has cleared is marked
+ * reconciled. The mark is a record of what was compared; it doesn't stop anything being changed (D20).
+ *
+ * The first reconciliation after years of history marks thousands of transactions, so that's one
+ * statement rather than a change per row. Each one takes the write's time as its `updated_at`, which is
+ * how Undo finds them again: anything changed since is left alone.
+ */
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { type Cents, cents, formatMoney } from "../../domain/money";
+import * as s from "../../db/schema";
+import type { Db } from "../env";
+import { created, type RowChange, updated } from "./changes";
+import { conflict, invalid } from "./errors";
+import { accountInPlan, incomeCategory, payeeNamed } from "./lookups";
+import { lineRows, newTransaction, usableAccount } from "./transactions";
+import { type ReconciledTransactions, runWrite, type WriteContext } from "./write";
+
+/** The account's cleared balance, what a reconciliation would mark, and what it leaves until it's approved. */
+async function clearedFigures(db: Db, accountId: string) {
+  const t = s.transactions;
+  const [row] = await db
+    .select({
+      clearedBalance: sql<number>`coalesce(sum(${t.amount}), 0)`,
+      toReconcile: sql<number>`coalesce(sum(${t.cleared} = 'cleared' and ${t.needsReview} = 0), 0)`,
+      toApprove: sql<number>`coalesce(sum(${t.cleared} = 'cleared' and ${t.needsReview} = 1), 0)`,
+    })
+    .from(t)
+    .where(and(eq(t.accountId, accountId), isNull(t.deletedAt), ne(t.cleared, "uncleared")));
+  return row ?? { clearedBalance: 0, toReconcile: 0, toApprove: 0 };
+}
+
+/** What the Reconcile dialog starts from, with the bank's own balance when the account is linked. */
+export async function reconcileView(db: Db, planId: string, accountId: string) {
+  const account = await accountInPlan(db, planId, accountId);
+  const [bank] = await db
+    .select({ balance: s.connectionAccounts.balanceCurrent, at: s.connectionAccounts.balanceAt, name: s.connections.institutionName })
+    .from(s.accountSources)
+    .innerJoin(s.connectionAccounts, eq(s.connectionAccounts.id, s.accountSources.connectionAccountId))
+    .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
+    .where(and(eq(s.accountSources.accountId, account.id), isNull(s.accountSources.activeTo), ne(s.connections.status, "removed")))
+    .orderBy(desc(s.connectionAccounts.balanceAt))
+    .limit(1);
+  return {
+    ...(await clearedFigures(db, account.id)),
+    lastReconciledAt: account.lastReconciledAt,
+    lastReconciledBalance: account.lastReconciledBalance,
+    bank: bank && bank.balance !== null ? { balance: bank.balance, at: bank.at, name: bank.name } : null,
+  };
+}
+
+export interface ReconcileInput {
+  /** The bank's balance, in Allot's sign: below zero for money owed. */
+  balance: Cents;
+  /** The cleared balance the person compared it with, so a change since is noticed. */
+  clearedBalance: Cents;
+  /** Put the difference in as a transaction. Without it, a difference is refused. */
+  adjust?: boolean | undefined;
+}
+
+export function reconcile(ctx: WriteContext, accountId: string, input: ReconcileInput) {
+  return runWrite(ctx, async (scope) => {
+    const { db, plan, now, today } = scope;
+    const account = await usableAccount(db, plan.id, accountId);
+    const figures = await clearedFigures(db, account.id);
+    if (figures.clearedBalance !== input.clearedBalance) {
+      throw conflict("balance_changed", `The cleared balance of ${account.name} has changed to ${formatMoney(cents(figures.clearedBalance), plan.currency)}. Compare the balances again.`);
+    }
+    const difference = cents(input.balance - figures.clearedBalance);
+    if (difference !== 0 && !input.adjust) {
+      throw invalid("balance_differs", `The bank's balance and Allot's cleared balance differ by ${formatMoney(cents(Math.abs(difference)), plan.currency)}.`);
+    }
+
+    const changes: RowChange[] = [];
+    if (difference !== 0) {
+      // As YNAB does: in a budget account the difference comes out of, or goes to, Waiting for a job.
+      const income = account.onBudget ? await incomeCategory(db, plan.id, now) : null;
+      const payee = await payeeNamed(db, plan.id, "Balance adjustment", now);
+      const adjustment = newTransaction(scope, { accountId: account.id, date: today, amount: difference, payeeId: payee.payeeId, cleared: "reconciled", source: "adjustment" });
+      changes.push(
+        ...(income?.changes ?? []),
+        ...payee.changes,
+        created("transactions", adjustment),
+        ...lineRows(scope, adjustment, [{ categoryId: income?.categoryId ?? null, amount: difference }]).map((l) => created("transaction_lines", l)),
+      );
+    }
+    changes.push(updated("accounts", account, { ...account, lastReconciledAt: now, lastReconciledBalance: input.balance, updatedAt: now }));
+
+    const t = s.transactions;
+    const mark = db
+      .update(t)
+      .set({ cleared: "reconciled", updatedAt: now })
+      .where(and(eq(t.accountId, account.id), eq(t.cleared, "cleared"), eq(t.needsReview, false), isNull(t.deletedAt)));
+    const adjusted = difference === 0 ? "" : `, with an adjustment of ${formatMoney(difference, plan.currency)}`;
+    return {
+      value: { reconciled: figures.toReconcile, adjustment: difference },
+      changes,
+      extra: [mark],
+      locked: { accountId: account.id, at: now },
+      registerUnknown: true,
+      action: "account.reconcile",
+      summary: `Reconciled ${account.name} at ${formatMoney(input.balance, plan.currency)}${adjusted}`,
+    };
+  });
+}
+
+/** Takes the mark off what a reconciliation marked, for Undo. */
+export function unreconcileStatement(db: Db, marked: ReconciledTransactions, now: number) {
+  const t = s.transactions;
+  return db
+    .update(t)
+    .set({ cleared: "cleared", updatedAt: now })
+    .where(and(eq(t.accountId, marked.accountId), eq(t.cleared, "reconciled"), eq(t.updatedAt, marked.at)));
+}

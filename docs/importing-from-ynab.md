@@ -1,0 +1,41 @@
+# Importing from YNAB
+
+[← Back to the README](../README.md)
+
+Allot can bring in the full history of a [YNAB](https://www.ynab.com) plan, and check the result against YNAB's own figures.
+
+> **Caution:** an import replaces everything in the plan it goes into.
+
+## Import a plan
+
+1. In Allot, open the plan to import into, then **Settings → Import from YNAB**. Do this on a computer: on a phone, Settings leaves it out. The Allot plan must use the same currency as the YNAB plan.
+2. Create a personal access token in YNAB, under Account settings → Developer settings, and paste it in. The browser reads your plans straight from YNAB; the token never reaches Allot's server, and this browser keeps it only if you tick "Remember the token on this device".
+3. Choose a plan, check the account types Allot isn't sure about, and import.
+4. The check against YNAB's own figures runs at the end. Then the plan is ready to use.
+
+## Keep using YNAB for a while
+
+You don't have to switch right away. After an import, the plan follows YNAB: **Update from YNAB**, on the plan or in Settings, brings in what changed since last time. What you change in Allot is kept, and listed so you can take YNAB's version instead.
+
+While a plan follows YNAB you can't link banks to it, import bank files or settle up.
+
+When you're ready to leave, choose **Stop following YNAB**. It updates one last time, and then you can link your banks: Allot matches their transactions with the ones from YNAB, and asks when it isn't sure.
+
+## How long it takes
+
+On Cloudflare's free plan, a long history can take a few days. Ten years with 10,000 transactions takes 2 days. You can't use the rest of the plan until it finishes.
+
+The free plan limits how much can be saved in a day, so the import pauses before that limit and carries on after midnight UTC. It does that by itself while the page is open, or when you open the page again in the same browser. Until the import finishes, that browser keeps a copy of the plan's history, which isn't encrypted, so don't import on a shared computer. The limit covers every plan together, so two people importing at once takes longer.
+
+On Cloudflare's Workers Paid plan (not the Pro website plan), or when running Allot on your own computer, turn off **Pause at the free plan's daily limit** on the Import from YNAB screen.
+
+## Save a YNAB plan as a file
+
+To keep a copy of a YNAB plan, or to import from a file, run these in a terminal in Allot's folder:
+
+```bash
+YNAB_TOKEN=<token> npm run ynab:export
+YNAB_TOKEN=<token> npm run ynab:export -- "<plan name or ID>"
+```
+
+The first lists your plans; the second saves one in `private/`. Choose it under "Use a saved file instead".

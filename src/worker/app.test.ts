@@ -1,0 +1,163 @@
+import { env } from "cloudflare:workers";
+import { drizzle } from "drizzle-orm/d1";
+import { beforeEach, describe, expect, it } from "vitest";
+import * as schema from "../db/schema";
+import { createApp } from "./app";
+import { DEV_SEED, seedDevData } from "./devSeed";
+import { makeAccess, TEST_ACCESS } from "./test/accessKeys";
+
+const db = drizzle(env.DB, { schema });
+
+/** The environment of a production deployment with Cloudflare Access configured. */
+const productionEnv = {
+  ...env,
+  ENVIRONMENT: "production",
+  ACCESS_TEAM_DOMAIN: TEST_ACCESS.teamDomain,
+  ACCESS_AUD: TEST_ACCESS.audience,
+};
+const developmentEnv = { ...env, ENVIRONMENT: "development" };
+
+const sam = DEV_SEED.users[0];
+
+beforeEach(async () => {
+  await seedDevData(db);
+  // A second household, to prove one household never sees another's plans.
+  await db.batch([
+    db.insert(schema.households).values({ id: "01JOTHERHOUSEHOLD000000000", name: "Other household" }).onConflictDoNothing(),
+    db.insert(schema.plans).values({
+      id: "01JOTHERPLAN0000000000000",
+      householdId: "01JOTHERHOUSEHOLD000000000",
+      name: "Other plan",
+      personName: "Other",
+    }).onConflictDoNothing(),
+  ]);
+});
+
+describe("in production", async () => {
+  const access = await makeAccess();
+  const app = createApp({ accessKeys: access.keys });
+
+  async function getMe(headers: Record<string, string> = {}, envOverride: object = productionEnv) {
+    const res = await app.request("/api/me", { headers }, envOverride);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it("returns the signed-in user and only their household's plans", async () => {
+    const token = await access.token({ email: "SAM@allot.test" });
+    const { status, body } = await getMe({ "Cf-Access-Jwt-Assertion": token });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ user: { id: sam.id, name: "Sam" }, defaultPlanId: sam.defaultPlanId });
+    expect((body["plans"] as { id: string }[]).map((p) => p.id).sort()).toEqual(DEV_SEED.plans.map((p) => p.id).sort());
+  });
+
+  it("refuses a request with no Access token", async () => {
+    const { status, body } = await getMe();
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ error: { code: "access_denied" } });
+  });
+
+  it("refuses a token for another Access application, naming ACCESS_AUD", async () => {
+    const token = await access.token({ email: sam.email }, { audience: "another-app" });
+    const { status, body } = await getMe({ "Cf-Access-Jwt-Assertion": token });
+    expect(status).toBe(403);
+    expect(JSON.stringify(body)).toContain("ACCESS_AUD");
+  });
+
+  it("refuses a token from another Access team, naming ACCESS_TEAM_DOMAIN", async () => {
+    const token = await access.token({ email: sam.email }, { issuer: "https://other.cloudflareaccess.com" });
+    const { status, body } = await getMe({ "Cf-Access-Jwt-Assertion": token });
+    expect(status).toBe(403);
+    expect(JSON.stringify(body)).toContain("ACCESS_TEAM_DOMAIN");
+  });
+
+  it("accepts a team domain set with https:// and a trailing slash", async () => {
+    const token = await access.token({ email: sam.email });
+    const { status } = await getMe(
+      { "Cf-Access-Jwt-Assertion": token },
+      { ...productionEnv, ACCESS_TEAM_DOMAIN: ` https://${TEST_ACCESS.teamDomain}/ ` },
+    );
+    expect(status).toBe(200);
+  });
+
+  it("refuses an expired token", async () => {
+    const token = await access.token({ email: sam.email }, { expiresIn: "-1m" });
+    expect((await getMe({ "Cf-Access-Jwt-Assertion": token })).status).toBe(403);
+  });
+
+  it("refuses a valid token for an email that isn't a household member", async () => {
+    const token = await access.token({ email: "stranger@example.com" });
+    const { status, body } = await getMe({ "Cf-Access-Jwt-Assertion": token });
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ error: { code: "unknown_user" } });
+  });
+
+  it("ignores the dev picker's cookie", async () => {
+    const { status } = await getMe({ Cookie: `allot_dev_user=${sam.id}` });
+    expect(status).toBe(403);
+  });
+
+  it("refuses every request when Access isn't configured", async () => {
+    const token = await access.token({ email: sam.email });
+    const { status, body } = await getMe(
+      { "Cf-Access-Jwt-Assertion": token },
+      { ...productionEnv, ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "" },
+    );
+    expect(status).toBe(500);
+    expect(body).toMatchObject({ error: { code: "access_not_configured" } });
+  });
+
+  it("hides the dev routes", async () => {
+    const res = await app.request("/api/dev/users", {}, productionEnv);
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("in development", () => {
+  const app = createApp();
+
+  it("asks for a user to be chosen when none is", async () => {
+    const res = await app.request("/api/me", {}, developmentEnv);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: { code: "dev_user_not_chosen" } });
+  });
+
+  it("signs in through the dev picker", async () => {
+    const signIn = await app.request(
+      "/api/dev/sign-in",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: sam.id }) },
+      developmentEnv,
+    );
+    expect(signIn.status).toBe(200);
+    const cookie = signIn.headers.get("Set-Cookie")?.split(";")[0];
+    expect(cookie).toBe(`allot_dev_user=${sam.id}`);
+
+    const me = await app.request("/api/me", { headers: { Cookie: cookie ?? "" } }, developmentEnv);
+    expect(me.status).toBe(200);
+    expect(await me.json()).toMatchObject({ user: { id: sam.id } });
+  });
+
+  it("answers unknown API paths with the standard error shape", async () => {
+    const res = await app.request("/api/nowhere", { headers: { Cookie: `allot_dev_user=${sam.id}` } }, developmentEnv);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+  });
+});
+
+describe("going back after signing in", () => {
+  const app = createApp();
+  const locationFor = async (to: string) => {
+    const res = await app.request(`/api/sign-in?to=${encodeURIComponent(to)}`, {}, productionEnv);
+    expect(res.status).toBe(302);
+    return res.headers.get("Location");
+  };
+
+  it("returns to the screen the person was on", async () => {
+    expect(await locationFor("/plans/p1/accounts?shared=to_share")).toBe("/plans/p1/accounts?shared=to_share");
+  });
+
+  it("never sends anyone to another site, or back to the API", async () => {
+    for (const to of ["https://evil.test/", "//evil.test/", "/\\evil.test/", "/.//evil.test/", "javascript:alert(1)", "/api/sign-in"]) {
+      expect(await locationFor(to), to).toBe("/");
+    }
+  });
+});

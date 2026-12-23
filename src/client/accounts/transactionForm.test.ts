@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import type { AccountSummary } from "../lib/plan";
+import type { RegisterTransaction } from "../lib/register";
+import type { ScheduledItem } from "../lib/scheduled";
+import { buildDraft, checkSplit, draftFrom, draftFromScheduled, isScheduled, lineAmountFrom, newDraft, scheduleBody, rowLabels, signedAmountText, signedLineText, startSplit, withSignedAmount } from "./transactionForm";
+
+const account = (id: string, onBudget = true) => ({ id, name: id, onBudget, closed: false }) as AccountSummary;
+const accounts = [account("chequing"), account("visa"), account("tfsa", false)];
+
+const row = (fields: Partial<RegisterTransaction>): RegisterTransaction =>
+  ({
+    id: "t1",
+    accountId: "chequing",
+    date: "2026-12-09",
+    amount: -31265,
+    payee: "Costco",
+    memo: null,
+    status: "posted",
+    cleared: "cleared",
+    needsReview: false,
+    source: "manual",
+    transferAccountId: null,
+    transferTransactionId: null,
+    transferCategoryId: null,
+    lines: [{ id: "l1", transactionId: "t1", categoryId: "groceries", amount: -31265, memo: null }],
+    ...fields,
+  }) as RegisterTransaction;
+
+describe("buildDraft", () => {
+  it("makes an outflow negative and an inflow positive", () => {
+    const draft = { ...newDraft("chequing", "2026-12-14"), payee: " Costco ", amount: "312.65", categoryId: "groceries" };
+    expect(buildDraft(draft, accounts, "CAD")).toMatchObject({
+      ok: true,
+      body: { accountId: "chequing", payee: "Costco", cleared: "uncleared", lines: [{ categoryId: "groceries", amount: -31265 }] },
+    });
+    expect(buildDraft({ ...draft, direction: "inflow" }, accounts, "CAD")).toMatchObject({ body: { lines: [{ amount: 31265 }] } });
+  });
+
+  it("takes maths in amounts", () => {
+    const draft = { ...newDraft("chequing", "2026-12-14"), amount: "20 + 4.50" };
+    expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: { lines: [{ amount: -2450 }] } });
+  });
+
+  it("says what to fix", () => {
+    const draft = newDraft("chequing", "2026-12-14");
+    expect(buildDraft(draft, accounts, "CAD")).toEqual({ ok: false, problem: "Type the amount, such as 12.50." });
+    expect(buildDraft({ ...draft, amount: "12..5" }, accounts, "CAD")).toMatchObject({ ok: false, problem: expect.stringContaining('"12..5"') });
+    expect(buildDraft({ ...draft, accountId: "" }, accounts, "CAD")).toEqual({ ok: false, problem: "Choose an account." });
+  });
+
+  it("leaves categories off a tracking account's transactions", () => {
+    const draft = { ...newDraft("tfsa", "2026-12-14"), amount: "100", categoryId: "groceries" };
+    expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: { lines: [{ categoryId: null }] } });
+  });
+
+  it("starts a split with the amount as its total and the category on the first line", () => {
+    const split = startSplit({ ...newDraft("chequing", "2026-12-14"), categoryId: "groceries", amount: "100" });
+    expect(split).toMatchObject({ split: true, amount: "100", lines: [{ categoryId: "groceries", amount: "" }, { categoryId: null, amount: "" }] });
+    expect(checkSplit(split, "CAD")).toEqual({ kind: "left", amount: 10000 });
+  });
+
+  it("builds a split whose lines add up to its total, in the transaction's direction", () => {
+    const split = startSplit({ ...newDraft("chequing", "2026-12-14"), categoryId: "groceries", amount: "100" });
+    split.lines[0] = { ...split.lines[0]!, amount: "80" };
+    split.lines[1] = { ...split.lines[1]!, categoryId: "household", amount: "20", memo: " soap " };
+    split.lines.push({ key: "blank", categoryId: null, amount: "", memo: "" });
+    expect(checkSplit(split, "CAD")).toEqual({ kind: "matches" });
+    expect(buildDraft(split, accounts, "CAD")).toMatchObject({
+      body: {
+        lines: [
+          { categoryId: "groceries", amount: -8000, memo: null },
+          { categoryId: "household", amount: -2000, memo: "soap" },
+        ],
+      },
+    });
+  });
+
+  it("refuses a split whose lines don't add up to its total", () => {
+    const split = startSplit({ ...newDraft("chequing", "2026-12-14"), categoryId: "groceries", amount: "100" });
+    split.lines[0] = { ...split.lines[0]!, amount: "80" };
+    split.lines[1] = { ...split.lines[1]!, categoryId: "household", amount: "25" };
+    expect(checkSplit(split, "CAD")).toEqual({ kind: "over", amount: 500 });
+    expect(buildDraft(split, accounts, "CAD")).toEqual({
+      ok: false,
+      problem: "The lines add up to $105.00, but the total is $100.00.",
+    });
+    expect(buildDraft({ ...split, amount: "" }, accounts, "CAD")).toEqual({ ok: false, problem: "Type the total." });
+  });
+
+  it("asks for an amount on a split line that has a category", () => {
+    const split = startSplit({ ...newDraft("chequing", "2026-12-14"), amount: "80" });
+    split.lines[0] = { ...split.lines[0]!, amount: "80" };
+    split.lines[1] = { ...split.lines[1]!, categoryId: "household" };
+    expect(buildDraft(split, accounts, "CAD")).toEqual({ ok: false, problem: "Type an amount on line 2 of the split." });
+  });
+
+  it("reads a split line's sign as money in or out, and shows it only on a line that goes the other way", () => {
+    expect(lineAmountFrom("outflow", "80")).toBe("80");
+    expect(lineAmountFrom("outflow", "-80")).toBe("80");
+    expect(lineAmountFrom("outflow", "+5.00")).toBe("-5.00");
+    expect(lineAmountFrom("inflow", "+80")).toBe("80");
+    expect(lineAmountFrom("inflow", "−5.00")).toBe("-5.00");
+    for (const direction of ["outflow", "inflow"] as const) {
+      for (const amount of ["80.00", "-5.00", ""]) expect(lineAmountFrom(direction, signedLineText(direction, amount))).toBe(amount);
+    }
+    expect(signedLineText("outflow", "-5.00")).toBe("+5.00");
+  });
+
+  it("builds a transfer, with a category only when it crosses into tracking", () => {
+    const transfer = { ...newDraft("chequing", "2026-12-14"), kind: "transfer" as const, toAccountId: "visa", amount: "1500", categoryId: "groceries" };
+    expect(buildDraft(transfer, accounts, "CAD")).toMatchObject({ body: { fromAccountId: "chequing", toAccountId: "visa", amount: 150000, categoryId: null } });
+    expect(buildDraft({ ...transfer, toAccountId: "tfsa", categoryId: null }, accounts, "CAD")).toMatchObject({
+      ok: false,
+      problem: "Choose a category for money moving to or from tfsa.",
+    });
+    expect(buildDraft({ ...transfer, toAccountId: "chequing" }, accounts, "CAD")).toEqual({ ok: false, problem: "Choose two different accounts." });
+    expect(buildDraft({ ...transfer, amount: "-5" }, accounts, "CAD")).toEqual({ ok: false, problem: "Transfer an amount above $0.00." });
+  });
+});
+
+describe("scheduling", () => {
+  const today = "2026-12-14";
+  const item: ScheduledItem = {
+    id: "s1",
+    accountId: "chequing",
+    transferAccountId: null,
+    frequency: "monthly",
+    nextDate: "2027-01-01",
+    amount: -180000,
+    payee: "Hollyburn",
+    memo: null,
+    lines: [{ id: "sl1", categoryId: "groceries", amount: -180000, memo: null }],
+  };
+  const body = (draft: ReturnType<typeof newDraft>) => {
+    const built = buildDraft(draft, accounts, "CAD");
+    if (!built.ok) throw new Error(built.problem);
+    return scheduleBody(built, draft.repeat);
+  };
+
+  it("schedules what repeats or is still to come, and nothing already entered", () => {
+    expect(isScheduled(newDraft("chequing", today), today)).toBe(false);
+    expect(isScheduled(newDraft("chequing", "2026-12-15"), today)).toBe(true);
+    expect(isScheduled({ ...newDraft("chequing", today), repeat: "weekly" }, today)).toBe(true);
+    expect(isScheduled({ ...newDraft("chequing", "2026-12-15"), id: "t1" }, today)).toBe(false);
+  });
+
+  it("round-trips a scheduled transaction", () => {
+    const draft = draftFromScheduled(item, "CAD");
+    expect(draft).toMatchObject({ id: null, scheduledId: "s1", date: "2027-01-01", repeat: "monthly" });
+    expect(isScheduled(draft, "2027-02-01")).toBe(true);
+    expect(body(draft)).toEqual({ accountId: "chequing", frequency: "monthly", date: "2027-01-01", payee: "Hollyburn", memo: null, lines: [{ categoryId: "groceries", amount: -180000, memo: undefined }] });
+  });
+
+  it("schedules a transfer from the account the money leaves", () => {
+    const into = draftFromScheduled({ ...item, accountId: "visa", transferAccountId: "chequing", amount: 50000, payee: null, lines: [{ id: "l", categoryId: null, amount: 50000, memo: null }] }, "CAD");
+    expect(body(into)).toMatchObject({ accountId: "chequing", transferAccountId: "visa", lines: [{ categoryId: null, amount: -50000 }] });
+  });
+});
+
+describe("draftFrom", () => {
+  it("round-trips an ordinary transaction", () => {
+    const draft = draftFrom(row({}), "CAD");
+    expect(draft).toMatchObject({ id: "t1", direction: "outflow", amount: "312.65", categoryId: "groceries", cleared: true, split: false });
+    expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: { cleared: "cleared", lines: [{ categoryId: "groceries", amount: -31265 }] } });
+  });
+
+  it("round-trips a split, including a line going the other way", () => {
+    const lines = [
+      { id: "a", transactionId: "t1", categoryId: "groceries", amount: -9000, memo: null, shared: null },
+      { id: "b", transactionId: "t1", categoryId: "refunds", amount: 1000, memo: "return", shared: null },
+    ];
+    const draft = draftFrom(row({ amount: -8000, lines }), "CAD");
+    expect(draft.lines.map((l) => l.amount)).toEqual(["90.00", "-10.00"]);
+    expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: { lines: [{ id: "a", amount: -9000 }, { id: "b", amount: 1000, memo: "return" }] } });
+  });
+
+  it("works in the plan's currency: whole yen", () => {
+    const draft = draftFrom(row({ amount: -31265 }), "JPY");
+    expect(draft.amount).toBe("31265");
+    expect(buildDraft({ ...draft, amount: "1,200" }, accounts, "JPY")).toMatchObject({ body: { lines: [{ amount: -1200 }] } });
+    expect(buildDraft({ ...draft, amount: "" }, accounts, "JPY")).toEqual({ ok: false, problem: "Type the amount, such as 1250." });
+  });
+
+  it("reads a transfer's accounts from either side, and its category from the budget side", () => {
+    const into = draftFrom(row({ accountId: "tfsa", amount: 50000, transferAccountId: "chequing", transferCategoryId: "savings", lines: [] }), "CAD");
+    expect(into).toMatchObject({ kind: "transfer", accountId: "chequing", toAccountId: "tfsa", amount: "500.00", categoryId: "savings" });
+  });
+});
+
+describe("inline amounts", () => {
+  it("keeps the direction unless the amount starts with a sign", () => {
+    const purchase = draftFrom(row({}), "CAD");
+    expect(signedAmountText(purchase)).toBe("-312.65");
+    expect(withSignedAmount(purchase, "12.50")).toMatchObject({ direction: "outflow", amount: "12.50" });
+    expect(withSignedAmount(purchase, "+12.50")).toMatchObject({ direction: "inflow", amount: "12.50" });
+    expect(withSignedAmount(draftFrom(row({ amount: 5000 }), "CAD"), "−20")).toMatchObject({ direction: "outflow", amount: "20" });
+  });
+});
+
+describe("rowLabels", () => {
+  const names = (id: string) => id;
+  it("names transfers by their other account", () => {
+    expect(rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, true)).toEqual({
+      payee: "Transfer from chequing",
+      category: { kind: "name", text: "Transfer" },
+    });
+  });
+
+  it("shows splits, missing categories, and nothing for tracking accounts", () => {
+    const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
+    expect(rowLabels(row({ lines }), names, names, true).category).toEqual({ kind: "name", text: "Split" });
+    const partly = row({ lines: [lines[0]!, { ...lines[1]!, categoryId: null, memo: "soap" }] });
+    expect(rowLabels(partly, names, names, true).lines).toEqual([
+      { id: "l1", category: { kind: "name", text: "groceries" }, memo: null, amount: -31265 },
+      { id: "l2", category: { kind: "needs" }, memo: "soap", amount: -31265 },
+    ]);
+    const none = row({ lines: [{ ...row({}).lines[0]!, categoryId: null }] });
+    expect(rowLabels(none, names, names, true).category).toEqual({ kind: "needs" });
+    expect(rowLabels(none, names, names, false).category).toEqual({ kind: "none" });
+  });
+});

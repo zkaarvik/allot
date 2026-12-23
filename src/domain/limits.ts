@@ -1,0 +1,10 @@
+/**
+ * The most Allot stores in a field. The Worker refuses anything past these, and the YNAB import checks them
+ * while it's looked over: by the time the Worker sees the rows, the plan has been cleared.
+ */
+
+/** A month's note. */
+export const NOTES_MAX = 2000;
+
+/** What an import or an update from YNAB may bring, in characters, and lines for a split. */
+export const IMPORT_LIMITS = { name: 200, memo: 500, payeeRaw: 200, lines: 50 } as const;

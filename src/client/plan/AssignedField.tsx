@@ -1,0 +1,188 @@
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { parseAmount } from "../../domain/amountInput";
+import { type Cents, amountText, formatMoney } from "../../domain/money";
+import { useReadOnly } from "../lib/connection";
+import { useCurrency } from "../lib/planSettings";
+
+import { useWide } from "../accounts/rows";
+import { showToast } from "../lib/toast";
+import { useCounted } from "../ui/counting";
+import { cx } from "../ui/cx";
+import { AssignKeys } from "./AssignKeys";
+
+interface AssignedFieldProps {
+  categoryId: string;
+  categoryName: string;
+  assigned: Cents;
+  onAssign: (amount: Cents) => void;
+  className?: string;
+}
+
+/** Every Assigned field on the screen, in order, for moving up and down with the keyboard. */
+function fields(): HTMLInputElement[] {
+  return [...document.querySelectorAll<HTMLInputElement>("input[data-assigned]")];
+}
+
+const beside = (field: HTMLInputElement, step: 1 | -1) => {
+  const all = fields();
+  return all[all.indexOf(field) + step];
+};
+
+/** Moves to the Assigned field of the category above or below this one, or to its own when it's the first or last. */
+export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
+  const own = fields().find((field) => field.dataset["assigned"] === categoryId);
+  if (own) (beside(own, step) ?? own).focus();
+}
+
+/**
+ * A category's assigned amount, typed in place (product plan §3.1: the plan grid is keyboard-first). The one amount
+ * in a row that's typed, so on a wider screen it always looks like a field. On a phone it's plain until it's tapped,
+ * which leaves the room to the name.
+ * It accepts maths: "+50" adds $50.00 to what's there. Enter and the arrow keys save and move to the
+ * next category, and the arrows stay in the first and last; Escape puts the amount back. A phone's number pad has none
+ * of those keys, so they're above it (AssignKeys).
+ */
+export function AssignedField({ categoryId, categoryName, assigned, onAssign, className }: AssignedFieldProps) {
+  const currency = useCurrency();
+  const readOnly = useReadOnly();
+  const wide = useWide();
+  const [editing, setEditing] = useState(false);
+  /** What was typed, or null while the field has the focus but not a change: it then follows the amount, also when that's undone. */
+  const [draft, setDraft] = useState<string | null>(null);
+  /** The amount typed last. The field shows it at once; an amount changed from elsewhere, as by moving money, counts to its new value. */
+  const [typed, setTyped] = useState<Cents | null>(null);
+  const shown = useCounted(assigned, editing || typed === assigned);
+  /** Set when a key already saved or cancelled, so the blur that follows does nothing. */
+  const handled = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  /** Set by a click that focused the field, so its mouse-up doesn't clear the selection. */
+  const clickedIn = useRef(false);
+
+  // Until something is typed, the whole amount is selected once the editable text is in place, before the next paint,
+  // so the first key typed replaces the amount (or works on it, for "+50") rather than landing wherever the click
+  // put the cursor.
+  const untouched = editing && draft === null;
+  useLayoutEffect(() => {
+    if (untouched) input.current?.select();
+  }, [untouched, assigned]);
+
+  function stop() {
+    setEditing(false);
+    setDraft(null);
+  }
+
+  /** Saves the typed amount. Returns false when the text isn't an amount, leaving it to be fixed. */
+  function commit(input: HTMLInputElement, { keepInvalid }: { keepInvalid: boolean }): boolean {
+    if (draft === null) {
+      stop();
+      return true;
+    }
+    const amount = draft.trim() === "" ? assigned : parseAmount(draft, assigned, currency);
+    if (amount === null) {
+      if (!keepInvalid) stop();
+      showToast({
+        tone: "error",
+        message: `"${draft.trim()}" isn't an amount. Type one such as 250, or +50 to add to ${categoryName}.`,
+      });
+      if (keepInvalid) input.select();
+      return false;
+    }
+    stop();
+    if (amount !== assigned) {
+      setTyped(amount);
+      onAssign(amount);
+    }
+    return true;
+  }
+
+  /** Saves the amount and goes to the category after this one, or finishes at the last. */
+  function goToNext() {
+    const field = input.current;
+    if (!field || !commit(field, { keepInvalid: true })) return;
+    const next = beside(field, 1);
+    handled.current = true;
+    if (next) next.focus();
+    else field.blur();
+  }
+
+  function finish() {
+    const field = input.current;
+    if (!field || !commit(field, { keepInvalid: true })) return;
+    handled.current = true;
+    field.blur();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const field = event.currentTarget;
+    if (event.key === "Escape") {
+      handled.current = true;
+      stop();
+      field.blur();
+    } else if (event.key === "Enter" || event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!commit(field, { keepInvalid: true })) return;
+      const next = beside(field, event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey) ? -1 : 1);
+      if (!next && event.key !== "Enter") {
+        // Still here, so ready for another amount.
+        setEditing(!readOnly);
+        return;
+      }
+      handled.current = true;
+      if (next) next.focus();
+      else field.blur();
+    }
+  }
+
+  return (
+    <>
+      <input
+        ref={input}
+        data-assigned={categoryId}
+        // Not while typing: if the connection drops then, saving the amount says why it can't be saved.
+        readOnly={readOnly && !editing}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={`Assigned to ${categoryName}`}
+        value={!editing ? formatMoney(shown, currency) : (draft ?? (assigned === 0 ? "" : amountText(assigned, currency)))}
+        onMouseDown={(e) => {
+          clickedIn.current = document.activeElement !== e.currentTarget;
+        }}
+        onMouseUp={(e) => {
+          if (clickedIn.current) e.preventDefault();
+          clickedIn.current = false;
+        }}
+        onFocus={() => {
+          if (readOnly) return;
+          setEditing(true);
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => {
+          if (handled.current) {
+            handled.current = false;
+            return;
+          }
+          commit(e.currentTarget, { keepInvalid: false });
+        }}
+        onKeyDown={onKeyDown}
+        className={cx(
+          "tabular h-11 w-full min-w-0 rounded-tab border border-transparent bg-transparent px-[3px] text-right outline-none transition-colors focus:bg-raised sm:h-[22px] sm:border-edge/60 sm:bg-raised sm:px-[7px]",
+          "hover:border-edge-strong focus:border-edge-strong focus-visible:outline-2 focus-visible:outline-focus",
+          !editing && assigned === 0 ? "text-slate" : "text-ink",
+          className,
+        )}
+      />
+      {editing && !wide && (
+        <AssignKeys
+          field={input}
+          // Only for a sum: an amount typed by itself says what it comes to.
+          result={draft !== null && /[+\-−*/]/.test(draft) ? parseAmount(draft, assigned, currency) : null}
+          onSign={(sign) => setDraft((typed) => `${typed ?? ""}${sign}`)}
+          onNext={goToNext}
+          onSave={finish}
+        />
+      )}
+    </>
+  );
+}

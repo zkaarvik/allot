@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { searchWords } from "./registerSearch";
+
+const amount = (text: string, currency = "CAD") => searchWords(text, currency)[0]?.amount;
+
+describe("searchWords", () => {
+  it("splits what's typed into words", () => {
+    expect(searchWords("  save-on   groceries ", "CAD").map((w) => w.text)).toEqual(["save-on", "groceries"]);
+    expect(searchWords("   ", "CAD")).toEqual([]);
+    expect(searchWords("a b c d e f g h i j", "CAD")).toHaveLength(8);
+  });
+
+  it("reads an amount with cents exactly, whatever its sign or symbol", () => {
+    for (const text of ["1250.50", "$1,250.50", "-1250.50", "−$1,250.50", "1250.5"]) expect(amount(text)).toEqual({ from: 125050, to: 125050 });
+  });
+
+  it("matches any cents when only the dollars are typed", () => {
+    expect(amount("42")).toEqual({ from: 4200, to: 4299 });
+    expect(amount("42", "JPY")).toEqual({ from: 42, to: 42 });
+  });
+
+  it("leaves words that only contain digits as text", () => {
+    for (const text of ["7-eleven", "#905", "1,2", "12/18", "99999999999999999999"]) expect(amount(text)).toBeNull();
+  });
+});

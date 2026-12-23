@@ -1,0 +1,64 @@
+# Dependencies
+/node_modules
+
+# Build output
+/dist/
+*.tsbuildinfo
+
+# Cloudflare
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+!.dev.vars.test
+!.dev.vars.access
+
+# Environment and secrets
+.env*
+!.env.example
+*.pem
+*.key
+
+# Testing
+/coverage/
+/playwright-report/
+/test-results/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local databases
+/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+
+# Real financial data: never commit it.
+# Put YNAB exports, bank CSV/OFX files and Plaid dumps here.
+/private/
+*.ofx
+*.qfx
+*.qif
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# TypeScript build output
+/.tsbuild/
+
+# Cloudflare build output, generated types and local state (local D1 data)
+.cloudflare/
+
+# Screenshots Vitest browser mode takes when a test fails
+__screenshots__/
+.vitest-attachments/

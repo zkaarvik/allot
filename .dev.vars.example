@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development. Never put production secrets here.
+# Cloudflare Access isn't used locally (the dev picker stands in for it), so these stay empty.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=
+# Encrypts bank access tokens. Make one with: openssl rand -base64 32
+TOKEN_ENC_KEY=
+
+# Plaid (technical design §9.4). Sandbox keys from the Plaid Dashboard; never production keys here.
+# Development always uses Plaid's Sandbox. Add http://localhost:5173/plaid/oauth to the Dashboard's
+# allowed redirect URIs for OAuth banks.
+PLAID_CLIENT_ID=
+PLAID_SECRET=

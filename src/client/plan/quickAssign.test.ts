@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { cents } from "../../domain/money";
+import type { MonthCategory } from "../lib/plan";
+import { quickAssignOptions, targetShortfall } from "./quickAssign";
+
+const category = (fields: Partial<MonthCategory>): MonthCategory =>
+  ({
+    id: "groceries",
+    name: "Groceries",
+    role: "spending",
+    hidden: false,
+    monthlyTarget: null,
+    assigned: cents(0),
+    activity: cents(0),
+    available: cents(0),
+    overspent: cents(0),
+    funded: 0,
+    lastAssigned: cents(0),
+    lastSpent: cents(0),
+    averageSpent: cents(0),
+    ...fields,
+  }) as MonthCategory;
+
+describe("quick-assign", () => {
+  it("offers last month's amounts, the average, and the target", () => {
+    const options = quickAssignOptions(category({ lastAssigned: cents(60000), lastSpent: cents(58212), averageSpent: cents(61003), monthlyTarget: 65000 }));
+    expect(options.map((o) => [o.id, o.amount])).toEqual([
+      ["last-assigned", 60000],
+      ["last-spent", 58212],
+      ["average-spent", 61003],
+      ["target", 65000],
+    ]);
+  });
+
+  it("brings an overspent category to $0.00 by assigning more", () => {
+    const zero = quickAssignOptions(category({ assigned: cents(20000), available: cents(-3842) })).find((o) => o.id === "zero");
+    expect(zero).toMatchObject({ amount: 23842, label: "Bring Available to zero" });
+  });
+
+  it("brings a category with money left to $0.00 by assigning less, but never below $0.00", () => {
+    expect(quickAssignOptions(category({ assigned: cents(20000), available: cents(5000) })).find((o) => o.id === "zero")?.amount).toBe(15000);
+    // Money carried in from last month can't be taken back by this month's assigned amount alone.
+    expect(quickAssignOptions(category({ assigned: cents(0), available: cents(5000) })).find((o) => o.id === "zero")).toBeUndefined();
+  });
+});
+
+describe("targets", () => {
+  it("assigns all targets only where the assigned amount is short", () => {
+    const shortfall = targetShortfall([
+      category({ id: "a", assigned: cents(10000), monthlyTarget: 50000 }),
+      category({ id: "b", assigned: cents(60000), monthlyTarget: 50000 }),
+      category({ id: "c", assigned: cents(0), monthlyTarget: null }),
+    ]);
+    expect(shortfall).toEqual({ amounts: [{ categoryId: "a", amount: 50000 }], total: 40000, count: 1 });
+  });
+});

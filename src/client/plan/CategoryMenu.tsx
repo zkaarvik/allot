@@ -1,0 +1,103 @@
+import { Button as AriaButton } from "react-aria-components";
+import { useCategoryWrites } from "../lib/manage";
+import type { MonthCategory, MonthView } from "../lib/plan";
+import { cx } from "../ui/cx";
+import { ActionItem, ActionMenu, ActionSection } from "../ui/Menu";
+
+type Group = MonthView["groups"][number];
+
+export const nameButton =
+  "max-w-full truncate rounded-tab text-left outline-none data-hovered:underline data-focus-visible:outline-2 data-focus-visible:outline-focus data-pressed:underline";
+
+/** A list's ids with one moved a place up or down, or null at the end of the list. */
+function moved(ids: string[], id: string, step: -1 | 1): string[] | null {
+  const index = ids.indexOf(id);
+  const other = ids[index + step];
+  if (index < 0 || other === undefined) return null;
+  const next = [...ids];
+  next[index] = other;
+  next[index + step] = id;
+  return next;
+}
+
+interface CategoryMenuProps {
+  planId: string;
+  category: MonthCategory;
+  group: Group;
+  onEdit: () => void;
+  onRemove: (mode: "delete" | "merge") => void;
+}
+
+/** The ways to change a category (product plan §5.1), from its details. */
+export function CategoryMenu({ planId, category, group, onEdit, onRemove }: CategoryMenuProps) {
+  const writes = useCategoryWrites(planId);
+  const ids = group.categories.map((c) => c.id);
+  const up = moved(ids, category.id, -1);
+  const down = moved(ids, category.id, 1);
+  const order = (categoryIds: string[]) => void writes.orderCategories.run({ groupId: group.id, categoryIds }).catch(() => {});
+  const spending = category.role === "spending";
+  const trigger = (
+    <AriaButton aria-label={`Change ${category.name}`} className="grid size-7 flex-none place-items-center rounded-tab outline-none max-sm:size-11 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5">
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
+        <circle cx="3" cy="8" r="1.5" />
+        <circle cx="8" cy="8" r="1.5" />
+        <circle cx="13" cy="8" r="1.5" />
+      </svg>
+    </AriaButton>
+  );
+
+  return (
+    <ActionMenu label={category.name} trigger={trigger}>
+      <ActionSection>
+        {spending && <ActionItem onAction={onEdit}>Edit</ActionItem>}
+        <ActionItem isDisabled={!up} onAction={() => up && order(up)}>
+          Move up
+        </ActionItem>
+        <ActionItem isDisabled={!down} onAction={() => down && order(down)}>
+          Move down
+        </ActionItem>
+        <ActionItem onAction={() => void writes.updateCategory.run({ categoryId: category.id, hidden: !category.hidden }).catch(() => {})}>
+          {category.hidden ? "Show" : "Hide"}
+        </ActionItem>
+        {spending && <ActionItem onAction={() => onRemove("merge")}>Merge into another category</ActionItem>}
+        {spending && (
+          <ActionItem tone="danger" onAction={() => onRemove("delete")}>
+            Delete
+          </ActionItem>
+        )}
+      </ActionSection>
+    </ActionMenu>
+  );
+}
+
+/** A group's name, which opens the ways to change the group. */
+export function GroupMenu({ planId, group, groups, onRename }: { planId: string; group: Group; groups: Group[]; onRename: () => void }) {
+  const writes = useCategoryWrites(planId);
+  const ids = groups.filter((g) => !g.system).map((g) => g.id);
+  const up = moved(ids, group.id, -1);
+  const down = moved(ids, group.id, 1);
+  const order = (groupIds: string[]) => void writes.orderGroups.run(groupIds).catch(() => {});
+  const empty = group.categories.length === 0;
+
+  return (
+    <ActionMenu label={`${group.name} group`} trigger={<AriaButton className={cx(nameButton, "max-sm:min-h-11")}>{group.name}</AriaButton>}>
+      <ActionItem onAction={onRename}>Rename</ActionItem>
+      <ActionItem isDisabled={!up} onAction={() => up && order(up)}>
+        Move up
+      </ActionItem>
+      <ActionItem isDisabled={!down} onAction={() => down && order(down)}>
+        Move down
+      </ActionItem>
+      <ActionItem onAction={() => void writes.updateGroup.run({ groupId: group.id, hidden: !group.hidden }).catch(() => {})}>
+        {group.hidden ? "Show" : "Hide"}
+      </ActionItem>
+      <ActionItem tone="danger" isDisabled={!empty} textValue="Delete" onAction={() => void writes.deleteGroup.run(group.id).catch(() => {})}>
+        <span className="flex flex-col py-1.5">
+          Delete
+          {!empty && <span className="text-small text-slate">Delete or move the group's categories first.</span>}
+        </span>
+      </ActionItem>
+    </ActionMenu>
+  );
+}
+

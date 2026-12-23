@@ -1,0 +1,8 @@
+# Values for the end-to-end test of Cloudflare Access (e2e/access.spec.ts): no real team, so nobody can sign in.
+ACCESS_TEAM_DOMAIN=allot-e2e.cloudflareaccess.com
+ACCESS_AUD=allot-e2e
+TOKEN_ENC_KEY=none
+PLAID_CLIENT_ID=none
+PLAID_SECRET=none
+# Backups are off.
+BACKUP_PUBLIC_KEY=none

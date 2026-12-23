@@ -1,0 +1,212 @@
+/**
+ * Reports (product plan §5.7, technical design §13). Each returns small aggregated rows (by month and
+ * category, payee or account) that the client turns into charts, tables and CSV.
+ *
+ * - **Spending** is every line in a spending category, as a positive cost (refunds take it down),
+ *   settlement lines included, so a settled tab already shows each plan's true share. Transfers have
+ *   no category and don't count. Lines still needing a category aren't spending yet.
+ * - **My share only** takes off the other plan's part of shared items this plan paid that aren't
+ *   settled yet (settled ones are already evened out by the settlement lines).
+ * - **Income** is every line in an income category, except starting balances (`source = adjustment`
+ *   and YNAB's "Starting Balance" payee).
+ * - **Net worth** is each account's balance at the end of each month, worked back from its stored balance.
+ */
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { FULL_BPS } from "../../domain/settlement";
+import { addMonths, monthOf, monthRange } from "../../domain/months";
+import * as s from "../../db/schema";
+import type { Db } from "../env";
+
+export interface ReportFilter {
+  /** Dates, inclusive: 2026-01-01 to 2026-12-31. */
+  from: string;
+  to: string;
+  /** Only these accounts; all when left out. */
+  accountIds?: string[] | undefined;
+}
+
+const STARTING_BALANCE = "starting balance";
+
+/**
+ * Up to this many months, a report reads only the lines of its months (`lines_plan_month`). Over a longer range,
+ * SQLite's own choice of index reads fewer rows.
+ */
+const BY_MONTH_UP_TO = 60;
+
+function lineFilters(planId: string, f: ReportFilter) {
+  const first = monthOf(f.from);
+  const last = monthOf(f.to);
+  const byMonth = last < addMonths(first, BY_MONTH_UP_TO);
+  return and(
+    eq(s.transactionLines.planId, planId),
+    isNull(s.transactions.deletedAt),
+    gte(s.transactions.date, f.from),
+    lte(s.transactions.date, f.to),
+    // A line's month is its transaction's, so these change nothing but how many rows are read.
+    ...(byMonth ? [gte(s.transactionLines.month, first), lte(s.transactionLines.month, last)] : []),
+    f.accountIds && f.accountIds.length > 0 ? inArray(s.transactions.accountId, f.accountIds) : undefined,
+  );
+}
+
+/** Integer division rounding half away from zero, as the settlement maths does. */
+function share(amount: number, bps: number): number {
+  const q = Math.floor((Math.abs(amount) * 2 * bps + FULL_BPS) / (2 * FULL_BPS));
+  return amount < 0 ? -q : q;
+}
+
+/** Spending by month and category: `amount` positive for money spent. */
+export async function spendingRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+  const rows = await db
+    .select({ month: s.transactionLines.month, categoryId: s.transactionLines.categoryId, amount: sql<number>`-sum(${s.transactionLines.amount})` })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    .where(and(lineFilters(planId, f), eq(s.categories.role, "spending")))
+    .groupBy(s.transactionLines.month, s.transactionLines.categoryId);
+  const result = rows.map((r) => ({ month: r.month, categoryId: r.categoryId!, amount: Number(r.amount) }));
+  if (!f.mine) return result;
+
+  // The other plan's part of what this plan paid for both, until it's settled.
+  const shared = await db
+    .select({ month: s.transactionLines.month, categoryId: s.transactionLines.categoryId, sharedAmount: s.sharedItems.sharedAmount, payerShareBps: s.sharedItems.payerShareBps })
+    .from(s.sharedItems)
+    .innerJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
+    .where(and(lineFilters(planId, f), eq(s.sharedItems.payerPlanId, planId), eq(s.categories.role, "spending"), or(isNull(s.sharedItems.tabId), ne(s.tabs.status, "closed"))));
+  const byKey = new Map(result.map((r) => [`${r.month}|${r.categoryId}`, r]));
+  for (const item of shared) {
+    const theirs = share(item.sharedAmount, FULL_BPS - item.payerShareBps);
+    if (theirs === 0) continue;
+    const key = `${item.month}|${item.categoryId}`;
+    const row = byKey.get(key) ?? { month: item.month, categoryId: item.categoryId!, amount: 0 };
+    row.amount -= theirs;
+    if (!byKey.has(key)) {
+      byKey.set(key, row);
+      result.push(row);
+    }
+  }
+  return result;
+}
+
+/** Income by month and payee: `amount` positive for money in. Starting balances aren't income. */
+export async function incomeRows(db: Db, planId: string, f: ReportFilter) {
+  const rows = await db
+    .select({ month: s.transactionLines.month, payeeId: s.transactions.payeeId, payee: s.payees.name, amount: sql<number>`sum(${s.transactionLines.amount})` })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
+    .where(
+      and(
+        lineFilters(planId, f),
+        eq(s.categories.role, "income"),
+        ne(s.transactions.source, "adjustment"),
+        or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE}`),
+      ),
+    )
+    .groupBy(s.transactionLines.month, s.transactions.payeeId);
+  return rows.map((r) => ({ month: r.month, payeeId: r.payeeId, payee: r.payee ?? "No payee", amount: Number(r.amount) }));
+}
+
+/**
+ * Each account's balance at the end of each month from `from`'s month to `to`'s, or at `to` in the last one.
+ * It works back from the stored balances, taking off each month's transactions, so only those since the
+ * range began are read. Accounts with nothing yet are left out of a month.
+ */
+export async function netWorthRows(db: Db, planId: string, f: ReportFilter) {
+  const some = f.accountIds && f.accountIds.length > 0 ? f.accountIds : null;
+  const first = monthOf(f.from);
+  // One batch, so the balances and the transactions are as of the same moment.
+  const [accounts, changes] = await db.batch([
+    db
+      .select({
+        id: s.accounts.id,
+        balance: sql<number>`coalesce(${s.accountTotals.balance}, 0)`.as("stored_balance"),
+        firstDate: sql<string | null>`(select t.date from transactions t where t.account_id = ${s.accounts.id} and t.deleted_at is null order by t.date limit 1)`.as("first_date"),
+      })
+      .from(s.accounts)
+      .leftJoin(s.accountTotals, eq(s.accountTotals.accountId, s.accounts.id))
+      .where(and(eq(s.accounts.planId, planId), some ? inArray(s.accounts.id, some) : undefined))
+      .orderBy(s.accounts.id),
+    db
+      .select({
+        accountId: s.transactions.accountId,
+        // Null for what comes after the range.
+        month: sql<string | null>`case when ${s.transactions.date} <= ${f.to} then substr(${s.transactions.date}, 1, 7) end`.as("change_month"),
+        amount: sql<number>`sum(${s.transactions.amount})`.as("change_amount"),
+      })
+      .from(s.transactions)
+      .where(
+        and(
+          eq(s.transactions.planId, planId),
+          isNull(s.transactions.deletedAt),
+          gte(s.transactions.date, `${first}-01`),
+          some ? inArray(s.transactions.accountId, some) : undefined,
+        ),
+      )
+      .groupBy(s.transactions.accountId, sql`change_month`),
+  ]);
+  const changed = new Map(changes.map((c) => [`${c.accountId}|${c.month ?? "after"}`, Number(c.amount)]));
+  const running = new Map(accounts.map((a) => [a.id, Number(a.balance) - (changed.get(`${a.id}|after`) ?? 0)]));
+  const out: { month: string; accountId: string; balance: number }[] = [];
+  for (const month of monthRange(first, monthOf(f.to)).reverse()) {
+    for (const { id, firstDate } of accounts) {
+      const balance = running.get(id)!;
+      if (firstDate !== null && firstDate <= f.to && monthOf(firstDate) <= month) out.push({ month, accountId: id, balance });
+      running.set(id, balance - (changed.get(`${id}|${month}`) ?? 0));
+    }
+  }
+  return out.reverse();
+}
+
+/** The plan's accounts and categories, for the filters and names. */
+export async function reportLookups(db: Db, planId: string) {
+  const [accounts, categories, groups] = await Promise.all([
+    db.select({ id: s.accounts.id, name: s.accounts.name, kind: s.accounts.kind, onBudget: s.accounts.onBudget, closed: s.accounts.closed }).from(s.accounts).where(eq(s.accounts.planId, planId)).orderBy(s.accounts.sort, s.accounts.name),
+    db
+      .select({ id: s.categories.id, name: s.categories.name, groupId: s.categories.groupId, role: s.categories.role, deleted: isNotNull(s.categories.deletedAt).mapWith(Boolean) })
+      .from(s.categories)
+      .where(eq(s.categories.planId, planId))
+      .orderBy(s.categories.sort),
+    db.select({ id: s.categoryGroups.id, name: s.categoryGroups.name }).from(s.categoryGroups).where(eq(s.categoryGroups.planId, planId)).orderBy(s.categoryGroups.sort),
+  ]);
+  const [first] = await db.select({ date: sql<string | null>`min(${s.transactions.date})` }).from(s.transactions).where(and(eq(s.transactions.planId, planId), isNull(s.transactions.deletedAt)));
+  return { accounts, categories, groups, firstDate: first?.date ?? null };
+}
+
+export const LINES_LIMIT = 500;
+
+/** The lines behind a bar: one category's spending, or one payee's income, in the range. Newest first. */
+export async function reportLines(db: Db, planId: string, f: ReportFilter & { categoryId?: string | undefined; payeeId?: string | null | undefined }) {
+  const rows = await db
+    .select({
+      lineId: s.transactionLines.id,
+      transactionId: s.transactions.id,
+      date: s.transactions.date,
+      accountId: s.transactions.accountId,
+      account: s.accounts.name,
+      payee: s.payees.name,
+      memo: sql<string | null>`coalesce(${s.transactionLines.memo}, ${s.transactions.memo})`,
+      categoryId: s.transactionLines.categoryId,
+      amount: s.transactionLines.amount,
+    })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+    .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
+    .where(
+      and(
+        lineFilters(planId, f),
+        f.categoryId ? eq(s.transactionLines.categoryId, f.categoryId) : undefined,
+        f.payeeId !== undefined
+          ? and(eq(s.categories.role, "income"), ne(s.transactions.source, "adjustment"), f.payeeId === null ? isNull(s.transactions.payeeId) : eq(s.transactions.payeeId, f.payeeId))
+          : undefined,
+      ),
+    )
+    .orderBy(sql`${s.transactions.date} desc`, sql`${s.transactionLines.id} desc`)
+    .limit(LINES_LIMIT + 1);
+  return { lines: rows.slice(0, LINES_LIMIT), more: rows.length > LINES_LIMIT };
+}

@@ -1,0 +1,15 @@
+{
+  // The React front end.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Only what changed is checked again. Without this, every run checks everything.
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuild/app.tsbuildinfo",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
+  },
+  "include": ["src/client", "src/domain"],
+  "references": [{ "path": "./tsconfig.worker.json" }]
+}

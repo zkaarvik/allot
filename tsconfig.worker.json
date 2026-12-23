@@ -1,0 +1,24 @@
+{
+  // The API Worker, shared domain code and the database schema.
+  // It emits declarations only, so the front end can import the API's types (Hono's typed client)
+  // without type-checking Worker code against browser types.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "outDir": ".tsbuild/worker",
+    "tsBuildInfoFile": ".tsbuild/worker.tsbuildinfo",
+    "lib": ["ES2024"],
+    "types": [],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    ".cloudflare/types/index.d.ts",
+    "node_modules/@cloudflare/vitest-plugin/types/cloudflare-test.d.ts",
+    "cloudflare.config.ts",
+    "src/worker",
+    "src/domain",
+    "src/db"
+  ]
+}
