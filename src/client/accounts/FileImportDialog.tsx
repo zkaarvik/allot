@@ -3,7 +3,7 @@
  * for the account), or an OFX or QFX statement. The browser reads the file; the server applies it like
  * a bank page, so what's already in the account is left out and the rest waits to be approved.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrency } from "../lib/planSettings";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, DropZone, FileTrigger, Label, ListBox, ListBoxItem, Select, SelectValue, Text } from "react-aria-components";
@@ -23,10 +23,12 @@ import {
   readCsv,
 } from "../../domain/bank/file";
 import { MAX_PUSH_TRANSACTIONS } from "../../domain/bank/types";
+import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { call } from "../lib/api";
 import { planApi, planKeys, useUndo } from "../lib/plan";
 import { rememberChange } from "../lib/undoKey";
+import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
@@ -58,6 +60,7 @@ function FileImport({ planId, account, onClose }: { planId: string; account: { i
     queryFn: () => call(planApi.import.file[":accountId"].$get({ param: { planId, accountId: account.id } })),
   });
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
 
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -73,6 +76,8 @@ function FileImport({ planId, account, onClose }: { planId: string; account: { i
     }
     setChosen({ kind: "csv", name: file.name, rows });
   }
+
+  if (done) return <LeftOutStep {...done} planId={planId} account={account} onClose={onClose} />;
 
   return (
     <div className="flex flex-col gap-4">
@@ -101,9 +106,9 @@ function FileImport({ planId, account, onClose }: { planId: string; account: { i
         </p>
       )}
       {chosen?.kind === "csv" && saved.isSuccess && (
-        <CsvStep key={chosen.name} rows={chosen.rows} saved={saved.data.mapping} planId={planId} account={account} onClose={onClose} />
+        <CsvStep key={chosen.name} rows={chosen.rows} saved={saved.data.mapping} planId={planId} account={account} onLeftOut={setDone} onClose={onClose} />
       )}
-      {chosen?.kind === "ofx" && <OfxStep key={chosen.name} accounts={chosen.accounts} planId={planId} account={account} onClose={onClose} />}
+      {chosen?.kind === "ofx" && <OfxStep key={chosen.name} accounts={chosen.accounts} planId={planId} account={account} onLeftOut={setDone} onClose={onClose} />}
       {!chosen && (
         <div className="flex justify-end">
           <Button onPress={onClose}>Close</Button>
@@ -123,7 +128,7 @@ function startMapping(rows: string[][], saved: CsvMapping | null, currency: stri
   return guessMapping(rows, currency) ?? { hasHeader: false, date: 0, dateOrder: "mdy", description: [1], amount: { kind: "one", column: Math.min(2, width - 1), flip: false } };
 }
 
-function CsvStep({ rows, saved, planId, account, onClose }: { rows: string[][]; saved: CsvMapping | null; planId: string; account: { id: string; name: string }; onClose: () => void }) {
+function CsvStep({ rows, saved, planId, account, onLeftOut, onClose }: { rows: string[][]; saved: CsvMapping | null; planId: string; account: { id: string; name: string }; onLeftOut: (done: Done) => void; onClose: () => void }) {
   const currency = useCurrency();
   const [mapping, setMapping] = useState(() => startMapping(rows, saved, currency));
   const width = Math.max(...rows.map((r) => r.length));
@@ -192,14 +197,14 @@ function CsvStep({ rows, saved, planId, account, onClose }: { rows: string[][]; 
           </div>
         )}
       </section>
-      <Preview file={file} planId={planId} account={account} mapping={mapping} onClose={onClose} />
+      <Preview file={file} planId={planId} account={account} mapping={mapping} onLeftOut={onLeftOut} onClose={onClose} />
     </>
   );
 }
 
 // ── OFX and QFX ───────────────────────────────────────────────────────────────
 
-function OfxStep({ accounts, planId, account, onClose }: { accounts: OfxAccount[]; planId: string; account: { id: string; name: string }; onClose: () => void }) {
+function OfxStep({ accounts, planId, account, onLeftOut, onClose }: { accounts: OfxAccount[]; planId: string; account: { id: string; name: string }; onLeftOut: (done: Done) => void; onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const statement = accounts[index]!;
   return (
@@ -212,7 +217,7 @@ function OfxStep({ accounts, planId, account, onClose }: { accounts: OfxAccount[
           onChange={(v) => setIndex(Number(v))}
         />
       )}
-      <Preview key={index} file={statement.file} planId={planId} account={account} onClose={onClose} />
+      <Preview key={index} file={statement.file} planId={planId} account={account} onLeftOut={onLeftOut} onClose={onClose} />
     </>
   );
 }
@@ -223,14 +228,19 @@ const dateFormat = new Intl.DateTimeFormat("en-CA", { month: "short", day: "nume
 const showDate = (date: string) => dateFormat.format(new Date(`${date}T00:00:00Z`));
 
 type Totals = { inserted: number; matched: number; duplicates: number; beforeStart: number };
+/** A row left out for being like a transaction from another day, and that transaction. */
+type LeftOut = { row: ParsedFile["transactions"][number]; date: string; payee: string | null };
+/** An import that left some out, for the person to look at. */
+type Done = { leftOut: LeftOut[]; summary: string };
 type Progress = { status: "idle" } | { status: "sending"; done: number } | { status: "failed"; done: number; message: string };
 
-function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile; planId: string; account: { id: string; name: string }; mapping?: CsvMapping; onClose: () => void }) {
+function Preview({ file, planId, account, mapping, onLeftOut, onClose }: { file: ParsedFile; planId: string; account: { id: string; name: string }; mapping?: CsvMapping; onLeftOut: (done: Done) => void; onClose: () => void }) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
   const [progress, setProgress] = useState<Progress>({ status: "idle" });
   const [totals, setTotals] = useState<Totals>({ inserted: 0, matched: 0, duplicates: 0, beforeStart: 0 });
   const [activityIds, setActivityIds] = useState<string[]>([]);
+  const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
 
   const list = file.transactions;
   const dates = list.map((t) => t.date).sort();
@@ -241,6 +251,7 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
   async function send(from: number) {
     let sum = from === 0 ? { inserted: 0, matched: 0, duplicates: 0, beforeStart: 0 } : totals;
     const ids = from === 0 ? [] : [...activityIds];
+    const left = from === 0 ? [] : [...leftOut];
     for (let part = from; part < parts.length; part++) {
       setProgress({ status: "sending", done: part });
       try {
@@ -252,6 +263,8 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
         );
         sum = { inserted: sum.inserted + result.inserted, matched: sum.matched + result.matched, duplicates: sum.duplicates + result.duplicates, beforeStart: sum.beforeStart + result.beforeStart };
         if (result.activityId) ids.push(result.activityId);
+        for (const { providerTxnId, ...same } of result.leftOut) left.push({ row: parts[part]!.find((t) => t.providerTxnId === providerTxnId)!, ...same });
+        setLeftOut(left);
         setTotals(sum);
         setActivityIds(ids);
       } catch (error) {
@@ -262,6 +275,8 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
     }
     void queryClient.invalidateQueries({ queryKey: planKeys.all(planId) });
     if (ids.length > 0) rememberChange(planId, ids);
+    // Something for the person to look at, so the dialog stays and says the rest itself.
+    if (left.length > 0) return onLeftOut({ leftOut: left, summary: importSummary(account.name, sum) });
     showToast({
       message: importSummary(account.name, sum),
       ...(ids.length > 0 ? { undo: () => [...ids].reverse().forEach((id) => undo(id)) } : {}),
@@ -348,6 +363,80 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
       </div>
     </section>
   );
+}
+
+// ── Left out ──────────────────────────────────────────────────────────────────
+
+/**
+ * After an import: the rows left out because the account has one like them from a few days apart. That's
+ * usually the same transaction with another date, but it can be a second purchase, such as a daily fare,
+ * so each can be imported anyway.
+ */
+function LeftOutStep({ leftOut, summary, planId, account, onClose }: Done & { planId: string; account: { id: string; name: string }; onClose: () => void }) {
+  const today = useToday();
+  const add = useImportAnyway(planId, account.id);
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <section aria-label="Left out" className="flex flex-col gap-3">
+      <p role="status">{summary}.</p>
+      <p>
+        {leftOut.length === 1 ? "This transaction was left out because it looks" : `These ${leftOut.length} transactions were left out because they look`} like{" "}
+        {leftOut.length === 1 ? "one" : "ones"} already in {account.name} from another day. Import any that {leftOut.length === 1 ? "is" : "are"} a different purchase.
+      </p>
+      <ul className="max-h-[340px] overflow-y-auto rounded-control border border-rule">
+        {leftOut.map(({ row, date, payee }) => (
+          <li key={row.providerTxnId} className="flex items-center gap-3 border-b border-rule px-3 py-2 last:border-b-0">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-3">
+                <span className="flex-none text-slate">{dayLabel(row.date, today)}</span>
+                <span className="truncate font-semibold">{row.description}</span>
+                <Money amount={cents(row.amount)} tone="flow" className="ml-auto" />
+              </div>
+              <p className="text-small text-slate">
+                Already there: {payee ?? "no payee"} on {dayLabel(date, today)}
+              </p>
+            </div>
+            <div className="flex w-[124px] flex-none justify-end">
+              {added.has(row.providerTxnId) ? (
+                <span className="text-small text-slate">Imported</span>
+              ) : (
+                <Button
+                  saves
+                  size="small"
+                  aria-label={`Import ${row.description}, ${dayLabel(row.date, today)}, anyway`}
+                  isDisabled={add.isPending}
+                  onPress={() => add.mutate(row, { onSuccess: () => setAdded((ids) => new Set(ids).add(row.providerTxnId)) })}
+                >
+                  Import anyway
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {add.isError && (
+        <p role="alert" className="text-negative">
+          {add.error.message}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button variant="primary" onPress={onClose}>
+          Close
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function useImportAnyway(planId: string, accountId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (row: LeftOut["row"]) => call(planApi.import.file.$post({ param: { planId }, json: { accountId, transactions: [row], anyway: true } })),
+    onSuccess: (result) => {
+      if (result.activityId) rememberChange(planId, [result.activityId]);
+      void queryClient.invalidateQueries({ queryKey: planKeys.all(planId) });
+    },
+  });
 }
 
 function importSummary(accountName: string, t: Totals): string {

@@ -223,6 +223,22 @@ describe("planPage: added transactions", () => {
       expect(plan("ofx:b", "2026-12-10", [earlier("ofx:a")])).toEqual(["insert ofx:b"]);
     });
 
+    it("says which transaction a row from another day was taken for, and adds it anyway when asked", () => {
+      const sent = fromBank("a", { date: "2026-12-04", description: "Tim Hortons" });
+      const added = [bank({ providerTxnId: "ofx:b", date: "2026-12-07" })];
+      expect(planPage({ feeds: [file], added, existing: [sent] })).toMatchObject([{ kind: "skip", reason: "duplicate", sameAs: sent.id }]);
+      expect(kinds(planPage({ feeds: [{ ...file, anyway: true }], added, existing: [sent] }))).toEqual(["insert ofx:b"]);
+      const sameDay = planPage({ feeds: [file], added: [bank({ date: "2026-12-04" })], existing: [sent] });
+      expect(sameDay).toMatchObject([{ kind: "skip", reason: "duplicate" }]);
+      expect(sameDay[0]).not.toHaveProperty("sameAs");
+    });
+
+    it("leaves a transaction for the row that has its own day", () => {
+      const sent = fromBank("a", { date: "2026-12-07", description: "Tim Hortons" });
+      const added = [bank({ providerTxnId: "ofx:c", date: "2026-12-08" }), bank({ providerTxnId: "ofx:b", date: "2026-12-07" })];
+      expect(kinds(planPage({ feeds: [file], added, existing: [sent] }))).toEqual(["insert ofx:c", "skip duplicate"]);
+    });
+
     it("leaves out one on the same day from another kind of file, or whose text changed", () => {
       expect(plan("ofx:b", "2026-12-10", [earlier("derived:a")])).toEqual(["skip duplicate"]);
       expect(plan("derived:b", "2026-12-10", [earlier("derived:a")])).toEqual(["skip duplicate"]);

@@ -246,7 +246,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 
 ### 5.6 File import (fallback)
 - CSV with a column-mapping wizard that remembers each account's mapping, plus OFX/QFX.
-- The same duplicate detection as bank sync: the bank's ID if present, otherwise the same amount, a date within ±4 days, and a similar payee. Between two files, only the same day counts, so the same purchase a day later isn't taken for a repeat.
+- The same duplicate detection as bank sync: the bank's ID if present, otherwise the same amount, a date within ±4 days, and a similar payee. Between two files, only the same day counts, so the same purchase a day later isn't taken for a repeat. A row left out for being like one from another day is listed after the import, and can be imported anyway.
 - Imported transactions wait to be approved at the top of their account.
 - For accounts that don't sync, and as a fallback when a connection is broken.
 

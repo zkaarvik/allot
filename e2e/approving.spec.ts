@@ -1,5 +1,6 @@
+import { addDays } from "../src/domain/dates";
 import { parseOfx } from "../src/domain/bank/file";
-import { expect, importStatement, statement, test, today } from "./fixtures";
+import { type Allot, expect, importStatement, statement, test, type TestPlan, today } from "./fixtures";
 
 test("import a bank file, then approve what it brought", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
@@ -36,6 +37,37 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
   await page.goto(`/plans/${plan.id}`);
   await expect(page.getByRole("button", { name: /^Groceries: −\$60\.57 available/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Dining out: −\$6\.25 available/ })).toBeVisible();
+});
+
+/** Feeds the plan's account from the made-up bank, and answers a transit card's top-up, which is always the same amount. */
+async function topUpFromBank(allot: Allot, plan: TestPlan) {
+  const path = `/plans/${plan.id}/connections`;
+  const { connectionId, accounts } = await allot.api("POST", path, { provider: "fake", publicToken: "fake-public-rbc" });
+  await allot.api("PUT", `${path}/accounts/${accounts[0].connectionAccountId}/feeds`, { accountId: plan.accountId, activeFrom: addDays(today, -20) });
+  await allot.api("POST", `${path}/${connectionId}/sync`);
+  const { transactions } = await allot.api("GET", `/plans/${plan.id}/approvals`);
+  return transactions.filter((t: { payee: string }) => t.payee === "Compass Card").at(-1) as { date: string };
+}
+
+test("a row left out for being like the bank's from another day can be imported anyway", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  const topUp = await topUpFromBank(allot, plan);
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  await page.getByRole("button", { name: "Change account" }).click();
+  await page.getByRole("menuitem", { name: "Import a bank file" }).click();
+  const csv = `Date,Description,Amount\n${addDays(topUp.date, 2)},COMPASS ACCOUNT VANCOUVER,-50.00\n${today},LIBRARY FINE,-1.25\n`;
+  await page.locator("input[type=file]").setInputFiles({ name: "chequing.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Import 2 transactions" }).click();
+
+  const leftOut = page.getByRole("region", { name: "Left out" });
+  await expect(leftOut.getByRole("status")).toHaveText("Imported into Chequing: 1 to approve, 1 already there.");
+  await expect(page.getByRole("button", { name: "Choose another file" })).toHaveCount(0);
+  await expect(leftOut.getByRole("listitem")).toContainText("Already there: Compass Card on");
+  await leftOut.getByRole("button", { name: /^Import COMPASS ACCOUNT VANCOUVER, .* anyway$/ }).click();
+  await expect(leftOut.getByText("Imported", { exact: true })).toBeVisible();
+  await leftOut.getByRole("button", { name: "Close" }).click();
+  // Its name comes from the file's text, where the bank says Compass Card.
+  await expect(page.getByRole("region", { name: "To approve" }).getByRole("listitem").filter({ hasText: /Compass Account/ })).toHaveCount(1);
 });
 
 test("approve with the keyboard, one key at a time", async ({ page, allot }) => {

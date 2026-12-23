@@ -24,6 +24,8 @@ export const fileImportSchema = z.object({
   transactions: z.array(bankTxnSchema).min(1).max(MAX_PUSH_TRANSACTIONS),
   /** A CSV's columns, remembered for the account's next file. */
   mapping: csvMappingSchema.optional(),
+  /** Adds rows an import left out for being like one already in the account (`leftOut`), once a person says they aren't. */
+  anyway: z.boolean().optional(),
 });
 export type FileImportInput = z.infer<typeof fileImportSchema>;
 
@@ -85,6 +87,7 @@ export async function importFile(ctx: FileImportContext, input: FileImportInput)
     startDate: (await bankStart(db, planId)) ?? "0000-01-01",
     hasPreviousSource: false,
     file: true,
+    anyway: input.anyway ?? false,
   };
   if (input.mapping) {
     await db.update(s.accounts).set({ csvMapping: input.mapping, updatedAt: now }).where(eq(s.accounts.id, account.id));

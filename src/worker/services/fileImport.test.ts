@@ -47,6 +47,21 @@ describe("file import", () => {
     await expectConsistent(planId);
   });
 
+  it("names a row it took for the bank's from another day, and adds it when asked", async () => {
+    const { ctx, planId, chequing, sync } = await setup();
+    const fileCtx = { db, planId, userId: ctx.user.id, now: NOW };
+    await applyBankPage(sync, { added: [txn("bank-1", { date: "2026-12-04", amount: -335, description: "COMPASS CARD", merchantName: "Compass Card" })], nextCursor: "c1" });
+    const { transactions } = csv("Date,Description,Amount", "12/07/2026,COMPASS CARD VANCOUVER,-3.35", "12/08/2026,COMPASS CARD VANCOUVER,-3.35");
+    const first = await importFile(fileCtx, { accountId: chequing, transactions });
+    expect(first).toMatchObject({ inserted: 1, duplicates: 1, leftOut: [{ providerTxnId: transactions[0]!.providerTxnId, date: "2026-12-04", payee: "Compass Card" }] });
+
+    const row = [transactions[0]!];
+    expect(await importFile(fileCtx, { accountId: chequing, transactions: row, anyway: true })).toMatchObject({ inserted: 1, leftOut: [] });
+    // Known by its ID from then on.
+    expect(await importFile(fileCtx, { accountId: chequing, transactions: row, anyway: true })).toMatchObject({ inserted: 0, duplicates: 1, leftOut: [] });
+    await expectConsistent(planId);
+  });
+
   it("matches what was entered by hand, uses rules, and skips what the bank already sent", async () => {
     const { ctx, planId, chequing, groceries, dining, sync } = await setup();
     const fileCtx = { db, planId, userId: ctx.user.id, now: NOW };

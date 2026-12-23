@@ -335,7 +335,7 @@ export async function unlinkAccount(ctx: ConnectionContext, connectionAccountId:
 export interface SyncResult {
   status: s.ConnectionStatus;
   pages: number;
-  totals: Omit<ApplyResult, "activityId" | "vanishedPending">;
+  totals: Omit<ApplyResult, "activityId" | "vanishedPending" | "leftOut">;
   vanishedPending: string[];
   /** Set when the sync stopped: what the provider said. */
   error: { kind: ProviderError["kind"]; message: string } | null;

@@ -77,6 +77,8 @@ export interface ApplyResult {
   duplicates: number;
   beforeStart: number;
   ignored: number;
+  /** A file's rows left out for being like a transaction from another day: the row's ID, and that transaction. */
+  leftOut: { providerTxnId: string; date: string; payee: string | null }[];
   /** Allot transactions whose pending bank transaction vanished: their account says so (§9.2). */
   vanishedPending: string[];
   activityId: string | null;
@@ -229,7 +231,7 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });
 
     const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, rules, now);
-    const counted = tally(actions, built.vanishedPending);
+    const counted = { ...tally(actions, built.vanishedPending), leftOut: leftOutOf(actions, loaded) };
     // Paired with a scheduled transaction rather than new.
     const result = { ...counted, inserted: counted.inserted - built.paired, matched: counted.matched + built.paired };
 
@@ -511,7 +513,14 @@ async function payeesFor(db: Db, planId: string, names: string[], now: number, c
   return ids;
 }
 
-function tally(actions: readonly PageAction[], vanishedPending: string[]): Omit<ApplyResult, "activityId"> {
+function leftOutOf(actions: readonly PageAction[], loaded: Map<string, LoadedRow>): ApplyResult["leftOut"] {
+  return actions.flatMap((a) => {
+    const same = a.kind === "skip" && a.sameAs ? loaded.get(a.sameAs) : undefined;
+    return a.kind === "skip" && same ? [{ providerTxnId: a.txn.providerTxnId, date: same.date, payee: same.payeeName ?? same.payeeRaw }] : [];
+  });
+}
+
+function tally(actions: readonly PageAction[], vanishedPending: string[]): Omit<ApplyResult, "activityId" | "leftOut"> {
   const count = (kind: PageAction["kind"]) => actions.filter((a) => a.kind === kind).length;
   return {
     inserted: count("insert"),
@@ -530,7 +539,7 @@ function tally(actions: readonly PageAction[], vanishedPending: string[]): Omit<
 }
 
 /** One line for the activity list: "TD: 3 new transactions, 1 matched, 1 removed". */
-export function summaryOf(institution: string, r: Omit<ApplyResult, "activityId">): string {
+export function summaryOf(institution: string, r: Omit<ApplyResult, "activityId" | "leftOut">): string {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const parts = [
     r.inserted > 0 ? plural(r.inserted, "new transaction", "new transactions") : null,

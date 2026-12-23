@@ -46,6 +46,8 @@ export interface Feed {
    * date, not only after a switch.
    */
   file?: boolean;
+  /** Rows a person looked at and wants from the file, though they're like ones already here. */
+  anyway?: boolean;
 }
 
 /** What the pipeline needs to know about a transaction already in Allot. */
@@ -74,7 +76,8 @@ export interface ExistingTxn {
 export type SkipReason = "no_account" | "before_start" | "duplicate";
 
 export type PageAction =
-  | { kind: "skip"; reason: SkipReason; txn: IdentifiedTxn }
+  /** `sameAs`: a file's row left out because it's like this transaction from another day, which may be wrong. */
+  | { kind: "skip"; reason: SkipReason; txn: IdentifiedTxn; sameAs?: string }
   | { kind: "insert"; feed: Feed; txn: IdentifiedTxn }
   /** Step 3: the pending transaction `existingId` has posted as `txn`. */
   | { kind: "post_pending"; existingId: string; feed: Feed; txn: IdentifiedTxn }
@@ -266,6 +269,16 @@ export function planPage(input: PageInput): PageAction[] {
     input.rulePayees,
   );
 
+  // A file's rows by day and amount, so a row doesn't take the transaction another row has the very day of.
+  const fileRows = new Map<string, IdentifiedTxn[]>();
+  for (const txn of input.added) {
+    if (!feedsByProvider.get(txn.providerAccountId)?.file) continue;
+    const at = `${txn.date}|${txn.amount}`;
+    fileRows.set(at, [...(fileRows.get(at) ?? []), txn]);
+  }
+  const hasOwnRow = (e: ExistingTxn, txn: IdentifiedTxn) =>
+    e.date !== txn.date && (fileRows.get(`${e.date}|${e.amount}`) ?? []).some((other) => similarDescriptions(other.description, e.description));
+
   for (const txn of input.added) {
     const feed = feedsByProvider.get(txn.providerAccountId);
     if (!feed) {
@@ -323,16 +336,16 @@ export function planPage(input: PageInput): PageAction[] {
     }
 
     // A file: the same transaction from any other source, or an earlier file.
-    if (feed.file) {
+    if (feed.file && !feed.anyway) {
       const same = closest(
         txn,
         inAccount
           .filter((e) => e.source !== "manual" && e.source !== "settlement" && e.source !== "adjustment" && mayRepeat(feed, txn, e))
-          .filter((e) => similarDescriptions(txn.description, e.description)),
+          .filter((e) => similarDescriptions(txn.description, e.description) && !hasOwnRow(e, txn)),
       );
       if (same) {
         claimed.add(same.id);
-        actions.push({ kind: "skip", reason: "duplicate", txn });
+        actions.push({ kind: "skip", reason: "duplicate", txn, ...(same.date !== txn.date ? { sameAs: same.id } : {}) });
         continue;
       }
     }
