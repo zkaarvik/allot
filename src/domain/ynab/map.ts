@@ -393,7 +393,7 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     hidden: false,
   };
 
-  /** What a YNAB category ID becomes on a line: an Allot category, none (uncategorised), or a problem. */
+  /** What a YNAB category ID becomes on a line: an Allot category, none (uncategorized), or a problem. */
   const lineCategory = new Map<string, string | null>();
   const categories: ImportCategory[] = [income];
   const categoryByYnabId = new Map<string, ImportCategory>();

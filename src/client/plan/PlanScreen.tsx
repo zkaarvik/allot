@@ -442,7 +442,7 @@ function moneyActions(waiting: Cents, firstOver: MonthCategory | undefined, move
   };
 }
 
-/** Everything that can be done about the money: assign it or take it back, reach the targets, cover a category, categorise. Nothing while the month loads. */
+/** Everything that can be done about the money: assign it or take it back, reach the targets, cover a category, categorize. Nothing while the month loads. */
 function useActions({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const formatMoney = useFormatMoney();
   const assignMany = useAssignMany(planId, month);
@@ -472,7 +472,7 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
             {view.needCategory.count === 1 ? "1 transaction needs" : `${view.needCategory.count} transactions need`} a category (
             {formatMoney(cents(Math.abs(view.needCategory.total)))}).{" "}
             <Link to="/plans/$planId/accounts" params={{ planId }} search={{ view: "all" }} className="font-semibold text-ink underline outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2">
-              Categorise
+              Categorize
             </Link>
           </p>
         )
@@ -811,7 +811,7 @@ const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0 || view
 
 /**
  * Spending without a category (D19): it doesn't change "Waiting for a job" during the month, and what's
- * left at month end is taken from next month's. Categorising the transactions empties it.
+ * left at month end is taken from next month's. Categorizing the transactions empties it.
  */
 function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
   if (!needsCategoryShown(view)) return null;
@@ -832,7 +832,7 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
               // Without room beside the name this has a line of its own: it's something to do, not a note.
               className={cx("col-span-2 col-start-1 row-start-2 -mt-3 min-h-8 sm:mt-0 sm:min-h-6 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1", "flex items-center justify-self-start rounded-tab text-small whitespace-nowrap font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus")}
             >
-              Categorise {count}
+              Categorize {count}
               <span className="sm:@max-[500px]/plan:sr-only">&nbsp;{count === 1 ? "transaction" : "transactions"}</span>
             </Link>
           )}

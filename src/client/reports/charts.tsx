@@ -38,7 +38,7 @@ const SURFACE = "var(--color-chalk)";
 
 /** Short amounts for an axis: $1.2K, $34K, $1.5M. */
 export function compactMoney(amount: number, currency: CurrencyCode): string {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(amount / 100);
+  return new Intl.NumberFormat("en-CA", { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(amount / 100);
 }
 
 const tick = { fill: "var(--color-slate)", fontSize: 11 };

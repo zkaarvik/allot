@@ -53,7 +53,7 @@ describe("the plan API", () => {
     expect(month.needCategory).toEqual({ count: 2, total: -6420 });
     expect(month).toMatchObject({ uncategorised: -6420, uncategorisedAvailable: -6420, waiting: 200000 });
     const later = (await api("GET", `/months/2099-01`)).body;
-    // Today's figure in every month: this month's uncategorised spending hasn't come out of it yet.
+    // Today's figure in every month: this month's uncategorized spending hasn't come out of it yet.
     expect(later).toMatchObject({ uncategorisedAvailable: 0, waiting: 200000 });
   });
 

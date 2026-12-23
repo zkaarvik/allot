@@ -152,7 +152,7 @@ describe("reconciling", () => {
 describe("bulk edits", () => {
   const edit = (ctx: WriteContext, transactionIds: string[], change: BulkChange) => bulkEdit(ctx, { transactionIds, change });
 
-  it("recategorises, passing over splits and transfers, with one undo", async () => {
+  it("recategorizes, passing over splits and transfers, with one undo", async () => {
     const { at, planId, chequing, visa, groceries, rent, spend } = await setup();
     const a = await spend(-1000);
     const b = await spend(-2000, { date: "2026-11-20" });

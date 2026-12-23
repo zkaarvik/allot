@@ -209,7 +209,7 @@ describe("the money rules (product plan §4)", () => {
       expect(rebuild(counted, "2026-12").planMonths.map((p) => p.uncategorisedCount)).toEqual([2, 0]);
     });
 
-    it("carries an uncategorised inflow forward until it's categorised", () => {
+    it("carries an uncategorized inflow forward until it's categorized", () => {
       const inflow = plan([line("chq", null, "2026-11", 5000)]);
       const months = rebuild(inflow, "2026-12").planMonths;
       expect(months.map((p) => p.uncategorisedAvailable)).toEqual([5000, 5000]);

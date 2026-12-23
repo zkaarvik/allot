@@ -111,7 +111,7 @@ describe("applyBankPage", () => {
     await expectConsistent(planId);
   });
 
-  it("matches a transaction a person entered, keeping it approved and categorised", async () => {
+  it("matches a transaction a person entered, keeping it approved and categorized", async () => {
     const { ctx, planId, chequing, groceries, connectionAccountId, sync } = await setup();
     const entered = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-08", payee: "Groceries run", lines: [{ categoryId: groceries, amount: cents(-4217) }] })).value;
     const result = await applyBankPage(sync, { added: [txn("a")] });

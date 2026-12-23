@@ -5,7 +5,7 @@
  * switches (`state.ts`). Everything here is made up.
  *
  * Each day can bring: payroll, rent, bills, groceries, coffee (sometimes two identical ones), transit,
- * restaurant meals whose tip changes the amount when they post, gas pre-authorisations that change while
+ * restaurant meals whose tip changes the amount when they post, gas pre-authorizations that change while
  * pending, holds that vanish, foreign purchases converted to CAD, refunds, fees, interest, e-Transfers
  * in, and a card payment that shows on both the chequing account and the card.
  */
@@ -90,7 +90,7 @@ interface Happening {
   pendingDays: number;
   /** The amount while pending, if different (a tip added when it posts). */
   pendingAmount?: number;
-  /** A pre-authorisation: pending at `pendingAmount` for a day, then at `amount` until it posts. */
+  /** A pre-authorization: pending at `pendingAmount` for a day, then at `amount` until it posts. */
   preAuthorised?: boolean;
   /** A hold that disappears instead of posting. */
   vanishes?: boolean;

@@ -58,7 +58,7 @@ describe("mapYnabPlan", () => {
     expect(warnings.find((w) => w.code === "payees_merged")?.count).toBe(1);
   });
 
-  it("maps income, splits, transfers and uncategorised lines", () => {
+  it("maps income, splits, transfers and uncategorized lines", () => {
     const { plan: p } = mapped();
     const linesOf = (ynabId: string) => {
       const t = p.transactions.find((x) => isYnab(x, ynabId))!;

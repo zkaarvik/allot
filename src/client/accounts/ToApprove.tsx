@@ -233,7 +233,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const ruleOffer = offer && (
     <Panel aria-label="Make a rule" className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 pb-2">
       <p className="min-w-0 flex-1 max-sm:basis-full">
-        Always categorise <span className="font-semibold">{offer.payee}</span> as <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
+        Always categorize <span className="font-semibold">{offer.payee}</span> as <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
         <span className="block text-small text-slate">For bank text containing "{offer.pattern.toLowerCase()}".</span>
       </p>
       <div className="flex gap-2 max-sm:ml-auto">
@@ -327,8 +327,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
               ) : null;
               // Without a category, the button goes to choosing one instead.
               const approve = !isReady(t) ? (
-                <Button saves {...rowButton} size="small" onPress={() => (wide ? editRow(t, "category") : categorise(t))} aria-label={`Categorise ${labels.payee}, ${date}`}>
-                  {wide ? "Categorise" : <TagIcon />}
+                <Button saves {...rowButton} size="small" onPress={() => (wide ? editRow(t, "category") : categorise(t))} aria-label={`Categorize ${labels.payee}, ${date}`}>
+                  {wide ? "Categorize" : <TagIcon />}
                 </Button>
               ) : (
                 <Button saves {...rowButton} variant={t.id === only ? "primary" : rowButton.variant} size="small" onPress={() => approveOne(t)} aria-label={`Approve ${labels.payee}, ${date}`}>
@@ -368,7 +368,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                     <SwipeRow
                       disabled={readOnly}
                       className="-mx-[18px]"
-                      right={isReady(t) ? { label: "Approve", tone: "approve", onSwipe: swipe(() => approveOne(t)) } : { label: "Categorise", tone: "needs", onSwipe: swipe(() => categorise(t)) }}
+                      right={isReady(t) ? { label: "Approve", tone: "approve", onSwipe: swipe(() => approveOne(t)) } : { label: "Categorize", tone: "needs", onSwipe: swipe(() => categorise(t)) }}
                       left={{ label: "Details", tone: "plain", onSwipe: swipe(() => openToApprove(t)) }}
                     >
                       <PhoneApproveRow t={t} labels={labels} date={date} showAccount={!accountId} accountName={account?.name} categoryName={categoryName} approve={approve} onOpen={() => openToApprove(t)} />
@@ -438,7 +438,7 @@ interface RowProps {
   showAccount: boolean;
   accountName: string | undefined;
   categoryName: (id: string) => string;
-  /** The row's Approve button, or Categorise when a category is needed first. */
+  /** The row's Approve button, or Categorize when a category is needed first. */
   approve: ReactNode;
 }
 
@@ -541,7 +541,7 @@ function TagIcon() {
   );
 }
 
-/** A row on a phone, with the button that approves or categorises at the end. A swipe right does the same. */
+/** A row on a phone, with the button that approves or categorizes at the end. A swipe right does the same. */
 function PhoneApproveRow({ t, labels, date, showAccount, accountName, categoryName, approve, onOpen }: RowProps & { onOpen: () => void }) {
   const suggested = t.suggestedCategoryId && t.lines.length === 1 ? categoryName(t.suggestedCategoryId) : null;
   return (

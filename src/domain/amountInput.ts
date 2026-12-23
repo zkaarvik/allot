@@ -1,5 +1,5 @@
 /**
- * Reads an amount typed into a money field (product plan §5.1: fields accept maths).
+ * Reads an amount typed into a money field (product plan §5.1: fields accept math).
  *
  * - "250", "$1,250.50", "−12" set the amount.
  * - A leading operator works on the current amount: "+50" adds $50, "-20" takes off $20, "*2" doubles

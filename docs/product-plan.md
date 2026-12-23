@@ -26,7 +26,7 @@ This doc covers **what** Allot does and **why**. The [technical design](technica
 
 1. **Real money only.** You can't budget income you haven't received yet.
 2. **One number at the top.** "Waiting for a job" is always the most visible thing on the screen. The goal is $0.
-3. **The bank does the typing.** The daily job is to *review and categorise* transactions, not enter them.
+3. **The bank does the typing.** The daily job is to *review and categorize* transactions, not enter them.
 4. **Fast review on a phone.** Clearing the day's new transactions takes under a minute.
 5. **Plain words.** No finance jargon and no guilt-based messaging.
 6. **Your data stays yours.** It's in your own Cloudflare account, and bank sync is replaceable (§7.1).
@@ -89,7 +89,7 @@ Good design is a requirement, not polish. **Function comes first, every time**, 
 
 **Function first**
 - The most important number on each screen is the most visible thing on it ("Waiting for a job" on the plan, the count to approve on each account).
-- Common tasks take the fewest steps: assigning, categorising, approving and ticking shared are one action each.
+- Common tasks take the fewest steps: assigning, categorizing, approving and ticking shared are one action each.
 - Money is always easy to read: aligned columns, figures of equal width (tabular numerals), clear signs and colours for negative amounts.
 - Nothing decorative slows a task down. Animations are short and never block input.
 
@@ -132,7 +132,7 @@ All text in the app (labels, buttons, messages, errors, empty states, emails, do
 - **Errors say what happened, and what to do next:** "RBC didn't respond. Allot will try again in an hour, or you can sync now." Never "Something went wrong" on its own.
 - **Use the glossary terms** (§3), and always the same term for the same thing.
 - **Sentence case** for everything, including buttons and headings.
-- **Canadian English:** colour, cheque, cancelled, centre.
+- **Canadian English:** colour, cheque, cancelled, centre, and -ize: categorize, authorize. Names in the code and database keep the spelling they have.
 - **Short sentences, active voice, no jargon.** Talk about the user's money, not the app's internals.
 - **Never judge spending.** Describe what happened, then offer the fix.
 
@@ -140,7 +140,7 @@ All text in the app (labels, buttons, messages, errors, empty states, emails, do
 - filler and hype words: *seamless(ly), effortless(ly), simply, just, easily, unlock, elevate, empower, supercharge, streamline, robust, delve, dive in, journey, magic, game-changer*;
 - chirpy openers and exclamations: *Let's…, Oops!, Uh-oh!, Great!, Awesome!, Voilà, Here's…*, and exclamation marks in general;
 - rhetorical patterns: *"It's not X, it's Y"*, *"Not only… but also…"*, *"Whether you're X or Y…"*, lists of three added only for rhythm, rhetorical questions;
-- em dashes used as decoration (use a full stop, comma or colon);
+- em dashes used as decoration (use a period, comma or colon);
 - emoji;
 - vague hedges: *"You might want to consider…"*. Say what to do.
 
@@ -165,7 +165,7 @@ This is the core of the product and must be precise.
 
 ### 4.3 Overspending
 - **Overspending** on any budget account (chequing, savings, cash or a credit card): the category shows red during the month. If it isn't covered by month end, **the shortfall comes out of next month's "Waiting for a job"** and the category starts the new month at $0. A card is no different from chequing here (D1).
-- **Spending that needs a category** works the same way (D19): it sits in a red "Needs a category" row and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorising it moves it to its category, in the month it happened.
+- **Spending that needs a category** works the same way (D19): it sits in a red "Needs a category" row and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorizing it moves it to its category, in the month it happened.
 
 ### 4.4 Credit cards
 A credit card is a budget account like chequing whose balance is usually negative (D1). There are **no payment categories**.
@@ -173,11 +173,11 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - **Paying the card** (for example, a transfer from chequing to a card) is a transfer between budget accounts, so the plan doesn't change.
 - **Refunds and returns** go back to their category, like any refund.
 - **A card in credit** (overpaid, or after a refund) is simply money in a budget account.
-- **Cashback** and other rewards on a card are income when categorised as income.
-- **Interest and fees** are spending, categorised like anything else.
+- **Cashback** and other rewards on a card are income when categorized as income.
+- **Interest and fees** are spending, categorized like anything else.
 - **Can the cards be paid?** If no category is overspent and "Waiting for a job" isn't below $0, the money to pay every card in full is in your accounts. The account list shows each card's balance.
 - **Debt you start with**, or carry past a month, counts against "Waiting for a job" like any other negative balance, so it shows red until it's covered. A debt you mean to pay down over years belongs in a loan (tracking) account instead.
-- **Compared with YNAB:** YNAB keeps a payment category per card, and has extra rules for cards in credit. Allot leaves both out. Your categories come across unchanged; "Waiting for a job" equals YNAB's Ready to Assign plus any surplus in YNAB's payment categories: money they hold beyond what the cards owe for categorised spending (§5.9).
+- **Compared with YNAB:** YNAB keeps a payment category per card, and has extra rules for cards in credit. Allot leaves both out. Your categories come across unchanged; "Waiting for a job" equals YNAB's Ready to Assign plus any surplus in YNAB's payment categories: money they hold beyond what the cards owe for categorized spending (§5.9).
 
 ### 4.5 Transfers
 - Between two budget accounts: no category, and it doesn't affect the plan.
@@ -195,7 +195,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - Month grid: category groups and categories, with **Assigned / Spent / Available** columns.
 - A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
 - **A reminder under the banner** when transactions need a category, with their count and total (for example, "3 transactions need a category ($64.20)"). It opens them (D19).
-- Edit amounts inline. Fields accept maths (`+50`, `*2`).
+- Edit amounts inline. Fields accept math (`+50`, `*2`).
 - **Cover overspending:** tap a red Available amount and pick a category with money to pull from.
 - **Move money** between any two categories.
 - **Quick-assign** per category: last month's assigned, last month's spent, the 3-month average spent, or enough to bring it to $0.
@@ -224,15 +224,15 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **Split transactions** across categories. The lines show under the transaction, joined to it, with their categories and amounts, and on desktop they're entered and changed there too. Each split line can be shared or not.
 - **Transfers** between accounts.
 - **Search and filter** by payee, category, amount, date, memo, account, status, or shared.
-- **Bulk edit:** recategorise, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted.
+- **Bulk edit:** recategorize, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted.
 - **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked.
 - **Scheduled transactions** (rent, salary) appear as upcoming and don't affect the plan until their date. A bank transaction that matches a scheduled one is paired with it automatically. A new transaction dated after today is scheduled; on its date it's entered, not cleared, with nothing to approve.
 
 ### 5.4 Payee rules
 - **Clean names:** `TIM HORTONS #4412 TORONTO ON` becomes "Tim Hortons".
 - **Default category**, and optionally **default shared** with a default ratio.
-- **Canadian bank descriptors** handled out of the box: Interac e-Transfer sent/received, pre-authorised debits, bill payments, and cross-border card purchases (already converted to CAD).
-- Rules are created while approving ("Always categorise Tim Hortons as Coffee?") and edited on a Rules screen.
+- **Canadian bank descriptors** handled out of the box: Interac e-Transfer sent/received, pre-authorized debits, bill payments, and cross-border card purchases (already converted to CAD).
+- Rules are created while approving ("Always categorize Tim Hortons as Coffee?") and edited on a Rules screen.
 - **Rules are seeded from the YNAB history:** each payee's most common category over the last couple of years.
 
 ### 5.5 Bank sync
@@ -341,7 +341,7 @@ A shared item moves through three states, and the state is always visible wherev
 5. The person who owes sends the money themselves, such as by Interac e-Transfer. When it comes in through bank sync, it's **matched automatically** to the settlement transaction in both plans.
 6. **Undo a settlement:** removes both settlement transactions and reopens the tab. If a settlement has already been matched to the real e-Transfer, undo explains this and unmatches it first, so the bank transaction isn't lost.
 
-The settlement maths (per-category balances, ratios, and rounding so both sides mirror exactly) is in the technical design §11.
+The settlement math (per-category balances, ratios, and rounding so both sides mirror exactly) is in the technical design §11.
 
 ## 7. Bank sync providers
 
@@ -398,7 +398,7 @@ Plaid's free **Trial plan** is open to new Plaid teams in the US and Canada crea
 The Fake provider has to be good enough to build and test almost everything without Plaid. It provides:
 - Made-up accounts under real banks' names: **RBC** chequing and savings, **Scotiabank** chequing, a **BMO** card, and **Wealthsimple** cash, TFSA and RRSP.
 - Realistic Canadian payees: grocery chains, Tim Hortons, BC Hydro, Compass Card, Interac e-Transfers (including ones for settlements), payroll deposits.
-- **Pending → posted** changes, including amount changes (tips, gas pre-authorisation) and pending transactions that vanish.
+- **Pending → posted** changes, including amount changes (tips, gas pre-authorization) and pending transactions that vanish.
 - Duplicates and near-duplicates, to test matching.
 - Card payments that show up on both accounts, to test transfer matching.
 - Refunds, foreign-currency purchases (already in CAD), interest and fees.
@@ -436,7 +436,7 @@ The Fake provider has to be good enough to build and test almost everything with
 
 | Area | Phone | Desktop |
 |---|---|---|
-| Approving (review, categorise, mark shared) | Full | Full |
+| Approving (review, categorize, mark shared) | Full | Full |
 | Add a transaction | Full | Full |
 | Plan | View; assign, cover and move money | Full, including targets and managing categories |
 | Accounts and registers | View, search, edit one transaction | Full, including bulk edit and reconcile |
@@ -453,7 +453,7 @@ These are also logged in §12.
 
 1. **What a settlement from another app becomes.** An ordinary transaction, imported with the YNAB history. Tabs from other apps aren't imported.
 2. **Trial runs and the switch.** YNAB stays the main record while Allot follows it, for as long as you like (§5.9, D37).
-3. **Transactions without a category** still count. They sit in a red **"Needs a category"** row on the plan, with a reminder under "Waiting for a job". They don't change "Waiting for a job" during the month; what's still uncategorised at month end comes out of next month's (§4.3).
+3. **Transactions without a category** still count. They sit in a red **"Needs a category"** row on the plan, with a reminder under "Waiting for a job". They don't change "Waiting for a job" during the month; what's still uncategorized at month end comes out of next month's (§4.3).
 4. **Editing the past.** Any month can be edited, and changes ripple forward. Reconciled transactions aren't locked: they're edited and deleted like any other, without asking first. Changing one's amount or account makes it cleared instead of reconciled (a new category, payee, date or memo doesn't, since the bank's balance is the same), and marking it not cleared takes the mark off. The bank is the source of truth, so its updates change and remove reconciled transactions too, by the same rule for the mark. Imported history is treated like any other history.
 5. **Offline on the phone.** The PWA opens offline and shows the last-synced data read-only. Changes need a connection.
 6. **Household access.** Nothing is secret. Everyone in the household can open, read and edit every plan, through a **plan switcher**, with no need to sign in as someone else. Each person's own plan opens by default. A plan isn't tied to a login, so plans for other people can be added later (for example, a relative's plan). The activity log shows who changed what in which plan.
@@ -470,7 +470,7 @@ These are also logged in §12.
 - Loan and debt payoff planner
 - Multi-currency: one plan in several currencies, or converting between them (cross-border purchases are handled in the plan's currency, as the bank converted them). A bank account in another currency than the plan's can't feed it.
 - Investment holdings and performance (balances only)
-- AI auto-categorisation beyond payee rules and history
+- AI auto-categorization beyond payee rules and history
 - Native mobile apps
 - Cash-flow forecasting
 - A shared household plan (each person keeps their own plan, and shared spending is settled up)
@@ -498,7 +498,7 @@ Missing numbers no longer apply.
 | D13 | Joint accounts? | A joint account goes in one person's plan. Showing one in both plans is a future feature. |
 | D14 | Flags? | None. A single **shared** tick replaces them. |
 | D16 | Mobile? | PWA with a focused feature set (§9). |
-| D19 | Uncategorised transactions? | A red "Needs a category" row, as in YNAB, with a reminder under the banner. It doesn't change "Waiting for a job" during the month; what's left at month end is overspending, taken from next month (§4.3). |
+| D19 | Uncategorized transactions? | A red "Needs a category" row, as in YNAB, with a reminder under the banner. It doesn't change "Waiting for a job" during the month; what's left at month end is overspending, taken from next month (§4.3). |
 | D20 | Editing the past? | Allowed, and changes ripple forward. Reconciled transactions too: they aren't locked, nothing asks first, and bank updates change them. |
 | D21 | Offline? | Read-only offline; changes need a connection. |
 | D22 | Undo? | Activity log with undo for big or destructive actions; small edits are a nice-to-have. |

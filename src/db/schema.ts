@@ -188,7 +188,7 @@ export const ruleMatches = ["exact", "starts_with", "contains"] as const;
 
 /**
  * A payee rule (product plan §5.4): bank text that matches its pattern gets its payee and category.
- * The pattern is stored normalised (lower case, single spaces). A rule can also mark what it matches
+ * The pattern is stored normalized (lower case, single spaces). A rule can also mark what it matches
  * as shared, at its own split (product plan §6.1).
  */
 export const payeeRules = sqliteTable(

@@ -58,7 +58,7 @@ async function signedIn(page: Page): Promise<Allot> {
       const groupId = await made("/groups", { name: "Everyday" });
       const groceries = await made("/categories", { groupId, name: "Groceries" });
       const diningOut = await made("/categories", { groupId, name: "Dining out" });
-      // Recognises one of the statement's two shops; the other needs a category.
+      // Recognizes one of the statement's two shops; the other needs a category.
       await api("POST", `${p}/rules`, { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries });
       return { id: plan.id, name, accountId, groceries, diningOut };
     },

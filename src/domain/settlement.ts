@@ -1,5 +1,5 @@
 /**
- * Settle-up maths (product plan §6.4, technical design §11), adapted from Evenly's, which has settled
+ * Settle-up math (product plan §6.4, technical design §11), adapted from Evenly's, which has settled
  * our real tabs. Pure: no I/O. The client uses it for the preview and the Worker for the real write.
  *
  * Sharing is between two plans, A and B (a sharing pair's `plan_a_id` and `plan_b_id`). For each

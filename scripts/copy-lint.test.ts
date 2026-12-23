@@ -48,7 +48,8 @@ function textIn(file: string): Text[] {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return found.filter((t) => t.jsx || /^["'$A-Z]/.test(t.text.trim()));
+  // SQL starts with a capital too, but names columns.
+  return found.filter((t) => t.jsx || (/^["'$A-Z]/.test(t.text.trim()) && !/^SELECT\b/.test(t.text.trim())));
 }
 
 const texts = folders.flatMap(sourceFiles).flatMap(textIn);

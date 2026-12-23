@@ -9,11 +9,11 @@ import type { Field } from "./EditRow";
 /**
  * The columns on a wider screen. All accounts adds an Account column where there's room; elsewhere the
  * account goes under the payee. The usual date column is wide enough
- * for a date field when a row is changed in place; one set narrower widens in that row (`fieldsStyle`). Rows to approve end with an Approve or Categorise button instead
+ * for a date field when a row is changed in place; one set narrower widens in that row (`fieldsStyle`). Rows to approve end with an Approve or Categorize button instead
  * of the cleared toggle. The category column fits "Needs a category" with the shared marker beside it.
  * These are the usual widths; ones set by dragging a column's edge come first (`lib/columnWidths.ts`, which lists
  * the same columns). What waits to be approved follows the register's, and the last column is as wide in both
- * (it fits Categorise), so categories and amounts line up from one list to the other.
+ * (it fits Categorize), so categories and amounts line up from one list to the other.
  */
 export const columns = {
   one: "grid-cols-[var(--cols-one,130px_minmax(0,1.2fr)_minmax(0,1.4fr)_100px)_88px] roomy:grid-cols-[var(--cols-one-wide,130px_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_100px)_88px]",

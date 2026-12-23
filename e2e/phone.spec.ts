@@ -60,7 +60,7 @@ test("a category can be saved without approving, and approved later", async ({ p
   const waiting = page.getByRole("region", { name: "To approve" });
   const row = waiting.getByRole("listitem").filter({ hasText: "Needs a category" }).first();
   const payee = (await row.getByRole("button").first().innerText()).split("\n")[0]!;
-  await row.getByRole("button", { name: /^Categorise/ }).tap();
+  await row.getByRole("button", { name: /^Categorize/ }).tap();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: /^Dining out/ }).tap();
   await sheet.getByRole("button", { name: "Save", exact: true }).tap();

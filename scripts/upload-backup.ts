@@ -210,7 +210,7 @@ export async function upload(tools: Tools, copy: DatabaseSync, backup: string, l
   }
 
   try {
-    // Rows a YNAB import wrote today count towards the same limit.
+    // Rows a YNAB import wrote today count toward the same limit.
     let imported = 0;
     let importedOn = "";
     let shown = Math.floor((progress.next / steps.length) * 10);

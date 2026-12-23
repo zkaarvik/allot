@@ -48,7 +48,7 @@ function lineFilters(planId: string, f: ReportFilter) {
   );
 }
 
-/** Integer division rounding half away from zero, as the settlement maths does. */
+/** Integer division rounding half away from zero, as the settlement math does. */
 function share(amount: number, bps: number): number {
   const q = Math.floor((Math.abs(amount) * 2 * bps + FULL_BPS) / (2 * FULL_BPS));
   return amount < 0 ? -q : q;

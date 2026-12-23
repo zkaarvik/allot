@@ -107,9 +107,9 @@ export function ReportsScreen({ planId, search: asked, setSearch }: { planId: st
   const months = monthRange(monthOf(dates.from), monthOf(dates.to));
   const earlier = earlierDates(search.range, dates, lookups.data.firstDate);
   const manyYears = months.length > 0 && months[0]!.slice(0, 4) !== months[months.length - 1]!.slice(0, 4);
-  const short = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
+  const short = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
   const axisMonth = (m: string) => {
-    const name = short.format(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)));
+    const name = short.format(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1))).replace(".", "");
     return manyYears ? `${name} ’${m.slice(2, 4)}` : name;
   };
   const ctx: Context = {

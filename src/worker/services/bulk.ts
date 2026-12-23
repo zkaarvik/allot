@@ -1,5 +1,5 @@
 /**
- * Changing many transactions at once from the register (product plan §5.3): recategorise, mark cleared,
+ * Changing many transactions at once from the register (product plan §5.3): recategorize, mark cleared,
  * mark shared, delete. Each is one write with one Undo. What a change can't apply to, such as a category
  * on a transfer, is passed over and counted, so a mixed selection still works.
  */

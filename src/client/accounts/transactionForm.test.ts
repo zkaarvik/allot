@@ -36,7 +36,7 @@ describe("buildDraft", () => {
     expect(buildDraft({ ...draft, direction: "inflow" }, accounts, "CAD")).toMatchObject({ body: { lines: [{ amount: 31265 }] } });
   });
 
-  it("takes maths in amounts", () => {
+  it("takes math in amounts", () => {
     const draft = { ...newDraft("chequing", "2026-12-14"), amount: "20 + 4.50" };
     expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: { lines: [{ amount: -2450 }] } });
   });

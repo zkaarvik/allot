@@ -9,9 +9,9 @@
  *   W + N = Ready to Assign
  *         + Σ cards (payment category available + balance, a card in credit counting as 0)
  *         + YNAB's Uncategorized available
- *         − this month's uncategorised lines on cards
+ *         − this month's uncategorized lines on cards
  *
- * The cards' term is what YNAB's payment categories hold beyond the debt. Uncategorised card spending is
+ * The cards' term is what YNAB's payment categories hold beyond the debt. Uncategorized card spending is
  * already in the debt, so it comes off YNAB's Uncategorized for the month it happens in. After that YNAB
  * never takes it from Ready to Assign, while Allot takes it from next month's waiting, which the card
  * term then matches. With both real plans this holds for every month.

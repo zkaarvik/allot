@@ -28,7 +28,7 @@ Do this before linking a real bank. A deployed Allot always uses Plaid Productio
 1. **In the Plaid Dashboard** (its Launch Center lists the steps for your account):
    - Request Production access, and complete the application and company profiles. Banks that sign in on their own site need both.
    - Add `https://<Allot's address>/plaid/oauth` to the allowed redirect URIs.
-   - Under Link customisation, set the name, logo, colours and country. The country should match the bank country in Allot's Settings, and the language should be English. On a paid plan, also choose a use case under Data Transparency Messaging.
+   - Under Link customization, set the name, logo, colours and country. The country should match the bank country in Allot's Settings, and the language should be English. On a paid plan, also choose a use case under Data Transparency Messaging.
 2. **In Cloudflare Access,** add a separate application for `<Allot's address>/api/webhooks/plaid` with a **Bypass** policy for everyone. Keep it to that path only. Plaid can't sign in, so its webhooks would never arrive otherwise; the Worker checks each one's signature.
 3. **Set the Production keys:**
    ```bash

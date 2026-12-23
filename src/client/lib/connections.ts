@@ -173,7 +173,7 @@ export const canSync = (link: Connection) => link.status === "ok" || link.status
 
 const syncedFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** "Synced Dec 15, 3:04 p.m." in the household's time zone, without the full stop some versions of en-CA put after the month. */
+/** "Synced Dec 15, 3:04 p.m." in the household's time zone, without the period some versions of en-CA put after the month. */
 export function syncedLabel(at: number | null, timeZone: string): string {
   if (at === null) return "Not synced yet";
   let format = syncedFormats.get(timeZone);

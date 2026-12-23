@@ -176,7 +176,7 @@ export function updateRule(ctx: WriteContext, ruleId: string, input: RuleInput) 
   });
 }
 
-/** Removes a rule. Transactions it already named or categorised keep that. */
+/** Removes a rule. Transactions it already named or categorized keep that. */
 export function deleteRule(ctx: WriteContext, ruleId: string) {
   return runWrite(ctx, async ({ db, plan }) => {
     const before = await db.query.payeeRules.findFirst({ where: and(eq(s.payeeRules.id, ruleId), eq(s.payeeRules.planId, plan.id)) });

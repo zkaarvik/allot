@@ -25,7 +25,7 @@ describe("cleanName", () => {
     ["E-TRANSFER SENT RENT", "Interac e-Transfer to Rent"],
     ["SEND E-TFR ***Q3x", "Interac e-Transfer sent"],
     ["E-TRANSFER AUTODEPOSIT JANE DOE", "Interac e-Transfer from Jane Doe"],
-  ])("recognises an Interac e-Transfer: %s", (description, name) => {
+  ])("recognizes an Interac e-Transfer: %s", (description, name) => {
     expect(cleanName(description)).toBe(name);
   });
 
@@ -36,7 +36,7 @@ describe("cleanName", () => {
     ["BC HYDRO PAYMENT", "BC Hydro"],
     ["AMEX BILL PAYMENT", "Amex"],
     ["PAYMENT RECEIVED - THANK YOU", "Payment received"],
-  ])("recognises a debit or bill payment: %s", (description, name) => {
+  ])("recognizes a debit or bill payment: %s", (description, name) => {
     expect(cleanName(description)).toBe(name);
   });
 

@@ -94,7 +94,7 @@ export async function followState(db: Db, planId: string, part: (typeof followPa
 // ——— Storing an update ———
 
 const { id, month } = shape;
-/** Most requests are far smaller (`UPDATE_STEP_ROWS`): these are for a plan reorganised in YNAB. */
+/** Most requests are far smaller (`UPDATE_STEP_ROWS`): these are for a plan reorganized in YNAB. */
 const some = <T extends z.ZodType>(row: T, max = 5_000) => z.array(row).max(max);
 const monthCategory = z.object({ month, categoryId: id });
 

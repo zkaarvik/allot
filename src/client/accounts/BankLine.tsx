@@ -52,7 +52,7 @@ interface ChoicesProps {
   onLinkBank: () => void;
 }
 
-/** Ends with a full stop, unless "a.m." already did. */
+/** Ends with a period, unless "a.m." already did. */
 const sentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 const bankName = ({ name, mask }: BankSource["bank"]) => (mask ? `${name}, ending ${mask}` : name);
 

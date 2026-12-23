@@ -71,7 +71,7 @@ src/
   domain/            pure TypeScript, no I/O, used by client and worker
     money.ts         cents parsing/formatting, rounding
     budget.ts        the budget engine (§6)
-    settlement.ts    settle-up maths
+    settlement.ts    settle-up math
     bank/            bank shapes (types.ts) and the apply pipeline's decisions (apply.ts): dedup, pending→posted, matching
     payeeRules.ts
     ynab/            YNAB export → Allot mapping
@@ -140,7 +140,7 @@ waiting(m) = Σ income up to and including m
 
 `waiting` can be negative: assigning ahead of income is allowed (product plan D31), and it stays negative until income or money taken back fixes it.
 
-**"Needs a category"** (product plan D19) is a virtual category with no assignments: lines with no category (other than transfers between budget accounts) are its activity. It follows the category rules above: a positive balance (an uncategorised inflow) carries forward, and a negative balance at month end is overspending, taken from next month's `waiting`. During the month it doesn't change `waiting`. This is how YNAB's "Uncategorized" behaves. The plan shows it as a row, and the banner shows a reminder with the count and total.
+**"Needs a category"** (product plan D19) is a virtual category with no assignments: lines with no category (other than transfers between budget accounts) are its activity. It follows the category rules above: a positive balance (an uncategorized inflow) carries forward, and a negative balance at month end is overspending, taken from next month's `waiting`. During the month it doesn't change `waiting`. This is how YNAB's "Uncategorized" behaves. The plan shows it as a row, and the banner shows a reminder with the count and total.
 
 In `domain/budget.ts`:
 - **Income** is a category with the role `income`, one per plan in a system group. Its lines go to "Waiting for a job"; money can't be assigned to it.
@@ -152,7 +152,7 @@ In `domain/budget.ts`:
 Calculating all of this from every transaction on every page load would read the whole history each time and run past D1's free read limit. So the results are stored:
 
 - **`category_months`** (plan, month, category): assigned, activity, available, overspent. One row for every category in every month of the plan's range.
-- **`plan_months`** (plan, month): income, uncategorised (the "Needs a category" activity) and how many transactions that is, total assigned, overspent carried in, funds to date. The plan's reminder about transactions that need a category adds up the months' counts instead of reading every line without one.
+- **`plan_months`** (plan, month): income, uncategorized (the "Needs a category" activity) and how many transactions that is, total assigned, overspent carried in, funds to date. The plan's reminder about transactions that need a category adds up the months' counts instead of reading every line without one.
 - **`account_totals`** (account): balance, cleared balance and transactions to approve. It's apart from `accounts`, because undo puts an account's row back whole. A missing row means all zero.
 
 **Updating them.** Every write that changes money (a transaction line, an assignment, a transfer) knows the earliest month it touched. After the write, the engine recalculates the plan and the categories it touched from that month on, starting from the stored rows of the month before, and the service writes only the rows whose values changed.
@@ -229,8 +229,8 @@ Measured on a Mac, without D1's own time, in a plan with about 15,000 lines (fir
 
 | | A statement a row | A statement a table |
 |---|---|---|
-| Recategorise 50 transactions | 13.9 ms, 6.4 ms | 8.8 ms, 2.1 ms |
-| Recategorise 500 | 67.7 ms, 53.7 ms | 19.6 ms, 10.0 ms |
+| Recategorize 50 transactions | 13.9 ms, 6.4 ms | 8.8 ms, 2.1 ms |
+| Recategorize 500 | 67.7 ms, 53.7 ms | 19.6 ms, 10.0 ms |
 | Delete 500 | 55.5 ms, 38.1 ms | 14.4 ms, 6.9 ms |
 | Undo a change to 500 | 62.7 ms, 56.2 ms | 10.1 ms, 7.3 ms |
 | Delete a category with 336 lines | 44.1 ms, 26.7 ms | 20.5 ms, 10.9 ms |
@@ -266,7 +266,7 @@ Every amount is an **integer number of cents** in SQLite `INTEGER` columns and J
   - **OFX's `CURDEF`** isn't read (`domain/bank/file.ts`), so a file in another currency than the plan's is taken as the plan's.
   - **The Fake bank** (`worker/providers/fake/generate.ts`) makes amounts in cents whatever the plan's currency, so a yen plan gets amounts 100 times too large.
   - **The daily sync's time** is fixed at noon UTC in `cloudflare.config.ts` (4 a.m. Pacific).
-  - **Payee name cleaning** (`cleanName` in `domain/payeeRules.ts`) knows Canadian forms: Interac e-Transfers, pre-authorised debits (PAD) and bill-payment prefixes. Other countries' forms (Zelle, SEPA, Faster Payments) come through as the bank wrote them.
+  - **Payee name cleaning** (`cleanName` in `domain/payeeRules.ts`) knows Canadian forms: Interac e-Transfers, pre-authorized debits (PAD) and bill-payment prefixes. Other countries' forms (Zelle, SEPA, Faster Payments) come through as the bank wrote them.
   - **Plaid outside Canada** is untested beyond the request's `country_codes`: Production access per country, OAuth registrations (Europe) and the institutions offered are Plaid Dashboard work.
 
 ## 7. Data model
@@ -290,7 +290,7 @@ IDs are ULIDs (text). Dates are `YYYY-MM-DD` text. Months are `YYYY-MM`. Money i
 
 **Payees and rules**
 - `payees` (id, plan_id, name, ynab_id)
-- `payee_rules` (id, plan_id, match `contains|exact|starts_with`, pattern (normalised: lower case, single spaces), payee_id, category_id, shared, share_bps), unique on (plan_id, match, pattern). There's no sort: the most specific rule wins (exact, then starts with, then contains, then the longest pattern). `share_bps` null means the usual split.
+- `payee_rules` (id, plan_id, match `contains|exact|starts_with`, pattern (normalized: lower case, single spaces), payee_id, category_id, shared, share_bps), unique on (plan_id, match, pattern). There's no sort: the most specific rule wins (exact, then starts with, then contains, then the longest pattern). `share_bps` null means the usual split.
 
 **Transactions**
 
@@ -300,7 +300,7 @@ A transaction is the money movement in one account. Its **lines** carry categori
   - Unique on `(account_id, source, external_id)` where `external_id` is set. This is the dedup key for bank and file rows. YNAB rows have none: their `id` is made from YNAB's (§10.4).
 - `transaction_lines` (id, transaction_id, plan_id, category_id, amount, memo, month)
   - `category_id` is null for a transfer between budget accounts, or when the line needs a category.
-  - `month` is denormalised from the date for fast totals.
+  - `month` is denormalized from the date for fast totals.
   - Line amounts always add up to the transaction amount. The service enforces this, and the tests check it.
 - `scheduled_transactions` (id, plan_id, account_id, transfer_account_id, frequency, first_date, next_date, amount, payee_id, memo, ynab_id, deleted_at, created_by)
   - `frequency` uses YNAB's names (`never` for a one-off, `daily` … `everyOtherYear`), so imported schedules keep their exact rhythm.
@@ -382,10 +382,10 @@ A transaction is the money movement in one account. Its **lines** carry categori
   - **Suggested category:** the matching payee rule's category, else the payee's most used category over two years of approved, single-line, non-transfer transactions (hidden and deleted categories left out), then the most recent.
   - **Suggested transfer:** for transactions to approve from the last 60 days that aren't transfers or splits, a transaction in another open account with the opposite amount, dated within 4 days, not split. A pair of two waiting to be approved comes first, then the closest dates; each transaction is in one pair at most. Nothing is paired without the person choosing it.
 - **Payee rules:** `GET rules`, `POST rules` and `PUT rules/:ruleId` (`match`, `pattern`, `payee?`, `categoryId?`; one of payee and category is needed; a duplicate answers `rule_exists`), `DELETE rules/:ruleId`, `POST rules/from-history`. Adding or changing a rule also uses it on the transactions waiting to be approved that it now applies to (their payee, and the category of a single line that needs one), in the same write. Each has Undo.
-  - **Clean names** (`domain/payeeRules.ts`, `cleanName`): a new bank transaction's payee is the bank's merchant name, else a name cleaned from its text: the reference after `*`, a store number and what follows, a trailing province and known city, and the conversion of a purchase in another currency are dropped; Interac e-Transfers become "Interac e-Transfer from/to …"; pre-authorised debits and bill payments become the company; a card's payment credit becomes "Payment received". Names in capitals are tidied, keeping known acronyms (BC, TD, ICBC and others).
-  - **Matching** compares the pattern with the bank's text and with the cleaned or merchant name, both normalised. A rule's category that was deleted counts as none.
+  - **Clean names** (`domain/payeeRules.ts`, `cleanName`): a new bank transaction's payee is the bank's merchant name, else a name cleaned from its text: the reference after `*`, a store number and what follows, a trailing province and known city, and the conversion of a purchase in another currency are dropped; Interac e-Transfers become "Interac e-Transfer from/to …"; pre-authorized debits and bill payments become the company; a card's payment credit becomes "Payment received". Names in capitals are tidied, keeping known acronyms (BC, TD, ICBC and others).
+  - **Matching** compares the pattern with the bank's text and with the cleaned or merchant name, both normalized. A rule's category that was deleted counts as none.
   - **In the sync,** a new transaction takes its rule's payee and, in a budget account, its category; it still waits to be approved. In the approval list a rule's category is the suggestion ahead of history, and each item carries `ruleId`.
-  - **While approving,** approving one with a category no rule gave offers "Always categorise … as …?"; the rule it makes looks for the cleaned name with `contains`, keeping the payee's current name.
+  - **While approving,** approving one with a category no rule gave offers "Always categorize … as …?"; the rule it makes looks for the cleaned name with `contains`, keeping the payee's current name.
   - **From history:** for each payee used at least twice in two years of approved, single-line transactions, its most used category, as an `exact` rule on the payee's name (so a bank name that cleans to the same name matches). Payees a rule already covers, transfers and balance adjustments are left out; at most 1,000 at once. Replacing a plan with the YNAB import deletes its rules (they point at the payees and categories being replaced).
 - **File import:** `GET import/file/:accountId` (the account's remembered CSV columns) and `POST import/file` (`accountId`, at most 1,000 `transactions` with `providerAccountId: "file"`, optional `mapping`). Files are read in the browser (`domain/bank/file.ts`): CSV (quotes, comma, semicolon or tab, a byte-order mark), with a mapping of date, date order, one or two description columns, and one signed amount column (optionally flipped, for cards that write spending as positive) or money out and money in; and OFX/QFX in SGML or XML, one statement at a time, with `FITID` as the ID (prefixed `ofx:`; a repeated ID in one file gets a derived one) and the ledger balance shown beside the preview. The first guess at the mapping uses the header's names, else the columns' contents (TD's files have no header); the date order prefers month first and says when either order would read the file. IDs for CSV rows are derived over the whole file before it's sent in parts, so a day split across parts keeps its IDs. Rows that can't be read are listed and left out.
   - **On the server** (`services/fileImport.ts`) each account that has had a file gets a `file` connection (`provider_item_id` `file:<accountId>`, hidden from the bank links) with one bank account. Its feed isn't an `account_sources` row: it's built for the call, so an account can take files beside its bank link (the fallback when a connection is broken). It starts at the accepted YNAB cut-over, if any. Rows are posted, wait to be approved, use payee rules, and the CSV mapping is saved on `accounts.csv_mapping`. Each part is one write with Undo (`bank.sync`, undoable for files only).
@@ -413,7 +413,7 @@ Everything that brings in bank transactions is a **provider**. There are two kin
 - **Pull providers** (Plaid, Fake): Allot fetches on a schedule, on a webhook, or on "Sync now".
 - **Push providers** (file import, and the browser extension if it's built): data arrives when you send it. There's no cursor, cron or webhook.
 
-Both produce the same normalised `BankTxn` rows and go through the **same apply pipeline** (§9.2). Nothing outside `providers/` knows which provider a transaction came from.
+Both produce the same normalized `BankTxn` rows and go through the **same apply pipeline** (§9.2). Nothing outside `providers/` knows which provider a transaction came from.
 
 The shared shapes are zod schemas in `src/domain/bank/types.ts`, because push batches arrive over the API and file imports are parsed in the browser; the pull interface is in `src/worker/providers/types.ts`.
 
@@ -426,7 +426,7 @@ interface PullProvider {
   syncPage(ctx, connection: ProviderConnection): Promise<SyncPage>;   // one page; the caller loops
   refresh(ctx, connection: ProviderConnection): Promise<void>;        // "Sync now"
   accounts(ctx, connection: ProviderConnection): Promise<{ accounts: ProviderAccount[]; balances: ProviderBalance[] }>;
-  parseWebhook(ctx, request: Request): Promise<WebhookEvent | null>; // verifies, then normalises
+  parseWebhook(ctx, request: Request): Promise<WebhookEvent | null>; // verifies, then normalizes
   remove(ctx, connection: ProviderConnection): Promise<void>;
 }
 
@@ -574,7 +574,7 @@ Removal is never used to *fix* a connection: reconnecting is always update mode.
 - **In Allot:** Production keys only as secrets, Sandbox only in development (dev routes and `user_good` never deploy); `client_name` "Allot"; `products: ["transactions"]` only; OAuth through `/plaid/oauth`; the webhook set on every Link token; retries for rate limits and outages; update mode for `ITEM_LOGIN_REQUIRED`, `PENDING_DISCONNECT` and `PENDING_EXPIRATION` (each shows Sign in again); `NEW_ACCOUNTS_AVAILABLE` → Choose new accounts; `/transactions/sync` pagination with the restart on `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`; `SYNC_UPDATES_AVAILABLE` handled; access tokens encrypted and never sent to the browser; `request_id` logged on every call; `/item/remove` when a link is removed.
 - **No duplicate Items.** A new Item always has a new `item_id`, so that can't show the same login linked twice. Instead the browser sends the chosen accounts' masks from Link's metadata, and before exchanging the public token the Worker refuses (409 `connection_exists`) a link to an institution the household already links where an account's last digits match. Two people at the same bank with different accounts can both link. Not exchanging means no billing. Whether Plaid's Trial plan still counts the unexchanged Item toward the 10 isn't confirmed.
 - **Link's `link_session_id`** is logged with the new `item_id` when a link completes, and Link's exit errors are logged in the browser console with `error_code`, `link_session_id`, `request_id` and `status`.
-- **Plaid Dashboard, by hand** ([banks.md](banks.md)): Production access; application and company profiles (needed for OAuth banks); the https redirect URI; Link customisation for Canada and English; Data Transparency Messaging on a paid plan; teammates. The security questionnaire is for U.S. OAuth banks only.
+- **Plaid Dashboard, by hand** ([banks.md](banks.md)): Production access; application and company profiles (needed for OAuth banks); the https redirect URI; Link customization for Canada and English; Data Transparency Messaging on a paid plan; teammates. The security questionnaire is for U.S. OAuth banks only.
 - **Not needed:** the Auth, Balance, Investments and other product items (Allot uses only Transactions); account-level webhooks (only for Identity Verification, Transfer and Payment Initiation); `additional_consented_products` (Allot uses no other product).
 - **Left out:** Link conversion analytics (Plaid's Dashboard has them), and a privacy notice for Plaid's processing, since a household runs its own copy and each person consents in Link itself.
 
@@ -599,7 +599,7 @@ For development and tests: a made-up bank that needs no account and covers the a
 
 - **Data** (`worker/providers/fake/generate.ts`) is a pure function of the link's seed (its item ID) and the day, from `FAKE_EPOCH` (Jan 1, 2026). A sync is the difference between the snapshot on the day last synced and today: new IDs are added, changed ones modified, missing ones removed. A posting comes as the posted transaction (pointing at its pending one) plus the pending one removed, as Plaid sends it. Balances are the opening balance plus everything posted; available also counts pending (depository accounts only).
 - **Institutions:** RBC (chequing, savings), Scotiabank (chequing, and a U.S. dollar savings account listed only once "new accounts" is on), BMO (a Mastercard) and Wealthsimple (cash, TFSA, RRSP), all made up.
-- **Awkward cases:** restaurant meals pending without the tip, gas pre-authorisations that change while pending, card holds that vanish, two identical coffees on one day, US purchases converted to CAD, refunds, fees, interest, e-Transfers in, and the card payment on both sides (chequing on the 20th, card on the 21st).
+- **Awkward cases:** restaurant meals pending without the tip, gas pre-authorizations that change while pending, card holds that vanish, two identical coffees on one day, US purchases converted to CAD, refunds, fees, interest, e-Transfers in, and the card payment on both sides (chequing on the 20th, card on the 21st).
 - **State** (`state.ts`): a `fake_state` table that the Fake provider creates on first use, so it exists only in development. It holds the clock (the real date in the household's time zone until moved) and switches per link: `login_broken`, `down`, `revoked`, `new_accounts`.
 - **Cursor:** the first date the link covers (90 days before the first sync), the day the last finished sync reached, and for a sync in progress the day it's heading to and the offset. Pages hold 100 changes.
 - **Dev controls:** `GET /api/dev/fake` (clock, links and their switches), `POST /api/dev/fake/clock` (`days`, a `date`, or `date: null` for today; syncs every Fake link unless `sync: false`), `POST /api/dev/fake/switches` (`connectionId`, `name`, `on`; turning one off sets the link back to `ok`).
@@ -699,13 +699,13 @@ After the upload, the browser compares Allot's stored numbers with YNAB's own fi
 - each account's balance (cleared and total);
 - each category's `balance` for **every month**, against `category_months.available`;
 - each category's assigned amount and activity for every month;
-- each month's "Waiting for a job" W, worked out with **assignments through that month only** (YNAB's past months don't count later assignments), plus "Needs a category" N, against YNAB's figures: W + N = Ready to Assign + Σ cards (payment category available + balance, a card in credit counting as 0) + YNAB's Uncategorized available − this month's uncategorised lines on cards. The cards' term is what the payment categories hold beyond the debt. Uncategorised card spending is already in the debt, so it comes off YNAB's Uncategorized in its own month; YNAB never takes it from Ready to Assign, while Allot takes it from next month's waiting, which the card term then matches. A month in which a card was in credit, and the month after, are marked as explained if they differ.
+- each month's "Waiting for a job" W, worked out with **assignments through that month only** (YNAB's past months don't count later assignments), plus "Needs a category" N, against YNAB's figures: W + N = Ready to Assign + Σ cards (payment category available + balance, a card in credit counting as 0) + YNAB's Uncategorized available − this month's uncategorized lines on cards. The cards' term is what the payment categories hold beyond the debt. Uncategorized card spending is already in the debt, so it comes off YNAB's Uncategorized in its own month; YNAB never takes it from Ready to Assign, while Allot takes it from next month's waiting, which the card term then matches. A month in which a card was in credit, and the month after, are marked as explained if they differ.
 
 `domain/ynab/verify.ts` does the comparison (`verifyImport`), from YNAB's figures in `MappedPlan.ynab` and Allot's after the rebuild; `allotFigures` works Allot's out in memory from a mapped plan. With real plans every figure matches in every month, with nothing to explain.
 
 The result is a report: everything matching is green; each difference lists the month, category, both values and the transactions involved. Differences point to what was changed in Allot, or to a fault in the engine (§6).
 
-**In the code** (`worker/services/importReport.ts`, `client/import/ReportScreen.tsx` at `/plans/:planId/import/report`): `GET report/figures` answers YNAB's packed figures and Allot's (balances, stored `category_months` and `plan_months`, and each budget card's change and uncategorised lines per month) as one text. D1 writes Allot's as JSON and the Worker passes both on unread; the browser reads them (`readFigures`) and runs `verifyImport`, so the report is always as things stand now. Differences are grouped by accounts, categories and Waiting for a job, each with both values and the difference; a category or month shows its lines on request (at most 200), and an account links to its register. At most 200 differences are listed: past that the cause needs fixing. Months after the last stored one (the files run to YNAB's next month) are listed as not checked.
+**In the code** (`worker/services/importReport.ts`, `client/import/ReportScreen.tsx` at `/plans/:planId/import/report`): `GET report/figures` answers YNAB's packed figures and Allot's (balances, stored `category_months` and `plan_months`, and each budget card's change and uncategorized lines per month) as one text. D1 writes Allot's as JSON and the Worker passes both on unread; the browser reads them (`readFigures`) and runs `verifyImport`, so the report is always as things stand now. Differences are grouped by accounts, categories and Waiting for a job, each with both values and the difference; a category or month shows its lines on request (at most 200), and an account links to its register. At most 200 differences are listed: past that the cause needs fixing. Months after the last stored one (the files run to YNAB's next month) are listed as not checked.
 
 ### 10.6 Following YNAB
 After the import a plan **follows YNAB**: people keep budgeting there, and Allot catches up when asked. A plan follows from the import until someone stops it (§10.7, `ynab_imports.accepted_at`).
@@ -716,7 +716,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 3. `planUpdate` (`domain/ynab/follow.ts`) works out the differences and the monthly totals they lead to. Rows match by the ID made from YNAB's, without its date part, so a transaction whose date changes keeps its row.
 4. `POST update` stores them, at most 300 transactions and assigned amounts a request, each request leaving the plan whole. The last also stores YNAB's figures and adds one activity entry, not undoable.
 
-**What was changed in Allot is kept.** `ynab_imports.stamps` lists the `updated_at` the import and each update gave their rows. A row with any other was changed in Allot: an update leaves it, and the page lists it with "Use YNAB's version". Once it's the same as in YNAB again it's stamped, and follows YNAB from then on. A transfer's two sides are kept or changed together. Assigning $0 deletes the row, so money taken away in Allot is recognised by YNAB's figure from the last update. A category deleted in Allot stays deleted, and what YNAB adds to it needs a category. Transactions deleted in YNAB are marked deleted; accounts are closed; a category goes once nothing kept is in it. A shared line that's on a tab isn't changed.
+**What was changed in Allot is kept.** `ynab_imports.stamps` lists the `updated_at` the import and each update gave their rows. A row with any other was changed in Allot: an update leaves it, and the page lists it with "Use YNAB's version". Once it's the same as in YNAB again it's stamped, and follows YNAB from then on. A transfer's two sides are kept or changed together. Assigning $0 deletes the row, so money taken away in Allot is recognized by YNAB's figure from the last update. A category deleted in Allot stays deleted, and what YNAB adds to it needs a category. Transactions deleted in YNAB are marked deleted; accounts are closed; a category goes once nothing kept is in it. A shared line that's on a tab isn't changed.
 
 **Safety:** an update names the revision it was worked out from (409 `import_changed` otherwise, and the browser starts again). In the same D1 batch, a statement fails, and undoes everything, if the totals don't add up or a transfer has lost its other side (422 `import_totals`). An update that changes nothing goes without this check, which reads about 175,000 rows in a plan with 13,600 transactions. Updates count toward the daily rows (§10.4).
 
@@ -738,7 +738,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 - **Editing a shared line:** a transaction's lines keep their ids when it's changed, so the item stays on its line. A whole-line share follows the line's new amount; a partial one stays while it still fits. Removing the line, or deleting the transaction, drops an item not on a tab and is refused for one on a tab or settled; a settled line's amount can't change. The bank isn't refused: its amount changes follow unless settled, and a transaction it removes takes its unsettled items with it.
 - **Payee rules** can mark what they match as shared, at the usual split or their own (`payee_rules.shared`, `share_bps`).
 - **Settle up screen:** either plan changes any of the pair's items and tabs; moves need a shared category and an open tab; "Add all" makes a new default tab once the last one is settled. The API is listed in §8.
-- **Settlement maths:** `domain/settlement.ts`:
+- **Settlement math:** `domain/settlement.ts`:
   - per-category balances using basis-point shares;
   - the net rounded once, half away from zero;
   - category lines rounded by largest remainder so they add up to the net exactly;
@@ -751,7 +751,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 - **Matching the e-Transfer:** bank sync matches the incoming or outgoing e-Transfer to the settlement transaction (§9.2, step 4).
 - **Undo** restores the tab. If a leg was already matched to a bank transaction, the bank data is split back out into a standalone transaction (needs review) before the settlement transaction is removed, so the real e-Transfer is never lost.
 - **Category mapping:** each plan has an import mapping (its own categories to the shared ones) and a settlement mapping (the other way), with suggestions from matching names.
-- **An e-Transfer already in the bank:** settling takes over a bank or file transaction waiting for approval in the settlement account with exactly the leg's amount, nothing categorised, dated from 14 days before settling to `MATCH_DAYS` after: the settlement transaction gets its bank link, date and cleared state and the waiting copy is soft-deleted without its link. That covers an e-Transfer sent before Settle up was pressed, and settling again after an undo.
+- **An e-Transfer already in the bank:** settling takes over a bank or file transaction waiting for approval in the settlement account with exactly the leg's amount, nothing categorized, dated from 14 days before settling to `MATCH_DAYS` after: the settlement transaction gets its bank link, date and cleared state and the waiting copy is soft-deleted without its link. That covers an e-Transfer sent before Settle up was pressed, and settling again after an undo.
 - **In the code:** a write can claim a second plan (`Planned.other` in `services/write.ts`): its revision, changes, totals and its own activity entry go in the same batch. A shared category with no settlement mapping falls back to the one category whose import mapping points at it. Settling sends the `netA` the preview showed and is refused if the tab changed. Undo reopens the tab (folding in a default tab opened since). It works on reconciled settlement transactions too.
 
 ## 12. Activity log and undo
@@ -777,7 +777,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 - **TanStack Router** with file routes. Search parameters (register filters, report ranges) are validated with zod, so filtered views are shareable URLs.
 - **TanStack Query** for all server data:
   - query keys per plan and month;
-  - **optimistic updates** for assigning, moving money, categorising, approving and ticking shared;
+  - **optimistic updates** for assigning, moving money, categorizing, approving and ticking shared;
   - **after a write** (`lib/refreshPlan.ts`), everything on the screen is read again, except that a register without filters reads only the loaded pages the write shows on. The write's answer says which (`register`: dates and shared lines, from `services/registerTouch.ts`); null means it can't tell, and every loaded page is read again. `through` on the register's API bounds a page read again, so nothing is missed or shown twice. A first read, or one in the background, that began before the write is started again (`mayMissWrite`): Query would otherwise keep its answer as fresh;
   - data counts as fresh for a minute (`staleTime`), so going back to a screen or tab doesn't load it again. Opening or reloading Allot always does;
   - **the months beside the open one** load in the background (`useMonthsBeside`), and again after a write, so the plan's arrows open them without a wait.
@@ -809,7 +809,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
   - **Motion:** short (150–250 ms, and 450 ms for amounts and slots when money moves), never blocking input, and off when the system asks for reduced motion.
   - **Icons:** one set with a consistent stroke, as inline SVG. No emoji.
 - **The plan screen:** `/plans/:planId/:month`; `/` opens your own plan and `/plans/:planId` opens this month.
-  - **Assigned fields** work like a spreadsheet: focusing selects the amount, Enter or ↓ saves and moves down, Shift+Enter or ↑ moves up, Escape puts the amount back. With a category's details open and no field in use, ↑ and ↓ go to the Assigned field above or below that category (`useShortcuts` in `PlanScreen`). Fields take maths (`domain/amountInput.ts`, a small parser, never `eval`).
+  - **Assigned fields** work like a spreadsheet: focusing selects the amount, Enter or ↓ saves and moves down, Shift+Enter or ↑ moves up, Escape puts the amount back. With a category's details open and no field in use, ↑ and ↓ go to the Assigned field above or below that category (`useShortcuts` in `PlanScreen`). Fields take math (`domain/amountInput.ts`, a small parser, never `eval`).
   - **One popover for moving money** (`MoveMoney`): the amount is filled in and choosing the other side moves the money, so covering overspending is one choice. It also assigns from, or takes back to, "Waiting for a job" (an assign on the server).
   - **Every write is optimistic** on the month's cache, then refreshes the plan's queries (above), since later months and balances change too. Each write sends its own `Idempotency-Key`, kept across retries; only network failures and stopped requests are retried. A connection that drops for a moment, or an answer that is lost, is tried again for about three seconds; a change made while offline is refused at once. When the connection stays away longer, the message says the change may already be saved, and `connectedFetch` keeps its key: the same request sent again within 10 minutes uses it, so it can't be saved twice. Saving anything else in between forgets it.
   - **The toast** shows a write's summary with Undo where it's needed (§12), and errors in the same place. One at a time, in a live region; it stays while pointed at or focused. While a newer change is being saved, its Undo is off and Ctrl-Z waits (`lib/saving.ts`), since the message is still about the one before.
@@ -859,7 +859,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
   - **Restore:** `npm run backup:restore -- <backup> --key <file>` (`scripts/restore-backup.ts`) downloads a backup, decrypts it with the private key, and loads it into a new local database with the migrations it was made with, then applies any newer ones. It checks the row counts, that every table is accounted for and that no row points at a missing one, then works out the totals. The everyday dev data and production aren't touched.
   - **Restoring onto Cloudflare:** `npm run backup:upload -- <backup>` (`scripts/upload-backup.ts`) loads the copy a restore made into a new database, `allot-<backup>`, and `npm run deploy -- --database <name>` switches to it. The database in use is never written to, and the private key stays on the computer.
     - **How:** `cf d1 query` sends about 90 KB of rows at a time as one JSON value (Linux allows 128 KiB in an argument), and longer texts in pieces. D1 always checks foreign keys, so tables go parents first, and a column that closes a loop (`plans.settlement_account_id`) is filled in last. Each request can be sent twice without changing or writing anything, so it carries on from wherever it stopped (`upload.json` in the copy's folder).
-    - **Daily limit:** rows count towards the free plan's 100,000 written a day, and two plans with about 10 years of history came to about 275,000 in the YNAB import (§10.4). It stops at 85,000 a day, less what an import wrote that day in the database in use, so it takes about four days. Creating the indexes last would write just as many rows (measured on local D1).
+    - **Daily limit:** rows count toward the free plan's 100,000 written a day, and two plans with about 10 years of history came to about 275,000 in the YNAB import (§10.4). It stops at 85,000 a day, less what an import wrote that day in the database in use, so it takes about four days. Creating the indexes last would write just as many rows (measured on local D1).
     - **Check:** at the end, every row is read back and compared with the copy. The deploy refuses a database that hasn't passed.
     - **Switching:** the deploy also sends the backup's `TOKEN_ENC_KEY`. Later deploys use the database the deployed Worker is bound to, not the one named `allot`, and stop if it's gone while another exists.
     - **Testing:** `cf d1 query` has no local equivalent, so tests stand in for `cf` with SQLite. It was also run against local D1 with a real-sized copy: about 216,000 rows over 3 simulated days, every row the same.
@@ -959,7 +959,7 @@ What other sections or the product plan describe, but Allot doesn't have:
 ## 23. What came from Evenly
 Evenly is an earlier app by Allot's author that splits shared expenses between two YNAB budgets. Allot started with parts of it, adapted:
 
-- **Settlement maths and its tests** (`domain/settlement.ts`, `money.ts`), converted to cents.
+- **Settlement math and its tests** (`domain/settlement.ts`, `money.ts`), converted to cents.
 - **Token encryption** (`worker/crypto.ts`).
 - **Cloudflare Access verification and the dev picker** (`worker/identity.ts`).
 - **Category name matching** for mapping suggestions (`domain/categoryMatch.ts`).

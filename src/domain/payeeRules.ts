@@ -8,7 +8,7 @@ export type RuleMatch = "exact" | "starts_with" | "contains";
 export interface RuleShape {
   id: string;
   match: RuleMatch;
-  /** Stored normalised: see `normalise`. */
+  /** Stored normalized: see `normalise`. */
   pattern: string;
   payeeId: string | null;
   categoryId: string | null;
@@ -95,8 +95,8 @@ function merchantPart(text: string): string {
 }
 
 /**
- * A clean payee name from a bank's description (product plan §5.4). Interac e-Transfers, pre-authorised
- * debits, bill payments and purchases converted from another currency are recognised; otherwise the
+ * A clean payee name from a bank's description (product plan §5.4). Interac e-Transfers, pre-authorized
+ * debits, bill payments and purchases converted from another currency are recognized; otherwise the
  * merchant's name is kept without the store number, reference and city.
  */
 export function cleanName(description: string): string {
@@ -121,7 +121,7 @@ export function cleanName(description: string): string {
   // A card payment as the card shows it.
   if (/^PAYMENT\s*(RECEIVED)?\s*[-,]?\s*THANK YOU/.test(text) || /^PAYMENT - THANK YOU/.test(text)) return "Payment received";
 
-  // Pre-authorised debits and bill payments: the company is what follows.
+  // Pre-authorized debits and bill payments: the company is what follows.
   const prefixed = /^(?:PAD|PRE-?AUTH(?:ORI[SZ]ED)?(?:\s+DEBIT)?|PREAUTHORIZED DEBIT|AUTOMATIC PAYMENT|AUTO PAY|(?:ONLINE |INTERNET |TELEBANKING |MOBILE )?BILL (?:PAYMENT|PMT|PAY)|BILL PMT|BPY)\s*[-:]?\s+(.+)$/.exec(text);
   if (prefixed?.[1]) text = prefixed[1];
   // "BC HYDRO PAYMENT", "SHAW BILL PAYMENT": the company before it.
@@ -133,7 +133,7 @@ export function cleanName(description: string): string {
 
 const specificity: Record<RuleMatch, number> = { exact: 0, starts_with: 1, contains: 2 };
 
-/** Whether a rule matches any of the texts (each already normalised). */
+/** Whether a rule matches any of the texts (each already normalized). */
 export function ruleMatches(rule: Pick<RuleShape, "match" | "pattern">, texts: readonly string[]): boolean {
   return texts.some((text) => {
     if (!text) return false;

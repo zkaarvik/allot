@@ -147,8 +147,8 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
               // Without a category, the row's "Needs a category" asks for one. On a phone it's the button at the end.
               if (item.sharedCategoryId === null) {
                 return wide ? null : (
-                  <Button saves {...rowButton} size="small" aria-label={`Categorise ${what}`} onPress={() => setEditing(item)}>
-                    Categorise
+                  <Button saves {...rowButton} size="small" aria-label={`Categorize ${what}`} onPress={() => setEditing(item)}>
+                    Categorize
                   </Button>
                 );
               }

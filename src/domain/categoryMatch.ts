@@ -1,7 +1,7 @@
 /**
  * Suggests shared-category mappings by matching names (product plan §6.3, technical design §11), taken
  * from Evenly. Pure. Category names often carry emoji ("🛒 Groceries") and plurals vary, so names are
- * compared as sets of normalised words. A suggestion is only made when exactly one candidate fits;
+ * compared as sets of normalized words. A suggestion is only made when exactly one candidate fits;
  * ambiguous names are left for the person to choose.
  */
 

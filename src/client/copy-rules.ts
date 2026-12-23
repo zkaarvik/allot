@@ -35,7 +35,7 @@ export const bannedWords = [
 
 /** Patterns that break a rule, with the rule to show when one is found. */
 export const bannedPatterns: { pattern: RegExp; rule: string }[] = [
-  { pattern: /—/, rule: "No em dashes: use a full stop, comma or colon." },
+  { pattern: /—/, rule: "No em dashes: use a period, comma or colon." },
   { pattern: /!/, rule: "No exclamation marks." },
   { pattern: /\p{Extended_Pictographic}/u, rule: "No emoji." },
   { pattern: /^(let's|here's|great|okay so)\b/i, rule: "No chirpy openers." },
@@ -46,6 +46,7 @@ export const bannedPatterns: { pattern: RegExp; rule: string }[] = [
   { pattern: /^something went wrong\.?$/i, rule: 'Never "Something went wrong" on its own: say what happened and what to do next.' },
   // Canadian English.
   { pattern: /\b(color|colors|center|centers|canceled|canceling|favorite|favorites|behavior|labeled|check(?=ing account))\b/i, rule: "Canadian spelling: colour, centre, cancelled, favourite, behaviour, labelled, chequing." },
+  { pattern: /\b\w*(author|categor|custom|normal|organ|recogn|summar)is(e|ed|es|ing|ation|ations)\b/i, rule: "Canadian spelling: -ize, as in categorize, authorize and recognize." },
 ];
 
 /** Button labels that don't say what they do (product plan §3.2: buttons say what they do). */

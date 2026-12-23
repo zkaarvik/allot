@@ -38,7 +38,7 @@ export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
  * A category's assigned amount, typed in place (product plan §3.1: the plan grid is keyboard-first). The one amount
  * in a row that's typed, so on a wider screen it always looks like a field. On a phone it's plain until it's tapped,
  * which leaves the room to the name.
- * It accepts maths: "+50" adds $50.00 to what's there. Enter and the arrow keys save and move to the
+ * It accepts math: "+50" adds $50.00 to what's there. Enter and the arrow keys save and move to the
  * next category, and the arrows stay in the first and last; Escape puts the amount back. A phone's number pad has none
  * of those keys, so they're above it (AssignKeys).
  */

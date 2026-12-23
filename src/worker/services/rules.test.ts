@@ -11,7 +11,7 @@ import { undoActivity } from "./undo";
 import { db, expectConsistent, NOW, setup, TODAY, txn } from "../test/bankPlan";
 
 describe("payee rules", () => {
-  it("name and categorise new bank transactions, which still wait to be approved", async () => {
+  it("name and categorize new bank transactions, which still wait to be approved", async () => {
     const { ctx, planId, chequing, rrsp, dining, sync } = await setup();
     await createRule(ctx, { match: "contains", pattern: "Tim  Hortons", payee: "Tims", categoryId: dining });
     await applyBankPage(sync, {

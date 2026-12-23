@@ -16,7 +16,7 @@ function dailyLimitMessage(message: string | undefined, details: unknown): strin
   const at = (details as { resumesAt?: unknown } | undefined)?.resumesAt;
   if (typeof at !== "number") return message ?? "Allot has used up Cloudflare's daily limit for its database.";
   const time = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit" }).format(at);
-  // "4:00 p.m." brings the sentence's full stop.
+  // "4:00 p.m." brings the sentence's period.
   return `Allot has used up Cloudflare's daily limit for its database. It works again after ${time}`;
 }
 

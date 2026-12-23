@@ -295,7 +295,7 @@ async function buildChanges(
       lines.set(line.transactionId, [...(lines.get(line.transactionId) ?? []), line]);
     }
   }
-  // Payee rules name and categorise new transactions (product plan §5.4); they still wait to be approved.
+  // Payee rules name and categorize new transactions (product plan §5.4); they still wait to be approved.
   const rules = actions.some((a) => a.kind === "insert") ? await planRules(db, planId) : [];
   const ruleOf = new Map(
     actions.flatMap((a) => (a.kind === "insert" ? [[a.txn.providerTxnId, ruleFor(rules, { description: a.txn.description, name: payeeName(a.txn) })] as const] : [])),

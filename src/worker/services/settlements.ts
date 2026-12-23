@@ -161,7 +161,7 @@ export const WAITING_DAYS = 14;
 
 /**
  * A bank or file transaction already waiting in the settlement account with exactly the leg's amount and
- * nothing categorised: the e-Transfer arrived before the settling (sent early, or kept when a settlement
+ * nothing categorized: the e-Transfer arrived before the settling (sent early, or kept when a settlement
  * was undone and settled again). The nearest date wins.
  */
 async function waitingBankTransaction(db: Db, planId: string, accountId: string, amount: number, today: string) {
