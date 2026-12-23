@@ -4,7 +4,7 @@
 
 You divide the money you have between categories like rent, groceries and vacation. As you spend, Allot shows what's left in each one, and whatever you don't spend carries into next month. This is often called zero-based or envelope budgeting.
 
-You run your own private copy of Allot, on your own [Cloudflare](https://www.cloudflare.com) account. Cloudflare's free plan is enough. Only the people you choose can open it: see [how your budget is protected](#how-your-budget-is-protected).
+You run your own private copy of Allot, on your own [Cloudflare](https://www.cloudflare.com) account. Cloudflare's free plan is enough for most households. Only the people you choose can open it: see [how your budget is protected](#how-your-budget-is-protected).
 
 ![Allot's plan for a month: categories in groups, each with the amount assigned, spent and still available, beside a list of accounts](docs/images/plan.png)
 
