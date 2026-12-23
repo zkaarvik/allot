@@ -236,6 +236,18 @@ function PickerInput({
     queueMicrotask(() => manager.setFocusedKey(key));
   });
 
+  // A field focused as it appears gets its focus before React Aria has built the list, which then stays
+  // closed, so this opens it once there is one.
+  const input = useRef<HTMLInputElement>(null);
+  const opensItself = useRef(autoFocus ?? false);
+  // Whether the person has done nothing in it since, when Escape still goes back in one key.
+  const untouched = useRef(autoFocus ?? false);
+  useEffect(() => {
+    if (!opensItself.current || !state) return;
+    if (state.isOpen || document.activeElement !== input.current) opensItself.current = false;
+    else state.open(null, "focus");
+  });
+
   /** Chooses the item leaving the field would choose (see itemToPick). Returns whether it did. */
   function pickFirst(): boolean {
     const key = itemToPick(state, selectedName, keyboardKeyRef.current);
@@ -250,6 +262,7 @@ function PickerInput({
 
   return (
     <Input
+      ref={input}
       placeholder="Choose a category"
       // Found by the payee field, which fills in a category (useLastCategory).
       data-picker="category"
@@ -260,8 +273,14 @@ function PickerInput({
       onFocus={(e) => {
         if (e.nativeEvent.isTrusted) e.currentTarget.select();
       }}
+      // Focus opens the list, but a click on the field that already has it wouldn't.
+      onClick={() => {
+        untouched.current = false;
+        if (state && !state.isOpen) state.open(null, "focus");
+      }}
       onBlur={(e) => {
         if (!e.nativeEvent.isTrusted) return;
+        untouched.current = false;
         if (skipBlur.current) skipBlur.current = false;
         else pickFirst();
       }}
@@ -270,6 +289,17 @@ function PickerInput({
       // unless the keyboard put the highlight there, Tab and Enter are handled here.
       onKeyDownCapture={(e) => {
         if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) navigating.current = true;
+        // Closes only the list the person opened or used. React Aria would pass the key on, and it cancels the row
+        // or dialog around the field.
+        const leaving = untouched.current;
+        untouched.current = false;
+        if (e.key === "Escape" && state?.isOpen && !leaving) {
+          e.preventDefault();
+          e.stopPropagation();
+          keyboardKeyRef.current = null;
+          state.revert();
+          return;
+        }
         if ((e.key !== "Tab" && e.key !== "Enter") || !state) return;
         const highlightedKey = state.selectionManager.focusedKey;
         if (state.isOpen && highlightedKey != null && String(highlightedKey) === keyboardKeyRef.current) return;

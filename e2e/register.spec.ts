@@ -74,7 +74,13 @@ test("split a transaction in its row, see its lines in the register, and change 
 
   // Back to one category.
   await lines.nth(0).getByText("Groceries").click();
+  // Its categories are listed at once. Tab goes on without choosing another.
+  await expect(page.getByRole("option", { name: /Groceries/ })).toBeVisible();
+  await page.keyboard.press("Tab");
   await change.getByRole("button", { name: "Use one category" }).click();
+  // The one category's list opens too, on the first line's.
+  await expect(change.getByRole("combobox", { name: "Category", includeHidden: true })).toHaveValue("Groceries");
+  await page.keyboard.press("Tab");
   await change.getByRole("button", { name: "Save" }).click();
   await expect(lines).toHaveCount(0);
   await expect(list.getByText("Groceries")).toBeVisible();

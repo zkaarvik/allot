@@ -4,7 +4,7 @@
  * real keys and pointer moves from Playwright and would catch a React Aria upgrade that breaks them.
  */
 import { useState } from "react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { PlanSettingsContext } from "../lib/planSettings";
@@ -107,6 +107,38 @@ describe("category picker", () => {
     await expect.element(option("Groceries")).toHaveTextContent("$214.50 available");
     await expect.element(option("Coffee")).toHaveTextContent("−$12.50 available");
     await expect.element(option("Climbing")).toHaveTextContent("$0.00 available");
+  });
+
+  test("in a row just opened on its category, the list is open, with nothing chosen yet", async () => {
+    await render(<Harness autoFocus />);
+    await expect.element(option("Groceries")).toBeVisible();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(page.getByLabelText("Amount")).toHaveFocus();
+    await expect.element(chosen()).toHaveTextContent("Rent");
+  });
+
+  test("Escape closes only a list that was opened or used, then goes to the row around the field", async () => {
+    const onKeyDown = vi.fn();
+    await render(
+      <div onKeyDown={(e) => e.key === "Escape" && onKeyDown()}>
+        <Harness autoFocus />
+      </div>,
+    );
+    // Untouched since it opened by itself: one key goes back.
+    await expect.element(option("Groceries")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(option("Groceries")).not.toBeInTheDocument();
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+
+    // A click on the field, which still has the focus, opens it again.
+    await userEvent.click(picker());
+    await expect.element(option("Groceries")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(option("Groceries")).not.toBeInTheDocument();
+    await expect.element(picker()).toHaveFocus();
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Escape}");
+    expect(onKeyDown).toHaveBeenCalledTimes(2);
   });
 
   test("Tab chooses the first match and moves on", async () => {
