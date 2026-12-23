@@ -171,6 +171,27 @@ describe("planPage: added transactions", () => {
     expect(kinds(planPage({ feeds: [file], added: [bank()], existing: [sent] }))).toEqual(["skip duplicate"]);
   });
 
+  describe("a file after an earlier file", () => {
+    const file: Feed = { ...feed, connectionAccountId: "ca-file", file: true };
+    const earlier = (externalId: string, over: Partial<ExistingTxn> = {}) => row({ source: "file", externalId, connectionAccountId: "ca-file", description: "Tim Hortons", ...over });
+    const plan = (id: string, date: string, existing: ExistingTxn[]) => kinds(planPage({ feeds: [file], added: [bank({ providerTxnId: id, date })], existing }));
+
+    it("adds the same purchase on another day", () => {
+      expect(plan("derived:b", "2026-12-11", [earlier("derived:a")])).toEqual(["insert derived:b"]);
+      expect(plan("ofx:b", "2026-12-11", [earlier("ofx:a")])).toEqual(["insert ofx:b"]);
+      expect(plan("ofx:b", "2026-12-11", [earlier("derived:a")])).toEqual(["insert ofx:b"]);
+    });
+
+    it("adds one on the same day when the bank gave each its own ID", () => {
+      expect(plan("ofx:b", "2026-12-10", [earlier("ofx:a")])).toEqual(["insert ofx:b"]);
+    });
+
+    it("leaves out one on the same day from another kind of file, or whose text changed", () => {
+      expect(plan("ofx:b", "2026-12-10", [earlier("derived:a")])).toEqual(["skip duplicate"]);
+      expect(plan("derived:b", "2026-12-10", [earlier("derived:a")])).toEqual(["skip duplicate"]);
+    });
+  });
+
   describe("the overlap with a previous source", () => {
     const switched: Feed = { ...feed, hasPreviousSource: true };
 

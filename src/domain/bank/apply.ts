@@ -19,7 +19,7 @@
  * all of this applies to reconciled transactions too.
  */
 import { addDays, daysBetween } from "../dates";
-import type { BankTxn } from "./types";
+import { type BankTxn, DERIVED_ID_PREFIX } from "./types";
 
 /** How far apart a bank transaction and the one it matches may be dated (§9.2). */
 export const MATCH_DAYS = 4;
@@ -41,8 +41,8 @@ export interface Feed {
   hasPreviousSource: boolean;
   /**
    * A file import (product plan §5.6). It runs beside any bank link, so a transaction that's already in
-   * the account from another source, or from an earlier file, counts as a duplicate at any date, not only
-   * after a switch.
+   * the account from another source, or from an earlier file (`mayRepeat`), counts as a duplicate at any
+   * date, not only after a switch.
    */
   file?: boolean;
 }
@@ -131,6 +131,17 @@ function alike(txn: IdentifiedTxn, e: ExistingTxn): boolean {
   const theirs = [e.description, e.bankText].filter((t) => t?.trim());
   if (theirs.length === 0) return true;
   return [txn.description, txn.merchantName].some((text, i) => (i === 0 || text?.trim()) && theirs.some((t) => similarDescriptions(text ?? null, t ?? null)));
+}
+
+/**
+ * Whether a file's row could be `e`, which came from another source or an earlier file. Two IDs the bank
+ * gave are two transactions. A derived ID changes with the bank's text or the kind of file, so there the
+ * same day decides: the same amount at the same shop on another day is another purchase, like a daily fare.
+ */
+function mayRepeat(feed: Feed, txn: IdentifiedTxn, e: ExistingTxn): boolean {
+  if (e.connectionAccountId !== feed.connectionAccountId || !e.externalId) return true;
+  const derived = (id: string) => id.startsWith(DERIVED_ID_PREFIX);
+  return (derived(txn.providerTxnId) || derived(e.externalId)) && e.date === txn.date;
 }
 
 export interface SameCandidate {
@@ -248,11 +259,13 @@ export function planPage(input: PageInput): PageAction[] {
       continue;
     }
 
-    // A file: the same transaction from any other source, or an earlier file, at any date.
+    // A file: the same transaction from any other source, or an earlier file.
     if (feed.file) {
       const same = closest(
         txn,
-        inAccount.filter((e) => e.source !== "manual" && e.source !== "settlement" && e.source !== "adjustment").filter((e) => similarDescriptions(txn.description, e.description)),
+        inAccount
+          .filter((e) => e.source !== "manual" && e.source !== "settlement" && e.source !== "adjustment" && mayRepeat(feed, txn, e))
+          .filter((e) => similarDescriptions(txn.description, e.description)),
       );
       if (same) {
         claimed.add(same.id);

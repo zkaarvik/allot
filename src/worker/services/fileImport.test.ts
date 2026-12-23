@@ -38,6 +38,15 @@ describe("file import", () => {
     await expectConsistent(planId);
   });
 
+  it("adds every fare from files for one week and the next", async () => {
+    const { ctx, planId, visa } = await setup();
+    const fileCtx = { db, planId, userId: ctx.user.id, now: NOW };
+    const fares = (...days: string[]) => csv("Date,Description,Amount", ...days.map((d) => `12/${d}/2026,COMPASS CARD VANCOUVER,-3.35`)).transactions;
+    expect(await importFile(fileCtx, { accountId: visa, transactions: fares("01", "02", "03", "04") })).toMatchObject({ inserted: 4 });
+    expect(await importFile(fileCtx, { accountId: visa, transactions: fares("04", "07", "08", "09") })).toMatchObject({ inserted: 3, duplicates: 1 });
+    await expectConsistent(planId);
+  });
+
   it("matches what was entered by hand, uses rules, and skips what the bank already sent", async () => {
     const { ctx, planId, chequing, groceries, dining, sync } = await setup();
     const fileCtx = { db, planId, userId: ctx.user.id, now: NOW };

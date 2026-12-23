@@ -23,6 +23,23 @@ export interface ParsedFile {
   balance?: { amount: number; date: string } | undefined;
 }
 
+/**
+ * A file's transactions in parts of about `size` to send one at a time, oldest first. A day is never split:
+ * the second of two alike on one day would look like a repeat of the first once that was saved.
+ */
+export function fileParts<T extends { date: string }>(transactions: readonly T[], size: number): T[][] {
+  const parts: T[][] = [];
+  const days = new Map<string, T[]>();
+  for (const t of transactions) days.set(t.date, [...(days.get(t.date) ?? []), t]);
+  for (const [, day] of [...days].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const last = parts.at(-1);
+    if (last && last.length + day.length <= size) last.push(...day);
+    // Only a single day larger than a part has to be split.
+    else for (let i = 0; i < day.length; i += size) parts.push(day.slice(i, i + size));
+  }
+  return parts;
+}
+
 // ── Amounts and dates ─────────────────────────────────────────────────────────
 
 /**

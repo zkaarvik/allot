@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessDateOrder, guessMapping, isOfx, parseAmount, parseCsv, parseDate, parseOfx, readCsv } from "./file";
+import { fileParts, guessDateOrder, guessMapping, isOfx, parseAmount, parseCsv, parseDate, parseOfx, readCsv } from "./file";
 
 describe("amounts", () => {
   it.each([
@@ -27,6 +27,17 @@ describe("amounts", () => {
     expect(parseAmount("US$12.34", "USD")).toBe(1234);
     expect(parseAmount("€ 12,50", "EUR")).toBeNull();
     expect(parseAmount("1.234", "BHD")).toBe(1234);
+  });
+});
+
+describe("fileParts", () => {
+  const on = (day: number, id: number) => ({ date: `2026-12-0${day}`, id });
+  it("goes oldest first and keeps each day whole", () => {
+    expect(fileParts([on(3, 1), on(2, 2), on(2, 3), on(1, 4), on(1, 5)], 3)).toEqual([[on(1, 4), on(1, 5)], [on(2, 2), on(2, 3), on(3, 1)]]);
+    expect(fileParts([], 3)).toEqual([]);
+  });
+  it("splits only a day larger than a part", () => {
+    expect(fileParts([on(1, 1), on(1, 2), on(1, 3)], 2)).toEqual([[on(1, 1), on(1, 2)], [on(1, 3)]]);
   });
 });
 

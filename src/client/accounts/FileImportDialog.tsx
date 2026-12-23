@@ -10,6 +10,7 @@ import { Button as AriaButton, DropZone, FileTrigger, Label, ListBox, ListBoxIte
 import {
   type CsvMapping,
   type DateOrder,
+  fileParts,
   guessDateOrder,
   guessMapping,
   isOfx,
@@ -234,18 +235,18 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
   const dates = list.map((t) => t.date).sort();
   const out = list.filter((t) => t.amount < 0).reduce((sum, t) => sum + t.amount, 0);
   const inn = list.filter((t) => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
-  const parts = Math.ceil(list.length / MAX_PUSH_TRANSACTIONS);
+  const parts = useMemo(() => fileParts(list, MAX_PUSH_TRANSACTIONS), [list]);
 
   async function send(from: number) {
     let sum = from === 0 ? { inserted: 0, matched: 0, duplicates: 0, beforeStart: 0 } : totals;
     const ids = from === 0 ? [] : [...activityIds];
-    for (let part = from; part < parts; part++) {
+    for (let part = from; part < parts.length; part++) {
       setProgress({ status: "sending", done: part });
       try {
         const result = await call(
           planApi.import.file.$post({
             param: { planId },
-            json: { accountId: account.id, transactions: list.slice(part * MAX_PUSH_TRANSACTIONS, (part + 1) * MAX_PUSH_TRANSACTIONS), ...(mapping ? { mapping } : {}) },
+            json: { accountId: account.id, transactions: parts[part]!, ...(mapping ? { mapping } : {}) },
           }),
         );
         sum = { inserted: sum.inserted + result.inserted, matched: sum.matched + result.matched, duplicates: sum.duplicates + result.duplicates, beforeStart: sum.beforeStart + result.beforeStart };
@@ -325,7 +326,7 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
       <p className="text-small text-slate">Transactions already in {account.name} are left out.</p>
       {progress.status === "failed" && (
         <p role="alert" className="text-negative">
-          {progress.message} {progress.done > 0 && `The first ${progress.done * MAX_PUSH_TRANSACTIONS} transactions were imported.`}
+          {progress.message} {progress.done > 0 && `The first ${parts.slice(0, progress.done).flat().length} transactions were imported.`}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
@@ -336,8 +337,8 @@ function Preview({ file, planId, account, mapping, onClose }: { file: ParsedFile
           onPress={() => void send(progress.status === "failed" ? progress.done : 0)}
         >
           {progress.status === "sending"
-            ? parts > 1
-              ? `Importing part ${progress.done + 1} of ${parts}…`
+            ? parts.length > 1
+              ? `Importing part ${progress.done + 1} of ${parts.length}…`
               : "Importing…"
             : progress.status === "failed"
               ? "Try again"
