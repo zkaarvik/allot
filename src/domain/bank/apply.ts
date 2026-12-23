@@ -9,7 +9,7 @@
  * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
  * 3. pending → posted: update the pending transaction in place, keeping what the person set;
  * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
- *    same amount, date within 4 days, the closest date first;
+ *    same amount, date within 4 days, a similar payee first, then the closest date;
  * 5. match one from YNAB the same way, if the descriptions are alike. In the first 14 days
  *    after the start, when another bank fed the account before, match that one's as well. Ones that aren't alike are offered while approving (`sameTransactions`);
  * 6. otherwise insert it, waiting to be approved.
@@ -144,6 +144,40 @@ function mayRepeat(feed: Feed, txn: IdentifiedTxn, e: ExistingTxn): boolean {
   return (derived(txn.providerTxnId) || derived(e.externalId)) && e.date === txn.date;
 }
 
+/**
+ * The transaction a person entered that each of the page's is (step 4), by the bank's transaction. The
+ * whole page is matched at once, a similar payee first, then the closest dates: otherwise the first of two
+ * for the same amount would take the entry meant for the second. A payee that isn't alike still matches
+ * when nothing better does, since people write "Lunch" where the bank writes the restaurant.
+ */
+function matchEntered(candidates: readonly { txn: IdentifiedTxn; accountId: string }[], existing: readonly ExistingTxn[]): Map<IdentifiedTxn, ExistingTxn> {
+  const key = (accountId: string, amount: number) => `${accountId}|${amount}`;
+  const entered = new Map<string, ExistingTxn[]>();
+  for (const e of existing) {
+    if (e.deleted || e.connectionAccountId !== null || (e.source !== "manual" && e.source !== "settlement")) continue;
+    const at = key(e.accountId, e.amount);
+    entered.set(at, [...(entered.get(at) ?? []), e]);
+  }
+  const options = candidates.flatMap(({ txn, accountId }, order) =>
+    (entered.get(key(accountId, txn.amount)) ?? []).flatMap((e) => {
+      const gap = Math.abs(daysBetween(e.date, txn.date));
+      if (gap > MATCH_DAYS) return [];
+      // An entry with no payee, or a transfer, says nothing either way.
+      const named = !e.isTransfer && !!e.description?.trim();
+      return [{ txn, e, order, gap, rank: !alike(txn, e) ? 2 : named ? 0 : 1 }];
+    }),
+  );
+  options.sort((a, b) => a.rank - b.rank || a.gap - b.gap || a.order - b.order || (a.e.id < b.e.id ? -1 : 1));
+  const matches = new Map<IdentifiedTxn, ExistingTxn>();
+  const used = new Set<string>();
+  for (const { txn, e } of options) {
+    if (matches.has(txn) || used.has(e.id)) continue;
+    matches.set(txn, e);
+    used.add(e.id);
+  }
+  return matches;
+}
+
 export interface SameCandidate {
   id: string;
   accountId: string;
@@ -199,6 +233,24 @@ export function planPage(input: PageInput): PageAction[] {
       .filter((e) => !claimed.has(e.id) && e.amount === txn.amount && Math.abs(daysBetween(e.date, txn.date)) <= MATCH_DAYS)
       .sort((a, b) => Math.abs(daysBetween(a.date, txn.date)) - Math.abs(daysBetween(b.date, txn.date)) || (a.id < b.id ? -1 : 1))[0];
 
+  /** The pending transaction already in Allot that `txn` is the posted version of (step 3). */
+  const pendingOf = (txn: IdentifiedTxn, feed: Feed): ExistingTxn | undefined => {
+    if (txn.pending || !txn.pendingProviderTxnId) return undefined;
+    const pending = bySourceId.get(`${feed.connectionAccountId}|${txn.pendingProviderTxnId}`);
+    // A reconciled one linked while banks left those alone may say it's posted already.
+    return pending && !pending.deleted && (pending.status === "pending" || pending.cleared === "reconciled") ? pending : undefined;
+  };
+
+  // Only what steps 1 to 3 leave can be something a person entered.
+  const entered = matchEntered(
+    input.added.flatMap((txn) => {
+      const feed = feedsByProvider.get(txn.providerAccountId);
+      if (!feed || txn.date < feed.startDate || bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) || pendingOf(txn, feed)) return [];
+      return [{ txn, accountId: feed.accountId }];
+    }),
+    input.existing,
+  );
+
   for (const txn of input.added) {
     const feed = feedsByProvider.get(txn.providerAccountId);
     if (!feed) {
@@ -226,9 +278,8 @@ export function planPage(input: PageInput): PageAction[] {
         inserts.set(key, planned);
         continue;
       }
-      const pending = bySourceId.get(pendingKey);
-      // A reconciled one linked while banks left those alone may say it's posted already.
-      if (pending && !pending.deleted && (pending.status === "pending" || pending.cleared === "reconciled") && !claimed.has(pending.id)) {
+      const pending = pendingOf(txn, feed);
+      if (pending && !claimed.has(pending.id)) {
         claimed.add(pending.id);
         actions.push({ kind: "post_pending", existingId: pending.id, feed, txn });
         continue;
@@ -238,13 +289,10 @@ export function planPage(input: PageInput): PageAction[] {
     const inAccount = input.existing.filter((e) => e.accountId === feed.accountId && !e.deleted);
 
     // 4. A transaction a person entered.
-    const entered = closest(
-      txn,
-      inAccount.filter((e) => e.connectionAccountId === null && (e.source === "manual" || e.source === "settlement")),
-    );
-    if (entered) {
-      claimed.add(entered.id);
-      actions.push({ kind: "match", existingId: entered.id, feed, txn, previousSource: false });
+    const own = entered.get(txn);
+    if (own) {
+      claimed.add(own.id);
+      actions.push({ kind: "match", existingId: own.id, feed, txn, previousSource: false });
       continue;
     }
 

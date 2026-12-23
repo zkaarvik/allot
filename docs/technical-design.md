@@ -483,7 +483,7 @@ For each page, inside one D1 batch with the plan revision claim (§6.4):
    1. Drop anything dated before the account's start: two weeks before YNAB's data ends (§9.7), or the day its source became active if that's later.
    2. Skip if `(account, bank, providerTxnId)` already exists.
    3. **Pending → posted:** if `pendingProviderTxnId` matches a pending transaction, update it in place. This keeps category, memo, splits and shared items.
-   4. **Match** against manual, scheduled and settlement transactions in the same account: same amount, date within ±4 days, not already matched. Prefer the closest date. On a match, the bank data fills in the existing transaction.
+   4. **Match** against manual, scheduled and settlement transactions in the same account: same amount, date within ±4 days, not already matched. The page is matched as a whole: prefer a similar payee, then the closest date (`matchEntered`). On a match, the bank data fills in the existing transaction.
    5. **Overlap with a previous source:** match YNAB's transactions at any date (§9.7), and another bank's within 14 days after the change (§9.1).
    6. Otherwise insert a new transaction: apply payee rules (rename, category, shared), set `needs_review`, and attach a category suggestion from history or the hint.
 3. **Modified:** update date, amount and description. Keep user-set fields. If the amount changed on a split transaction, flag it for review.

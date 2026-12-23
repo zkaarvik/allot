@@ -145,6 +145,34 @@ describe("planPage: added transactions", () => {
       expect(kinds(actions)).toEqual([`match ${entered.id}`, "insert b"]);
     });
 
+    it("prefers a similar payee over a closer date, whichever the bank sends first", () => {
+      const nandos = row({ date: "2026-12-12", amount: -2000, description: "Nandos" });
+      const gas = bank({ providerTxnId: "gas", date: "2026-12-11", amount: -2000, description: "SHELL C01234" });
+      const lunch = bank({ providerTxnId: "lunch", date: "2026-12-13", amount: -2000, description: "NANDOS VANCOUVER" });
+      expect(kinds(planPage({ feeds: [feed], added: [gas, lunch], existing: [nandos] }))).toEqual(["insert gas", `match ${nandos.id}`]);
+      expect(kinds(planPage({ feeds: [feed], added: [lunch, gas], existing: [nandos] }))).toEqual([`match ${nandos.id}`, "insert gas"]);
+      const costco = row({ date: "2026-12-13", amount: -2000, description: "Costco" });
+      expect(kinds(planPage({ feeds: [feed], added: [lunch], existing: [costco, nandos] }))).toEqual([`match ${nandos.id}`]);
+    });
+
+    it("still matches a payee that isn't alike, after one with no payee", () => {
+      const lunch = row({ description: "Lunch" });
+      expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [lunch] }))).toEqual([`match ${lunch.id}`]);
+      const unnamed = row({ date: "2026-12-12" });
+      expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [lunch, unnamed] }))).toEqual([`match ${unnamed.id}`]);
+    });
+
+    it("doesn't hold an entry for a transaction that's already here, or that posts a pending one", () => {
+      const entered = row();
+      const pending = fromBank("p1", { status: "pending" });
+      const actions = planPage({
+        feeds: [feed],
+        added: [bank({ providerTxnId: "a" }), bank({ providerTxnId: "posted1", pendingProviderTxnId: "p1" }), bank({ providerTxnId: "new" })],
+        existing: [entered, fromBank("a"), pending],
+      });
+      expect(kinds(actions)).toEqual(["skip duplicate", `post_pending ${pending.id}`, `match ${entered.id}`]);
+    });
+
     it("matches settlements, a pending bank transaction too, but nothing already linked, deleted, in another account or of another amount", () => {
       const settlement = row({ source: "settlement" });
       const actions = planPage({
