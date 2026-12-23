@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
-import { NEEDS_CATEGORY, type SearchWord } from "../../domain/registerSearch";
+import { caseVariants, NEEDS_CATEGORY, type SearchWord } from "../../domain/registerSearch";
 import { checked } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
@@ -168,7 +168,12 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
       coalesce(case when ${t.amount} < 0 then 'transfer to ' else 'transfer from ' end || ${otherAccount.name}, '')`;
     for (const { text: word, amount } of search) {
       // `instr` rather than LIKE: D1 limits LIKE patterns to 50 bytes, and "%" and "_" need no escaping.
-      const has = (text: SQL) => sql`instr(lower(coalesce(${text}, '')), lower(${word})) > 0`;
+      // `lower` only knows A to Z, so a word with accents is looked for in each case. As one JSON value, for D1's limit of 100.
+      const variants = caseVariants(word);
+      const has = (text: SQL) =>
+        variants.length === 1
+          ? sql`instr(lower(coalesce(${text}, '')), ${variants[0]!}) > 0`
+          : sql`exists (select 1 from json_each(${JSON.stringify(variants)}) v where instr(lower(coalesce(${text}, '')), v.value) > 0)`;
       // The amounts are whole numbers, written into the query: eight words' worth of bound values would pass D1's 100.
       const isAmount = (column: SQL) => (amount ? sql` or abs(${column}) between ${sql.raw(String(amount.from))} and ${sql.raw(String(amount.to))}` : sql``);
       found.push(sql`(

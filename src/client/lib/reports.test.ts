@@ -93,4 +93,8 @@ describe("toCsv", () => {
     expect(csv).toBe('Payee,Income\r\n"Acme, Inc.",1234.56\r\n"The ""Best""",-0.05\r\n');
     expect(toCsv({ columns: ["A"], rows: [[1200]] }, 0)).toBe("A\r\n1200\r\n");
   });
+
+  it("keeps a payee that looks like a formula as text, and amounts as numbers", () => {
+    expect(toCsv({ columns: ["Payee", "Spent"], rows: [["=1+1", -500], ["+1 604", 0], ["A-1", 0], ["-5%", 0]] }, 2)).toBe("Payee,Spent\r\n'=1+1,-5.00\r\n'+1 604,0.00\r\nA-1,0.00\r\n-5%,0.00\r\n");
+  });
 });

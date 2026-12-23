@@ -769,7 +769,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 - **Net worth** works back from each account's stored balance, taking off each month's transactions, so a year's report reads about 2,900 rows rather than the plan's whole history.
 - **"My share only"** subtracts the other plan's share of shared items that aren't settled yet. After settling, the settlement lines already adjust the categories.
 - **Income by payee:** income lines grouped by payee.
-- **Charts** are drawn in the browser with Recharts (`client/reports/charts.tsx`), loaded only on the Reports route (code-split, about 137 KB gzipped). Every chart has its table under it, which is also what Export CSV writes.
+- **Charts** are drawn in the browser with Recharts (`client/reports/charts.tsx`), loaded only on the Reports route (code-split, about 137 KB gzipped). Every chart has its table under it, which is also what Export CSV writes. The file starts with a byte-order mark, so Excel reads its accents, and text that looks like a formula is written with an apostrophe before it.
 - **In the code:** `/api/plans/:planId/reports/…` returns small aggregates by month and category, payee or account for a date range and accounts; the client filters categories, builds the charts and tables, and keeps the filters in the address.
 
 ## 14. Front end

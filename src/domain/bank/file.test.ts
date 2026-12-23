@@ -15,9 +15,20 @@ describe("amounts", () => {
     ["CA$ 3.10", 310],
     [".5", 50],
     ["12.340", 1234],
+    ["12.50$", 1250],
+    ["-12.50 $", -1250],
+    ["CAD 12.50", 1250],
+    ["-CAD 12.50", -1250],
+    ["CAD $12.50", 1250],
+    ["12.50 CAD", 1250],
+    ["12,50", 1250],
+    ["-1 234,56 $", -123456],
+    ["1\u202f234,5", 123450],
+    ["1.234,56", 123456],
+    ["1,234", 123400],
   ])("reads %s", (text, cents) => expect(parseAmount(text, "CAD")).toBe(cents));
 
-  it.each(["", "abc", "12.345", "1,23.00", "12..0"])("refuses %j", (text) => expect(parseAmount(text, "CAD")).toBeNull());
+  it.each(["", "abc", "12.345", "1,23.00", "12..0", "REF1234", "1.23,45", "12,3456"])("refuses %j", (text) => expect(parseAmount(text, "CAD")).toBeNull());
 
   it("reads amounts in the plan's currency's minor unit", () => {
     expect(parseAmount("¥1,200", "JPY")).toBe(1200);
@@ -25,7 +36,8 @@ describe("amounts", () => {
     expect(parseAmount("1200.00", "JPY")).toBe(1200);
     expect(parseAmount("1200.50", "JPY")).toBeNull();
     expect(parseAmount("US$12.34", "USD")).toBe(1234);
-    expect(parseAmount("€ 12,50", "EUR")).toBeNull();
+    expect(parseAmount("€ 12,50", "EUR")).toBe(1250);
+    expect(parseAmount("1200,50", "JPY")).toBeNull();
     expect(parseAmount("1.234", "BHD")).toBe(1234);
   });
 });

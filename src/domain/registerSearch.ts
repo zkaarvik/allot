@@ -27,6 +27,17 @@ export function searchWords(search: string, currency: CurrencyCode): SearchWord[
     .map((text) => ({ text, amount: amountOf(text, currency) }));
 }
 
+/**
+ * The ways a word may be written where only A to Z change case, as in SQLite's `lower`: "café" also as
+ * "cafÉ", what it makes of "CAFÉ", and "école" also as "École". One for a word with no other letters.
+ */
+export function caseVariants(word: string): string[] {
+  const plain = (text: string) => text.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+  const lower = word.toLowerCase();
+  const [first = "", ...rest] = lower;
+  return [...new Set([lower, word.toUpperCase(), first.toUpperCase() + rest.join("")].map(plain))];
+}
+
 /** "42.17" and "$42.17" are that amount; "42" is $42.00 to $42.99, for when only the dollars are remembered. */
 function amountOf(text: string, currency: CurrencyCode): SearchWord["amount"] {
   const digits = text.replace(/^[+\-−–]?\p{Sc}?/u, "");

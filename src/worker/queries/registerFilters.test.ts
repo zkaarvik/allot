@@ -165,3 +165,19 @@ describe("reading one page again", () => {
     await api("POST", `/activity/${added.body.activityId}/undo`);
   });
 });
+
+// Last, so the lists above don't have its transactions.
+describe("searching for accented letters", () => {
+  beforeAll(async () => {
+    const spend = (memo: string, payee: string) => made("/transactions", { accountId: visa, date: "2026-06-01", payee, memo, lines: [{ categoryId: dining, amount: -500 }] });
+    await spend("accents", "CAFÉ MÉTRO");
+    await spend("école", "École Élan");
+  });
+
+  it("finds accented letters in either case", async () => {
+    expect(await find({ search: "café" })).toEqual(["accents"]);
+    expect(await find({ search: "Métro CAFÉ" })).toEqual(["accents"]);
+    expect(await find({ search: "ÉCOLE élan" })).toEqual(["école"]);
+    expect(await find({ search: "é ".repeat(8) })).toEqual(["accents", "école"]);
+  });
+});

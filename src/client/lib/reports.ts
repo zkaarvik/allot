@@ -186,15 +186,19 @@ export interface ReportTable {
 
 const csvCell = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
+/** Text a spreadsheet would run as a formula, such as a payee called "=1+1", with the apostrophe that makes it text. A share such as "-5%" is only a number. */
+const asText = (value: string) => (/^[=+\-@\t\r]/.test(value) && !/^-[\d.]+%$/.test(value) ? `'${value}` : value);
+
 /** The table as CSV, amounts as plain decimals in the plan's minor unit ("1234.56"). */
 export function toCsv(table: Pick<ReportTable, "columns" | "rows">, minorUnits: number): string {
   const amount = (cents: number) => (minorUnits === 0 ? String(cents) : (cents / 10 ** minorUnits).toFixed(minorUnits));
-  const lines = [table.columns, ...table.rows.map((row) => row.map((cell) => (typeof cell === "number" ? amount(cell) : cell)))];
+  const lines = [table.columns, ...table.rows.map((row) => row.map((cell) => (typeof cell === "number" ? amount(cell) : asText(cell))))];
   return lines.map((line) => line.map((cell) => csvCell(String(cell))).join(",")).join("\r\n") + "\r\n";
 }
 
 export function downloadCsv(filename: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  // Excel reads a CSV as UTF-8 only when it starts with a byte-order mark.
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;

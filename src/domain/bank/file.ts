@@ -62,7 +62,8 @@ export function fileParts<T extends { date: string }>(transactions: readonly T[]
 
 /**
  * The currency's minor units (cents for CAD) from a bank's way of writing money: "1,234.56", "-$12.00",
- * "(12.00)", "12.00-", "12.00 DR", "$ 5", "¥1,200". Commas are thousands separators. Returns null for
+ * "(12.00)", "12.00-", "12.00 DR", "$ 5", "¥1,200", "CAD 12.00", and as French writes it, "1 234,56 $".
+ * A comma is a thousands separator unless one or two digits end the amount after it. Returns null for
  * anything else, for an empty cell, and for digits finer than the currency has ("1.5" yen).
  */
 export function parseAmount(text: string, currency: CurrencyCode): number | null {
@@ -82,11 +83,14 @@ export function parseAmount(text: string, currency: CurrencyCode): number | null
     negative = !negative;
     t = t.slice(1);
   } else if (t.startsWith("+")) t = t.slice(1);
-  t = t.replace(/^[A-Z]{0,2}\p{Sc}/iu, "").replace(/[A-Z]{3}$/i, "");
+  // Only the plan's own code in front, or a reference such as "REF1234" would be an amount.
+  if (t.toUpperCase().startsWith(currency)) t = t.slice(currency.length);
+  t = t.replace(/^[A-Z]{0,2}\p{Sc}/iu, "").replace(/(?:[A-Z]{3}|\p{Sc})$/iu, "");
   if (t.startsWith("-")) {
     negative = !negative;
     t = t.slice(1);
   }
+  if (/^(\d{1,3}(\.\d{3})+|\d+),\d{1,2}$/.test(t)) t = t.replaceAll(".", "").replace(",", ".");
   if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/.test(t)) return null;
   const [whole = "0", fraction = ""] = t.replace(/,/g, "").split(".");
   const digits = minorUnits(currency);
