@@ -272,7 +272,7 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
   const cleared = (payee: string) => list.getByRole("button", { name: new RegExp(`^(Cleared|Reconciled): ${payee}`) });
 
   await list.getByRole("button", { name: "Shortcuts" }).click();
-  await expect(list.locator("kbd", { hasText: "L" })).toBeVisible();
+  await expect(list.locator("kbd", { hasText: /^L$/ })).toBeVisible();
   await list.getByRole("button", { name: "Hide shortcuts" }).click();
   await expect(list.locator("kbd")).toHaveCount(0);
 
