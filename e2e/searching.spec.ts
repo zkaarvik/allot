@@ -6,6 +6,7 @@ test("search and filter the register, with the search kept in the address", asyn
   await allot.spend(plan, "Costco", 120, plan.groceries);
   await allot.spend(plan, "Earls Kitchen", 42.5, plan.diningOut);
   await importStatement(allot, plan);
+  await page.clock.install();
   await page.goto(`/plans/${plan.id}/accounts`);
 
   const bar = page.getByRole("search", { name: "Transactions" });
@@ -38,7 +39,7 @@ test("search and filter the register, with the search kept in the address", asyn
 
   // One letter waits for Enter.
   await bar.getByRole("searchbox").fill("z");
-  await page.waitForTimeout(800);
+  await page.clock.runFor(800);
   await expect(waiting).toBeVisible();
   await expect(bar.getByRole("searchbox")).toHaveValue("z");
   await page.keyboard.press("Enter");

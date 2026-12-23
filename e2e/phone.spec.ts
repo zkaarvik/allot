@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright/test";
-import { expect, importStatement, test, today } from "./fixtures";
+import { expect, importStatement, pairedPlans, test, today } from "./fixtures";
 
 /** A finger dragged sideways across the middle of an element. */
 async function swipe(page: Page, target: Locator, dx: number) {
@@ -144,9 +144,7 @@ test("add a transaction at the till: the amount first, in the account used last"
 });
 
 test("a transaction is shared with a tick, as it's added or later", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  const theirs = await allot.newPlan("Jamie");
-  await allot.api("POST", "/sharing/pairs", { planAId: plan.id, planBId: theirs.id });
+  const { mine: plan } = await pairedPlans(allot);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   await page.getByRole("button", { name: "Add a transaction" }).tap();
   const sheet = page.getByRole("dialog");
@@ -230,6 +228,8 @@ test("every screen fits a phone's width", async ({ page, allot }) => {
   for (const path of ["", "/accounts", "/accounts?view=all", `/accounts/${plan.accountId}`, "/settle", "/reports", "/activity", "/connections", "/settings", "/settings/plan", "/settings/shared-expenses", "/settings/household", "/settings/backups"]) {
     await page.goto(`/plans/${plan.id}${path}`);
     await expect(page.getByRole("heading").first()).toBeVisible();
+    // What loads after the heading can be wider.
+    await page.waitForLoadState("networkidle");
     const [content, screen] = (await page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")) as [number, number];
     expect(content, `the width of ${path || "the plan"}`).toBeLessThanOrEqual(screen);
   }

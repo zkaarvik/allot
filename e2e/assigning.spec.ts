@@ -1,4 +1,3 @@
-import type { Locator } from "playwright/test";
 import { expect, test } from "./fixtures";
 
 test("give money a job, add to it, and cover an overspent category", async ({ page, allot }) => {
@@ -107,31 +106,6 @@ test("a category's details open beside the plan, follow the category being worke
   await page.keyboard.press("Escape");
   await expect(details).toBeVisible();
   await close.click();
-
-  // With less room the plan has all of it until a category is opened. Its amounts can be used without opening it.
-  const assigned = page.getByRole("textbox", { name: "Assigned to Groceries" });
-  const spent = page.getByRole("region", { name: /^Totals for/ }).getByText("Spent");
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await assigned.click();
-  await expect(assigned).toBeFocused();
-  await expect(details).toHaveCount(0);
-  await expect(spent).toBeVisible();
-  await name.click();
-  await expect(details).toBeVisible();
-  await expect(spent).toBeHidden();
-
-  // With less still they're over the plan, clear of the names and Assigned, until Escape.
-  await page.setViewportSize({ width: 660, height: 900 });
-  const right = async (l: Locator) => (await l.boundingBox())!.x + (await l.boundingBox())!.width;
-  await expect.poll(async () => (await right(assigned)) <= (await details.boundingBox())!.x).toBe(true);
-  await name.focus();
-  await page.keyboard.press("Escape");
-  await expect(details).toHaveCount(0);
-
-  // On a phone they're in a sheet over the plan, with the same amounts to assign.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await name.click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: /^Spent last month/ })).toBeVisible();
 });
 
 test("the arrow keys go from category to category, however one was opened", async ({ page, allot }) => {

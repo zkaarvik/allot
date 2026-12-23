@@ -1,16 +1,11 @@
-import { type Allot, expect, test } from "./fixtures";
+import { type Allot, expect, newSharedCategory, pairedPlans, test } from "./fixtures";
 
 const tabName = "Everyday expenses";
 
 /** Two plans that share, with Groceries in both going to one shared category. Dining out goes to none. */
 async function sharingPlans(allot: Allot) {
-  const mine = await allot.newPlan("Robin");
-  const theirs = await allot.newPlan("Jamie");
-  await allot.api("POST", "/sharing/pairs", { planAId: mine.id, planBId: theirs.id });
-  // Shared categories belong to the household, so this one's name is this test's own.
-  const name = `Food ${mine.id.slice(-5)}`;
-  const { sharedCategories } = await allot.api("POST", "/sharing/categories", { names: [name] });
-  const shared = sharedCategories.find((c: { name: string }) => c.name === name).id;
+  const { mine, theirs } = await pairedPlans(allot);
+  const { id: shared, name } = await newSharedCategory(allot, mine, "Food");
   for (const plan of [mine, theirs]) {
     await allot.api("PUT", `/sharing/plans/${plan.id}/mappings`, {
       import: [{ categoryId: plan.groceries, sharedCategoryId: shared }],
@@ -174,12 +169,8 @@ test("choose a category and split for an item, add it to a second tab, and take 
 });
 
 test("what either plan is missing is chosen while settling up", async ({ page, allot }) => {
-  const mine = await allot.newPlan("Robin");
-  const theirs = await allot.newPlan("Jamie");
-  await allot.api("POST", "/sharing/pairs", { planAId: mine.id, planBId: theirs.id });
-  const name = `Meals ${mine.id.slice(-5)}`;
-  const { sharedCategories } = await allot.api("POST", "/sharing/categories", { names: [name] });
-  const shared = sharedCategories.find((c: { name: string }) => c.name === name).id;
+  const { mine } = await pairedPlans(allot);
+  const { id: shared, name } = await newSharedCategory(allot, mine, "Meals");
   // Robin's plan needs only an account; Jamie's needs a category too.
   await allot.api("PUT", `/sharing/plans/${mine.id}/mappings`, { import: [{ categoryId: mine.diningOut, sharedCategoryId: shared }] });
   const share = async (amount: number) => {

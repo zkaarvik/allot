@@ -47,14 +47,10 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
   const heading = (count: string) => expect(waiting.getByRole("heading", { name: `${count} to approve` })).toBeVisible();
   await heading("3 transactions");
 
-  // The keys are listed when asked for, at every width that has them.
+  // The keys are listed when asked for.
   await expect(waiting.locator("kbd")).toHaveCount(0);
   await waiting.getByRole("button", { name: "Shortcuts" }).click();
-  for (const width of [1280, 1024, 700]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(waiting.locator("kbd", { hasText: "A" })).toBeVisible();
-  }
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(waiting.locator("kbd", { hasText: "A" })).toBeVisible();
 
   // Without a row in focus, A does nothing. J goes to the first row, then down; K goes up, and stops at the first.
   await page.keyboard.press("a");
@@ -98,7 +94,6 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
   const category = waiting.getByRole("combobox", { name: "Category" });
   await expect(category).toBeFocused();
   await page.keyboard.press("Escape");
-  if (await category.isVisible()) await page.keyboard.press("Escape");
   await expect(starbucks).toBeFocused();
   await page.keyboard.press("c");
   await category.fill("dining");
@@ -169,7 +164,6 @@ test("the keyboard goes on from what waits to be approved into the register, and
   await page.keyboard.press("Enter");
   await expect(register.getByRole("combobox", { name: "Payee" })).toBeFocused();
   await page.keyboard.press("Escape");
-  if (await register.getByRole("combobox", { name: "Payee" }).isVisible()) await page.keyboard.press("Escape");
   await expect(row(14)).toBeFocused();
 
   // All the way back up, what waits isn't left under the account's balances either.

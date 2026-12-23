@@ -15,6 +15,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // The tests share one dev server, and each makes its own plan.
+  // One at a time in CI, as Playwright recommends: its machines are small.
   workers: process.env.CI ? 1 : 3,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
@@ -23,9 +24,11 @@ export default defineConfig({
     baseURL: APP_URL,
     locale: "en-CA",
     trace: "retain-on-failure",
+    // Playwright waits for whatever it clicks to stop moving, so without animations the tests take a quarter less time.
+    contextOptions: { reducedMotion: "reduce" },
   },
   projects: [
-    { name: "desktop", testMatch: ["approving.spec.ts", "assigning.spec.ts", "backups.spec.ts", "columns.spec.ts", "import-ynab.spec.ts", "register.spec.ts", "reports.spec.ts", "searching.spec.ts", "settings.spec.ts", "settling.spec.ts", "setup.spec.ts", "switching.spec.ts"], use: { viewport: { width: 1280, height: 900 } } },
+    { name: "desktop", testIgnore: ["phone.spec.ts", "access.spec.ts"], use: { viewport: { width: 1280, height: 900 } } },
     { name: "phone", testMatch: "phone.spec.ts", use: { ...devices["Pixel 7"], channel: "chrome" } },
     { name: "access", testMatch: "access.spec.ts", use: { baseURL: ACCESS_URL } },
   ],

@@ -74,6 +74,21 @@ export async function importStatement(allot: Allot, plan: TestPlan) {
   await allot.api("POST", `/plans/${plan.id}/import/file`, { accountId: plan.accountId, transactions: account!.file.transactions });
 }
 
+/** Robin's plan and Jamie's, which share expenses. */
+export async function pairedPlans(allot: Allot) {
+  const mine = await allot.newPlan("Robin");
+  const theirs = await allot.newPlan("Jamie");
+  await allot.api("POST", "/sharing/pairs", { planAId: mine.id, planBId: theirs.id });
+  return { mine, theirs };
+}
+
+/** A shared category. They belong to the household, so its name has the plan's ID, to be the test's own. */
+export async function newSharedCategory(allot: Allot, plan: TestPlan, label: string) {
+  const name = `${label} ${plan.id.slice(-5)}`;
+  const { sharedCategories } = await allot.api("POST", "/sharing/categories", { names: [name] });
+  return { id: sharedCategories.find((c: Json) => c.name === name).id as string, name };
+}
+
 export const test = base.extend<{ allot: Allot }>({
   allot: async ({ page }, use) => {
     const errors: string[] = [];

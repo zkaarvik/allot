@@ -2,10 +2,18 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
 
 permissions:
   contents: read
+
+# A newer push takes the place of a run that's still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -27,5 +35,16 @@ jobs:
         run: npm run build
       - name: Check the Worker's size
         run: npm run check:size
+
+  # Beside the other checks, as it takes longer than all of them.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - name: End-to-end tests
         run: npm run test:e2e

@@ -112,14 +112,14 @@ private/       real financial data, ignored by git
 | `npm run backup:restore` | Lists the backups in R2, or restores one into a new local database: `-- <backup> --key <private key file>`. Add `--local` for backups made by the dev server, with **Back up now** in Settings. |
 | `npm run backup:upload` | Loads a restored backup into a new database on Cloudflare, over several days on the free plan: `-- <backup>`. See [Restoring](backups.md#restoring). |
 
-[CI](../.github/workflows/ci.yml) runs the first six on every push and pull request. It doesn't deploy.
+[CI](../.github/workflows/ci.yml) runs the first six on every push to `main` and every pull request, unless only docs changed. The end-to-end tests run beside the other checks, and a newer push cancels a run that's still going. It doesn't deploy.
 
 ### When to run what
 
 - **While working:** the tests for what you're changing, such as `npx vitest run --project unit src/client/settle` or `npm run test:e2e -- settling.spec.ts`.
 - **Before committing:** `npm run lint`, `npm run typecheck`, `npm test`, and the end-to-end specs for the screens the change affects. Add `npm run build` and `npm run check:size` when dependencies, the build's settings or the Worker's imports change.
 - **When the YNAB import, following YNAB or the budget engine changes:** `npm run ynab:check` too, if you have plans in `private/`. `npm test` and CI don't run it.
-- **All the end-to-end tests:** only when a change can reach most screens, such as the shared controls in `src/client/ui`, routing, data loading, the test fixtures or a dependency update. CI runs them all on every push.
+- **All the end-to-end tests:** only when a change can reach most screens, such as the shared controls in `src/client/ui`, routing, data loading, the test fixtures or a dependency update. CI runs them all.
 
 ### When to add an end-to-end test
 

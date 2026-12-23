@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, newSharedCategory, pairedPlans, test } from "./fixtures";
 
 test("each setting is a row that opens in place, and asks before leaving changes behind", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
@@ -41,12 +41,8 @@ test("each setting is a row that opens in place, and asks before leaving changes
 });
 
 test("choose which categories belong in a shared one, and where settling up goes", async ({ page, allot }) => {
-  const mine = await allot.newPlan("Robin");
-  const theirs = await allot.newPlan("Jamie");
-  await allot.api("POST", "/sharing/pairs", { planAId: mine.id, planBId: theirs.id });
-  // Shared categories belong to the household, so this one's name is this test's own.
-  const food = `Food ${mine.id.slice(-5)}`;
-  await allot.api("POST", "/sharing/categories", { names: [food] });
+  const { mine } = await pairedPlans(allot);
+  const { name: food } = await newSharedCategory(allot, mine, "Food");
 
   await page.goto(`/plans/${mine.id}/settings/shared-categories`);
   await expect(page).toHaveURL(/\/settings\/shared-expenses#shared-categories$/);
@@ -88,6 +84,7 @@ test("removing Allot's data from the device empties the browser's storage, and n
         };
       };
     })`);
+  await page.clock.install();
   await page.goto(`/plans/${plan.id}/settings/device`);
   const other = await context.newPage();
   await other.goto(`/plans/${plan.id}/accounts`);
@@ -102,7 +99,7 @@ test("removing Allot's data from the device empties the browser's storage, and n
   await expect(page.getByRole("heading", { name: gone })).toBeFocused();
   await expect(other.getByRole("heading", { name: gone })).toBeVisible();
   // Longer than the saving waits between two saves.
-  await page.waitForTimeout(3000);
+  await page.clock.runFor(5000);
   expect(await stored()).toEqual([]);
 
   await page.getByRole("link", { name: "Open Allot again" }).click();
