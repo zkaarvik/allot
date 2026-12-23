@@ -2,7 +2,8 @@
  * Server data for one plan (technical design §14): queries keyed by plan and month, and the writes
  * the plan screen makes, with optimistic updates so an amount changes the moment it's typed.
  */
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
 import { useEffect } from "react";
 import { fundedShare } from "../../domain/budget";
@@ -10,6 +11,7 @@ import { type Cents, cents } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
 import { refreshPlan, type RegisterTouch } from "./refreshPlan";
+import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
 import { announceChange, type ChangeMade, forgetChange } from "./undoKey";
 
@@ -33,6 +35,14 @@ export const monthQuery = (planId: string, month: Month) =>
     queryKey: planKeys.month(planId, month),
     queryFn: () => call(planApi.months[":month"].$get({ param: { planId, month } })),
   });
+
+/** What each of the open plan's categories has available this month, by ID, for choosing one. Empty until it's read. */
+export function useAvailable(): ReadonlyMap<string, number> {
+  const { planId } = useParams({ strict: false });
+  const month = useThisMonth();
+  const view = useQuery({ ...monthQuery(planId ?? "", month), enabled: planId !== undefined }).data;
+  return new Map(view?.groups.flatMap((g) => g.categories.map((c) => [c.id, c.available] as const)));
+}
 
 /** How long the open month is left alone before the ones beside it load, so going through months quickly loads only those opened. */
 const BESIDE_AFTER_MS = 300;

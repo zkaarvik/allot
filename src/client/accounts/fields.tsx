@@ -14,11 +14,12 @@ import {
   Select,
   SelectValue,
 } from "react-aria-components";
-import type { AccountSummary } from "../lib/plan";
+import { type AccountSummary, useAvailable } from "../lib/plan";
 import type { CategoryGroup } from "../lib/register";
 import { cx } from "../ui/cx";
 import { CategoryField } from "./CategorySheet";
 import { useWide } from "./rows";
+import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
 
 export const labelClass = "text-small font-semibold text-slate";
@@ -57,21 +58,33 @@ interface CategoryPickerProps {
   className?: string;
 }
 
-/** Chooses a category: typed to filter, or on a phone from a sheet of them. Hidden categories are left out unless one is already chosen. */
+/** What a category has available this month, at the end of its row in a list to choose from. */
+export function Left({ amount }: { amount: number }) {
+  return (
+    <span className="flex-none text-small font-normal">
+      <Money amount={cents(amount)} tone="balance" className={cx(amount >= 0 && "text-slate")} />
+      <span className="sr-only"> available</span>
+    </span>
+  );
+}
+
+/** Chooses a category, each with what it has this month: typed to filter, or on a phone from a sheet of them. Hidden categories are left out unless one is already chosen. */
 export function CategoryPicker(props: CategoryPickerProps) {
   const wide = useWide();
-  if (wide) return <TypedPicker {...props} />;
+  const available = useAvailable();
+  if (wide) return <TypedPicker {...props} available={available} />;
   const { label, hideLabel, groups, value, onChange, className } = props;
   return <CategoryField label={label} hideLabel={hideLabel} groups={groups} value={value} onChange={onChange} className={className} />;
 }
 
-function TypedPicker({ groups, value, onChange, label, hideLabel, compact, autoFocus, className }: CategoryPickerProps) {
+/** The picker on a wider screen. Exported for its tests. */
+export function TypedPicker({ groups, available, value, onChange, label, hideLabel, compact, autoFocus, className }: CategoryPickerProps & { available: ReadonlyMap<string, number> }) {
   // A flat list, each category with its group beside it. (React Aria's list sections crash React's
   // development render logging, so groups aren't separate sections.)
   const options = groups.flatMap((g) =>
     g.categories
       .filter((c) => (!c.hidden && !g.hidden) || c.id === value)
-      .map((c) => ({ id: c.id, name: c.name, group: g.name })),
+      .map((c) => ({ id: c.id, name: c.name, group: g.name, left: available.get(c.id) })),
   );
 
   const selectedName = options.find((o) => o.id === value)?.name ?? "";
@@ -102,12 +115,17 @@ function TypedPicker({ groups, value, onChange, label, hideLabel, compact, autoF
           <Chevron />
         </AriaButton>
       </div>
-      <Popover offset={4} className={popoverClass}>
+      {/* Wider than the field in a register row, where a name, its group and an amount wouldn't fit. */}
+      <Popover offset={4} className={cx(popoverClass, "min-w-[320px]!")}>
         <PickerList keyboardKeyRef={keyboardKeyRef}>
           {(option: (typeof options)[number]) => (
             <ListBoxItem id={option.id} textValue={option.name} className={cx(itemClass, "justify-between gap-3")}>
-              <span className="truncate">{option.name}</span>
-              <span className="flex-none text-small text-slate">{option.group}</span>
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate">{option.name}</span>
+                {/* Gives way before the category's own name does. */}
+                <span className="min-w-0 shrink-[999] truncate text-small font-normal text-slate">{option.group}</span>
+              </div>
+              {option.left !== undefined && <Left amount={option.left} />}
             </ListBoxItem>
           )}
         </PickerList>

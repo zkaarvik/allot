@@ -3,19 +3,14 @@
  * without the keyboard. Typing in the search narrows them. In a form, choosing closes the sheet; for a transaction to
  * approve, the sheet stays open with buttons to save the category or approve with it. A wider screen has the picker in fields.tsx.
  */
-import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { cents } from "../../domain/money";
-import { monthQuery } from "../lib/plan";
+import { useAvailable } from "../lib/plan";
 import type { CategoryGroup } from "../lib/register";
-import { useThisMonth } from "../lib/thisMonth";
 import { cx } from "../ui/cx";
-import { Money } from "../ui/Money";
 import { rowRule } from "../ui/Panel";
 import { sheetFooter, Surface, SurfaceTitle } from "../ui/Surface";
-import { inputClass, labelClass } from "./fields";
+import { inputClass, labelClass, Left } from "./fields";
 
 interface CategorySheetProps {
   isOpen: boolean;
@@ -55,10 +50,7 @@ function Chosen({ groups, value, actions }: Pick<CategorySheetProps, "groups" | 
 }
 
 function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | "value" | "onPick">) {
-  const { planId } = useParams({ strict: false });
-  const month = useThisMonth();
-  const view = useQuery({ ...monthQuery(planId ?? "", month), enabled: planId !== undefined }).data;
-  const available = new Map(view?.groups.flatMap((g) => g.categories.map((c) => [c.id, c.available])));
+  const available = useAvailable();
   const [text, setText] = useState("");
   const typed = text.trim().toLowerCase();
   const headings = useId();
@@ -98,12 +90,7 @@ function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | 
                     )}
                   >
                     <span className="min-w-0 leading-tight wrap-anywhere">{c.name}</span>
-                    {left !== undefined && (
-                      <span className="flex-none text-small">
-                        <Money amount={cents(left)} tone="balance" className={cx(left >= 0 && "text-slate")} />
-                        <span className="sr-only"> available</span>
-                      </span>
-                    )}
+                    {left !== undefined && <Left amount={left} />}
                   </AriaButton>
                 </li>
               );

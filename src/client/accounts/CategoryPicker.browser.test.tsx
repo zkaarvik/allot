@@ -7,9 +7,10 @@ import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { PlanSettingsContext } from "../lib/planSettings";
 import type { CategoryGroup } from "../lib/register";
 import "../styles.css";
-import { CategoryPicker } from "./fields";
+import { TypedPicker } from "./fields";
 
 // Narrower is a phone, which chooses from a sheet instead (CategorySheet.tsx).
 beforeEach(() => page.viewport(1000, 800));
@@ -27,24 +28,28 @@ const groups = [
 ] as unknown as CategoryGroup[];
 const names = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name])));
 
+const available = new Map([["groceries", 21_450], ["coffee", -1_250], ["climbing", 0]]);
+
 /** The picker, starting on Rent, with a field after it to Tab to and a button to click away to. */
-function Harness({ autoFocus }: { autoFocus?: boolean }) {
+function Harness({ autoFocus, amounts = available }: { autoFocus?: boolean; amounts?: ReadonlyMap<string, number> }) {
   const [value, setValue] = useState<string | null>("rent");
   return (
     // The app's own layout and styles, so the list opens below the field as it does in the app,
     // clear of the button to click away to.
-    <div className="flex items-start gap-8 p-4">
-      <div className="flex w-64 flex-col gap-4">
-        <CategoryPicker groups={groups} value={value} onChange={setValue} label="Category" autoFocus={autoFocus} />
-        <input aria-label="Amount" />
+    <PlanSettingsContext.Provider value={{ currency: "CAD", timeZone: "America/Vancouver" }}>
+      <div className="flex items-start gap-8 p-4">
+        <div className="flex w-64 flex-col gap-4">
+          <TypedPicker groups={groups} available={amounts} value={value} onChange={setValue} label="Category" autoFocus={autoFocus} />
+          <input aria-label="Amount" />
+        </div>
+        <div className="flex flex-col gap-4">
+          <button type="button" data-testid="elsewhere">
+            Somewhere else
+          </button>
+          <p data-testid="chosen">{value ? names.get(value) : "none"}</p>
+        </div>
       </div>
-      <div className="flex flex-col gap-4">
-        <button type="button" data-testid="elsewhere">
-          Somewhere else
-        </button>
-        <p data-testid="chosen">{value ? names.get(value) : "none"}</p>
-      </div>
-    </div>
+    </PlanSettingsContext.Provider>
   );
 }
 
@@ -92,6 +97,16 @@ describe("category picker", () => {
     await expect.element(picker()).toHaveAttribute("aria-activedescendant", optionId);
     await userEvent.keyboard("{Tab}");
     await expect.element(chosen()).toHaveTextContent("Phone and internet");
+  });
+
+  test("each category says what it has available, once that's read", async () => {
+    const screen = await render(<Harness amounts={new Map()} />);
+    await userEvent.click(picker());
+    await expect.element(option("Groceries")).toHaveTextContent(/^GroceriesEveryday$/);
+    await screen.rerender(<Harness />);
+    await expect.element(option("Groceries")).toHaveTextContent("$214.50 available");
+    await expect.element(option("Coffee")).toHaveTextContent("−$12.50 available");
+    await expect.element(option("Climbing")).toHaveTextContent("$0.00 available");
   });
 
   test("Tab chooses the first match and moves on", async () => {
