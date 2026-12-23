@@ -294,7 +294,8 @@ export interface OfxAccount {
 function field(block: string, tag: string): string | undefined {
   const m = new RegExp(`<${tag}>([^<\\r\\n]*)`, "i").exec(block);
   const value = m?.[1]?.trim();
-  return value ? value.replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&apos;/gi, "'").replace(/&quot;/gi, '"') : undefined;
+  // &amp; last, or "&amp;lt;" would be decoded twice, to "<".
+  return value ? value.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&apos;/gi, "'").replace(/&quot;/gi, '"').replace(/&amp;/gi, "&") : undefined;
 }
 
 /** Whether the text is an OFX or QFX file rather than a CSV. */

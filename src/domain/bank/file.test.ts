@@ -148,4 +148,9 @@ DATA:OFXSGML
     const xml = sgml.replace(/<(TRNAMT|FITID|NAME|MEMO|DTPOSTED|TRNTYPE|ACCTID|BALAMT|DTASOF)>([^<\n]*)/g, "<$1>$2</$1>");
     expect(parseOfx(xml, "CAD")[0]!.file.transactions.map((t) => t.amount)).toEqual([-4217, 10000, -425]);
   });
+
+  it("decodes escaped characters once", () => {
+    const [bank] = parseOfx(sgml.replace("E-TRANSFER &amp; MORE", "A &amp;lt; B &lt;C&gt; D&apos;S &quot;E&quot;"), "CAD");
+    expect(bank!.file.transactions[1]!.description).toBe(`A &lt; B <C> D'S "E"`);
+  });
 });
