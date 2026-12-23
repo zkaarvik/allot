@@ -137,6 +137,8 @@ function toExisting(row: LoadedRow): ExistingTxn {
     connectionAccountId: row.connectionAccountId,
     description: row.payeeName ?? row.payeeRaw,
     bankText: row.payeeRaw,
+    payeeId: row.payeeId,
+    scheduled: row.scheduledId !== null,
     isTransfer: row.transferTransactionId !== null,
     deleted: row.deletedAt !== null,
   };
@@ -214,10 +216,19 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     const loaded = feeds.length > 0 ? await loadExisting(db, feeds, ids, windows) : new Map<string, LoadedRow>();
     const existing = [...loaded.values()].map(toExisting);
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
-    const actions = planPage({ feeds, added, modified, removed: [...removedIn, ...gaps.removed], existing });
+    const rules = added.length > 0 ? await planRules(db, connection.planId) : [];
+    // Only for amounts someone entered: trying every rule on every transaction would take too long.
+    const entered = new Set(existing.filter((e) => e.source === "manual" && e.connectionAccountId === null && !e.deleted).map((e) => e.amount));
+    const rulePayees = new Map(
+      added.filter((t) => entered.has(t.amount)).flatMap((t) => {
+        const payeeId = ruleFor(rules, { description: t.description, name: payeeName(t) })?.payeeId;
+        return payeeId ? [[t.providerTxnId, payeeId] as const] : [];
+      }),
+    );
+    const actions = planPage({ feeds, added, modified, removed: [...removedIn, ...gaps.removed], existing, rulePayees });
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });
 
-    const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, now);
+    const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, rules, now);
     const counted = tally(actions, built.vanishedPending);
     // Paired with a scheduled transaction rather than new.
     const result = { ...counted, inserted: counted.inserted - built.paired, matched: counted.matched + built.paired };
@@ -277,6 +288,7 @@ async function buildChanges(
   source: "bank" | "file",
   actions: readonly PageAction[],
   loaded: Map<string, LoadedRow>,
+  rules: Awaited<ReturnType<typeof planRules>>,
   now: number,
 ): Promise<{ changes: RowChange[]; vanishedPending: string[]; paired: number }> {
   const changes: RowChange[] = [];
@@ -296,7 +308,6 @@ async function buildChanges(
     }
   }
   // Payee rules name and categorize new transactions (product plan §5.4); they still wait to be approved.
-  const rules = actions.some((a) => a.kind === "insert") ? await planRules(db, planId) : [];
   const ruleOf = new Map(
     actions.flatMap((a) => (a.kind === "insert" ? [[a.txn.providerTxnId, ruleFor(rules, { description: a.txn.description, name: payeeName(a.txn) })] as const] : [])),
   );

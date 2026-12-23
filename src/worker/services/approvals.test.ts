@@ -167,6 +167,19 @@ describe("approving", () => {
     await expectConsistent(planId);
   });
 
+  it("offers an entry named something else, which stays for its own transaction when it isn't the same", async () => {
+    const { ctx, planId, chequing, dining, sync } = await setup();
+    const nandos = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-12", payee: "Nando's", lines: [{ categoryId: dining, amount: cents(-2000) }] })).value.id;
+    await applyBankPage(sync, { added: [txn("gas", { date: "2026-12-10", amount: -2000, description: "SHELL C01234", merchantName: "Shell" })], nextCursor: "c1" });
+    const waiting = await approvals(db, planId, { today: TODAY, accountId: chequing });
+    expect(waiting.transactions).toMatchObject([{ payee: "Shell", suggestedSame: { id: nandos, payee: "Nando's" } }]);
+
+    expect(await applyBankPage(sync, { added: [txn("lunch", { date: "2026-12-13", amount: -2000, description: "NANDO'S VANCOUVER", merchantName: "Nando's" })], nextCursor: "c2" })).toMatchObject({ matched: 1, inserted: 0 });
+    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, nandos) })).toMatchObject({ externalId: "lunch" });
+    expect((await approvals(db, planId, { today: TODAY, accountId: chequing })).transactions).toMatchObject([{ payee: "Shell", suggestedSame: null }]);
+    await expectConsistent(planId);
+  });
+
   it("notes a pending transaction the bank removed until it's dismissed", async () => {
     const { ctx, planId, chequing, sync } = await setup();
     await applyBankPage(sync, { added: [txn("hold", { pending: true, amount: -20_000, description: "HOTEL HOLD", merchantName: "Harbour Hotel" })], nextCursor: "c1" });

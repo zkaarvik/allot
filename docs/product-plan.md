@@ -238,7 +238,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 ### 5.5 Bank sync
 - **Link a bank** through the provider's linking screen. Each bank login becomes one **connection**, and you choose which of its accounts to add (budget, tracking, or skip). Choosing **"link to an existing account"** connects it to an account brought over from YNAB, so history and new transactions end up in one register.
 - **Automatic sync** at least daily, plus a **"Sync now"** button.
-- **Matching:** manually entered, scheduled and settlement transactions are paired with the bank's version when it arrives, so nothing is counted twice.
+- **Matching:** manually entered, scheduled and settlement transactions are paired with the bank's version when it arrives, so nothing is counted twice. When one entered by hand has a different payee than the bank's, Allot asks while approving instead.
 - **Remove a bank:** two choices. **Pause syncing** keeps the Plaid link so it can be resumed later without using a new link. **Remove the link at Plaid** ends it for good. Either way, the accounts and transactions stay in Allot as manual accounts.
 - **Connection health:** "Last synced 3h ago", and a clear **"Reconnect"** prompt when the bank needs you to sign in again. Reconnecting fixes the existing connection; it never creates a new one (this matters for the Plaid cap, §7.2).
 - **Balance check:** the bank's balance is shown next to Allot's balance, and any mismatch is flagged.

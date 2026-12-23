@@ -9,7 +9,8 @@
  * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
  * 3. pending → posted: update the pending transaction in place, keeping what the person set;
  * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
- *    same amount, date within 4 days, a similar payee first, then the closest date;
+ *    same amount, date within 4 days, a similar payee first, then the closest date. One the person named
+ *    something else isn't matched but offered while approving;
  * 5. match one from YNAB the same way, if the descriptions are alike. In the first 14 days
  *    after the start, when another bank fed the account before, match that one's as well. Ones that aren't alike are offered while approving (`sameTransactions`);
  * 6. otherwise insert it, waiting to be approved.
@@ -63,6 +64,9 @@ export interface ExistingTxn {
   description: string | null;
   /** The bank's own text, when YNAB or an earlier source had it. */
   bankText?: string | null;
+  payeeId?: string | null;
+  /** Entered by a schedule: it was expected, so its name needn't be like the bank's. */
+  scheduled?: boolean;
   isTransfer: boolean;
   deleted: boolean;
 }
@@ -96,6 +100,8 @@ export interface PageInput {
    * (deleted ones too), and rows dated within `MATCH_DAYS` of the page's added transactions.
    */
   existing: readonly ExistingTxn[];
+  /** The payee a rule gives each added transaction, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
+  rulePayees?: ReadonlyMap<string, string>;
 }
 
 /** Lowercase words of three or more letters or digits, without the ones every bank adds. */
@@ -147,10 +153,16 @@ function mayRepeat(feed: Feed, txn: IdentifiedTxn, e: ExistingTxn): boolean {
 /**
  * The transaction a person entered that each of the page's is (step 4), by the bank's transaction. The
  * whole page is matched at once, a similar payee first, then the closest dates: otherwise the first of two
- * for the same amount would take the entry meant for the second. A payee that isn't alike still matches
- * when nothing better does, since people write "Lunch" where the bank writes the restaurant.
+ * for the same amount would take the entry meant for the second. An entry named something else, such as
+ * "Lunch" where the bank writes the restaurant, may be another purchase whose own transaction hasn't come
+ * yet, so it's left for the person to say (`sameTransactions`). A settlement or a schedule was expected at
+ * this amount and date, and its name is often nothing like the bank's, so those match last instead.
  */
-function matchEntered(candidates: readonly { txn: IdentifiedTxn; accountId: string }[], existing: readonly ExistingTxn[]): Map<IdentifiedTxn, ExistingTxn> {
+function matchEntered(
+  candidates: readonly { txn: IdentifiedTxn; accountId: string }[],
+  existing: readonly ExistingTxn[],
+  rulePayees: ReadonlyMap<string, string> | undefined,
+): Map<IdentifiedTxn, ExistingTxn> {
   const key = (accountId: string, amount: number) => `${accountId}|${amount}`;
   const entered = new Map<string, ExistingTxn[]>();
   for (const e of existing) {
@@ -164,7 +176,9 @@ function matchEntered(candidates: readonly { txn: IdentifiedTxn; accountId: stri
       if (gap > MATCH_DAYS) return [];
       // An entry with no payee, or a transfer, says nothing either way.
       const named = !e.isTransfer && !!e.description?.trim();
-      return [{ txn, e, order, gap, rank: !alike(txn, e) ? 2 : named ? 0 : 1 }];
+      const like = alike(txn, e) || (!!e.payeeId && rulePayees?.get(txn.providerTxnId) === e.payeeId);
+      if (!like && e.source !== "settlement" && !e.scheduled) return [];
+      return [{ txn, e, order, gap, rank: !like ? 2 : named ? 0 : 1 }];
     }),
   );
   options.sort((a, b) => a.rank - b.rank || a.gap - b.gap || a.order - b.order || (a.e.id < b.e.id ? -1 : 1));
@@ -249,6 +263,7 @@ export function planPage(input: PageInput): PageAction[] {
       return [{ txn, accountId: feed.accountId }];
     }),
     input.existing,
+    input.rulePayees,
   );
 
   for (const txn of input.added) {

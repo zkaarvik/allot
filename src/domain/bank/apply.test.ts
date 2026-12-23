@@ -155,11 +155,20 @@ describe("planPage: added transactions", () => {
       expect(kinds(planPage({ feeds: [feed], added: [lunch], existing: [costco, nandos] }))).toEqual([`match ${nandos.id}`]);
     });
 
-    it("still matches a payee that isn't alike, after one with no payee", () => {
-      const lunch = row({ description: "Lunch" });
-      expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [lunch] }))).toEqual([`match ${lunch.id}`]);
+    it("leaves an entry named something else for the person, unless a rule gives its payee", () => {
+      const lunch = row({ description: "Lunch", payeeId: "p-lunch" });
+      const added = [bank({ providerTxnId: "a" })];
+      expect(kinds(planPage({ feeds: [feed], added, existing: [lunch] }))).toEqual(["insert a"]);
+      expect(kinds(planPage({ feeds: [feed], added, existing: [lunch], rulePayees: new Map([["a", "p-lunch"]]) }))).toEqual([`match ${lunch.id}`]);
       const unnamed = row({ date: "2026-12-12" });
-      expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [lunch, unnamed] }))).toEqual([`match ${unnamed.id}`]);
+      expect(kinds(planPage({ feeds: [feed], added, existing: [lunch, unnamed] }))).toEqual([`match ${unnamed.id}`]);
+    });
+
+    it("matches a settlement, a schedule's or a transfer whatever it's called", () => {
+      for (const over of [{ source: "settlement" }, { scheduled: true }, { isTransfer: true }] as const) {
+        const expected = row({ description: "Riley", ...over });
+        expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [expected] }))).toEqual([`match ${expected.id}`]);
+      }
     });
 
     it("doesn't hold an entry for a transaction that's already here, or that posts a pending one", () => {
