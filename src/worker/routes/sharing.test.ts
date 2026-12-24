@@ -1,130 +1,152 @@
+import { parseResponse } from "hono/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEV_SEED, seedDevData } from "../devSeed";
-import { apiCall, type Json, db } from "../test/api";
+import { api, db } from "../test/api";
 
 const [samPlan, rileyPlan] = DEV_SEED.plans;
 
-/** Calls the API as Sam, in development. */
-const api = (method: string, path: string, body?: unknown) => apiCall(method, `/api${path}`, body);
+const { sharing } = api;
+const pair = sharing.pairs[":pairId"];
+const sharedCategory = sharing.categories[":sharedCategoryId"];
+const { mappings, "settlement-account": settlementAccount } = sharing.plans[":planId"];
+const { accounts, categories, groups } = api.plans[":planId"];
+
+const setup = () => parseResponse(sharing.$get());
 
 async function spendingCategory(planId: string, name: string) {
-  const group = await api("POST", `/plans/${planId}/groups`, { name: `${name} group` });
-  const category = await api("POST", `/plans/${planId}/categories`, { groupId: group.body.value.id, name });
-  expect(category.status).toBe(201);
-  return category.body.value.id as string;
+  const group = await parseResponse(groups.$post({ param: { planId }, json: { name: `${name} group` } }));
+  const category = await parseResponse(categories.$post({ param: { planId }, json: { groupId: group.value.id, name } }));
+  return category.value.id;
 }
 
 let pairId: string;
 
 beforeAll(async () => {
   await seedDevData(db);
-  const made = await api("POST", "/sharing/pairs", { planAId: samPlan.id, planBId: rileyPlan.id });
+  const made = await sharing.pairs.$post({ json: { planAId: samPlan.id, planBId: rileyPlan.id } });
   expect(made.status).toBe(201);
-  pairId = made.body.pair.id;
+  pairId = (await parseResponse(made)).pair.id;
 });
 
 describe("the sharing pair", () => {
   it("starts at 50/50 with an open default tab", async () => {
-    const setup = (await api("GET", "/sharing")).body;
-    expect(setup.pairs).toEqual([
+    expect((await setup()).pairs).toEqual([
       expect.objectContaining({ id: pairId, planAId: samPlan.id, planBId: rileyPlan.id, usualSplitPlanId: null, usualSplitBps: 5000, defaultTabId: expect.any(String) }),
     ]);
   });
 
   it("refuses the same two plans again, either way round, and a plan with itself", async () => {
-    const again = await api("POST", "/sharing/pairs", { planAId: rileyPlan.id, planBId: samPlan.id });
+    const again = await sharing.pairs.$post({ json: { planAId: rileyPlan.id, planBId: samPlan.id } });
     expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe("pair_exists");
-    expect((await api("POST", "/sharing/pairs", { planAId: samPlan.id, planBId: samPlan.id })).body.error.code).toBe("same_plan");
+    expect(await again.json()).toMatchObject({ error: { code: "pair_exists" } });
+    const itself = await sharing.pairs.$post({ json: { planAId: samPlan.id, planBId: samPlan.id } });
+    expect(await itself.json()).toMatchObject({ error: { code: "same_plan" } });
   });
 
   it("refuses plans in different currencies", async () => {
-    const usd = await api("POST", "/plans", { name: "Dollars", personName: "Sam", currency: "USD" });
-    const res = await api("POST", "/sharing/pairs", { planAId: samPlan.id, planBId: usd.body.plan.id });
+    const usd = await parseResponse(api.plans.$post({ json: { name: "Dollars", personName: "Sam", currency: "USD" } }));
+    const res = await sharing.pairs.$post({ json: { planAId: samPlan.id, planBId: usd.plan.id } });
     expect(res.status).toBe(422);
-    expect(res.body.error.code).toBe("currency_mismatch");
+    expect(await res.json()).toMatchObject({ error: { code: "currency_mismatch" } });
   });
 
   it("sets the usual split for one plan, and stores 50/50 one way", async () => {
-    const sixty = await api("PUT", `/sharing/pairs/${pairId}`, { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 });
-    expect(sixty.body.pair).toMatchObject({ usualSplitPlanId: samPlan.id, usualSplitBps: 6000 });
-    const half = await api("PUT", `/sharing/pairs/${pairId}`, { usualSplitPlanId: rileyPlan.id, usualSplitBps: 5000 });
-    expect(half.body.pair).toMatchObject({ usualSplitPlanId: null, usualSplitBps: 5000 });
-    expect((await api("PUT", `/sharing/pairs/${pairId}`, { usualSplitPlanId: "nope", usualSplitBps: 4000 })).body.error.code).toBe("plan_not_in_pair");
-    expect((await api("PUT", `/sharing/pairs/${pairId}`, { usualSplitPlanId: null, usualSplitBps: 10_001 })).status).toBe(422);
+    const param = { pairId };
+    const sixty = await parseResponse(pair.$put({ param, json: { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 } }));
+    expect(sixty.pair).toMatchObject({ usualSplitPlanId: samPlan.id, usualSplitBps: 6000 });
+    const half = await parseResponse(pair.$put({ param, json: { usualSplitPlanId: rileyPlan.id, usualSplitBps: 5000 } }));
+    expect(half.pair).toMatchObject({ usualSplitPlanId: null, usualSplitBps: 5000 });
+    const outside = await pair.$put({ param, json: { usualSplitPlanId: "nope", usualSplitBps: 4000 } });
+    expect(await outside.json()).toMatchObject({ error: { code: "plan_not_in_pair" } });
+    expect((await pair.$put({ param, json: { usualSplitPlanId: null, usualSplitBps: 10_001 } })).status).toBe(422);
   });
 });
 
 describe("shared categories and mappings", () => {
   it("adds shared categories once each, case aside", async () => {
-    const made = await api("POST", "/sharing/categories", { names: ["Groceries", "Dining out", "groceries"] });
+    const made = await sharing.categories.$post({ json: { names: ["Groceries", "Dining out", "groceries"] } });
     expect(made.status).toBe(201);
-    expect(made.body.sharedCategories.map((c: Json) => c.name)).toEqual(["Groceries", "Dining out"]);
-    const again = await api("POST", "/sharing/categories", { names: ["GROCERIES"] });
+    expect((await parseResponse(made)).sharedCategories.map((c) => c.name)).toEqual(["Groceries", "Dining out"]);
+    const again = await sharing.categories.$post({ json: { names: ["GROCERIES"] } });
     expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe("shared_category_exists");
+    expect(await again.json()).toMatchObject({ error: { code: "shared_category_exists" } });
   });
 
   it("renames and archives a shared category", async () => {
-    const [made] = (await api("POST", "/sharing/categories", { names: ["Utilites"] })).body.sharedCategories;
-    expect((await api("PATCH", `/sharing/categories/${made.id}`, { name: "Utilities" })).body.sharedCategory.name).toBe("Utilities");
-    expect((await api("PATCH", `/sharing/categories/${made.id}`, { name: "Groceries" })).status).toBe(409);
-    expect((await api("PATCH", `/sharing/categories/${made.id}`, { archived: true })).body.sharedCategory.archived).toBe(true);
+    const made = await parseResponse(sharing.categories.$post({ json: { names: ["Utilites"] } }));
+    const param = { sharedCategoryId: made.sharedCategories[0]!.id };
+    const renamed = await parseResponse(sharedCategory.$patch({ param, json: { name: "Utilities" } }));
+    expect(renamed.sharedCategory.name).toBe("Utilities");
+    expect((await sharedCategory.$patch({ param, json: { name: "Groceries" } })).status).toBe(409);
+    const archived = await parseResponse(sharedCategory.$patch({ param, json: { archived: true } }));
+    expect(archived.sharedCategory.archived).toBe(true);
   });
 
   it("maps a plan's categories both ways, replacing and clearing", async () => {
-    const shared = (await api("GET", "/sharing")).body.sharedCategories as Json[];
+    const shared = (await setup()).sharedCategories;
     const groceries = shared.find((c) => c.name === "Groceries")!.id;
     const dining = shared.find((c) => c.name === "Dining out")!.id;
     const food = await spendingCategory(samPlan.id, "Food");
     const costco = await spendingCategory(samPlan.id, "Costco");
 
-    const set = await api("PUT", `/sharing/plans/${samPlan.id}/mappings`, {
-      import: [
-        { categoryId: food, sharedCategoryId: groceries },
-        { categoryId: costco, sharedCategoryId: groceries },
-      ],
-      settlement: [{ sharedCategoryId: groceries, categoryId: food }],
-    });
-    expect(set.body.changed).toBe(3);
+    const param = { planId: samPlan.id };
+    const set = await parseResponse(
+      mappings.$put({
+        param,
+        json: {
+          import: [
+            { categoryId: food, sharedCategoryId: groceries },
+            { categoryId: costco, sharedCategoryId: groceries },
+          ],
+          settlement: [{ sharedCategoryId: groceries, categoryId: food }],
+        },
+      }),
+    );
+    expect(set.changed).toBe(3);
     // Food is shared as Dining out now, and Costco no longer shared.
-    await api("PUT", `/sharing/plans/${samPlan.id}/mappings`, {
-      import: [
-        { categoryId: food, sharedCategoryId: dining },
-        { categoryId: costco, sharedCategoryId: null },
-      ],
-    });
-    const mappings = ((await api("GET", "/sharing")).body.mappings as Json[]).filter((m) => m.planId === samPlan.id);
-    expect(mappings).toEqual(
+    await parseResponse(
+      mappings.$put({
+        param,
+        json: {
+          import: [
+            { categoryId: food, sharedCategoryId: dining },
+            { categoryId: costco, sharedCategoryId: null },
+          ],
+        },
+      }),
+    );
+    const sams = (await setup()).mappings.filter((m) => m.planId === samPlan.id);
+    expect(sams).toEqual(
       expect.arrayContaining([
         { planId: samPlan.id, kind: "import", categoryId: food, sharedCategoryId: dining },
         { planId: samPlan.id, kind: "settlement", categoryId: food, sharedCategoryId: groceries },
       ]),
     );
-    expect(mappings).toHaveLength(2);
+    expect(sams).toHaveLength(2);
   });
 
   it("maps only the plan's own spending categories", async () => {
-    const [groceries] = (await api("GET", "/sharing")).body.sharedCategories as Json[];
+    const [groceries] = (await setup()).sharedCategories;
     const rileys = await spendingCategory(rileyPlan.id, "Riley's food");
-    const res = await api("PUT", `/sharing/plans/${samPlan.id}/mappings`, { import: [{ categoryId: rileys, sharedCategoryId: groceries!.id }] });
+    const res = await mappings.$put({ param: { planId: samPlan.id }, json: { import: [{ categoryId: rileys, sharedCategoryId: groceries!.id }] } });
     expect(res.status).toBe(422);
-    expect(res.body.error.code).toBe("category_not_mappable");
+    expect(await res.json()).toMatchObject({ error: { code: "category_not_mappable" } });
   });
 });
 
 describe("the settlement account", () => {
   it("takes an open budget account in the plan, and refuses a tracking one", async () => {
-    const chequing = await api("POST", `/plans/${samPlan.id}/accounts`, { name: "Chequing", kind: "chequing", startingBalance: 0, date: "2026-12-01" });
-    const house = await api("POST", `/plans/${samPlan.id}/accounts`, { name: "House", kind: "other_asset", startingBalance: 0, date: "2026-12-01" });
-    const set = await api("PUT", `/sharing/plans/${samPlan.id}/settlement-account`, { accountId: chequing.body.value.id });
-    expect(set.body).toEqual({ settlementAccountId: chequing.body.value.id });
-    expect((await api("GET", "/sharing")).body.settlementAccounts[samPlan.id]).toBe(chequing.body.value.id);
+    const param = { planId: samPlan.id };
+    const chequing = await parseResponse(accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 0, date: "2026-12-01" } }));
+    const house = await parseResponse(accounts.$post({ param, json: { name: "House", kind: "other_asset", startingBalance: 0, date: "2026-12-01" } }));
+    const set = await parseResponse(settlementAccount.$put({ param, json: { accountId: chequing.value.id } }));
+    expect(set).toEqual({ settlementAccountId: chequing.value.id });
+    expect((await setup()).settlementAccounts[samPlan.id]).toBe(chequing.value.id);
 
-    const tracking = await api("PUT", `/sharing/plans/${samPlan.id}/settlement-account`, { accountId: house.body.value.id });
-    expect(tracking.body.error.code).toBe("account_tracking");
-    const elsewhere = await api("PUT", `/sharing/plans/${rileyPlan.id}/settlement-account`, { accountId: chequing.body.value.id });
+    const tracking = await settlementAccount.$put({ param, json: { accountId: house.value.id } });
+    expect(await tracking.json()).toMatchObject({ error: { code: "account_tracking" } });
+    const elsewhere = await settlementAccount.$put({ param: { planId: rileyPlan.id }, json: { accountId: chequing.value.id } });
     expect(elsewhere.status).toBe(404);
-    expect((await api("PUT", `/sharing/plans/${samPlan.id}/settlement-account`, { accountId: null })).body).toEqual({ settlementAccountId: null });
+    expect(await parseResponse(settlementAccount.$put({ param, json: { accountId: null } }))).toEqual({ settlementAccountId: null });
   });
 });
