@@ -40,3 +40,12 @@ YNAB_TOKEN=your-token npm run ynab:export -- "Plan name"
 ```
 
 Put your YNAB access token in place of `your-token`. The first lists your plans; the second saves the one you name in `private/`. Choose it under "Use a saved file instead".
+
+### Why not YNAB's own export?
+
+**Export Plan** in YNAB's menu makes two spreadsheet files: a list of transactions, and each month's amounts by category. Allot could read them, but the import would be worse than one from YNAB's API, which both connecting to YNAB and the command above use. YNAB's files leave out:
+
+- Account types, and which accounts are tracking accounts or closed.
+- Scheduled transactions.
+- Notes on months.
+- YNAB's IDs. Without them, Allot couldn't tell which transactions it already has, so **Update from YNAB** wouldn't work.

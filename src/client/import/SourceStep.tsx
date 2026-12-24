@@ -22,13 +22,17 @@ import type { YnabToken } from "./useYnabToken";
 import { WorkProgress } from "./WorkProgress";
 import type { YnabPlanSummary } from "./ynabApi";
 
-/** Which file it takes, and how to make one: it isn't the one YNAB's own export makes. */
+/** Which file it takes, and how to make one: YNAB's own export has less in it than its API (docs/importing-from-ynab.md). */
 export function SavedFileHelp() {
   return (
     <div className="flex w-full flex-col gap-3">
       <p>
         Choose a YNAB plan you saved with Allot's export command. Its name starts with <Code>ynab-</Code> and ends with{" "}
-        <Code>.json</Code>. Files from YNAB's own export don't work here.
+        <Code>.json</Code>.
+      </p>
+      <p className="text-slate">
+        Allot doesn't use the files from YNAB's own Export Plan, because the import would be worse. They leave out
+        account types, scheduled transactions, and the IDs Allot needs to update the plan from YNAB later.
       </p>
       <details>
         <summary className="cursor-default font-semibold">How to make the file</summary>
