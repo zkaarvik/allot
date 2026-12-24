@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  // The scripts in package.json are in an order of their own.
+  "sortPackageJson": false,
+  // Worktrees are formatted from inside them. The rest is generated, apart from Markdown, which is wrapped by hand.
+  "ignorePatterns": [".claude/worktrees/", "src/client/routeTree.gen.ts", "migrations/", "package-lock.json", "**/*.md"]
+}

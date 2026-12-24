@@ -116,6 +116,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 | Command | What it does |
 | --- | --- |
 | `npm run lint` | Generates the Worker's types, which some rules need, then lints everything with oxlint (about 2 seconds). The rules are in `.oxlintrc.json`. |
+| `npm run format:check` | Checks that the code is laid out the way oxfmt does it, 120 characters wide. `npm run format` fixes what isn't. |
 | `npm run typecheck` | Generates the Worker's types from `cloudflare.config.ts`, then type-checks everything. |
 | `npm test` | Runs the unit tests in Node, the component tests in Chrome, and the API tests in workerd with a local D1. |
 | `npm run build` | Builds the front end and the Worker into `.cloudflare/output`. |
@@ -131,7 +132,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 ### When to run what
 
 - **While working:** the tests for what you're changing, such as `npx vitest run --project unit src/client/settle` or `npm run test:e2e -- settling.spec.ts`.
-- **Before committing:** `npm run lint`, `npm run typecheck`, `npm test`, and the end-to-end specs for the screens the change affects. Add `npm run build` and `npm run check:size` when dependencies, the build's settings or the Worker's imports change.
+- **Before committing:** `npm run format`, `npm run lint`, `npm run typecheck`, `npm test`, and the end-to-end specs for the screens the change affects. Add `npm run build` and `npm run check:size` when dependencies, the build's settings or the Worker's imports change.
 - **When the YNAB import, following YNAB or the budget engine changes:** `npm run ynab:check` too, if you have plans in `private/`. `npm test` and CI don't run it.
 - **All the end-to-end tests:** only when a change can reach most screens, such as the shared controls in `src/client/ui`, routing, data loading, the test fixtures or a dependency update. CI runs them all.
 

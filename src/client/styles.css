@@ -54,7 +54,8 @@
   --color-rule: light-dark(#e0e4e4, #2a3337); /* lines between rows */
   --color-edge: light-dark(#b3bcbe, #4a555a); /* dashed outlines of optional controls */
 
-  --color-edge-strong: light-dark(#707b7f, #7d898d); /* a field's outline while it's pointed at or typed in: at least 3:1 on panels */
+  /* A field's outline while it's pointed at or typed in: at least 3:1 on panels. */
+  --color-edge-strong: light-dark(#707b7f, #7d898d);
 
   /* The coin and the slot */
   --color-marigold: #e8a33d; /* the coin, counts to approve; same in both themes */
@@ -67,7 +68,8 @@
 
   /* Overspent and amounts */
   --color-brick: light-dark(#b9443a, #b0443b); /* overspent slot */
-  --color-brick-stripe: light-dark(#a1382f, #973931); /* the overspent slot's stripe; darker, so white text passes 4.5:1 on both */
+  /* The overspent slot's stripe; darker, so white text passes 4.5:1 on both. */
+  --color-brick-stripe: light-dark(#a1382f, #973931);
   --color-on-brick: #ffffff; /* text on an overspent slot or coin */
   --color-brick-well: light-dark(#f4dcd9, #3a2322); /* the well behind an overspent slot */
   --color-negative: light-dark(#a1352c, #f1907f); /* negative balances as text */
@@ -110,7 +112,8 @@
 
   /* Shadows: the slot's recess, and a soft one with a fine edge under what opens over the page. */
   --shadow-well: inset 0 2px 3px light-dark(rgb(31 42 46 / 0.18), rgb(0 0 0 / 0.55));
-  --shadow-opening: inset 0 3px 5px rgb(0 0 0 / 0.6), 0 1.5px 0 light-dark(#ffffff, #4a555a); /* an opening in the page, with light on its front edge */
+  /* An opening in the page, with light on its front edge. */
+  --shadow-opening: inset 0 3px 5px rgb(0 0 0 / 0.6), 0 1.5px 0 light-dark(#ffffff, #4a555a);
   --shadow-pop: 0 12px 32px -12px light-dark(rgb(31 42 46 / 0.35), rgb(0 0 0 / 0.7)), 0 0 0 1px light-dark(#e0e4e4, #465157);
 
   /* Motion: short, never blocking (technical design §14) */
@@ -156,8 +159,10 @@
   --color-series-7: light-dark(#6a4ce2, #9887ef);
   --color-series-8: light-dark(#ec4647, #eb6263);
   --color-series-other: light-dark(#a5aeb0, #566165);
-  --color-chart-single: light-dark(#2f7355, #62ab88); /* a chart with one series: a deep sage, like the rest of the app */
-  --color-chart-spending: light-dark(#8b979b, #65717a); /* spending beside income: neutral, so only money in has a colour */
+  /* A chart with one series: a deep sage, like the rest of the app. */
+  --color-chart-single: light-dark(#2f7355, #62ab88);
+  /* Spending beside income: neutral, so only money in has a colour. */
+  --color-chart-spending: light-dark(#8b979b, #65717a);
   --color-chart-grid: light-dark(#e0e4e4, #2a3337);
   --color-chart-axis: light-dark(#b6bfc1, #4a555a);
 }
