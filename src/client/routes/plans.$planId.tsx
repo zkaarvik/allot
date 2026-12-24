@@ -5,6 +5,7 @@ import { isMonth, monthOf, todayIn } from "../../domain/months";
 import { ApiError } from "../lib/api";
 import { FollowingNote } from "../import/FollowingNote";
 import { ImportUnfinished } from "../import/ImportUnfinished";
+import { YnabWorkNote } from "../import/YnabWorkNote";
 import { useReadOnly } from "../lib/connection";
 import { placeAt, rememberPlace } from "../lib/lastPlace";
 import { accountsQuery, useRedo, useUndo } from "../lib/plan";
@@ -117,6 +118,7 @@ function PlanLayout() {
           <EnterDue planId={planId} enabled={loaded && !readOnly && !importing} />
           <RememberPlace />
           <UndoKey planId={planId} />
+          <YnabWorkNote planId={planId} onImportPage={pathname.split("/").slice(3).join("/") === "import"} />
           {settingsItem === undefined ? (
             importing ? (
               <ImportUnfinished planId={planId} />

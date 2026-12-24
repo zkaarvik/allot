@@ -178,7 +178,10 @@ function Reading({ source, state }: { source: Source; state: Extract<SourceState
         at={progress.stage}
         startedAt={since}
       >
-        <p>Nothing in Allot changes yet. You look the plan over first. Leaving this page stops the reading.</p>
+        <p>
+          Nothing in Allot changes yet: you look the plan over first. You can use other screens while you wait, as long
+          as Allot stays open.
+        </p>
         <Button className="self-start" onPress={source.back}>
           Cancel
         </Button>

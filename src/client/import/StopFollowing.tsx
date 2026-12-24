@@ -14,9 +14,9 @@ import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { Problem } from "../ui/Problem";
-import type { Followed } from "./FollowScreen";
 import { reportQuery } from "./report";
 import type { UpdateResult } from "./runUpdate";
+import type { Followed } from "./useUpdate";
 import { count, timeLabel } from "./words";
 
 export function StopFollowing({

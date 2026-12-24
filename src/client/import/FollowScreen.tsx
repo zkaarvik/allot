@@ -2,18 +2,15 @@
  * A plan that follows YNAB (technical design §10.6): brings in what changed there, and lists what was
  * changed in Allot and kept, each with a way to take YNAB's version instead.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
 import { dayLabel } from "../../domain/dates";
-import { monthLabel, monthOf, todayIn } from "../../domain/months";
-import type { Kept, UpdateCounts } from "../../domain/ynab/follow";
-import type { YnabPlan } from "../../domain/ynab/schema";
-import { planKeys } from "../lib/plan";
+import { monthLabel, todayIn } from "../../domain/months";
+import type { Kept } from "../../domain/ynab/follow";
 import { usePlanSettings } from "../lib/planSettings";
-import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
@@ -21,23 +18,15 @@ import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { Tick } from "../ui/Tick";
 import { Issues, Kinds, ReadProblem } from "./parts";
-import { readPlanFrom } from "./readPlan";
 import { reportQuery } from "./report";
-import { runUpdate, type UpdateProgress, type UpdateResult } from "./runUpdate";
 import { updateStages } from "./stages";
-import { count, list, number, timeLabel } from "./words";
+import { count, list, timeLabel } from "./words";
 import { SavedFileHelp } from "./SourceStep";
 import { StopFollowing } from "./StopFollowing";
 import { TokenForm } from "./TokenForm";
+import { changesText, type Followed, useUpdate } from "./useUpdate";
 import type { YnabToken } from "./useYnabToken";
 import { WorkProgress } from "./WorkProgress";
-import type { ReadProgress } from "./ynabApi";
-
-export interface Followed {
-  ynabPlanId: string;
-  ynabPlanName: string;
-  updatedAt: number;
-}
 
 /** Kept items listed at most, so a long list stays quick. "Use YNAB's version for all" covers the rest. */
 const SHOWN = 100;
@@ -54,58 +43,17 @@ export function FollowScreen({
   onImportAgain: () => void;
 }) {
   const today = useToday();
-  const { timeZone, currency } = usePlanSettings();
-  const queryClient = useQueryClient();
-  /** YNAB's plan as last read, for choices made after an update. */
-  const [plan, setPlan] = useState<YnabPlan | null>(null);
+  const { timeZone } = usePlanSettings();
+  const { state, update, cancel } = useUpdate(planId, followed, ynab);
   const [kinds, setKinds] = useState<Record<string, AccountKind>>({});
   const [leaving, setLeaving] = useState(false);
-  const [progress, setProgress] = useState<ReadProgress | UpdateProgress>({ stage: "waiting" });
-  const updating = useRef<AbortController | null>(null);
 
-  const update = useMutation({
-    mutationFn: async (from: {
-      file?: File;
-      plan?: YnabPlan;
-      take?: string[];
-      kinds?: Record<string, AccountKind>;
-    }): Promise<UpdateResult> => {
-      const { signal } = (updating.current = new AbortController());
-      setProgress({ stage: from.plan ? "comparing" : from.file ? "checking" : "waiting" });
-      let source = from.plan;
-      if (!source) {
-        source = await readPlanFrom(
-          from.file ?? { id: followed.ynabPlanId, name: followed.ynabPlanName },
-          ynab.token,
-          signal,
-          setProgress,
-        );
-        if (!from.file) ynab.accepted();
-      }
-      if (source.id !== followed.ynabPlanId)
-        throw new Error(`That's the YNAB plan ${source.name}. This plan follows ${followed.ynabPlanName}.`);
-      setPlan(source);
-      return runUpdate(planId, source, {
-        currency,
-        currentMonth: monthOf(today),
-        kinds: from.kinds ?? kinds,
-        take: from.take ?? [],
-        onProgress: setProgress,
-        signal,
-      });
-    },
-    onError: ynab.failed,
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
-        queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
-      ]),
-  });
-
-  const result = update.data;
-  const taking = update.isPending ? (update.variables.take ?? []) : [];
+  const busy = state.status === "running";
+  const result = state.status === "ended" ? state.result : null;
+  const plan = state.status === "ended" ? state.plan : null;
+  const taking = busy ? (state.from.take ?? []) : [];
   // Taking YNAB's version of something shows on its own row.
-  const showing = update.isPending && taking.length === 0;
+  const showing = busy && taking.length === 0;
   return (
     <>
       {showing && (
@@ -113,20 +61,22 @@ export function FollowScreen({
           <WorkProgress
             id="updating"
             title={`Updating from ${followed.ynabPlanName}`}
-            stages={updateStages(progress, update.variables.plan ? null : update.variables.file ? "file" : "ynab")}
-            at={progress.stage}
-            startedAt={update.submittedAt}
+            stages={updateStages(state.progress, state.from.plan ? null : state.from.file ? "file" : "ynab")}
+            at={state.progress.stage}
+            startedAt={state.since}
           >
-            {progress.stage === "saving" ? (
-              <p>Keep this page open until it's saved.</p>
+            {state.progress.stage === "saving" ? (
+              <p>You can use other screens meanwhile. Keep Allot open until it's saved.</p>
             ) : (
               <>
-                <p>Nothing in Allot has changed yet.</p>
+                <p>
+                  Nothing in Allot has changed yet. You can use other screens while you wait, as long as Allot stays
+                  open.
+                </p>
                 <Button
                   className="self-start"
                   onPress={() => {
-                    updating.current?.abort();
-                    update.reset();
+                    cancel();
                     setLeaving(false);
                   }}
                 >
@@ -160,7 +110,7 @@ export function FollowScreen({
             </p>
           ) : null}
         </div>
-        {update.isError && <ReadProblem error={update.error} />}
+        {state.status === "failed" && <ReadProblem error={state.error} />}
         {result?.status === "blocked" && (
           <Issues title="Fix these in YNAB, then update again" issues={result.errors} tone="error" />
         )}
@@ -185,13 +135,13 @@ export function FollowScreen({
             <Button
               saves
               variant="primary"
-              isDisabled={update.isPending}
+              isDisabled={busy}
               onPress={() => {
                 const chosen = Object.fromEntries(
                   result.accounts.map((a) => [a.id, kinds[a.id] ?? result.suggested[a.id] ?? "chequing"]),
                 );
                 setKinds((k) => ({ ...k, ...chosen }));
-                update.mutate({ plan, kinds: { ...kinds, ...chosen } });
+                void update({ plan, kinds: { ...kinds, ...chosen } });
               }}
             >
               Finish the update
@@ -200,26 +150,20 @@ export function FollowScreen({
         )}
         <Check planId={planId} />
         {result?.status !== "asking" && (
-          <TokenForm
-            ynab={ynab}
-            busy={update.isPending}
-            action="Update from YNAB"
-            saves
-            onSubmit={() => update.mutate({})}
-          />
+          <TokenForm ynab={ynab} busy={busy} action="Update from YNAB" saves onSubmit={() => void update()} />
         )}
       </Panel>
 
       {result?.status === "done" && result.kept.length > 0 && plan && (
         <KeptItems
           kept={result.kept}
-          busy={update.isPending}
+          busy={busy}
           taking={taking}
-          onTake={(keys) => update.mutate({ plan, take: keys })}
+          onTake={(keys) => void update({ plan, take: keys })}
         />
       )}
       {/* While YNAB's version is being taken there's no result, so the list would jump away. */}
-      {update.isPending && taking.length > 0 && <Panel aria-busy="true" className="min-h-[120px]" />}
+      {busy && taking.length > 0 && <Panel aria-busy="true" className="min-h-[120px]" />}
 
       <details>
         <summary className="cursor-default font-semibold">Other ways to update</summary>
@@ -232,11 +176,11 @@ export function FollowScreen({
           <div className="flex flex-wrap gap-2">
             <FileTrigger
               acceptedFileTypes={["application/json", ".json"]}
-              onSelect={(files) => files?.[0] && update.mutate({ file: files[0] })}
+              onSelect={(files) => files?.[0] && void update({ file: files[0] })}
             >
-              <Button isDisabled={update.isPending}>Choose a YNAB file</Button>
+              <Button isDisabled={busy}>Choose a YNAB file</Button>
             </FileTrigger>
-            <Button isDisabled={update.isPending} onPress={onImportAgain}>
+            <Button isDisabled={busy} onPress={onImportAgain}>
               Import again
             </Button>
           </div>
@@ -247,26 +191,15 @@ export function FollowScreen({
         planId={planId}
         followed={followed}
         leaving={leaving}
-        update={update.isPending ? "running" : update.isError ? "failed" : (result?.status ?? "none")}
+        update={state.status === "idle" ? "none" : (result?.status ?? (busy ? "running" : "failed"))}
         onLeave={() => {
           setLeaving(true);
-          if (ynab.token && result?.status !== "done" && !update.isPending) update.mutate({});
+          if (ynab.token && result?.status !== "done" && !busy) void update();
         }}
         onStay={() => setLeaving(false)}
       />
     </>
   );
-}
-
-function changesText(c: UpdateCounts): string {
-  const parts = [
-    c.added > 0 && `${number(c.added)} added`,
-    c.changed > 0 && `${number(c.changed)} changed`,
-    c.removed > 0 && `${number(c.removed)} removed`,
-  ].filter((x): x is string => Boolean(x));
-  const other = c.other > 0 ? `${count(c.other, "other change")} to the plan` : null;
-  if (parts.length === 0) return other ? `Updated: ${other}.` : "Up to date: nothing new in YNAB.";
-  return `Updated. Transactions: ${list(parts)}.${other ? ` Also ${other}.` : ""}`;
 }
 
 /** Whether Allot's figures match YNAB's as of the last update, with a link to the whole check. */

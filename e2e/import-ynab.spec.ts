@@ -30,6 +30,21 @@ async function playYnab(page: Page, plan = () => ynab) {
   });
 }
 
+/** Holds back YNAB's next whole plan, as it does while it puts a long history together, until told to send it. */
+async function slowYnab(page: Page) {
+  let send!: () => void;
+  const told = new Promise<void>((resolve) => (send = resolve));
+  await page.route(
+    "https://api.ynab.com/v1/plans/*",
+    async (route) => {
+      await told;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  return send;
+}
+
 async function emptyPlan(allot: Allot) {
   const { plan } = await parseResponse(
     allot.api.plans.$post({
@@ -59,7 +74,17 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
   await expect(page.getByRole("alert")).toHaveText(
     "YNAB didn't accept that token. Copy it again, or create a new one.",
   );
+  const send = await slowYnab(page);
   await choosePlan(page);
+
+  // While YNAB takes its time, the page says so, and another screen can be used.
+  await expect(page.getByRole("heading", { name: `Reading ${ynab.name}` })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Wait for YNAB" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("link", { name: "Activity" }).click();
+  await expect(page.getByText(`Reading ${ynab.name} from YNAB.`)).toBeVisible();
+  send();
+  await expect(page.getByText(`${ynab.name} is ready to look over.`)).toBeVisible();
+  await page.getByRole("link", { name: "Look it over" }).click();
 
   // Only the account YNAB is vague about is asked about.
   const unsure = page.getByRole("region", { name: "What type is this account?" });
@@ -192,6 +217,20 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await page.reload();
   await page.getByRole("button", { name: "Update from YNAB" }).click();
   await expect(page.getByText("Up to date: nothing new in YNAB.")).toBeVisible();
+
+  // An update carries on when the page is left, and can be cancelled.
+  const update = page.getByRole("button", { name: "Update from YNAB" });
+  const send = await slowYnab(page);
+  await update.click();
+  await page.getByRole("link", { name: "Activity" }).click();
+  await expect(page.getByText("Updating from YNAB.")).toBeVisible();
+  send();
+  await expect(page.getByText("Up to date: nothing new in YNAB.")).toBeVisible();
+  await page.goto(`/plans/${plan.id}/import`);
+  await slowYnab(page);
+  await update.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(update).toBeEnabled();
   await page.getByRole("button", { name: "Change the token" }).click();
   await page.getByText("Remember the token on this device").click();
   await page.reload();

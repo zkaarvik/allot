@@ -13,6 +13,7 @@ import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
 import { daysToWrite } from "../../domain/ynab/batches";
 import { errorMessage } from "../lib/errorMessage";
+import { useKept } from "../lib/kept";
 import { usePageTitle } from "../lib/pageTitle";
 import { planKeys } from "../lib/plan";
 import { usePlanSettings } from "../lib/planSettings";
@@ -38,6 +39,19 @@ import { useSource } from "./useSource";
 import { useYnabToken } from "./useYnabToken";
 import { timeLabel } from "./words";
 
+/** A choice to import when the page would show something else. It lasts past leaving the page only once there's a plan on the way. */
+function useChoice(key: string, resumes: boolean): [boolean, (on: boolean) => void] {
+  const [before, keepIt] = useKept(key, false);
+  const [on, setOn] = useState(before && resumes);
+  return [
+    on,
+    (next) => {
+      setOn(next);
+      keepIt(next);
+    },
+  ];
+}
+
 const STEP = { connect: "Connect", choose: "Choose", read: "Read", review: "Review" } as const;
 
 export function ImportScreen({ planId }: { planId: string }) {
@@ -50,9 +64,10 @@ export function ImportScreen({ planId }: { planId: string }) {
   const status = useQuery({ ...importStatusQuery(planId), refetchOnMount: "always" });
   const isCurrent = status.isFetchedAfterMount && !status.isError;
   const ynab = useYnabToken();
-  const source = useSource(ynab);
-  const [startingOver, setStartingOver] = useState(false);
-  const [importingAgain, setImportingAgain] = useState(false);
+  const source = useSource(planId, ynab);
+  const resumes = source.state.at !== "connect";
+  const [startingOver, setStartingOver] = useChoice(`${planId}/ynab-starting-over`, resumes);
+  const [importingAgain, setImportingAgain] = useChoice(`${planId}/ynab-importing-again`, resumes);
   /** The unfinished import whose data this browser has looked for and doesn't have. */
   const [missing, setMissing] = useState<string | null>(null);
 
