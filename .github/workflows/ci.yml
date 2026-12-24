@@ -25,10 +25,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Lint
-        run: npm run lint
       - name: Type-check
         run: npm run typecheck
+      # After the type-check, which generates the Worker's types: one of the rules needs them.
+      - name: Lint
+        run: npm run lint
       - name: Test
         run: npm test
       - name: Build
