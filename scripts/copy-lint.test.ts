@@ -6,7 +6,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 import { describe, expect, it } from "vitest";
 import { bannedPatterns, bannedWords, vagueLabels } from "../src/client/copy-rules";
 
@@ -25,9 +26,13 @@ type Text = { file: string; line: number; text: string; jsx: boolean };
 /** Attributes whose values are code, not words. */
 const codeAttributes = new Set(["className", "d", "viewBox", "id", "key", "to", "role", "type", "inputMode", "autoComplete", "slot", "placement", "variant", "size", "tone"]);
 
+/** TypeScript, in a process of its own until the text is read. */
+using typescript = new API();
+
 /** Text people read: JSX text, and strings and templates that read as a sentence (they start with a capital, a $ or a quote). */
 function textIn(file: string): Text[] {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  using parsed = typescript.createSourceFile(file, readFileSync(file, "utf8"));
+  const source = parsed.sourceFile;
   const found: Text[] = [];
   const add = (node: ts.Node, text: string, jsx: boolean) =>
     found.push({ file: relative(root, file), line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text, jsx });
@@ -45,7 +50,7 @@ function textIn(file: string): Text[] {
       // Each ${…} stands for a name or an amount.
       add(node, node.head.text + node.templateSpans.map((s) => `X${s.literal.text}`).join(""), false);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   // SQL starts with a capital too, but names columns.
