@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ComponentProps, type FormEvent, useState } from "react";
 import {
   Button as AriaButton,
-  Checkbox,
   Heading,
   Input,
   Label,
@@ -21,12 +20,13 @@ import { repeatOptions } from "../lib/scheduled";
 import { type SharedState, transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { SheetClose, sheetFooter, Surface } from "../ui/Surface";
 import { inputClass, labelClass } from "../ui/fieldStyles";
-import { Check, Cross } from "../ui/icons";
+import { Cross } from "../ui/icons";
 import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
@@ -520,29 +520,9 @@ function TransactionForm({
   );
 }
 
-function TickBox({
-  children,
-  ...props
-}: {
-  isSelected: boolean;
-  isDisabled?: boolean;
-  onChange: (on: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <Checkbox
-      {...props}
-      className="group flex min-h-9 items-center gap-2.5 self-start outline-none data-disabled:opacity-60 max-sm:min-h-11"
-    >
-      <span
-        aria-hidden="true"
-        className="grid size-5 flex-none place-items-center rounded-[6px] border-2 border-ink group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus group-data-selected:bg-ink group-data-selected:text-on-ink"
-      >
-        {props.isSelected && <Check className="size-3.5" />}
-      </span>
-      {children}
-    </Checkbox>
-  );
+/** A tick on a line of its own, as tall as the form's other lines, so it's easy to press. */
+function TickBox(props: ComponentProps<typeof Checkbox>) {
+  return <Checkbox {...props} className="min-h-9 items-center! self-start max-sm:min-h-11" />;
 }
 
 /**

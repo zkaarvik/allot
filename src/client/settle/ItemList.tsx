@@ -9,6 +9,7 @@ import { useToday } from "../lib/thisMonth";
 import { clipped } from "../ui/clipped";
 import { ColumnName, ColumnNames } from "../ui/ColumnName";
 import { cx } from "../ui/cx";
+import { Initial } from "../ui/Initial";
 import { Money } from "../ui/Money";
 import { rowRule } from "../ui/Panel";
 import { underHeader } from "../ui/StickyHeader";
@@ -219,16 +220,7 @@ function Row({
         )}
       </span>
       <span className="flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden="true"
-          title={payer.personName}
-          className={cx(
-            "grid size-6 sm:size-5 flex-none place-items-center rounded-full font-display text-small font-extrabold",
-            mine ? "bg-marigold text-coin-text" : "bg-sage text-ink",
-          )}
-        >
-          {payer.personName.slice(0, 1)}
-        </span>
+        <Initial name={payer.personName} you={mine} />
         {/* Whose account it's in, also for the odd refund: its cost has a minus. */}
         <span className="sr-only">Paid by </span>
         <span {...clipped()} className="truncate tight:sr-only">

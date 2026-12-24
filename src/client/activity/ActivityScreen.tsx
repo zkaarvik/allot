@@ -12,6 +12,7 @@ import { useToday } from "../lib/thisMonth";
 import { hasKeyboard, redoKeys, undoKeys } from "../lib/undoKey";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
+import { Initial } from "../ui/Initial";
 import { Key } from "../ui/Key";
 import { Panel, rowRule } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
@@ -166,13 +167,10 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
           </p>
         </div>
         {!entry.mine && entry.actor && (
-          <span
-            title={entry.actor}
-            className="grid size-6 flex-none place-items-center rounded-full bg-sage font-display text-small font-extrabold text-ink sm:size-5"
-          >
-            <span aria-hidden="true">{entry.actor.slice(0, 1)}</span>
+          <>
+            <Initial name={entry.actor} you={false} />
             <span className="sr-only">by {entry.actor}</span>
-          </span>
+          </>
         )}
         {entry.undone ? (
           <span className="flex-none text-small text-slate">

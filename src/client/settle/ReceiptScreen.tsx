@@ -3,7 +3,6 @@
  * Recently settled: its receipt, to send to the other person, then what it did in each plan.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
 import { usePageTitle } from "../lib/pageTitle";
@@ -12,7 +11,7 @@ import { settlementQuery, settleQuery } from "../lib/settle";
 import { useToday } from "../lib/thisMonth";
 import { Panel } from "../ui/Panel";
 import { headingClass } from "../ui/StickyHeader";
-import { ArrowLeft } from "../ui/icons";
+import { BackLink } from "../ui/BackLink";
 import { CategoryTable } from "./CategoryTable";
 import { PlanLegs } from "./PlanLegs";
 import { receiptOf } from "./receipt";
@@ -23,14 +22,9 @@ export function ReceiptScreen({ planId, settlementId }: { planId: string; settle
   usePageTitle("Receipt");
   return (
     <main className="flex w-full flex-col gap-3">
-      <Link
-        to="/plans/$planId/settle"
-        params={{ planId }}
-        className="inline-flex min-h-11 items-center gap-1 self-start rounded-tab font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8"
-      >
-        <ArrowLeft className="size-4" />
+      <BackLink to="/plans/$planId/settle" planId={planId}>
         Settle up
-      </Link>
+      </BackLink>
       <Settlement planId={planId} settlementId={settlementId} />
     </main>
   );

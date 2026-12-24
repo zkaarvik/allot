@@ -7,25 +7,12 @@ import { lastAccountsLink } from "./lib/lastPlace";
 import { cx } from "./ui/cx";
 import { ActionItem, ActionMenu, ActionSection, ActionSeparator } from "./ui/Menu";
 import { ArrowDown } from "./ui/icons";
+import { Initial } from "./ui/Initial";
 
 export interface Plan {
   id: string;
   name: string;
   personName: string;
-}
-
-function Initial({ plan, current }: { plan: Plan; current: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cx(
-        "grid size-7 flex-none sm:size-5 sm:text-small place-items-center rounded-full font-display font-extrabold",
-        current ? "bg-marigold text-coin-text" : "bg-sage text-ink",
-      )}
-    >
-      {plan.personName.slice(0, 1)}
-    </span>
-  );
 }
 
 /** `children` are more menu items, under the plans. `short` leaves the plan's name to screen readers. */
@@ -70,7 +57,7 @@ export function PlanMenu({
             className,
           )}
         >
-          <Initial plan={current} current />
+          <Initial name={current.personName} you className="size-7 sm:size-5 sm:text-small" />
           <span className={short ? "sr-only" : "truncate"}>{current.name}</span>
           <ArrowDown />
         </AriaButton>
@@ -81,7 +68,7 @@ export function PlanMenu({
           {plans.map((plan) => (
             <ActionItem key={plan.id} textValue={plan.name} href={addressIn(plan.id)}>
               <span className="flex min-w-0 items-center gap-2.5">
-                <Initial plan={plan} current={plan.id === planId} />
+                <Initial name={plan.personName} you={plan.id === planId} className="size-7 sm:size-5 sm:text-small" />
                 <span className="truncate">{plan.name}</span>
               </span>
               {plan.id === planId && <span className="flex-none text-small text-slate">Open now</span>}
