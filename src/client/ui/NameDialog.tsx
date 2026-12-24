@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
-import { inputClass, labelClass } from "../accounts/fields";
 import { errorMessage } from "../lib/errorMessage";
 import { Button } from "./Button";
 import { AppDialog } from "./Dialog";
+import { inputClass, labelClass } from "./fieldStyles";
 
 interface NameDialogProps {
   /** The current name, or one suggested for something new; null when the dialog is closed. */

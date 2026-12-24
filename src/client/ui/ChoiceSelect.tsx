@@ -1,8 +1,8 @@
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue } from "react-aria-components";
 import type { ReactNode } from "react";
-import { inputClass, labelClass, slimInputClass } from "../accounts/fields";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
+import { inputClass, labelClass, slimInputClass } from "./fieldStyles";
 
 export interface Choice {
   id: string;

@@ -6,17 +6,18 @@ import { amountText, cents, formatMoney } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 
-import { AmountField, CategoryPicker, inputClass, labelClass } from "../accounts/fields";
+import { AmountField, CategoryPicker } from "../accounts/fields";
 import { ApiError } from "../lib/api";
 import { type CategoryChange, useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { sharingQuery } from "../lib/sharing";
-import { Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
+import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Popover } from "../ui/Popover";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 
 type Group = MonthView["groups"][number];
 

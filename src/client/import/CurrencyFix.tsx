@@ -5,8 +5,8 @@ import { call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { planApi, planKeys } from "../lib/plan";
 import { meQuery } from "../lib/queries";
-import { Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
+import { Problem } from "../ui/Problem";
 
 export function CurrencyFix({ planId, planName, currency }: { planId: string; planName: string; currency: string }) {
   const queryClient = useQueryClient();

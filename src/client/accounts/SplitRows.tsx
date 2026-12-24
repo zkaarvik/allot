@@ -12,8 +12,9 @@ import type { CategoryGroup } from "../lib/register";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
+import { compactInputClass } from "../ui/fieldStyles";
 import type { Field } from "./EditRow";
-import { CategoryPicker, compactInputClass } from "./fields";
+import { CategoryPicker } from "./fields";
 import type { CategoryLabel, LineDraft, LineLabel, SplitCheck } from "./transactionForm";
 
 /** The branch beside a line: down from the one above, and on to the next unless it's the last. `from` is how far above the line it starts, to close the gap there. */

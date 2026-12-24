@@ -4,7 +4,6 @@ import { parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
 import { cents, formatMoney } from "../../domain/money";
 import { FULL_BPS, usualShareOf } from "../../domain/settlement";
-import { inputClass, labelClass } from "../accounts/fields";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import type { SettleItem, SettleView, SettleWrites } from "../lib/settle";
@@ -12,6 +11,7 @@ import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Money } from "../ui/Money";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 import { otherOf, partOf, type Plan, planOf, shareBps } from "./shares";
 
 type SplitChoice = "half" | "usual" | "other_all" | "custom";

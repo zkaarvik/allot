@@ -5,8 +5,11 @@ import { call } from "../lib/api";
 import { planApi, planKeys } from "../lib/plan";
 import { meQuery } from "../lib/queries";
 import { showToast } from "../lib/toast";
+import { Field } from "../ui/Field";
+import { Problem } from "../ui/Problem";
+import { RowForm } from "../ui/RowForm";
 import { currencyChoices } from "./choices";
-import { ChoiceForm, Field, Problem, RowForm, Rows, Section, SettingRow } from "./forms";
+import { ChoiceForm, Rows, Section, SettingRow } from "./forms";
 
 const settingsQuery = (planId: string) => ({
   queryKey: [...planKeys.all(planId), "settings"] as const,

@@ -10,7 +10,8 @@ import type { CategoryGroup } from "../lib/register";
 import { cx } from "../ui/cx";
 import { rowRule } from "../ui/Panel";
 import { sheetFooter, Surface, SurfaceTitle } from "../ui/Surface";
-import { inputClass, labelClass, Left } from "./fields";
+import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Left } from "./fields";
 
 interface CategorySheetProps {
   isOpen: boolean;

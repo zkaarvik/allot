@@ -6,17 +6,20 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Input, Label, ListBox, ListBoxItem, Select, SelectValue, TextField } from "react-aria-components";
 import { plural } from "../../domain/words";
-import { CategoryPicker, inputClass, labelClass } from "../accounts/fields";
+import { CategoryPicker } from "../accounts/fields";
 import { usePageTitle } from "../lib/pageTitle";
 import { categoriesQuery, type CategoryGroup } from "../lib/register";
 import { matchWords, type Rule, type RuleBody, type RuleMatch, rulesQuery, useRuleWrites } from "../lib/rules";
 import { usePlanPair } from "../lib/sharing";
-import { OpenRow, RowForm, SettingsHeader } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { OpenRow } from "../ui/OpenRow";
+import { RowForm } from "../ui/RowForm";
+import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
 import { Popover } from "../ui/Popover";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 
 export function RulesScreen({ planId }: { planId: string }) {
   usePageTitle("Payee rules");

@@ -2,9 +2,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "../lib/errorMessage";
 import { meQuery } from "../lib/queries";
-import { Problem } from "../settings/forms";
 import { Checkbox } from "../ui/Checkbox";
 import { Panel } from "../ui/Panel";
+import { Problem } from "../ui/Problem";
 import { IMPORT_LIMIT_ABOUT, IMPORT_LIMIT_LABEL, useImportLimit } from "./importLimit";
 
 export function ImportLimitSetting({ planId }: { planId: string }) {

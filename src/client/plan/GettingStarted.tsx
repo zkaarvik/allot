@@ -3,18 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { AddAccountDialog } from "../accounts/AddAccountDialog";
-import { inputClass } from "../accounts/fields";
 import { LinkBankDialog } from "../accounts/LinkBankDialog";
 import { providersQuery } from "../lib/connections";
 import { errorMessage } from "../lib/errorMessage";
 import { useCategoryWrites } from "../lib/manage";
 import { accountsQuery } from "../lib/plan";
-import { Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Panel } from "../ui/Panel";
+import { inputClass } from "../ui/fieldStyles";
 import { chosenGroups, STARTER_GROUPS } from "./starterCategories";
 
 interface GettingStartedProps {

@@ -4,8 +4,9 @@ import { api, call } from "./lib/api";
 import { errorMessage } from "./lib/errorMessage";
 import { usePageTitle } from "./lib/pageTitle";
 import { devUsersQuery } from "./lib/queries";
-import { Field, Problem } from "./settings/forms";
 import { Button } from "./ui/Button";
+import { Field } from "./ui/Field";
+import { Problem } from "./ui/Problem";
 
 /** Local development only: there's no Cloudflare Access locally, so choose which user to be. */
 export function DevPicker() {

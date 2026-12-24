@@ -1,9 +1,9 @@
 /** The YNAB access token, with where to get one and whether to remember it. Importing and updating both use it. */
 import type { FormEvent } from "react";
 import { Input, Label, TextField } from "react-aria-components";
-import { inputClass, labelClass } from "../accounts/fields";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 import type { YnabToken } from "./useYnabToken";
 
 interface Props {

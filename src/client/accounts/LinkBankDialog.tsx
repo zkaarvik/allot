@@ -28,7 +28,8 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
-import { compactInputClass, DateField, inputClass, labelClass } from "./fields";
+import { compactInputClass, inputClass, labelClass } from "../ui/fieldStyles";
+import { DateField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
 /** What a bank account feeds: nothing, a new account, or an existing one by ID. */

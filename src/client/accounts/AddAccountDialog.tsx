@@ -11,7 +11,8 @@ import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { AppDialog } from "../ui/Dialog";
-import { AmountField, DateField, inputClass, labelClass } from "./fields";
+import { inputClass, labelClass } from "../ui/fieldStyles";
+import { AmountField, DateField } from "./fields";
 import { accountKindOptions, type KindOption, KindSelect } from "./KindSelect";
 
 /** Adds an account with its balance today, or on the date it starts from. */

@@ -16,7 +16,8 @@ import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { MultiPicker } from "../ui/MultiPicker";
-import { DateField, inputClass, labelClass } from "./fields";
+import { inputClass, labelClass } from "../ui/fieldStyles";
+import { DateField } from "./fields";
 import { useWide } from "./rows";
 
 /** How long after the last letter the search runs. */

@@ -1,8 +1,8 @@
 import { Button as AriaButton, Dialog, DialogTrigger } from "react-aria-components";
-import { inputClass, labelClass, slimInputClass } from "../accounts/fields";
 import { Checkbox } from "./Checkbox";
 import { Popover } from "./Popover";
 import { cx } from "./cx";
+import { inputClass, labelClass, slimInputClass } from "./fieldStyles";
 
 interface MultiPickerProps {
   label: string;

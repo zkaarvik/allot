@@ -3,8 +3,8 @@ import { type FormEvent, useState } from "react";
 import { SEARCH_MAX } from "../../domain/registerSearch";
 import { usePageTitle } from "../lib/pageTitle";
 import { cx } from "../ui/cx";
+import { inputClass } from "../ui/fieldStyles";
 import { AccountNav } from "./AccountNav";
-import { inputClass } from "./fields";
 
 /** The phone's home screen (product plan §9): a search of every account, then the accounts with their counts to approve. */
 export function PhoneAccounts({ planId }: { planId: string }) {

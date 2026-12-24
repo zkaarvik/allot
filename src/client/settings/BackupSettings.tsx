@@ -8,7 +8,8 @@ import { errorMessage } from "../lib/errorMessage";
 import { usePlanSettings } from "../lib/planSettings";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
-import { Problem, Rows, Section, SettingRow } from "./forms";
+import { Problem } from "../ui/Problem";
+import { Rows, Section, SettingRow } from "./forms";
 
 export function BackupSettings() {
   const backups = useQuery(backupsQuery);

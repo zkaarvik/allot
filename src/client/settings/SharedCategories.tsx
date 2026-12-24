@@ -7,7 +7,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { likelyShared, plainCategoryName } from "../../domain/categoryMatch";
-import { labelClass } from "../accounts/fields";
 import { api, call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { planKeys } from "../lib/plan";
@@ -17,10 +16,15 @@ import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
+import { Field } from "../ui/Field";
+import { OpenRow } from "../ui/OpenRow";
+import { Problem } from "../ui/Problem";
+import { RowForm } from "../ui/RowForm";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
+import { labelClass } from "../ui/fieldStyles";
 import { changes, type Mappings, ownIn, savedMappings, settleTarget, suggest } from "./categoryMappings";
-import { Field, OpenRow, Part, Problem, RowForm, Rows } from "./forms";
+import { Part, Rows } from "./forms";
 
 const NONE = "none";
 const ABOUT = "Choose which of this plan's categories count in each shared category, and which one gets the money when you settle up.";

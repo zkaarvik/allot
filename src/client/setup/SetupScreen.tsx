@@ -9,11 +9,12 @@ import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { meQuery, type SetupView, setupQuery } from "../lib/queries";
 import { countryChoices, currencyChoices, timeZoneChoices } from "../settings/choices";
-import { Field, Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
+import { Field } from "../ui/Field";
 import { Logo } from "../ui/Logo";
 import { Panel } from "../ui/Panel";
+import { Problem } from "../ui/Problem";
 import { browserTimeZone, countryOf, currencyIn } from "./defaults";
 
 /** `onMade` gets the plan to open, before the home page finds the person in Allot. */

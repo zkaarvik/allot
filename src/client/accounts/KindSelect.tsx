@@ -1,7 +1,7 @@
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
 import { cx } from "../ui/cx";
-import { inputClass, labelClass } from "./fields";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 import { Popover } from "../ui/Popover";
 
 export interface KindOption {

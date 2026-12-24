@@ -4,7 +4,7 @@ import { useContext, useRef, useState } from "react";
 import { ComboBox, ComboBoxStateContext, Input, Label, ListBox, ListBoxItem } from "react-aria-components";
 import { matchPayees, payeeCategoryQuery, payeeNamed, type PayeeOption, payeesQuery } from "../lib/payees";
 import { cx } from "../ui/cx";
-import { compactInputClass, inputClass, itemClass, labelClass, popoverClass } from "./fields";
+import { compactInputClass, inputClass, itemClass, labelClass, popoverClass } from "../ui/fieldStyles";
 import { Popover } from "../ui/Popover";
 
 interface PayeeFieldProps {

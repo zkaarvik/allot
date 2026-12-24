@@ -38,7 +38,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
-import { inputClass, labelClass } from "./fields";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 
 type Chosen =
   | { kind: "csv"; name: string; rows: string[][] }
