@@ -2,7 +2,7 @@ import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue 
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
-import { inputClass, labelClass, slimInputClass } from "./fieldStyles";
+import { inputClass, itemClass, labelClass, slimInputClass } from "./fieldStyles";
 
 export interface Choice {
   id: string;
@@ -67,11 +67,7 @@ export function ChoiceSelect({
       >
         <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
           {(choice) => (
-            <ListBoxItem
-              id={choice.id}
-              textValue={choice.name}
-              className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-            >
+            <ListBoxItem id={choice.id} textValue={choice.name} className={itemClass}>
               {choice.name}
             </ListBoxItem>
           )}

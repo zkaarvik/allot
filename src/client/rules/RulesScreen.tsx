@@ -28,7 +28,7 @@ import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
 import { Popover } from "../ui/Popover";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 
 export function RulesScreen({ planId }: { planId: string }) {
   usePageTitle("Payee rules");
@@ -284,11 +284,7 @@ function RuleForm({
           >
             <ListBox items={matchOptions} className="outline-none">
               {(o) => (
-                <ListBoxItem
-                  id={o.id}
-                  textValue={o.name}
-                  className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-                >
+                <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
                   {o.name}
                 </ListBoxItem>
               )}

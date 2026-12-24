@@ -48,7 +48,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 
 type Chosen =
   | { kind: "csv"; name: string; rows: string[][] }
@@ -697,11 +697,7 @@ function Choice({
       >
         <ListBox items={options} className="max-h-[300px] overflow-y-auto outline-none">
           {(o) => (
-            <ListBoxItem
-              id={o.id}
-              textValue={o.name}
-              className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-            >
+            <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
               {o.name}
             </ListBoxItem>
           )}

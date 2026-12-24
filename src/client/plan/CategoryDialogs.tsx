@@ -26,7 +26,7 @@ import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Popover } from "../ui/Popover";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 
 type Group = MonthView["groups"][number];
 
@@ -131,11 +131,7 @@ function EditCategoryForm({
           >
             <ListBox items={ownGroups} className="max-h-[300px] overflow-y-auto outline-none">
               {(g) => (
-                <ListBoxItem
-                  id={g.id}
-                  textValue={g.name}
-                  className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-                >
+                <ListBoxItem id={g.id} textValue={g.name} className={itemClass}>
                   {g.name}
                 </ListBoxItem>
               )}

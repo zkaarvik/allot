@@ -28,7 +28,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
-import { compactInputClass, inputClass, labelClass } from "../ui/fieldStyles";
+import { compactInputClass, inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 import { DateField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
@@ -463,11 +463,7 @@ export function FeedSelect({
       >
         <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
           {(o) => (
-            <ListBoxItem
-              id={o.id}
-              textValue={o.name}
-              className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-            >
+            <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
               {o.name}
             </ListBoxItem>
           )}

@@ -75,7 +75,7 @@ export function MoveMoney({ request, categories, waiting, onMove, children }: Mo
       <Popover
         placement="bottom end"
         offset={6}
-        className="w-[min(340px,calc(100vw-24px))] rounded-panel bg-chalk p-4 text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]"
+        className="w-[min(340px,calc(100vw-24px))] rounded-panel bg-chalk p-3 text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]"
       >
         <Dialog className="outline-none">{({ close }) => form(close)}</Dialog>
       </Popover>
@@ -123,7 +123,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
   const listLabel = request.direction === "from" ? "To" : "From";
 
   return (
-    <form onSubmit={(e: FormEvent) => e.preventDefault()} className="flex flex-col gap-3">
+    <form onSubmit={(e: FormEvent) => e.preventDefault()} className="flex flex-col gap-3 sm:gap-2">
       <SurfaceTitle>{title(request)}</SurfaceTitle>
       <TextField value={text} onChange={setText} isInvalid={problem !== null} className="flex flex-col gap-1">
         <Label className="text-small font-semibold text-slate">Amount</Label>
@@ -133,7 +133,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
           inputMode="decimal"
           autoComplete="off"
           onFocus={(e) => e.currentTarget.select()}
-          className="tabular h-11 rounded-control border-2 border-transparent bg-raised px-3 text-right font-display text-title font-bold outline-none focus:border-ink data-invalid:border-brick"
+          className="tabular h-11 sm:h-9 rounded-control border-2 border-transparent bg-raised px-3 text-right font-display text-title font-bold outline-none focus:border-ink data-invalid:border-brick"
         />
         {problem && <p className="text-small text-negative">{problem}</p>}
       </TextField>
@@ -153,7 +153,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
               id={option.id}
               textValue={potName(option.pot)}
               className={cx(
-                "flex min-h-12 sm:min-h-10 cursor-default items-center justify-between gap-3 rounded-tab px-2 outline-none",
+                "flex min-h-12 sm:min-h-8 cursor-default items-center justify-between gap-3 rounded-tab px-2 outline-none",
                 "data-hovered:bg-raised data-focused:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus",
                 option.pot.kind === "waiting" && "font-semibold",
               )}

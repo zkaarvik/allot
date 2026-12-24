@@ -1,7 +1,7 @@
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
 import { cx } from "../ui/cx";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 import { Popover } from "../ui/Popover";
 
 export interface KindOption {
@@ -78,11 +78,7 @@ export function KindSelect({
         {/* A flat list: React Aria's ListBoxSection crashes React 19.3's development render logging. */}
         <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
           {(k) => (
-            <ListBoxItem
-              id={k.id}
-              textValue={k.name}
-              className="flex min-h-10 cursor-default items-center justify-between gap-3 rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
-            >
+            <ListBoxItem id={k.id} textValue={k.name} className={cx(itemClass, "justify-between gap-3")}>
               {k.name}
               {!k.budget && <span className="flex-none text-small font-normal text-slate">Tracking</span>}
             </ListBoxItem>
