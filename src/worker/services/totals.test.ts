@@ -116,7 +116,8 @@ describe("stored account balances", () => {
     const counting = new Proxy(env.DB, {
       get(target, key) {
         if (key === "batch") return async (list: D1PreparedStatement[]) => { const all = await target.batch(list); for (const r of all) read += r.meta.rows_read; return all; };
-        return Reflect.get(target, key).bind(target);
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     });
     const counted = drizzle(counting, { schema: s });
