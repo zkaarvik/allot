@@ -115,7 +115,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 
 | Command | What it does |
 | --- | --- |
-| `npm run lint` | Generates the Worker's types, which some rules need, then lints everything (about 20 seconds). For a quick check, `npx eslint <files>`. |
+| `npm run lint` | Generates the Worker's types, which some rules need, then lints everything with oxlint (about 2 seconds). The rules are in `.oxlintrc.json`. |
 | `npm run typecheck` | Generates the Worker's types from `cloudflare.config.ts`, then type-checks everything. |
 | `npm test` | Runs the unit tests in Node, the component tests in Chrome, and the API tests in workerd with a local D1. |
 | `npm run build` | Builds the front end and the Worker into `.cloudflare/output`. |

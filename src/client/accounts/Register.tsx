@@ -380,6 +380,8 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
   }, [register.isPending, empty, filtered]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData } = register;
+  // The rule warns that React Compiler would skip this component, but the app doesn't use the compiler.
+  // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useWindowVirtualizer({
     count: rows.length + (hasNextPage ? 1 : 0),
     estimateSize: (index) => {
