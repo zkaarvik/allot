@@ -268,8 +268,12 @@ export const transactions = sqliteTable(
     index("transactions_to_approve")
       .on(t.planId, t.date, t.id)
       .where(sql`${t.needsReview} = 1 AND ${t.deletedAt} IS NULL`),
-    /** A payee's history, for the category suggested while approving. */
-    index("transactions_payee_date").on(t.payeeId, t.date),
+    /**
+     * A payee's history, for the category suggested while approving, and whether it has any, for the payees
+     * suggested while typing. `deleted_at` is a column of it, not a condition on it: deleting a payee looks here
+     * for transactions that still point at it, and SQLite can't use a partial index for that.
+     */
+    index("transactions_payee_date").on(t.payeeId, t.deletedAt, t.date),
     index("transactions_vanished")
       .on(t.planId, t.accountId)
       .where(sql`${t.vanishedAt} IS NOT NULL`),

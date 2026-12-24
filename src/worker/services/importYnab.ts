@@ -25,6 +25,7 @@ import { currencyName } from "../../domain/currency";
 import { IMPORT_LIMITS, NOTES_MAX } from "../../domain/limits";
 import { monthOf } from "../../domain/months";
 import { BATCH_SIZES, type ExpectedCounts, IMPORT_ROWS_PER_DAY } from "../../domain/ynab/batches";
+import { among, checked } from "../chunks";
 import { nextUtcDay } from "../dailyLimit";
 import type { Db } from "../env";
 import { conflict, invalid } from "./errors";
@@ -777,7 +778,7 @@ export async function references(db: Db, planId: string, ids: { accountIds?: str
     const rows = await db
       .select({ id: table.id })
       .from(table)
-      .where(and(eq(table.planId, planId), sql`${table.id} IN (SELECT value FROM json_each(${JSON.stringify([...new Set(wanted)])}))`));
+      .where(and(checked(table.planId, planId), among(table.id, [...new Set(wanted)])));
     for (const r of rows) set.add(r.id);
     return set;
   };
