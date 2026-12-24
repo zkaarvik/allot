@@ -1,5 +1,6 @@
 import { Button as AriaButton, ToggleButton, type ToggleButtonProps } from "react-aria-components";
 import { cx } from "./cx";
+import { Check } from "./icons";
 
 const chip =
   "inline-flex min-h-[34px] cursor-default items-center rounded-control px-3 text-[0.875rem] transition-colors";
@@ -52,25 +53,10 @@ export function SharedToggle({ surface = "panel", className, ...props }: SharedT
     >
       {({ isSelected }) => (
         <>
-          {isSelected && <Tick />}
+          {isSelected && <Check className="-ml-0.5 size-3.5 flex-none" />}
           Shared
         </>
       )}
     </ToggleButton>
-  );
-}
-
-function Tick() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="-ml-0.5 size-3.5 flex-none">
-      <path
-        d="M3 8.5 6.5 12 13 4.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

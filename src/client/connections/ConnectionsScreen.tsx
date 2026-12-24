@@ -29,6 +29,7 @@ import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Panel } from "../ui/Panel";
+import { ArrowDown } from "../ui/icons";
 
 const PROVIDER_LABEL: Record<string, string> = {
   plaid: "Through Plaid",
@@ -174,20 +175,7 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
             className="flex min-h-11 cursor-default items-center gap-1.5 rounded-tab text-small font-semibold text-slate outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-9"
           >
             {plural(unused.length, "account", "accounts")} not used
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              className={cx("size-4 transition-transform", showUnused && "rotate-180")}
-            >
-              <path
-                d="M4 6l4 4 4-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <ArrowDown className={cx("size-4 transition-transform", showUnused && "rotate-180")} />
           </button>
           {showUnused && <ul aria-label={`${link.institutionName} accounts not used`}>{unused.map(row)}</ul>}
         </div>

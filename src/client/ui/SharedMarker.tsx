@@ -2,6 +2,7 @@ import { ToggleButton } from "react-aria-components";
 import { useReadOnly } from "../lib/connection";
 import type { SharedState } from "../lib/sharing";
 import { cx } from "./cx";
+import { Check } from "./icons";
 
 const base =
   "inline-flex flex-none cursor-default items-center gap-1 rounded-control text-small whitespace-nowrap transition-colors";
@@ -35,7 +36,7 @@ export function SharedMarker({
         }
         className={cx(base, size, state === "on_tab" ? "border-[1.5px] border-wheat text-ink" : "px-0! text-slate")}
       >
-        {state === "settled" && <Tick />}
+        {state === "settled" && <Check className="size-3 flex-none" />}
         {LABELS[state]}
       </span>
     );
@@ -63,20 +64,5 @@ export function SharedMarker({
     >
       {shared ? LABELS.to_share : "Share"}
     </ToggleButton>
-  );
-}
-
-function Tick() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 flex-none">
-      <path
-        d="M3 8.5 6.5 12 13 4.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

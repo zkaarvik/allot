@@ -4,7 +4,7 @@
  */
 import { type ReactNode, useEffect, useState } from "react";
 import { cx } from "../ui/cx";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/icons";
 import { clock } from "./words";
 
 export interface Stage {

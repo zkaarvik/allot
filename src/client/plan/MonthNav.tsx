@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { addMonths, type Month, monthLabel, monthName } from "../../domain/months";
 import { useThisMonth } from "../lib/thisMonth";
+import { ArrowLeft, ArrowRight } from "../ui/icons";
 
 /**
  * The month's name between the ways to the months beside it. The name has the same room whatever it is, so the arrows
@@ -20,7 +21,7 @@ export function MonthNav({ planId, month }: { planId: string; month: Month }) {
           aria-label={monthLabel(addMonths(month, -1))}
           className={step}
         >
-          <Chevron direction="left" />
+          <ArrowLeft />
         </Link>
         {/* As wide as "September 2026" on a wider screen, in smaller type where the plan is narrow. */}
         <h1 className="min-w-0 flex-1 text-center font-display text-[1.25rem] leading-none font-bold whitespace-nowrap max-[350px]:text-[0.875rem] sm:w-[150px] sm:flex-none sm:text-hero sm:@max-[440px]/plan:w-[118px] sm:@max-[440px]/plan:text-[1rem]">
@@ -32,7 +33,7 @@ export function MonthNav({ planId, month }: { planId: string; month: Month }) {
           aria-label={monthLabel(addMonths(month, 1))}
           className={step}
         >
-          <Chevron direction="right" />
+          <ArrowRight />
         </Link>
       </div>
       {month !== today && (
@@ -45,20 +46,5 @@ export function MonthNav({ planId, month }: { planId: string; month: Month }) {
         </Link>
       )}
     </div>
-  );
-}
-
-function Chevron({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-      <path
-        d={direction === "left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

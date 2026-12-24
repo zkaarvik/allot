@@ -18,7 +18,7 @@ import { useToday } from "../lib/thisMonth";
 import { Button, buttonLinkClass } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/icons";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { ImportSteps } from "./ImportSteps";

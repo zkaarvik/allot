@@ -17,6 +17,7 @@ import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { MultiPicker } from "../ui/MultiPicker";
 import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Cross } from "../ui/icons";
 import { DateField } from "./fields";
 import { useWide } from "./rows";
 
@@ -153,9 +154,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (search: stri
         aria-label="Empty the search"
         className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-          <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <Cross className="size-4" />
       </AriaButton>
     </SearchField>
   );

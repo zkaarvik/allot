@@ -3,7 +3,6 @@
  * row that's changed in place. They use the row's own columns, and a branch drawn down from the word "Split"
  * joins each one to the transaction it's part of.
  */
-import type { ReactNode } from "react";
 import { Button as AriaButton, Input, TextField } from "react-aria-components";
 import { amountText, cents, formatMoney } from "../../domain/money";
 import { fieldsStyle } from "../lib/columnWidths";
@@ -13,6 +12,7 @@ import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { compactInputClass } from "../ui/fieldStyles";
+import { Cross } from "../ui/icons";
 import type { Field } from "./EditRow";
 import { CategoryPicker } from "./fields";
 import type { CategoryLabel, LineDraft, LineLabel, SplitCheck } from "./transactionForm";
@@ -158,20 +158,12 @@ export function SplitFields({ lines, groups, grid, showAccount, focus, onChange 
               onPress={() => onChange(lines.filter((l) => l.key !== line.key))}
               className="mt-1.5 grid size-8 place-items-center justify-self-end rounded-tab text-slate outline-none data-disabled:opacity-40 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised"
             >
-              <RemoveIcon />
+              <Cross className="size-4" />
             </AriaButton>
           </div>
         );
       })}
     </div>
-  );
-}
-
-export function RemoveIcon(): ReactNode {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }
 

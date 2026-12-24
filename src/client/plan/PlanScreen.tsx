@@ -35,6 +35,7 @@ import { Panel, rowRule } from "../ui/Panel";
 import { Slot, SlotLoading } from "../ui/Slot";
 import { Surface } from "../ui/Surface";
 import { useScrolledPast } from "../ui/useScrolledPast";
+import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
@@ -686,20 +687,7 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
               onPress={() => setShowRest((v) => !v)}
               className="w-10 flex-none px-0! text-slate"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                className={cx("size-4 transition-transform", showRest && "rotate-180")}
-              >
-                <path
-                  d="M4 6l4 4 4-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <ArrowDown className={cx("size-4 transition-transform", showRest && "rotate-180")} />
             </Button>
           )}
         </div>

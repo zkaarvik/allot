@@ -21,21 +21,7 @@ import { CategoryField } from "./CategorySheet";
 import { useWide } from "./rows";
 import { Money } from "../ui/Money";
 import { Popover } from "../ui/Popover";
-
-function Chevron() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-      <path
-        d="M4 6l4 4 4-4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { ArrowDown } from "../ui/icons";
 
 interface CategoryPickerProps {
   groups: CategoryGroup[];
@@ -128,7 +114,7 @@ export function TypedPicker({
             compact ? "w-8" : "w-10",
           )}
         >
-          <Chevron />
+          <ArrowDown />
         </AriaButton>
       </div>
       {/* Wider than the field in a register row, where a name, its group and an amount wouldn't fit. */}

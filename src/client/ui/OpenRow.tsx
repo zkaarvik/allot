@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
 import { rowRule } from "./Panel";
+import { ArrowRight } from "./icons";
 
 /**
  * A row that opens in place, as a register's row does: `display` is what it shows closed, and `edit` the form
@@ -58,16 +59,7 @@ export function OpenRow({
             >
               <span className={cx("min-w-0 flex-1", className)}>{display}</span>
               {cue === null ? (
-                <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none text-slate">
-                  <path
-                    d="M6 3l5 5-5 5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <ArrowRight className="size-4 flex-none text-slate" />
               ) : (
                 <span className="w-14 flex-none text-right text-small font-semibold text-slate group-hover/row:text-ink">
                   {cue}

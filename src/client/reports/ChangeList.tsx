@@ -8,6 +8,7 @@ import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/
 import { type Month, monthLabel } from "../../domain/months";
 import type { Change } from "../lib/whatChanged";
 import { cx } from "../ui/cx";
+import { RowArrow } from "../ui/icons";
 import { compactMoney } from "./charts";
 
 const MORE = "var(--color-marigold)";
@@ -94,20 +95,7 @@ export function ChangeList({
                   "-mx-2.5 w-[calc(100%+1.25rem)] cursor-default gap-y-1.5 rounded-tab px-2.5 py-2 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:py-0",
                 )}
               >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 12 12"
-                  className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")}
-                >
-                  <path
-                    d="M4.5 2.5 8 6l-3.5 3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <RowArrow className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")} />
                 <span className="min-w-0 sm:py-1.5">
                   <span className="block truncate font-semibold">{nameOf(c.categoryId)}</span>{" "}
                   <span className="tabular block text-small text-slate">

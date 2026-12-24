@@ -5,6 +5,7 @@
 import { type ReactNode, useId } from "react";
 import { cents, type CurrencyCode, formatMoney } from "../../domain/money";
 import { cx } from "../ui/cx";
+import { RowArrow } from "../ui/icons";
 
 export interface RankedRow {
   id: string;
@@ -52,20 +53,7 @@ export function RankedList({
               onClick={() => onPress(row.id)}
               className="-mx-2.5 grid min-h-11 w-[calc(100%+1.25rem)] cursor-default grid-cols-[0.75rem_minmax(0,1fr)_auto_3.25rem] items-center gap-x-2 gap-y-1 rounded-tab px-2.5 py-1.5 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:grid-cols-[0.75rem_minmax(0,15rem)_minmax(0,1fr)_7rem_3.25rem]"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 12 12"
-                className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")}
-              >
-                <path
-                  d="M4.5 2.5 8 6l-3.5 3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <RowArrow className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")} />
               <span className="flex min-w-0 items-baseline gap-2">
                 <span className={cx("truncate", isOpen && "font-semibold")}>{row.name}</span>
                 {row.note && <span className="hidden flex-none text-small text-slate sm:inline">{row.note}</span>}

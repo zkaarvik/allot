@@ -19,6 +19,7 @@ import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
+import { Check, Cross } from "../ui/icons";
 import { MoveMoney, type Pot } from "./MoveMoney";
 import { OwedLink } from "./OwedLink";
 import { quickAssignOptions } from "./quickAssign";
@@ -133,16 +134,7 @@ export function CategoryDetails({
                     <span className="min-w-0 flex-1">{option.label}</span>
                     {current && (
                       <span title="Current" className="flex-none text-slate">
-                        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5">
-                          <path
-                            d="M3 8.5 6.5 12 13 4.5"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
+                        <Check className="size-3.5" />
                         <span className="sr-only">Current</span>
                       </span>
                     )}
@@ -225,9 +217,7 @@ function Heading({
         onPress={onClose}
         className="grid size-7 flex-none place-items-center rounded-tab outline-none max-sm:-mr-2.5 max-sm:size-11 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-          <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <Cross className="size-4" />
       </AriaButton>
     </div>
   );

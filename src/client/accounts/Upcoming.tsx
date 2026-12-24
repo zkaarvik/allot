@@ -14,6 +14,7 @@ import { ActionItem, ActionMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
+import { ArrowRight } from "../ui/icons";
 import type { OpenTransaction } from "./Register";
 import { draftFromScheduled } from "./transactionForm";
 
@@ -81,20 +82,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
           onPress={toggle}
           className="flex min-h-10 sm:min-h-8 w-full cursor-default items-center gap-2 rounded-tab text-left outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            className={cx("size-4 flex-none transition-transform", open && "rotate-90")}
-          >
-            <path
-              d="M6 3l5 5-5 5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <ArrowRight className={cx("size-4 flex-none transition-transform", open && "rotate-90")} />
           <span className="flex-none font-display text-subtitle font-bold">{items.length} upcoming</span>
           {!open && (
             <span {...clipped()} className="min-w-0 truncate text-slate">

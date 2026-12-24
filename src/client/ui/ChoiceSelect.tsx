@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
 import { compactInputClass, inputClass, itemClass, labelClass, popoverClass, slimInputClass } from "./fieldStyles";
+import { ArrowDown } from "./icons";
 
 export interface Choice {
   id: string;
@@ -63,16 +64,7 @@ export function ChoiceSelect({
         <SelectValue className="truncate data-placeholder:text-slate">
           {({ isPlaceholder, selectedText }) => (isPlaceholder ? placeholder : selectedText)}
         </SelectValue>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("flex-none", slim ? "size-3.5" : "size-4")}>
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ArrowDown className={cx("flex-none", slim ? "size-3.5" : "size-4")} />
       </AriaButton>
       {description && <p className="text-small text-slate">{description}</p>}
       <Popover offset={4} className={cx(popoverClass, "min-w-[260px]!")}>

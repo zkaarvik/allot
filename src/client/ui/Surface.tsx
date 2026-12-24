@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button as AriaButton, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { cx } from "./cx";
+import { Cross } from "./icons";
 
 interface SurfaceProps {
   /** Left out inside a DialogTrigger, which opens and closes it. */
@@ -74,9 +75,7 @@ export function SheetClose() {
       aria-label="Close"
       className="-mr-2.5 grid size-11 flex-none place-items-center rounded-full text-slate outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-pressed:bg-nav sm:hidden"
     >
-      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-        <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
+      <Cross className="size-4" />
     </AriaButton>
   );
 }

@@ -24,6 +24,7 @@ import { CountBadge } from "./ui/CountBadge";
 import { Logo } from "./ui/Logo";
 import { ActionItem } from "./ui/Menu";
 import { SectionIcon, type SectionIconName } from "./ui/SectionIcon";
+import { ArrowLeft } from "./ui/icons";
 
 /** What the left of a phone's header has: the month on the plan, the way back from an account or a page of Settings, or the open section's name. */
 export type PhonePlace = { month: Month } | { back: "accounts" | "settings" } | { name: string };
@@ -43,16 +44,7 @@ export function PhoneHeader({ planId, plans, place }: { planId: string; plans: P
           params={{ planId }}
           className="-ml-1.5 flex min-h-11 items-center gap-1 rounded-tab pr-3 pl-1 text-[1.0625rem] font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus active:bg-nav"
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5">
-            <path
-              d="M10 3 5 8l5 5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <ArrowLeft className="size-5" />
           {place.back === "accounts" ? "Accounts" : "Settings"}
         </Link>
       ) : (

@@ -11,6 +11,7 @@ import { cx } from "../ui/cx";
 import { rowRule } from "../ui/Panel";
 import { sheetFooter, Surface, SurfaceTitle } from "../ui/Surface";
 import { inputClass, labelClass } from "../ui/fieldStyles";
+import { ArrowDown } from "../ui/icons";
 import { Left } from "./fields";
 
 interface CategorySheetProps {
@@ -149,16 +150,7 @@ export function CategoryField({
         <span id={`${id}-value`} className={cx("truncate", !name && "text-slate")}>
           {name ?? "Choose a category"}
         </span>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ArrowDown />
       </AriaButton>
       <CategorySheet
         isOpen={open}

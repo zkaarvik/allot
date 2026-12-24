@@ -26,10 +26,11 @@ import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { SheetClose, sheetFooter, Surface } from "../ui/Surface";
 import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Check, Cross } from "../ui/icons";
 import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
-import { RemoveIcon, SplitNote } from "./SplitRows";
+import { SplitNote } from "./SplitRows";
 import { useSaveDraft } from "./useSaveDraft";
 import {
   blankLine,
@@ -537,18 +538,7 @@ function TickBox({
         aria-hidden="true"
         className="grid size-5 flex-none place-items-center rounded-[6px] border-2 border-ink group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus group-data-selected:bg-ink group-data-selected:text-on-ink"
       >
-        {props.isSelected && (
-          <svg viewBox="0 0 16 16" className="size-3.5">
-            <path
-              d="M3 8.5 6.5 12 13 4.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
+        {props.isSelected && <Check className="size-3.5" />}
       </span>
       {children}
     </Checkbox>
@@ -670,7 +660,7 @@ function SplitLines({ draft, groups, check, onChange, onStop }: SplitLinesProps)
             onPress={() => onChange(lines.filter((l) => l.key !== line.key))}
             className="grid size-10 place-items-center rounded-tab text-slate outline-none data-disabled:opacity-40 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised"
           >
-            <RemoveIcon />
+            <Cross />
           </AriaButton>
         </div>
       ))}

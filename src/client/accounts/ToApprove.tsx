@@ -43,6 +43,7 @@ import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { SwipeRow } from "../ui/SwipeRow";
+import { Check } from "../ui/icons";
 import { CategorySheet } from "./CategorySheet";
 import { SplitRows } from "./SplitRows";
 import { EditRow, type Field } from "./EditRow";
@@ -418,7 +419,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                   onPress={() => approveOne(t)}
                   aria-label={`Approve ${labels.payee}, ${date}`}
                 >
-                  {wide ? "Approve" : <TickIcon />}
+                  {wide ? "Approve" : <Check className="size-5" />}
                 </Button>
               );
               const same = t.suggestedSame;
@@ -681,22 +682,6 @@ function ApproveRow({
         <SplitRows lines={labels.lines} payee={labels.payee} grid={grid} showAccount={showAccount} onEdit={onEdit} />
       )}
     </div>
-  );
-}
-
-/** The signs on a phone's row buttons, which are named for screen readers. */
-function TickIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5">
-      <path
-        d="M3 8.5l3.5 3.5L13 4.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 

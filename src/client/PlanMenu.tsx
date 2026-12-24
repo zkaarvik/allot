@@ -6,6 +6,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { lastAccountsLink } from "./lib/lastPlace";
 import { cx } from "./ui/cx";
 import { ActionItem, ActionMenu, ActionSection, ActionSeparator } from "./ui/Menu";
+import { ArrowDown } from "./ui/icons";
 
 export interface Plan {
   id: string;
@@ -71,16 +72,7 @@ export function PlanMenu({
         >
           <Initial plan={current} current />
           <span className={short ? "sr-only" : "truncate"}>{current.name}</span>
-          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-            <path
-              d="M4 6l4 4 4-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <ArrowDown />
         </AriaButton>
       }
     >

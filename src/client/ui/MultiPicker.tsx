@@ -3,6 +3,7 @@ import { Checkbox } from "./Checkbox";
 import { Popover } from "./Popover";
 import { cx } from "./cx";
 import { inputClass, labelClass, slimInputClass } from "./fieldStyles";
+import { ArrowDown } from "./icons";
 
 interface MultiPickerProps {
   label: string;
@@ -45,16 +46,7 @@ export function MultiPicker({ label, all, options, value, onChange, slim, classN
           <span id={`${label}-value`} className="truncate">
             {summary}
           </span>
-          <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("flex-none", slim ? "size-3.5" : "size-4")}>
-            <path
-              d="M4 6l4 4 4-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <ArrowDown className={cx("flex-none", slim ? "size-3.5" : "size-4")} />
         </AriaButton>
         <Popover offset={4} className="w-[300px] rounded-control bg-chalk p-2 text-ink shadow-pop outline-none">
           <Dialog aria-label={label} className="outline-none">

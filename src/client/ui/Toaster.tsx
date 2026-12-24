@@ -1,6 +1,7 @@
 import { dismissToast, holdToast, undoToast, useSaving, useToast } from "../lib/toast";
 import { Button } from "./Button";
 import { cx } from "./cx";
+import { Cross } from "./icons";
 
 /**
  * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. While a dialog fills a phone's screen
@@ -51,9 +52,7 @@ export function Toaster() {
             onPress={dismissToast}
             className="text-current! data-hovered:bg-on-night/15"
           >
-            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <Cross className="size-4" />
           </Button>
         </div>
       )}

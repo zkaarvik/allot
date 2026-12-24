@@ -1,6 +1,6 @@
 /** Where someone is in an import from YNAB. */
 import { cx } from "../ui/cx";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/icons";
 
 const STEPS = ["Connect", "Choose", "Read", "Review", "Import"] as const;
 export type ImportStep = (typeof STEPS)[number];

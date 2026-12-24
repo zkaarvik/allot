@@ -9,6 +9,7 @@ import { cx } from "../ui/cx";
 import { LinkMark } from "../ui/LinkMark";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
+import { ArrowRight } from "../ui/icons";
 
 interface AccountGroupProps {
   /** The kind of accounts, which the heading adds "accounts" to: "Budget". */
@@ -68,20 +69,7 @@ export function AccountGroup({
               className="flex min-h-9 sm:min-h-7 cursor-default items-center gap-1.5 rounded-tab text-left outline-none focus-visible:outline-2 focus-visible:outline-focus"
             >
               {name}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")}
-              >
-                <path
-                  d="M6 3l5 5-5 5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <ArrowRight className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")} />
             </button>
           ) : (
             name

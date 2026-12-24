@@ -12,6 +12,7 @@ import { settlementQuery, settleQuery } from "../lib/settle";
 import { useToday } from "../lib/thisMonth";
 import { Panel } from "../ui/Panel";
 import { headingClass } from "../ui/StickyHeader";
+import { ArrowLeft } from "../ui/icons";
 import { CategoryTable } from "./CategoryTable";
 import { PlanLegs } from "./PlanLegs";
 import { receiptOf } from "./receipt";
@@ -27,16 +28,7 @@ export function ReceiptScreen({ planId, settlementId }: { planId: string; settle
         params={{ planId }}
         className="inline-flex min-h-11 items-center gap-1 self-start rounded-tab font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-          <path
-            d="M10 3 5 8l5 5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ArrowLeft className="size-4" />
         Settle up
       </Link>
       <Settlement planId={planId} settlementId={settlementId} />

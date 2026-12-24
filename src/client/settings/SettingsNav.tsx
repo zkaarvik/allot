@@ -18,6 +18,7 @@ import { rulesQuery } from "../lib/rules";
 import { type Sharing, sharingQuery } from "../lib/sharing";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
+import { ArrowRight } from "../ui/icons";
 import { savedMappings, settleTarget } from "./categoryMappings";
 import { SECTION_TITLES, type SectionId, type SettingsItem } from "./sections";
 
@@ -164,20 +165,7 @@ function Item({
             {note.text}
           </span>
         )}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          className={cx("size-4 flex-none text-slate lg:hidden", !note && "ml-auto")}
-        >
-          <path
-            d="M6 3l5 5-5 5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <ArrowRight className={cx("size-4 flex-none text-slate lg:hidden", !note && "ml-auto")} />
       </Link>
     </li>
   );

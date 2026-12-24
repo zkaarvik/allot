@@ -15,6 +15,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Panel } from "../ui/Panel";
 import { inputClass } from "../ui/fieldStyles";
+import { Tick } from "../ui/icons";
 import { chosenGroups, STARTER_GROUPS } from "./starterCategories";
 
 interface GettingStartedProps {
@@ -151,16 +152,10 @@ function Step({
         )}
       >
         {done ? (
-          <svg role="img" aria-label="Added" viewBox="0 0 16 16" className="size-4">
-            <path
-              d="M3.5 8.5l3 3 6-7"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <>
+            <Tick className="size-4" />
+            <span className="sr-only">Added</span>
+          </>
         ) : (
           number
         )}

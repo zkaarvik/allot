@@ -16,7 +16,7 @@ import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/icons";
 import { Issues, Kinds, ReadProblem } from "./parts";
 import { reportQuery } from "./report";
 import { updateStages } from "./stages";
