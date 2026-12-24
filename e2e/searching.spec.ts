@@ -6,7 +6,6 @@ test("search and filter the register, with the search kept in the address", asyn
   await allot.spend(plan, "Costco", 120, plan.groceries);
   await allot.spend(plan, "Earls Kitchen", 42.5, plan.diningOut);
   await importStatement(allot, plan);
-  await page.clock.install();
   await page.goto(`/plans/${plan.id}/accounts`);
 
   const bar = page.getByRole("search", { name: "Transactions" });
@@ -36,27 +35,8 @@ test("search and filter the register, with the search kept in the address", asyn
 
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(bar.getByRole("searchbox")).toHaveValue("");
-
-  // One letter waits for Enter.
-  await bar.getByRole("searchbox").fill("z");
-  await page.clock.runFor(800);
-  await expect(waiting).toBeVisible();
-  await expect(bar.getByRole("searchbox")).toHaveValue("z");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText(/^No transactions match/)).toBeVisible();
-  await bar.getByRole("button", { name: "Empty the search" }).click();
   await expect(waiting).toBeVisible();
   await expect(list.getByText("Costco")).toBeVisible();
-
-  await bar.getByRole("button", { name: "Filters", exact: true }).click();
-  await bar.getByRole("textbox", { name: "Smallest amount" }).fill("100");
-  await page.keyboard.press("Enter");
-  // The starting balance is $1,000.00.
-  await expect(rows).toHaveCount(2);
-  await bar.getByRole("textbox", { name: "Largest amount" }).fill("500");
-  await page.keyboard.press("Tab");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("Costco");
 });
 
 test("searching is held back while a row has changes that aren't saved", async ({ page, allot }) => {

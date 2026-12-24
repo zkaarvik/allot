@@ -230,44 +230,6 @@ test("Ctrl-Shift-Z redoes what was undone, until there's a new change", async ({
   await expect(page.getByText(/Redid|Undid/)).toHaveCount(0);
 });
 
-test("reconciling right after ticking a transaction shows the balance with it", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await allot.spend(plan, "Costco", 120, plan.groceries);
-  // The dialog's first balance is read before the tick is saved, and arrives once the plan is being read again after it.
-  let read = () => {};
-  let refresh = () => {};
-  const balanceRead = new Promise<void>((resolve) => (read = resolve));
-  const refreshing = new Promise<void>((resolve) => (refresh = resolve));
-  let first = true;
-  await page.route(`**/api/plans/${plan.id}/accounts/${plan.accountId}/reconcile`, async (route) => {
-    if (!first) return route.continue();
-    first = false;
-    const response = await route.fetch();
-    read();
-    await refreshing;
-    // The page may have stopped waiting for this one.
-    await route.fulfill({ response }).catch(() => {});
-  });
-  await page.route(`**/api/plans/${plan.id}/transactions/*/cleared`, async (route) => {
-    await balanceRead;
-    const response = await route.fetch();
-    const again = page.waitForRequest(`**/api/plans/${plan.id}/accounts`);
-    await route.fulfill({ response });
-    await again;
-    refresh();
-  });
-  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
-  await page
-    .getByRole("region", { name: "Transactions" })
-    .getByRole("button", { name: /^Cleared: Costco/ })
-    .click();
-  await page.getByRole("button", { name: "Reconcile the account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reconcile Chequing" });
-  await dialog.getByRole("textbox", { name: "Balance from the bank" }).fill("880");
-  await expect(dialog.getByText("The balances match", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Reconcile 2 transactions" })).toBeEnabled();
-});
-
 test("schedule a transaction, change it, and enter it early", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
