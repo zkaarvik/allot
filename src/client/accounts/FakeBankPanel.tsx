@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dayLabel } from "../../domain/dates";
+import { plural } from "../../domain/words";
 import { fakeBankQuery, moveFakeClock, setFakeSwitch } from "../lib/connections";
 import { planKeys } from "../lib/plan";
 import { useToday } from "../lib/thisMonth";
@@ -32,7 +33,7 @@ export function FakeBankPanel({ planId }: { planId: string }) {
       const added = result.synced.reduce((sum, s) => sum + s.totals.inserted, 0);
       const failed = result.synced.filter((s) => s.error).length;
       showToast({
-        message: `The Fake bank is at ${dayLabel(result.today, today)}. ${added === 1 ? "1 new transaction" : `${added} new transactions`}${failed > 0 ? `, ${failed} ${failed === 1 ? "link" : "links"} didn't sync` : ""}.`,
+        message: `The Fake bank is at ${dayLabel(result.today, today)}. ${added === 1 ? "1 new transaction" : `${added} new transactions`}${failed > 0 ? `, ${plural(failed, "link", "links")} didn't sync` : ""}.`,
         tone: failed > 0 ? "error" : "info",
       });
     },

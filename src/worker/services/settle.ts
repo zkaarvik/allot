@@ -8,20 +8,13 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
 import * as s from "../../db/schema";
+import { plural } from "../../domain/words";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { stamp } from "./lookups";
-import { pairOfPlan, stateOf } from "./sharedItems";
+import { requirePair, stateOf } from "./sharedItems";
 import { newId, runWrite, type WriteContext } from "./write";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-async function requirePair(db: Db, plan: s.Plan): Promise<s.SharingPair> {
-  const pair = await pairOfPlan(db, plan.id);
-  if (!pair) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
-  return pair;
-}
 
 async function openTab(db: Db, pair: s.SharingPair, tabId: string): Promise<s.Tab> {
   const tab = await db.query.tabs.findFirst({ where: and(eq(s.tabs.id, tabId), eq(s.tabs.sharingPairId, pair.id)) });

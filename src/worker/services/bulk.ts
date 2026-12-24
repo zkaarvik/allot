@@ -6,6 +6,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { needsCategory } from "../../domain/approvals";
 import * as s from "../../db/schema";
+import { plural } from "../../domain/words";
 import { among, checked } from "../chunks";
 import type { Db } from "../env";
 import { type RowChange, updated } from "./changes";
@@ -28,7 +29,7 @@ async function transactionsById(db: Db, planId: string, ids: readonly string[]):
   return db.select().from(s.transactions).where(and(among(s.transactions.id, ids), checked(s.transactions.planId, planId), isNull(s.transactions.deletedAt)));
 }
 
-const counted = (n: number) => `${n} ${n === 1 ? "transaction" : "transactions"}`;
+const counted = (n: number) => plural(n, "transaction", "transactions");
 
 export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; change: BulkChange }) {
   return runWrite(ctx, async ({ db, plan, now }) => {

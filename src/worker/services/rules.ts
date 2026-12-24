@@ -8,6 +8,7 @@ import { addDays } from "../../domain/dates";
 import { normalise, type RuleMatch, ruleFor } from "../../domain/payeeRules";
 import { validateShareBps } from "../../domain/settlement";
 import * as s from "../../db/schema";
+import { plural } from "../../domain/words";
 import { waitsForApproval } from "../chunks";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
@@ -136,7 +137,7 @@ function describeRule(match: RuleMatch, pattern: string) {
   return `bank text that ${MATCH_WORDS[match]} "${pattern}"`;
 }
 
-const usedOn = (count: number) => (count === 0 ? "" : `, and used it on ${count} ${count === 1 ? "transaction" : "transactions"} to approve`);
+const usedOn = (count: number) => (count === 0 ? "" : `, and used it on ${plural(count, "transaction", "transactions")} to approve`);
 
 /** Adds a rule and uses it on the transactions waiting to be approved that it applies to. */
 export function createRule(ctx: WriteContext, input: RuleInput) {
@@ -254,7 +255,7 @@ export function rulesFromHistory(ctx: WriteContext) {
       value: { made: rules.length, more: rules.length >= FROM_HISTORY_LIMIT },
       changes: rules.map((r) => created("payee_rules", r)),
       action: "rule.from_history",
-      summary: `Made ${rules.length} ${rules.length === 1 ? "rule" : "rules"} from the plan's history`,
+      summary: `Made ${plural(rules.length, "rule", "rules")} from the plan's history`,
     };
   });
 }

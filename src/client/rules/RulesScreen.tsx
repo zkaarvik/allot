@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Input, Label, ListBox, ListBoxItem, Select, SelectValue, TextField } from "react-aria-components";
+import { plural } from "../../domain/words";
 import { CategoryPicker, inputClass, labelClass } from "../accounts/fields";
 import { usePageTitle } from "../lib/pageTitle";
 import { categoriesQuery, type CategoryGroup } from "../lib/register";
@@ -79,7 +80,7 @@ export function RulesScreen({ planId }: { planId: string }) {
         <Panel aria-label="Rules" className="pt-2 pb-1">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-subtitle font-bold">
-              {list.length} {list.length === 1 ? "rule" : "rules"}
+              {plural(list.length, "rule", "rules")}
             </h2>
             <TextField aria-label="Search the rules" value={search} onChange={setSearch} className="w-full sm:w-72">
               <Input placeholder="Search" autoComplete="off" className={cx(inputClass, "h-9")} />

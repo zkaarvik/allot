@@ -4,6 +4,7 @@
  * a bank page, so what's already in the account is left out and the rest waits to be approved.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { useMemo, useState } from "react";
@@ -293,7 +294,7 @@ function Preview({ file, planId, account, mapping, onLeftOut, onClose }: { file:
         <>
           <p>
             <span className="font-semibold">
-              {list.length} {list.length === 1 ? "transaction" : "transactions"}
+              {plural(list.length, "transaction", "transactions")}
             </span>
             , {showDate(dates[0]!)} to {showDate(dates.at(-1)!)}. Money out <Money amount={cents(out)} />, money in <Money amount={cents(inn)} />.
             {file.balance && (
@@ -329,7 +330,7 @@ function Preview({ file, planId, account, mapping, onLeftOut, onClose }: { file:
       {file.problems.length > 0 && (
         <details className="text-small">
           <summary className="cursor-default text-negative">
-            {file.problems.length} {file.problems.length === 1 ? "row" : "rows"} can't be read and will be left out
+            {plural(file.problems.length, "row", "rows")} can't be read and will be left out
           </summary>
           <ul className="mt-1 list-disc pl-5 text-slate">
             {file.problems.slice(0, 10).map((p) => (
@@ -359,7 +360,7 @@ function Preview({ file, planId, account, mapping, onLeftOut, onClose }: { file:
               : "Importing…"
             : progress.status === "failed"
               ? "Try again"
-              : `Import ${list.length} ${list.length === 1 ? "transaction" : "transactions"}`}
+              : `Import ${plural(list.length, "transaction", "transactions")}`}
         </Button>
       </div>
     </section>

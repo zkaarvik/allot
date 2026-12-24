@@ -21,7 +21,7 @@ import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { refuseWhileFollowing } from "./followYnab";
 import { payeeNamed, stamp } from "./lookups";
-import { pairOfPlan } from "./sharedItems";
+import { requirePair } from "./sharedItems";
 import { newId, planRevision, runWrite, type WriteContext, type WriteScope } from "./write";
 
 type PlanRow = Pick<s.Plan, "id" | "name" | "personName" | "settlementAccountId">;
@@ -61,12 +61,6 @@ interface SettlementSnapshot {
 }
 
 const sideOf = (pair: s.SharingPair, planId: string): Side => (planId === pair.planAId ? "A" : "B");
-
-async function requirePair(db: Db, plan: Pick<s.Plan, "id" | "name">): Promise<s.SharingPair> {
-  const pair = await pairOfPlan(db, plan.id);
-  if (!pair) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
-  return pair;
-}
 
 /** "Riley owes Sam $3.38", or "All square". */
 export function owesText(result: SettlementResult, a: PlanRow, b: PlanRow, currency: string): string {

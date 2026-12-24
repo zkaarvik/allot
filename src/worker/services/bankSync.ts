@@ -25,6 +25,7 @@ import { addDays } from "../../domain/dates";
 import { cleanName, ruleFor } from "../../domain/payeeRules";
 import { monthOf, todayIn } from "../../domain/months";
 import { matchSchedules } from "../../domain/schedule";
+import { plural } from "../../domain/words";
 import { householdTimeZone } from "./settings";
 import * as s from "../../db/schema";
 import { chunks } from "../chunks";
@@ -540,7 +541,6 @@ function tally(actions: readonly PageAction[], vanishedPending: string[]): Omit<
 
 /** One line for the activity list: "TD: 3 new transactions, 1 matched, 1 removed". */
 export function summaryOf(institution: string, r: Omit<ApplyResult, "activityId" | "leftOut">): string {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const parts = [
     r.inserted > 0 ? plural(r.inserted, "new transaction", "new transactions") : null,
     r.posted > 0 ? `${r.posted} posted` : null,

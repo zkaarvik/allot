@@ -5,6 +5,7 @@
  * has used of Plaid's cap.
  */
 import { useQuery } from "@tanstack/react-query";
+import { plural } from "../../domain/words";
 import { usePageTitle } from "../lib/pageTitle";
 import { usePlanSettings } from "../lib/planSettings";
 import { useState } from "react";
@@ -147,7 +148,7 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
             onClick={() => setShowUnused(!showUnused)}
             className="flex min-h-11 cursor-default items-center gap-1.5 rounded-tab text-small font-semibold text-slate outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-9"
           >
-            {unused.length} {unused.length === 1 ? "account" : "accounts"} not used
+            {plural(unused.length, "account", "accounts")} not used
             <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 transition-transform", showUnused && "rotate-180")}>
               <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

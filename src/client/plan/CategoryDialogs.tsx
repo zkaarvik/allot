@@ -12,20 +12,13 @@ import { type CategoryChange, useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { sharingQuery } from "../lib/sharing";
+import { Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Popover } from "../ui/Popover";
 
 type Group = MonthView["groups"][number];
-
-function Problem({ message }: { message: string | null }) {
-  return message ? (
-    <p role="alert" className="text-negative">
-      {message}
-    </p>
-  ) : null;
-}
 
 /** Changes a category's name, group and monthly target. */
 export function EditCategoryDialog({ planId, category, groups, onClose }: { planId: string; category: MonthCategory | null; groups: Group[]; onClose: () => void }) {

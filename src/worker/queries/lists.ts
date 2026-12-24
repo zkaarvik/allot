@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sq
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { caseVariants, NEEDS_CATEGORY, type SearchWord } from "../../domain/registerSearch";
-import { checked } from "../chunks";
+import { among, checked } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
 
@@ -150,9 +150,6 @@ const otherAccount = alias(s.accounts, "other_account");
 const linesWith = (planId: string, line: SQL) =>
   sql`${s.transactions.id} in (select tl.transaction_id from transaction_lines tl where tl.plan_id = ${planId} and (${line}))`;
 
-/** A list as one bound value, since D1 allows 100 in a query. */
-const inList = (column: SQL, values: string[]) => sql`${column} in (select value from json_each(${JSON.stringify(values)}))`;
-
 /**
  * The filters as conditions. What's on the lines, payees and categories is looked up once, as a list of the
  * transactions it's on, rather than for each transaction in turn: that reads each row once.
@@ -184,7 +181,7 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
     }
   }
   if (categories && categories.length > 0) {
-    const named = linesWith(planId, inList(sql`tl.category_id`, categories));
+    const named = linesWith(planId, among(sql`tl.category_id`, categories));
     // The same rule as `needsCategory`: a transfer needs one only between a budget and a tracking account.
     const needs = sql`(
       exists (select 1 from accounts a where a.id = ${t.accountId} and a.on_budget = 1)
@@ -193,7 +190,7 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
     )`;
     found.push(categories.includes(NEEDS_CATEGORY) ? or(named, needs) : named);
   }
-  if (accounts && accounts.length > 0) found.push(inList(sql`${t.accountId}`, accounts));
+  if (accounts && accounts.length > 0) found.push(among(t.accountId, accounts));
   if (from) found.push(gte(t.date, from));
   if (to) found.push(lte(t.date, to));
   if (min !== undefined) found.push(sql`abs(${t.amount}) >= ${min}`);

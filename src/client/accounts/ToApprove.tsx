@@ -8,6 +8,7 @@
  * the category when one is needed), C changes the category, S shares, T accepts the suggested transfer, M matches the one it may be.
  */
 import { useQuery } from "@tanstack/react-query";
+import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -61,7 +62,6 @@ function hasSwiped() {
   }
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const focusTransaction = (id: string | undefined) => focusRow(id === undefined ? null : document.getElementById(`approve-${id}`));
 

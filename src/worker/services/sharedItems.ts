@@ -35,6 +35,13 @@ export async function pairOfPlan(db: Db, planId: string, pairId?: string | null)
   return pairs[0] ?? null;
 }
 
+/** The pair a plan shares in, refused when it doesn't share with any. */
+export async function requirePair(db: Db, plan: Pick<s.Plan, "id" | "name">): Promise<s.SharingPair> {
+  const pair = await pairOfPlan(db, plan.id);
+  if (!pair) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
+  return pair;
+}
+
 /** The shared items on these lines, with their state. */
 export async function itemsOnLines(db: Db, lineIds: readonly string[]) {
   if (lineIds.length === 0) return [];
