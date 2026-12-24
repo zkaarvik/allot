@@ -11,7 +11,7 @@
     "preview": "npm run build && vite preview",
     "deploy": "node scripts/deploy.ts",
     "types": "cf workers types",
-    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
+    "lint": "eslint . --max-warnings 0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "typecheck": "npm run types && tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
