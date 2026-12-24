@@ -29,6 +29,13 @@ export default tseslint.config(
       "@typescript-eslint/require-await": "off",
     },
   },
+  {
+    files: ["**/*.{ts,tsx}"],
+    rules: {
+      // In a `try`, a promise returned without `await` fails after the `catch` could have caught it.
+      "@typescript-eslint/return-await": ["error", "error-handling-correctness-only"],
+    },
+  },
   // Vitest's own matchers, such as `expect.any`, are `any`.
   { files: ["**/*.test.{ts,tsx}"], rules: { "@typescript-eslint/no-unsafe-assignment": "off" } },
   // The end-to-end tests read the API's answers as `any`.
