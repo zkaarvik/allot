@@ -1,5 +1,6 @@
 /** In place of all of Allot once its data is off this device. Opening Allot again saves some again, so that's a choice. */
 import { useEffect, useRef } from "react";
+import { buttonLinkClass } from "./Button";
 
 export function DataRemoved() {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -16,10 +17,7 @@ export function DataRemoved() {
         Your plans are safe in Allot. You can close this page now. Opening Allot again saves recent data here again.
       </p>
       <p className="text-slate">You may still be signed in. On a shared computer, clear this browser's cookies too.</p>
-      <a
-        href="/"
-        className="inline-flex min-h-11 items-center rounded-control bg-raised px-4 py-2.5 font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      >
+      <a href="/" className={buttonLinkClass()}>
         Open Allot again
       </a>
     </main>

@@ -16,7 +16,7 @@ export type ButtonVariant =
 
 interface ButtonProps extends Omit<AriaButtonProps, "className"> {
   variant?: ButtonVariant;
-  size?: "medium" | "small";
+  size?: keyof typeof sizes;
   /** Pressing it saves a change (or opens what does), so it's off while Allot can't reach the server. */
   saves?: boolean;
   className?: string;
@@ -30,10 +30,32 @@ const variants: Record<ButtonVariant, string> = {
   quiet: "bg-transparent font-semibold text-ink data-hovered:bg-ink/5",
 };
 
+/** The same answer to the pointer, for a link, which isn't React Aria's. */
+const linkHover: Record<ButtonVariant, string> = {
+  primary: "hover:bg-ink/90",
+  secondary: "hover:bg-raised/70",
+  outline: "hover:bg-ink/5",
+  coin: "hover:bg-marigold-light",
+  quiet: "hover:bg-ink/5",
+};
+
 const sizes = {
   medium: "min-h-11 px-4 py-2.5 sm:min-h-8 sm:px-3 sm:py-1",
   small: "min-h-10 px-3.5 py-1.5 text-[0.875rem] sm:min-h-7 sm:px-2.5 sm:py-0.5 sm:text-small",
 };
+
+const shape = "inline-flex items-center justify-center gap-2 rounded-control transition-colors";
+
+/** For a link that looks like a button, because it's the next step: "Open the plan". It goes somewhere, so it stays a link. */
+export function buttonLinkClass(variant: ButtonVariant = "secondary", size: keyof typeof sizes = "medium"): string {
+  return cx(
+    shape,
+    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+    variants[variant],
+    linkHover[variant],
+    sizes[size],
+  );
+}
 
 /**
  * Allot's button, on React Aria's Button for keyboard, press and focus behaviour.
@@ -53,8 +75,8 @@ export function Button({
       {...props}
       isDisabled={isDisabled || (saves && readOnly)}
       className={cx(
-        "inline-flex cursor-default items-center justify-center gap-2 rounded-control transition-colors",
-        "data-pressed:scale-[0.98] data-disabled:opacity-50",
+        shape,
+        "cursor-default data-pressed:scale-[0.98] data-disabled:opacity-50",
         variants[variant],
         sizes[size],
         className,

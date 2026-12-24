@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { Button as AriaButton } from "react-aria-components";
 import { cents } from "../../domain/money";
-import { useReadOnly } from "../lib/connection";
 import { errorMessage } from "../lib/errorMessage";
 import { useFormatMoney } from "../lib/planSettings";
 import { type BulkBody, useBulkEdit } from "../lib/reconcile";
@@ -26,7 +24,6 @@ interface BulkBarProps {
 /** What can be done with the selected rows, at the bottom of the screen while any are selected. */
 export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarProps) {
   const money = useFormatMoney();
-  const readOnly = useReadOnly();
   const bulk = useBulkEdit(planId);
   const [categorising, setCategorising] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -61,12 +58,9 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
           <ActionMenu
             label="Mark the selected transactions"
             trigger={
-              <AriaButton
-                isDisabled={bulk.pending || readOnly}
-                className="inline-flex min-h-9 items-center rounded-control bg-raised px-3.5 text-[0.875rem] font-semibold outline-none data-disabled:opacity-50 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised/70"
-              >
+              <Button saves size="small" isDisabled={bulk.pending}>
                 Mark as
-              </AriaButton>
+              </Button>
             }
           >
             <ActionItem onAction={() => void run({ kind: "cleared", cleared: true })}>Cleared</ActionItem>

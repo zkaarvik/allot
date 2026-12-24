@@ -19,7 +19,7 @@ import { planKeys } from "../lib/plan";
 import { usePlanSettings } from "../lib/planSettings";
 import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
-import { Button } from "../ui/Button";
+import { Button, buttonLinkClass } from "../ui/Button";
 import { Problem } from "../ui/Problem";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { AppDialog } from "../ui/Dialog";
@@ -549,11 +549,7 @@ function Imported({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link
-          to="/plans/$planId/connections"
-          params={{ planId }}
-          className="inline-flex min-h-11 items-center rounded-control bg-ink px-4 py-2.5 font-bold text-on-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
+        <Link to="/plans/$planId/connections" params={{ planId }} className={buttonLinkClass("primary")}>
           Link your banks
         </Link>
         {check}

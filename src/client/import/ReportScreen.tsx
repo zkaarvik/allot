@@ -15,7 +15,7 @@ import { ApiError, call } from "../lib/api";
 import { planApi, planKeys } from "../lib/plan";
 import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
-import { Button } from "../ui/Button";
+import { Button, buttonLinkClass } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { Tick } from "../ui/Tick";
@@ -89,22 +89,14 @@ export function ReportScreen({ planId }: { planId: string }) {
 
 function ImportLink({ planId, children = "Import from YNAB" }: { planId: string; children?: string }) {
   return (
-    <Link
-      to="/plans/$planId/import"
-      params={{ planId }}
-      className="inline-flex min-h-11 items-center rounded-control bg-raised px-4 py-2.5 font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-    >
+    <Link to="/plans/$planId/import" params={{ planId }} className={buttonLinkClass()}>
       {children}
     </Link>
   );
 }
 
 const OpenPlan = ({ planId }: { planId: string }) => (
-  <Link
-    to="/plans/$planId"
-    params={{ planId }}
-    className="inline-flex min-h-11 items-center self-start rounded-control bg-ink px-4 py-2.5 font-bold text-on-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-  >
+  <Link to="/plans/$planId" params={{ planId }} className={cx(buttonLinkClass("primary"), "self-start")}>
     Open the plan
   </Link>
 );
@@ -315,7 +307,7 @@ function DifferenceRow({
           <Link
             to="/plans/$planId/accounts/$accountId"
             params={{ planId, accountId: d.accountId }}
-            className="inline-flex min-h-9 items-center rounded-control px-3.5 py-1.5 text-[0.875rem] font-semibold text-ink outline-none hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-focus"
+            className={buttonLinkClass("quiet", "small")}
           >
             Open the account
           </Link>
