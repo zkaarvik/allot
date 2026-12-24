@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "playwright/test";
-import { ACCESS_URL, APP_URL } from "./e2e/addresses";
+import { ACCESS_URL, APP_URL, BUILT_URL } from "./e2e/addresses";
 
 // Playwright empties test-results as it starts, so a run beside another one breaks both.
 if (!process.env.ALLOT_E2E_QUEUED)
@@ -33,11 +33,16 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: ["phone.spec.ts", "access.spec.ts"],
+      testIgnore: ["phone.spec.ts", "access.spec.ts", "built.spec.ts"],
       use: { viewport: { width: 1280, height: 900 } },
     },
     { name: "phone", testMatch: "phone.spec.ts", use: { ...devices["Pixel 7"], channel: "chrome" } },
     { name: "access", testMatch: "access.spec.ts", use: { baseURL: ACCESS_URL } },
+    {
+      name: "built",
+      testMatch: "built.spec.ts",
+      use: { baseURL: BUILT_URL, viewport: { width: 1280, height: 900 } },
+    },
   ],
   webServer: [
     // Vite's "test" mode: the dev picker, with the settings in .dev.vars.test.
@@ -56,5 +61,16 @@ export default defineConfig({
       timeout: 120_000,
       stderr: "ignore",
     },
+    // The app as it's built to deploy, with the "test" mode's dev picker. Left out when no test needs it (e2e/run.ts).
+    ...(process.env.ALLOT_E2E_SKIP_BUILT
+      ? []
+      : [
+          {
+            command: "node e2e/server.ts built",
+            url: `${BUILT_URL}/api/dev/users`,
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+        ]),
   ],
 });

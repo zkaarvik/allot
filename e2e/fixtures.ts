@@ -4,7 +4,6 @@ import { test as base, expect, type Page } from "playwright/test";
 import { parseOfx } from "../src/domain/bank/file";
 import { DEFAULT_TIME_ZONE, todayIn } from "../src/domain/months";
 import type { AppType } from "../src/worker/app";
-import { APP_URL } from "./addresses";
 
 export { expect };
 
@@ -46,9 +45,9 @@ ${[
   .join("\n")}
 </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
 
-async function signedIn(page: Page): Promise<Allot> {
-  const { api } = hc<AppType>(APP_URL, {
-    headers: { Origin: APP_URL },
+async function signedIn(page: Page, baseURL: string): Promise<Allot> {
+  const { api } = hc<AppType>(baseURL, {
+    headers: { Origin: baseURL },
     // Sent by Playwright, so that it carries the page's cookies.
     fetch: async (input: string | URL | Request, init?: RequestInit) => {
       const answer = await page.request.fetch(input as string, {
@@ -137,7 +136,7 @@ export async function newSharedCategory(allot: Allot, plan: TestPlan, label: str
 }
 
 export const test = base.extend<{ allot: Allot }>({
-  allot: async ({ page }, use) => {
+  allot: async ({ page, baseURL }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     // React Aria's warning about a control without a name. It repeats on every render, so it's kept once.
@@ -145,7 +144,7 @@ export const test = base.extend<{ allot: Allot }>({
       const text = message.text();
       if (message.type() === "warning" && text.includes("aria-label") && !errors.includes(text)) errors.push(text);
     });
-    await use(await signedIn(page));
+    await use(await signedIn(page, baseURL!));
     expect(errors, "errors on the page").toEqual([]);
   },
 });

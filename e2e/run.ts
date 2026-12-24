@@ -32,10 +32,14 @@ while (!(await takeTurn())) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 
+const args = process.argv.slice(2);
+// Building the app takes a few seconds, so a run of only other specs goes without it. When in doubt, it's built.
+const skipBuilt = args.some((arg) => /\.spec\.ts(:\d+)*$/.test(arg)) && !args.some((arg) => arg.includes("built"));
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const tests = spawn(join(root, "node_modules", ".bin", "playwright"), ["test", ...process.argv.slice(2)], {
+const tests = spawn(join(root, "node_modules", ".bin", "playwright"), ["test", ...args], {
   cwd: root,
-  env: { ...process.env, ALLOT_E2E_QUEUED: "1" },
+  env: { ...process.env, ALLOT_E2E_QUEUED: "1", ALLOT_E2E_SKIP_BUILT: skipBuilt ? "1" : "" },
   stdio: "inherit",
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => tests.kill(signal));
