@@ -13,6 +13,7 @@ import { usePlanSettings } from "../lib/planSettings";
 import type { Difference } from "../../domain/ynab/verify";
 import { ApiError, call } from "../lib/api";
 import { planApi, planKeys } from "../lib/plan";
+import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
@@ -22,6 +23,7 @@ import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { ImportSteps } from "./ImportSteps";
 import { type Report, reportQuery } from "./report";
+import { importStatusQuery } from "./upload";
 import { count, number } from "./words";
 
 const ynab = planApi.import.ynab;
@@ -34,13 +36,32 @@ const dateOf = (at: number, today: string, timeZone: string) => dayLabel(todayIn
 export function ReportScreen({ planId }: { planId: string }) {
   usePageTitle("Check against YNAB");
   const report = useQuery({ ...reportQuery(planId), retry: false });
+  const planName = useQuery(meQuery).data?.plans.find((p) => p.id === planId)?.name ?? "Your plan";
+  // Known before the check, which takes a moment: the plan is ready whatever it says.
+  const last = useQuery(importStatusQuery(planId)).data?.import;
+  const justImported = last != null && isJustImported(last);
 
   return (
     <div className="flex w-full max-w-[860px] flex-col gap-4">
-      <SettingsHeader
-        title="Check against YNAB"
-        about={<p>Allot's figures compared with YNAB's, as of the last update.</p>}
-      />
+      {justImported ? (
+        <>
+          <SettingsHeader
+            title="Your plan is ready"
+            about={
+              <p>
+                {planName} has your accounts, categories and history from {last.ynabPlanName}.
+              </p>
+            }
+          />
+          <ImportSteps at="finished" />
+          <NextSteps planId={planId} />
+        </>
+      ) : (
+        <SettingsHeader
+          title="Check against YNAB"
+          about={<p>Allot's figures compared with YNAB's, as of the last update.</p>}
+        />
+      )}
       {report.isPending ? (
         <Panel aria-busy="true" className="min-h-[200px] py-4">
           <p role="status">Comparing Allot's figures with YNAB's, month by month.</p>
@@ -60,7 +81,7 @@ export function ReportScreen({ planId }: { planId: string }) {
           )}
         </Panel>
       ) : (
-        <Loaded planId={planId} data={report.data} />
+        <Loaded planId={planId} data={report.data} justImported={justImported} />
       )}
     </div>
   );
@@ -88,18 +109,42 @@ const OpenPlan = ({ planId }: { planId: string }) => (
   </Link>
 );
 
-function Loaded({ planId, data }: { planId: string; data: Report }) {
+/** Imported, and not updated from YNAB since. */
+const isJustImported = (last: Pick<Report["status"], "acceptedAt" | "ynabPlanId" | "updatedAt" | "importedAt">) =>
+  last.acceptedAt === null && last.ynabPlanId !== null && last.updatedAt === last.importedAt;
+
+function NextSteps({ planId }: { planId: string }) {
+  return (
+    <Panel aria-label="What happens next" className="flex flex-col gap-3 py-4">
+      <OpenPlan planId={planId} />
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          Keep budgeting in YNAB for as long as you like. <strong>Update from YNAB</strong>, at the top of the plan,
+          brings in what's new and keeps your changes in Allot.
+        </li>
+        <li>
+          When you're ready to leave YNAB, choose <strong>Stop following YNAB</strong> there. Then you can link your
+          banks.
+        </li>
+      </ul>
+    </Panel>
+  );
+}
+
+function Loaded({ planId, data, justImported }: { planId: string; data: Report; justImported: boolean }) {
   const today = useToday();
   const { timeZone } = usePlanSettings();
   const { status, report, keys, names, open } = data;
   const { differences } = report;
   const explained = differences.length - open.length;
+  // A few differences are ordinary. Too many to list means the import itself needs another look.
+  const wentWrong = differences.length > SHOWN;
 
   // An import from before Allot could follow YNAB has no plan to read again (technical design §10.6).
   const following = status.acceptedAt === null && status.ynabPlanId !== null;
+  const listed = <Differences planId={planId} differences={differences} keys={keys} names={names} />;
   return (
     <>
-      {following && status.updatedAt === status.importedAt && <ImportSteps at="finished" />}
       <Panel className="flex flex-col gap-2 py-4">
         <p className="text-slate">
           From the YNAB plan {status.ynabPlanName}, updated {dateOf(status.updatedAt, today, timeZone)}.
@@ -109,7 +154,11 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
             aria-hidden="true"
             className={cx(
               "grid size-7 flex-none place-items-center rounded-full",
-              open.length === 0 ? "bg-sage-deep text-ink" : "bg-brick text-on-brick",
+              open.length === 0
+                ? "bg-sage-deep text-ink"
+                : wentWrong
+                  ? "bg-brick text-on-brick"
+                  : "bg-needs text-needs-text",
             )}
           >
             {open.length === 0 ? (
@@ -131,44 +180,36 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
           {report.monthsNotChecked.length > 0 &&
             ` ${report.monthsNotChecked.map((m) => monthLabel(m)).join(", ")} ${report.monthsNotChecked.length === 1 ? "isn't checked, because it hasn't" : "aren't checked, because they haven't"} started yet.`}
         </p>
-        {open.length > 0 && following && (
+        {open.length > 0 && following && !wentWrong && (
           <p>
             You can use the plan as it is. A figure differs when something was changed in Allot, or when Allot worked it
-            out differently from YNAB. Each one is listed below.
+            out differently from YNAB.
           </p>
         )}
       </Panel>
 
-      {following && (
-        <Panel aria-labelledby="next-step" className="flex flex-col gap-2 py-4">
-          <h2 id="next-step" className="font-display text-title font-bold">
-            What happens next
-          </h2>
-          <ul className="flex list-disc flex-col gap-1 pl-5">
-            <li>Keep budgeting in YNAB for as long as you like. Allot never changes anything there.</li>
-            <li>
-              To bring in what's new, choose <strong>Update from YNAB</strong> at the top of the plan. Changes you make
-              in Allot are kept.
-            </li>
-            <li>
-              When you're ready to leave YNAB, choose <strong>Stop following YNAB</strong> on that screen. Then you can
-              link your banks.
-            </li>
-          </ul>
-        </Panel>
-      )}
       {status.acceptedAt !== null && (
         <p className="text-slate">
           {status.acceptedBy ?? "Someone"} stopped following YNAB on {dateOf(status.acceptedAt, today, timeZone)}. The
           figures include changes made in Allot since then.
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <OpenPlan planId={planId} />
-        {status.acceptedAt === null && <ImportLink planId={planId}>Update from YNAB</ImportLink>}
-      </div>
+      {!justImported && (
+        <div className="flex flex-wrap gap-2">
+          <OpenPlan planId={planId} />
+          {status.acceptedAt === null && <ImportLink planId={planId}>Update from YNAB</ImportLink>}
+        </div>
+      )}
 
-      {differences.length > 0 && <Differences planId={planId} differences={differences} keys={keys} names={names} />}
+      {differences.length > 0 &&
+        (justImported && !wentWrong ? (
+          <details>
+            <summary className="cursor-default font-semibold">See what differs</summary>
+            <div className="mt-3 flex flex-col gap-4">{listed}</div>
+          </details>
+        ) : (
+          listed
+        ))}
     </>
   );
 }

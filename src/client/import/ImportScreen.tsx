@@ -216,7 +216,9 @@ export function ImportScreen({ planId }: { planId: string }) {
           </details>
         </>
       )}
-      {following && <FollowScreen planId={planId} followed={followed} onImportAgain={() => setImportingAgain(true)} />}
+      {following && (
+        <FollowScreen planId={planId} ynab={ynab} followed={followed} onImportAgain={() => setImportingAgain(true)} />
+      )}
       {choosing && (
         <>
           {last && !followed && (

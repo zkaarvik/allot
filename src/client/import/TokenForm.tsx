@@ -11,33 +11,46 @@ interface Props {
   busy: boolean;
   /** The button's label. */
   action: string;
-  primary?: boolean;
   /** The button writes to the plan. */
   saves?: boolean;
   onSubmit: () => void;
 }
 
-export function TokenForm({ ynab, busy, action, primary = true, saves = false, onSubmit }: Props) {
+export function TokenForm({ ynab, busy, action, saves = false, onSubmit }: Props) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (ynab.token && !busy) onSubmit();
   }
+  if (ynab.ready)
+    return (
+      <form onSubmit={submit} className="flex flex-col items-start gap-3">
+        <Button type="submit" saves={saves} variant="primary" isDisabled={busy}>
+          {action}
+        </Button>
+        <p className="flex flex-wrap items-center gap-x-1 text-small text-slate">
+          {ynab.remember
+            ? "Uses the YNAB access token saved on this device."
+            : "Uses the YNAB access token you entered. Allot forgets it when it's closed."}
+          <Button variant="quiet" size="small" className="-ml-2.5" isDisabled={busy} onPress={ynab.change}>
+            Change the token
+          </Button>
+        </p>
+      </form>
+    );
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      {!ynab.known && (
-        <p>
-          In YNAB, open{" "}
-          <a
-            href="https://app.ynab.com/settings/developer"
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold underline"
-          >
-            Account settings, then Developer settings
-          </a>
-          . Choose New token, then copy the token here.
-        </p>
-      )}
+      <p>
+        In YNAB, open{" "}
+        <a
+          href="https://app.ynab.com/settings/developer"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold underline"
+        >
+          Account settings, then Developer settings
+        </a>
+        . Choose New token, then copy the token here.
+      </p>
       <div className="flex flex-wrap items-end gap-2">
         <TextField
           value={ynab.text}
@@ -49,12 +62,7 @@ export function TokenForm({ ynab, busy, action, primary = true, saves = false, o
           <Label className={labelClass}>YNAB access token</Label>
           <Input autoComplete="off" spellCheck={false} className={inputClass} />
         </TextField>
-        <Button
-          type="submit"
-          saves={saves}
-          variant={primary ? "primary" : "secondary"}
-          isDisabled={!ynab.token || busy}
-        >
+        <Button type="submit" saves={saves} variant="primary" isDisabled={!ynab.token || busy}>
           {action}
         </Button>
       </div>
@@ -69,6 +77,11 @@ export function TokenForm({ ynab, busy, action, primary = true, saves = false, o
       <p className="text-small text-slate">
         The token goes from this browser straight to YNAB, never to Allot's server.
       </p>
+      {ynab.keep && (
+        <Button variant="quiet" size="small" className="self-start" onPress={ynab.keep}>
+          Keep using the last token
+        </Button>
+      )}
     </form>
   );
 }

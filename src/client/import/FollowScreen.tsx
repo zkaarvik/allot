@@ -19,6 +19,7 @@ import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
+import { Tick } from "../ui/Tick";
 import { Issues, Kinds, ReadProblem } from "./parts";
 import { readPlanFrom } from "./readPlan";
 import { reportQuery } from "./report";
@@ -28,7 +29,7 @@ import { count, list, number, timeLabel } from "./words";
 import { SavedFileHelp } from "./SourceStep";
 import { StopFollowing } from "./StopFollowing";
 import { TokenForm } from "./TokenForm";
-import { useYnabToken } from "./useYnabToken";
+import type { YnabToken } from "./useYnabToken";
 import { WorkProgress } from "./WorkProgress";
 import type { ReadProgress } from "./ynabApi";
 
@@ -44,16 +45,17 @@ const SHOWN = 100;
 export function FollowScreen({
   planId,
   followed,
+  ynab,
   onImportAgain,
 }: {
   planId: string;
+  ynab: YnabToken;
   followed: Followed;
   onImportAgain: () => void;
 }) {
   const today = useToday();
   const { timeZone, currency } = usePlanSettings();
   const queryClient = useQueryClient();
-  const ynab = useYnabToken();
   /** YNAB's plan as last read, for choices made after an update. */
   const [plan, setPlan] = useState<YnabPlan | null>(null);
   const [kinds, setKinds] = useState<Record<string, AccountKind>>({});
@@ -145,16 +147,18 @@ export function FollowScreen({
             {timeLabel(followed.updatedAt, timeZone)}
           </p>
         </div>
-        <TokenForm
-          ynab={ynab}
-          busy={update.isPending}
-          action="Update from YNAB"
-          saves
-          onSubmit={() => update.mutate({})}
-        />
-
         <div role="status" className="empty:hidden">
-          {result?.status === "done" ? <p className="font-semibold">{changesText(result.counts)}</p> : null}
+          {result?.status === "done" ? (
+            <p className="flex items-center gap-2 font-semibold">
+              <span
+                aria-hidden="true"
+                className="grid size-5 flex-none place-items-center rounded-full bg-sage-deep text-ink"
+              >
+                <Tick className="size-3" />
+              </span>
+              {changesText(result.counts)}
+            </p>
+          ) : null}
         </div>
         {update.isError && <ReadProblem error={update.error} />}
         {result?.status === "blocked" && (
@@ -195,6 +199,15 @@ export function FollowScreen({
           </section>
         )}
         <Check planId={planId} />
+        {result?.status !== "asking" && (
+          <TokenForm
+            ynab={ynab}
+            busy={update.isPending}
+            action="Update from YNAB"
+            saves
+            onSubmit={() => update.mutate({})}
+          />
+        )}
       </Panel>
 
       {result?.status === "done" && result.kept.length > 0 && plan && (
@@ -207,18 +220,6 @@ export function FollowScreen({
       )}
       {/* While YNAB's version is being taken there's no result, so the list would jump away. */}
       {update.isPending && taking.length > 0 && <Panel aria-busy="true" className="min-h-[120px]" />}
-
-      <StopFollowing
-        planId={planId}
-        followed={followed}
-        leaving={leaving}
-        update={update.isPending ? "running" : update.isError ? "failed" : (result?.status ?? "none")}
-        onLeave={() => {
-          setLeaving(true);
-          if (ynab.token && result?.status !== "done" && !update.isPending) update.mutate({});
-        }}
-        onStay={() => setLeaving(false)}
-      />
 
       <details>
         <summary className="cursor-default font-semibold">Other ways to update</summary>
@@ -241,6 +242,18 @@ export function FollowScreen({
           </div>
         </div>
       </details>
+
+      <StopFollowing
+        planId={planId}
+        followed={followed}
+        leaving={leaving}
+        update={update.isPending ? "running" : update.isError ? "failed" : (result?.status ?? "none")}
+        onLeave={() => {
+          setLeaving(true);
+          if (ynab.token && result?.status !== "done" && !update.isPending) update.mutate({});
+        }}
+        onStay={() => setLeaving(false)}
+      />
     </>
   );
 }

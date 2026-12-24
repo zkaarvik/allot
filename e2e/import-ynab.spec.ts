@@ -86,7 +86,7 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
   await start.click();
 
   // The check runs by itself, and the plan is ready whatever it says.
-  await expect(page.getByRole("heading", { level: 1, name: "Check against YNAB" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your plan is ready" })).toBeVisible();
   await expect(page.getByText(/figures? differs? from YNAB|figures differ from YNAB/)).toBeVisible();
   await page.getByRole("link", { name: "Open the plan" }).click();
   await expect(page.getByText("Groceries").first()).toBeVisible();
@@ -136,7 +136,7 @@ test("an import that reaches the day's limit waits, on other screens and after a
   limited = false;
   await page.unroute("https://api.ynab.com/v1/**");
   await page.getByRole("button", { name: "Open the import" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Check against YNAB" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your plan is ready" })).toBeVisible();
   await page.goto(`/plans/${plan.id}/accounts`);
   await expect(page.getByRole("region", { name: "Transactions" })).toBeVisible();
   await expect(unfinished).toHaveCount(0);
@@ -172,6 +172,8 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
 
   await page.getByRole("link", { name: "Update from YNAB" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Following YNAB" })).toBeVisible();
+  // The token from the import still works. It's kept for next time only when that's chosen.
+  await page.getByRole("button", { name: "Change the token" }).click();
   await page.getByLabel("YNAB access token").fill("made-up-token");
   await page.getByText("Remember the token on this device").click();
   await page.getByRole("button", { name: "Update from YNAB" }).click();
@@ -190,6 +192,7 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await page.reload();
   await page.getByRole("button", { name: "Update from YNAB" }).click();
   await expect(page.getByText("Up to date: nothing new in YNAB.")).toBeVisible();
+  await page.getByRole("button", { name: "Change the token" }).click();
   await page.getByText("Remember the token on this device").click();
   await page.reload();
   await expect(page.getByLabel("YNAB access token")).toHaveValue("");
