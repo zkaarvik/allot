@@ -894,7 +894,7 @@ function AddForm({ field, onAdd, onClose, className }: AddFormProps) {
   }
 
   return (
-    <form onSubmit={submit} className={cx("flex flex-wrap items-center gap-2", className)}>
+    <form onSubmit={(event) => void submit(event)} className={cx("flex flex-wrap items-center gap-2", className)}>
       <input
         autoFocus
         aria-label={field}

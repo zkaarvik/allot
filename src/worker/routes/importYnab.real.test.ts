@@ -34,7 +34,7 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
         // A day's limit would stop it; the ledger starts again before each request instead.
         await db.delete(s.importUsage);
         const res = await apiRequest("POST", `/api/plans/${planId}/import/ynab/${stage}`, body);
-        const json = (await res.json()) as { position: number | null; rowsWritten: number; counts?: unknown };
+        const json = await res.json<{ position: number | null; rowsWritten: number; counts?: unknown }>();
         if (res.status !== 200) throw new Error(`${stage}: ${res.status} ${JSON.stringify(json)}`);
         return json;
       };
@@ -87,7 +87,7 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
 
       // The report from D1 finds every figure matching, as the in-memory verification does.
       const get = (path: string) => apiRequest("GET", `/api/plans/${planId}/import/ynab/${path}`);
-      const { accounts } = (await (await get("report")).json()) as { accounts: Parameters<typeof verifyImport>[1] };
+      const { accounts } = await (await get("report")).json<{ accounts: Parameters<typeof verifyImport>[1] }>();
       const { ynab, allot } = readFigures(await (await get("report/figures")).text());
       const r = verifyImport(ynab, accounts, allot);
       expect(r.differences).toEqual([]);

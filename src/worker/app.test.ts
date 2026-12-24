@@ -39,7 +39,7 @@ describe("in production", async () => {
 
   async function getMe(headers: Record<string, string> = {}, envOverride: object = productionEnv) {
     const res = await app.request("/api/me", { headers }, envOverride);
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    return { status: res.status, body: await res.json<Record<string, unknown>>() };
   }
 
   it("returns the signed-in user and only their household's plans", async () => {

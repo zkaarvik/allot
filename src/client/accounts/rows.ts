@@ -50,7 +50,7 @@ export function useRowEditing() {
     setDirty,
     hold,
     /** Changes a row in place, with the cursor in one of its cells or one of a split line's, unless a row has changes that aren't saved: then that row asks first. */
-    edit(id: string, focus: Field, lineId?: string) {
+    edit: (id: string, focus: Field, lineId?: string) => {
       if (editing && dirty) {
         if (editing.id !== id) hold();
         return;
@@ -58,7 +58,7 @@ export function useRowEditing() {
       setDirty(false);
       setEditing({ id, focus, lineId });
     },
-    done() {
+    done: () => {
       setDirty(false);
       setEditing(null);
     },

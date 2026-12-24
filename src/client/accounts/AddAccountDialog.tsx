@@ -13,7 +13,7 @@ import { Checkbox } from "../ui/Checkbox";
 import { AppDialog } from "../ui/Dialog";
 import { inputClass, labelClass } from "../ui/fieldStyles";
 import { AmountField, DateField } from "./fields";
-import { accountKindOptions, type KindOption, KindSelect } from "./KindSelect";
+import { accountKindOptions, KindSelect } from "./KindSelect";
 
 /** Adds an account with its balance today, or on the date it starts from. */
 export function AddAccountDialog({ planId, isOpen, onClose, onAdded }: { planId: string; isOpen: boolean; onClose: () => void; onAdded?: (accountId: string) => void }) {
@@ -34,7 +34,7 @@ function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: ()
   const [date, setDate] = useState(today);
   const [problem, setProblem] = useState<string | null>(null);
   const writes = useAccountWrites(planId);
-  const kind = accountKindOptions.find((k) => k.id === kindId) ?? (accountKindOptions[0] as KindOption);
+  const kind = accountKindOptions.find((k) => k.id === kindId) ?? accountKindOptions[0]!;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -60,7 +60,7 @@ function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: ()
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
         <Label className={labelClass}>Account name</Label>
         <Input autoComplete="off" maxLength={100} placeholder="Vancity chequing" className={inputClass} />

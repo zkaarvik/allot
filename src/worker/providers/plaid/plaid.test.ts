@@ -14,8 +14,8 @@ type Handler = (body: Record<string, unknown>) => { status?: number; json: unkno
 function fakePlaid(handlers: Record<string, Handler | Handler[]>, environment: PlaidSettings["environment"] = "sandbox") {
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input)).pathname;
-    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    const path = new URL(input as string).pathname;
+    const body = JSON.parse(init?.body as string) as Record<string, unknown>;
     calls.push({ path, body });
     const entry = handlers[path];
     const handler = Array.isArray(entry) ? entry.shift() : entry;

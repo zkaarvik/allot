@@ -165,7 +165,7 @@ describe("settling a tab", () => {
     expect(undone.summary).toBe("Undid the settlement of the Everyday expenses tab; the e-Transfer it matched now waits to be approved");
     const [settlement] = await db.query.settlements.findMany();
     await expect(settlementDetails(db, sam.plan, settlement!.id)).rejects.toMatchObject({ code: "already_undone" });
-    const bank = (await db.query.transactions.findMany({ where: eq(s.transactions.externalId, "etr-1") }))!;
+    const bank = await db.query.transactions.findMany({ where: eq(s.transactions.externalId, "etr-1") });
     expect(bank).toEqual([expect.objectContaining({ source: "bank", amount: 3_000, needsReview: true, deletedAt: null, connectionAccountId })]);
     expect((await settlementRows(sam.plan.id)).every((t) => t.deletedAt !== null && t.externalId === null)).toBe(true);
     expect((await settlementRows(riley.plan.id)).every((t) => t.deletedAt !== null)).toBe(true);

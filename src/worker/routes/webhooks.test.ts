@@ -26,7 +26,7 @@ async function link() {
 /** Posts a webhook with no sign-in, as a provider would. */
 async function webhook(provider: string, body: unknown, environment: Env = developmentEnv) {
   const res = await app.request(`/api/webhooks/${provider}`, { method: "POST", body: JSON.stringify(body) }, environment);
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  return { status: res.status, body: await res.json<Record<string, unknown>>() };
 }
 
 const connection = async (id: string) => (await db.query.connections.findFirst({ where: eq(s.connections.id, id) }))!;
@@ -66,7 +66,7 @@ describe("webhooks", () => {
 
   it("refuses what it can't verify, and providers that aren't set up", async () => {
     expect((await webhook("fake", { hello: "there" })).status).toBe(401);
-    expect((await webhook("fake", { webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: "fake-x" }, { ...env, ENVIRONMENT: "production" } as Env)).status).toBe(404);
+    expect((await webhook("fake", { webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: "fake-x" }, { ...env, ENVIRONMENT: "production" })).status).toBe(404);
     // Plaid without its secrets.
     expect((await webhook("plaid", { webhook_code: "SYNC_UPDATES_AVAILABLE" })).status).toBe(404);
     expect((await webhook("nobody", {})).status).toBe(404);

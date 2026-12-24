@@ -49,7 +49,7 @@ function NameForm({ initial, isNew = false, label, action, onSave, onClose }: Om
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
         <Label className={labelClass}>{label}</Label>
         <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />

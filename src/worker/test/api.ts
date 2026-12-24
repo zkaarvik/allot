@@ -30,5 +30,5 @@ export async function apiRequest(method: string, path: string, body?: unknown, o
 /** The same, answering the status and the JSON. */
 export async function apiCall(...request: Parameters<typeof apiRequest>) {
   const res = await apiRequest(...request);
-  return { status: res.status, body: (await res.json()) as Json };
+  return { status: res.status, body: await res.json<Json>() };
 }

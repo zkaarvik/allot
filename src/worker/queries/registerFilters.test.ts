@@ -19,7 +19,7 @@ let chequing: string, visa: string, tfsa: string, groceries: string, dining: str
 
 /** The memos of what a query finds, in order; every transaction here has its own memo. */
 async function find(query: Record<string, string>) {
-  const res = await api("GET", `/transactions?${new URLSearchParams(query)}`);
+  const res = await api("GET", `/transactions?${new URLSearchParams(query).toString()}`);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   expect(res.body.total).toBe(res.body.transactions.length);
   return (res.body.transactions as Json[]).map((t) => t.memo).sort();
@@ -91,7 +91,7 @@ describe("searching the register", () => {
 describe("a search with everything set", () => {
   it("stays within D1's 100 bound values", async () => {
     const query = { search: "1.11 2.22 3.33 4.44 5.55 6.66 7.77 8.88", accountId: chequing, categories: `none,${groceries}`, accounts: chequing, from: "2026-01-01", to: "2026-12-31", min: "1", max: "99999", status: "cleared", shared: "to_share", cursor: "2026-12-31|z", through: "2026-01-01|0", limit: "90" };
-    expect((await api("GET", `/transactions?${new URLSearchParams(query)}`)).status).toBe(200);
+    expect((await api("GET", `/transactions?${new URLSearchParams(query).toString()}`)).status).toBe(200);
   });
 });
 

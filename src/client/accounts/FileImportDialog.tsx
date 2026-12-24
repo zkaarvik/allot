@@ -85,9 +85,9 @@ function FileImport({ planId, account, onClose }: { planId: string; account: { i
     <div className="flex flex-col gap-4">
       <DropZone
         getDropOperation={() => "copy"}
-        onDrop={async (event) => {
+        onDrop={(event) => {
           const item = event.items.find((i) => i.kind === "file");
-          if (item?.kind === "file") await choose(await item.getFile());
+          if (item?.kind === "file") void item.getFile().then(choose);
         }}
         className={cx(
           "flex flex-col items-start gap-3 rounded-control border-2 border-dashed border-edge px-4 py-3 outline-none sm:flex-row sm:items-center",

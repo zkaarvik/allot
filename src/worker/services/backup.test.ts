@@ -105,7 +105,7 @@ describe("a backup", () => {
   });
 
   it("stops when there's no bucket or key", async () => {
-    await expect(startBackup({ ...env, BACKUPS: undefined } as unknown as Env, NOW)).rejects.toThrow("Backups aren't set up");
+    await expect(startBackup({ ...env, BACKUPS: undefined }, NOW)).rejects.toThrow("Backups aren't set up");
     await expect(startBackup({ ...env, BACKUP_PUBLIC_KEY: "none" }, NOW)).rejects.toThrow("Backups aren't set up");
   });
 });

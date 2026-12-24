@@ -59,7 +59,7 @@ export const id = z.string().min(1).max(64);
 /** The bank sync Workflow from the request's execution context; null where there's none (tests). */
 export function syncWorkflow(c: Context<AppEnv>) {
   try {
-    return syncWorkflowOf(c.executionCtx as { readonly exports?: unknown });
+    return syncWorkflowOf(c.executionCtx);
   } catch {
     // Hono throws when the request has no execution context.
     return null;

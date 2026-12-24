@@ -93,7 +93,7 @@ export async function setUp(db: Db, email: string, input: SetupInput, now = Date
       const addUser = db.insert(s.users).values({ ...user, defaultPlanId: plan.id });
       // In this order, so every row's household, plan and person are there before it.
       const [first, ...rest] = [...addHousehold, insert, addUser, log];
-      await db.batch([first!, ...rest]);
+      await db.batch([first, ...rest]);
       return { planId: plan.id };
     } catch (err) {
       // Someone else was setting up at the same moment: look again, and join their household.

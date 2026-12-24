@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatMoney } from "../../domain/money";
-import type { SettlementResult } from "../../domain/settlement";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { previewQuery, type SettleView, type SettleWrites } from "../lib/settle";
@@ -23,7 +22,7 @@ export function SettleDialog({ planId, tabId, v, me, writes, onSettled, onClose 
   const p = preview.data;
   const sharedName = new Map(v.sharedCategories.map((c) => [c.id, c.name]));
   const other = otherOf(v, me.id);
-  const totals = totalsFor(p.result as SettlementResult, sideOf(v, me.id));
+  const totals = totalsFor(p.result, sideOf(v, me.id));
   const left = v.toShare.length;
 
   async function confirm() {

@@ -24,7 +24,7 @@ async function api(email: string, method: string, path: string, body?: unknown) 
     },
     productionEnv,
   );
-  return { status: res.status, body: (await res.json()) as Json };
+  return { status: res.status, body: await res.json<Json>() };
 }
 
 const household = { bankCountry: "CA", timeZone: "America/Toronto" };

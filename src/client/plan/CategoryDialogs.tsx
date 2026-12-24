@@ -63,7 +63,7 @@ function EditCategoryForm({ planId, category, groups, onClose }: { planId: strin
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
         <Label className={labelClass}>Category name</Label>
         <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />
@@ -156,7 +156,7 @@ function RemoveCategoryForm({ planId, request, onClose }: { planId: string; requ
   const action = mode === "merge" ? (target ? `Merge into ${target.name}` : "Merge") : "Delete";
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       {mode === "delete" && !needsHome && (
         <p>
           If {category.name} has transactions or money assigned, you'll choose a category to move them to.

@@ -127,9 +127,9 @@ export function SourceStep({ source, onSource }: { source: SourcePlan | null; on
           <DropZone
             isDisabled={busy}
             getDropOperation={(types) => (types.has("application/json") ? "copy" : "cancel")}
-            onDrop={async (event) => {
+            onDrop={(event) => {
               const item = event.items.find((i) => i.kind === "file");
-              if (item?.kind === "file") chooseFile(await item.getFile());
+              if (item?.kind === "file") void item.getFile().then(chooseFile);
             }}
             className={cx(
               "mt-2 flex flex-col items-start gap-3 rounded-control border-2 border-dashed border-edge px-4 py-4 outline-none sm:flex-row sm:items-center",

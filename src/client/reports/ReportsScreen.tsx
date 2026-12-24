@@ -45,7 +45,7 @@ import { cx } from "../ui/cx";
 import { MultiPicker } from "../ui/MultiPicker";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
-import { ASSETS_SCALE, DEBTS_SCALE, INCOME, IncomeSpending, Legend, type MonthRow, NetWorth, OTHER, SERIES, type Series, SeriesLegend, SINGLE, SPENDING, StackedByMonth } from "./charts";
+import { ASSETS_SCALE, DEBTS_SCALE, INCOME, IncomeSpending, Legend, NetWorth, OTHER, SERIES, type Series, SeriesLegend, SINGLE, SPENDING, StackedByMonth } from "./charts";
 import { RangeDate } from "./RangeDate";
 import { RankedList, shareOf } from "./RankedList";
 
@@ -480,7 +480,7 @@ function TrendReport({ ctx }: { ctx: Context }) {
         <div className="flex flex-col gap-3">
           {all.length > 1 && <SeriesLegend series={all} onPick={setPicked} />}
           <StackedByMonth
-            data={months.map((month, i) => ({ month, ...Object.fromEntries(all.map((s) => [s.id, s.values[i]!])) }) as MonthRow)}
+            data={months.map((month, i) => ({ month, ...Object.fromEntries(all.map((s) => [s.id, s.values[i]!])) }))}
             series={all}
             picked={picked}
             average={average !== null && full.length > 1 ? average : undefined}

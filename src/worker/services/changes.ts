@@ -55,7 +55,7 @@ export function changedRows<T extends TableName>(changes: readonly RowChange[], 
   for (const change of changes) {
     if (change.table !== table) continue;
     const row = (change.after ?? change.before) as RowOf<T>;
-    rows.set(rowKey(table, row), change.after as RowOf<T> | null);
+    rows.set(rowKey(table, row), change.after);
   }
   return rows;
 }
@@ -91,7 +91,7 @@ export function statementFor(db: Db, change: RowChange): BatchItem<"sqlite"> {
     // Without the key: setting it, even to the same value, makes SQLite check every row that could point at it.
     const key: readonly string[] = changeTables[change.table].key;
     const values = Object.fromEntries(Object.entries(change.after).filter(([column]) => !key.includes(column)));
-    return db.update(table).set(values as never).where(whereKey(change.table, change.before));
+    return db.update(table).set(values).where(whereKey(change.table, change.before));
   }
   throw new Error("A change needs a row before or after.");
 }
@@ -118,7 +118,7 @@ function rulesOf(name: TableName) {
   if (!found) {
     const config = getTableConfig(changeTables[name].table as SQLiteTable);
     const names = Object.keys(changeTables) as TableName[];
-    const pointedAt = config.foreignKeys.map((f) => f.reference().foreignTable as SQLiteTable);
+    const pointedAt = config.foreignKeys.map((f) => f.reference().foreignTable);
     const unique = config.indexes.filter((x) => x.config.unique).flatMap((x) => x.config.columns.map((c) => (c as SQLiteColumn).name));
     found = {
       pointsAt: new Set(names.filter((n) => pointedAt.includes(changeTables[n].table as SQLiteTable))),

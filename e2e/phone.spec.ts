@@ -230,7 +230,7 @@ test("every screen fits a phone's width", async ({ page, allot }) => {
     await expect(page.getByRole("heading").first()).toBeVisible();
     // What loads after the heading can be wider.
     await page.waitForLoadState("networkidle");
-    const [content, screen] = (await page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")) as [number, number];
+    const [content, screen] = await page.evaluate<[number, number]>("[document.documentElement.scrollWidth, document.documentElement.clientWidth]");
     expect(content, `the width of ${path || "the plan"}`).toBeLessThanOrEqual(screen);
   }
 });

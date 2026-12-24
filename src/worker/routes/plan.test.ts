@@ -246,7 +246,7 @@ describe("the plan screen's trips to the database", () => {
             statement.bind = (...values: unknown[]) => {
               const bound = bind(...values);
               const raw = bound.raw.bind(bound);
-              bound.raw = ((options: never) => (alone++, raw(options))) as typeof bound.raw;
+              bound.raw = (options: never) => (alone++, raw(options));
               return bound;
             };
             return statement;

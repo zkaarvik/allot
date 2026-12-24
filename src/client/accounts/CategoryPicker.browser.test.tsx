@@ -93,7 +93,7 @@ describe("category picker", () => {
     await expect.element(picker()).toHaveFocus();
     await userEvent.keyboard("o");
     await expect.poll(() => highlighted()).toEqual(["Phone and internet"]);
-    const optionId = await option("Phone and internet").element().id;
+    const optionId = option("Phone and internet").element().id;
     await expect.element(picker()).toHaveAttribute("aria-activedescendant", optionId);
     await userEvent.keyboard("{Tab}");
     await expect.element(chosen()).toHaveTextContent("Phone and internet");

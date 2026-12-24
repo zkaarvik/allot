@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
-import type { SettlementResult } from "../../domain/settlement";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { settlementQuery, settleQuery } from "../lib/settle";
@@ -55,7 +54,7 @@ function Settlement({ planId, settlementId }: { planId: string; settlementId: st
 
   const v = settle.data;
   const { tabName, settledAt, legs } = settlement.data;
-  const result = settlement.data.result as SettlementResult;
+  const result = settlement.data.result;
   const me = planOf(v, planId);
   const other = otherOf(v, planId);
   const totals = totalsFor(result, sideOf(v, planId));

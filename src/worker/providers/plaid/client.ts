@@ -36,7 +36,7 @@ export function plaidSettings(env: Env): PlaidSettings | null {
   const clientId = secretValue(env.PLAID_CLIENT_ID);
   const secret = secretValue(env.PLAID_SECRET);
   if (!clientId || !secret) return null;
-  const environment = env.PLAID_ENV as PlaidEnvironment;
+  const environment = env.PLAID_ENV;
   if (!(environment in HOSTS)) throw new Error(`PLAID_ENV must be sandbox or production, not "${environment}".`);
   return { clientId, secret, environment };
 }

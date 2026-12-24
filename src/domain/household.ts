@@ -12,6 +12,6 @@ export type BankCountry = string;
 
 export const DEFAULT_BANK_COUNTRY: BankCountry = "CA";
 
-export function isBankCountry(value: string): value is BankCountry {
-  return (BANK_COUNTRIES as readonly string[]).includes(value);
+export function isBankCountry(value: string): boolean {
+  return BANK_COUNTRIES.includes(value);
 }

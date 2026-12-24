@@ -267,7 +267,7 @@ function amountReader(currency: CurrencyCode, errors: Issues) {
   const multiplier = 10 ** Math.max(0, digits - 3);
   const smallest = digits === 2 ? "a cent" : `the smallest unit of ${currencyName(currency)}`;
   return {
-    toCents(milliunits: number, example: string): Cents {
+    toCents: (milliunits: number, example: string): Cents => {
       if (milliunits % divisor !== 0) {
         errors.add("amount_not_cents", `Some amounts have fractions of ${smallest}, so they can't be imported exactly. Change them in YNAB.`, example);
         return cents(Math.round(milliunits / divisor) * multiplier);

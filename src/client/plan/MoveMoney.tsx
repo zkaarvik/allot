@@ -94,7 +94,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
     ...(request.fixed.kind === "waiting" ? [] : [{ id: "waiting", pot: { kind: "waiting" } as Pot, available: waiting }]),
     ...categories
       .filter((c) => c.id !== fixedId)
-      .map((c) => ({ id: c.id, pot: { kind: "category", category: c } as Pot, available: c.available })),
+      .map((c) => ({ id: c.id, pot: { kind: "category" as const, category: c }, available: c.available })),
   ];
   // By the amount asked for, not the one being typed, so the list doesn't move under the pointer.
   const options = request.direction === "to" ? sourcesFirst(pots, request.amount) : pots;

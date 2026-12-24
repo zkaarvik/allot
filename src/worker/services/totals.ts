@@ -40,7 +40,7 @@ const differ = <T>(before: T | null, after: T | null, facts: (row: T) => unknown
  * categories (which needs a rebuild). Null when it doesn't affect any totals: a payee, a memo, or a cleared
  * mark. An account or category that's removed has no lines or assignments but those removed with it.
  */
-export function earliestMonth(changes: readonly RowChange[]): Month | "all" | null {
+export function earliestMonth(changes: readonly RowChange[]): Month | null {
   let earliest: Month | null = null;
   const consider = (month: Month) => {
     if (earliest === null || month < earliest) earliest = month;
