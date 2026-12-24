@@ -38,7 +38,7 @@ export function MonthNotes({ planId, month, notes }: { planId: string; month: Mo
         maxLength={2000}
         rows={text ? Math.min(8, Math.max(3, text.split("\n").length + 1)) : 2}
         placeholder="Plans for the month, such as car insurance due on the 20th."
-        className="w-full resize-y rounded-tab border-2 border-transparent bg-raised px-3 py-2 text-base sm:text-body text-ink outline-none placeholder:text-slate focus:border-ink"
+        className="w-full resize-y rounded-tab border-2 border-transparent bg-raised px-3 py-2 text-body text-ink outline-none placeholder:text-slate focus:border-ink"
       />
     </Panel>
   );
@@ -51,7 +51,7 @@ export function MonthNotesLoading({ month }: { month: Month }) {
     <Panel aria-busy="true" className="py-4">
       <p className="mb-2 font-display text-subtitle font-bold">Notes for {monthName(month, today)}</p>
       {/* As tall as the field with nothing in it. */}
-      <div aria-hidden="true" className="mb-1.5 h-[calc(2lh+20px)] rounded-tab bg-raised text-base sm:text-body" />
+      <div aria-hidden="true" className="mb-1.5 h-[calc(2lh+20px)] rounded-tab bg-raised text-body" />
     </Panel>
   );
 }
