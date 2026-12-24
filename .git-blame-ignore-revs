@@ -1,0 +1,5 @@
+# Commits that only change how the code is laid out, for `git blame` to look past. GitHub reads this by itself.
+# For Git: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# The code is laid out by oxfmt
+7de530e048739cd9fc8cb65c56c9bb8155684c0f
