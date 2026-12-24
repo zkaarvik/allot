@@ -61,4 +61,4 @@ npm-debug.log*
 
 # Screenshots Vitest browser mode takes when a test fails
 __screenshots__/
-.vitest-attachments/
+.vitest/

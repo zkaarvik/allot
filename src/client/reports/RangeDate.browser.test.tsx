@@ -41,21 +41,21 @@ async function typeDate() {
 describe("a report's date", () => {
   test("typing applies nothing until Enter, then only the finished date", async () => {
     const typed = await typeDate();
-    await expect.element(applied()).toHaveTextContent(/^$/);
+    await expect.element(applied()).toMatchTextContent(/^$/);
     await userEvent.keyboard("{Enter}");
-    await expect.element(applied()).toHaveTextContent(new RegExp(`^${typed}$`));
+    await expect.element(applied()).toMatchTextContent(new RegExp(`^${typed}$`));
   });
 
   test("leaving the field applies what was typed, once", async () => {
     const typed = await typeDate();
     await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
-    await expect.element(applied()).toHaveTextContent(new RegExp(`^${typed}$`));
+    await expect.element(applied()).toMatchTextContent(new RegExp(`^${typed}$`));
   });
 
   test("a date set without typing, as the calendar does, applies straight away", async () => {
     await render(<Harness />);
     await userEvent.fill(field(), "2025-06-01");
-    await expect.element(applied()).toHaveTextContent(/^2025-06-01$/);
+    await expect.element(applied()).toMatchTextContent(/^2025-06-01$/);
   });
 
   test("a date left unfinished goes back to the range's own", async () => {
@@ -65,6 +65,6 @@ describe("a report's date", () => {
     await expect.element(field()).toHaveValue("");
     await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
     await expect.element(field()).toHaveValue("2026-01-01");
-    await expect.element(applied()).toHaveTextContent(/^$/);
+    await expect.element(applied()).toMatchTextContent(/^$/);
   });
 });
