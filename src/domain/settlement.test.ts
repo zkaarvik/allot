@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { cents } from "./money";
+import { cents, negate } from "./money";
 import { combineByTarget, computeSettlement, legAmount, legLines, usualShareOf, type SettlementItem } from "./settlement";
 
 const $ = (n: number) => cents(Math.round(n * 100)); // dollars → cents
@@ -133,9 +133,9 @@ describe("legs", () => {
     const s = computeSettlement([sam("G", 100), riley("D", 30), sam("H", 0.01)]);
     const a = legLines(s, "A");
     const b = legLines(s, "B");
-    expect(a.map((l) => l.amount)).toEqual(b.map((l) => -l.amount));
+    expect(a.map((l) => l.amount)).toEqual(b.map((l) => negate(l.amount)));
     expect(a.reduce((t, l) => t + l.amount, 0)).toBe(legAmount(s, "A"));
-    expect(legAmount(s, "B")).toBe(-legAmount(s, "A"));
+    expect(legAmount(s, "B")).toBe(negate(legAmount(s, "A")));
   });
 
   it("combines lines that map to the same category and drops what cancels out", () => {

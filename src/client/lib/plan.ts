@@ -7,7 +7,7 @@ import { useParams } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
 import { useEffect } from "react";
 import { fundedShare } from "../../domain/budget";
-import { type Cents, cents } from "../../domain/money";
+import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
 import { refreshPlan, type RegisterTouch } from "./refreshPlan";
@@ -190,7 +190,7 @@ export function useMove(planId: string, month: Month) {
     mutationFn: ({ key, ...input }: Keyed<MoveInput>) =>
       call(planApi.months[":month"].moves.$post({ param: { planId, month }, json: input }, keyHeader(key))),
     onMutate: ({ fromCategoryId, toCategoryId, amount }) =>
-      optimistic.apply((view) => withAssigned(withAssigned(view, fromCategoryId, -amount), toCategoryId, amount)),
+      optimistic.apply((view) => withAssigned(withAssigned(view, fromCategoryId, negate(amount)), toCategoryId, amount)),
     onError: (error, _vars, context) => {
       optimistic.restore(context);
       messages.onError(error);

@@ -12,7 +12,7 @@
  * net is rounded once to a whole cent, half away from zero; then category lines are rounded by largest
  * remainder so they add up to exactly that net. B's lines are the exact negation of A's.
  */
-import { cents, type Cents } from "./money";
+import { cents, type Cents, negate } from "./money";
 
 /** A whole share in basis points: 5000 is half. */
 export const FULL_BPS = 10_000;
@@ -130,7 +130,7 @@ export function computeSettlement(items: readonly SettlementItem[]): SettlementR
       balanceA: cents(floor + (bumped.has(id) ? 1 : 0) || 0),
     })),
     netA,
-    transfer: netA === 0 ? null : netA > 0 ? { from: "B", to: "A", amount: netA } : { from: "A", to: "B", amount: cents(-netA) },
+    transfer: netA === 0 ? null : netA > 0 ? { from: "B", to: "A", amount: netA } : { from: "A", to: "B", amount: negate(netA) },
   };
 }
 
@@ -148,12 +148,12 @@ export interface LegLine {
 export function legLines(result: SettlementResult, side: Side): LegLine[] {
   return result.categories
     .filter((c) => c.balanceA !== 0)
-    .map((c) => ({ categoryId: c.categoryId, amount: cents(side === "A" ? c.balanceA : -c.balanceA) }));
+    .map((c) => ({ categoryId: c.categoryId, amount: side === "A" ? c.balanceA : negate(c.balanceA) }));
 }
 
 /** This side's settlement amount: positive is an inflow. */
 export function legAmount(result: SettlementResult, side: Side): Cents {
-  return cents(side === "A" ? result.netA : -result.netA || 0);
+  return side === "A" ? result.netA : negate(result.netA);
 }
 
 /**

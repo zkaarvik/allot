@@ -10,7 +10,7 @@
 import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { dayLabel } from "../../domain/dates";
-import { type Cents, cents, formatMoney } from "../../domain/money";
+import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { todayIn } from "../../domain/months";
 import { nextScheduledDate, type ScheduleFrequency, scheduledDates } from "../../domain/schedule";
 import * as s from "../../db/schema";
@@ -243,7 +243,7 @@ export function occurrence(
   const crosses = hereOnBudget !== thereOnBudget;
   return [
     { transaction: here, lines: lineRows(scope, here, crosses && hereOnBudget ? lines : plain(schedule.amount)) },
-    { transaction: there, lines: lineRows(scope, there, crosses && thereOnBudget ? lines.map((l) => ({ ...l, amount: cents(-l.amount) })) : plain(-schedule.amount)) },
+    { transaction: there, lines: lineRows(scope, there, crosses && thereOnBudget ? lines.map((l) => ({ ...l, amount: negate(l.amount) })) : plain(-schedule.amount)) },
   ];
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cents } from "../../domain/money";
+import { cents, negate } from "../../domain/money";
 import { computeSettlement } from "../../domain/settlement";
 import { owedFor, partOf, shareBps, totalsFor } from "./shares";
 
@@ -47,7 +47,7 @@ describe("a tab's totals", () => {
   it("mirror each other from the two sides, and the shares add up to what was spent", () => {
     const a = totalsFor(result, "A");
     const b = totalsFor(result, "B");
-    expect([a.paid, a.otherPaid, a.owedToMe]).toEqual([b.otherPaid, b.paid, -b.owedToMe]);
+    expect([a.paid, a.otherPaid, a.owedToMe]).toEqual([b.otherPaid, b.paid, negate(b.owedToMe)]);
     expect(a.share + b.share).toBe(a.paid + b.paid);
   });
 });

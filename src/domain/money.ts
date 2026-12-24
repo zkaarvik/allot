@@ -21,6 +21,11 @@ export function cents(value: number): Cents {
   return value as Cents;
 }
 
+/** An amount with its sign changed. Zero stays 0, never the negative zero that `-` gives. */
+export function negate(amount: Cents): Cents {
+  return cents(0 - amount);
+}
+
 /** The true minus sign (U+2212), which lines up with the plus sign and the digits. */
 export const MINUS = "−";
 

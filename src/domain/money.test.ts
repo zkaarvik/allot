@@ -1,10 +1,21 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { amountText, cents, formatMoney, fromDecimal, isPlanCurrency, MINUS, minorUnits, planCurrencies } from "./money";
+import { amountText, cents, formatMoney, fromDecimal, isPlanCurrency, MINUS, minorUnits, negate, planCurrencies } from "./money";
 
 describe("cents", () => {
   it("rejects fractions of a cent", () => {
     expect(() => cents(12.5)).toThrow("whole number of cents");
+  });
+});
+
+describe("negate", () => {
+  it("changes an amount's sign", () => {
+    expect(negate(cents(1250))).toBe(-1250);
+    expect(negate(cents(-1250))).toBe(1250);
+  });
+
+  it("never gives negative zero", () => {
+    expect(negate(cents(0))).toBe(0);
   });
 });
 

@@ -4,7 +4,7 @@
  * categories or accounts. Pure; `drawReceipt.ts` draws it.
  */
 import { dayLabel } from "../../domain/dates";
-import { cents, formatMoney } from "../../domain/money";
+import { cents, formatMoney, negate } from "../../domain/money";
 import type { SettlementResult } from "../../domain/settlement";
 import { type CategoryTotals, totalsFor } from "./shares";
 
@@ -66,7 +66,7 @@ export function receiptOf({ tabName, date, spending, result, personA, personB, s
         ...(paid.length > 0 ? [paid.map((p) => `${p.name} paid ${money(p.amount)}`).join(", ")] : []),
         ...(last ? [`${payer}'s share is ${money(t.share)}`] : []),
       ],
-      amount: money(-t.owedToMe || 0),
+      amount: money(negate(t.owedToMe)),
     };
   };
 

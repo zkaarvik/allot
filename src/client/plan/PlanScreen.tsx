@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
-import { type Cents, cents } from "../../domain/money";
+import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
 import { useReadOnly } from "../lib/connection";
 import { usePageTitle } from "../lib/pageTitle";
@@ -151,7 +151,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
       assign({ categoryId: category.id, amount: cents(category.assigned + amount), delta: amount });
     } else if (from.kind === "category") {
       const category = latest(from.category.id) ?? from.category;
-      assign({ categoryId: category.id, amount: cents(category.assigned - amount), delta: -amount });
+      assign({ categoryId: category.id, amount: cents(category.assigned - amount), delta: negate(amount) });
     }
   }
 
@@ -433,8 +433,8 @@ function moneyActions(waiting: Cents, firstOver: MonthCategory | undefined, move
         </Button>
       </MoveMoney>
     );
-  const back = cents(-waiting);
-  const over = cents(-(firstOver?.available ?? 0));
+  const back = negate(waiting);
+  const over = negate(firstOver?.available ?? cents(0));
   return {
     assign: waiting > 0 ? action("assign", { fixed: { kind: "waiting" }, direction: "from", amount: waiting }, "Assign", ` ${formatMoney(waiting)}`) : null,
     takeBack: waiting < 0 ? action("take-back", { fixed: { kind: "waiting" }, direction: "to", amount: back }, "Take back", ` ${formatMoney(back)}`) : null,
@@ -730,7 +730,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
   const available = cents(category.available);
   const overspent = available < 0;
   const request: MoveRequest = overspent
-    ? { fixed: { kind: "category", category }, direction: "to", amount: cents(-available) }
+    ? { fixed: { kind: "category", category }, direction: "to", amount: negate(available) }
     : { fixed: { kind: "category", category }, direction: "from", amount: available };
   // A target is quiet: only how much is missing from one that isn't reached.
   const short = cents(Math.max(0, (category.monthlyTarget ?? 0) - category.assigned));
@@ -788,7 +788,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
       </span>
       <AssignedField className={cell.assigned} categoryId={category.id} categoryName={category.name} assigned={cents(category.assigned)} onAssign={(amount) => onAssign(category, amount)} />
       <span className={cx(cell.spent, "text-right text-slate")}>
-        <Money amount={cents(-category.activity)} />
+        <Money amount={negate(category.activity)} />
       </span>
       <MoveMoney request={request} {...moveProps}>
         <AriaButton

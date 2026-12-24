@@ -25,8 +25,6 @@ export default tseslint.config(
     rules: {
       // The router's redirects and "not found" are thrown, though they aren't errors.
       "@typescript-eslint/only-throw-error": ["error", { allow: [{ from: "package", package: "@tanstack/router-core", name: ["Redirect", "NotFoundError"] }] }],
-      // Doesn't know that an amount (`Cents`) is a number.
-      "@typescript-eslint/no-unsafe-unary-minus": "off",
       // A function can be async only because its caller expects a promise.
       "@typescript-eslint/require-await": "off",
     },

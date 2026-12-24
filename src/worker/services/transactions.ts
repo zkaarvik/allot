@@ -3,7 +3,7 @@
  * A transaction's lines always add up to its amount (technical design §7).
  */
 import { eq } from "drizzle-orm";
-import { type Cents, cents, formatMoney } from "../../domain/money";
+import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { monthOf } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
@@ -283,14 +283,14 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
     const { db, plan } = scope;
     const sides = await transferSides(db, plan, input);
     const memo = input.memo?.trim() || null;
-    const out = newTransaction(scope, { accountId: sides.from.id, date: input.date, amount: -input.amount, memo });
+    const out = newTransaction(scope, { accountId: sides.from.id, date: input.date, amount: negate(input.amount), memo });
     const into = newTransaction(scope, { accountId: sides.to.id, date: input.date, amount: input.amount, memo });
     out.transferTransactionId = into.id;
     into.transferTransactionId = out.id;
     const changes: RowChange[] = [
       created("transactions", out),
       created("transactions", into),
-      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: cents(-input.amount) }]).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) => created("transaction_lines", l)),
       ...lineRows(scope, into, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) => created("transaction_lines", l)),
     ];
     return {
@@ -322,14 +322,14 @@ export function updateTransfer(
       categoryId: input.categoryId,
     });
     const memo = input.memo?.trim() || null;
-    const outAfter: s.Transaction = { ...outBefore, amount: -input.amount, date: input.date, memo, cleared: clearedAfter(outBefore, { accountId: outBefore.accountId, amount: -input.amount }), updatedAt: now };
+    const outAfter: s.Transaction = { ...outBefore, amount: negate(input.amount), date: input.date, memo, cleared: clearedAfter(outBefore, { accountId: outBefore.accountId, amount: negate(input.amount) }), updatedAt: now };
     const intoAfter: s.Transaction = { ...intoBefore, amount: input.amount, date: input.date, memo, cleared: clearedAfter(intoBefore, { accountId: intoBefore.accountId, amount: input.amount }), updatedAt: now };
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
       ...(await currentLines(db, outBefore.id)).map((l) => deleted("transaction_lines", l)),
       ...(await currentLines(db, intoBefore.id)).map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: cents(-input.amount) }]).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) => created("transaction_lines", l)),
       ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) => created("transaction_lines", l)),
     ];
     return {

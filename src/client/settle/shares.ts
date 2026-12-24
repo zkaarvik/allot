@@ -2,7 +2,7 @@
  * Shared spending from one plan's side: what "you" paid, and your share of it. What you owe is always your
  * share less what you paid, so the screen shows those two and never a negative "owed to you".
  */
-import { cents, type Cents, formatMoney } from "../../domain/money";
+import { cents, type Cents, formatMoney, negate } from "../../domain/money";
 import { computeSettlement, FULL_BPS, type SettlementResult, type Side } from "../../domain/settlement";
 import type { SettleItem, SettleView } from "../lib/settle";
 
@@ -27,7 +27,7 @@ export function shareBps(item: Pick<SettleItem, "payerPlanId" | "payerShareBps">
  */
 export function owedFor(item: Pick<SettleItem, "payerPlanId" | "payerShareBps" | "sharedAmount">, planId: string): Cents {
   const mine = shareBps(item, planId);
-  return item.payerPlanId === planId ? partOf(item.sharedAmount, FULL_BPS - mine) : cents(-partOf(item.sharedAmount, mine) || 0);
+  return item.payerPlanId === planId ? partOf(item.sharedAmount, FULL_BPS - mine) : negate(partOf(item.sharedAmount, mine));
 }
 
 /** "50%", or "33.33%". */

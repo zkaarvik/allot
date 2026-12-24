@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { dayLabel } from "../../domain/dates";
-import { type Cents, cents } from "../../domain/money";
+import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthName, monthRange } from "../../domain/months";
 import { useReadOnly } from "../lib/connection";
 import type { MonthCategory } from "../lib/plan";
@@ -63,7 +63,7 @@ export function CategoryDetails({ id, planId, month, category, groupName, catego
           <Money amount={available} tone="balance" className="block font-display text-[1.625rem] leading-tight font-extrabold" />
         </div>
         <MoveMoney
-          request={available < 0 ? { fixed: pot, direction: "to", amount: cents(-available) } : { fixed: pot, direction: "from", amount: available }}
+          request={available < 0 ? { fixed: pot, direction: "to", amount: negate(available) } : { fixed: pot, direction: "from", amount: available }}
           categories={categories}
           waiting={waiting}
           onMove={onMove}
