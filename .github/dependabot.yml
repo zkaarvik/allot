@@ -1,0 +1,36 @@
+# Updates for the pinned versions, as pull requests that CI tests. Security updates come as they're needed.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A release waits a week, in case it's withdrawn or found to be harmful.
+    cooldown:
+      default-days: 7
+    # A package joins the first group it fits. A major version that fits none has a pull request of its own.
+    groups:
+      # A new version can find new problems, or lay the code out differently.
+      lint-and-format:
+        patterns: ["oxlint", "oxlint-tsgolint", "oxfmt"]
+      # These only work at the same major version.
+      vitest-major:
+        patterns: ["vitest", "@vitest/*"]
+        update-types: ["major"]
+      react-major:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+        update-types: ["major"]
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
