@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   amountText,
@@ -52,8 +52,8 @@ describe("formatMoney", () => {
     expect(formatMoney(cents(-0), "CAD")).toBe("$0.00");
   });
 
-  it("round-trips every amount through its digits", () => {
-    fc.assert(
+  it("round-trips every amount through its digits", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -1e12, max: 1e12 }), (amount) => {
         const text = formatMoney(cents(amount), "CAD");
         const digits = Number(text.replace(/[^0-9]/g, ""));

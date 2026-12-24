@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type BudgetState,
@@ -311,12 +311,12 @@ const rebuildAll = (data: PlanData) =>
   rebuild({ ...data, lines: [...data.lines, line("chq", null, MONTHS[0] as Month, 0, true)] }, LAST);
 
 describe("budget engine properties", () => {
-  it("after a change, recalculating from the changed month equals a rebuild", () => {
+  it("after a change, recalculating from the changed month equals a rebuild", async () => {
     const change = fc.oneof(
       fc.oneof(ordinaryLine, transfer).map((lines) => ({ lines, assignments: [] as EngineAssignment[] })),
       assignment.map((a) => ({ lines: [] as EngineLine[], assignments: [a] })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(history, change, (data, added) => {
         const changedMonths = [...added.lines.map((l) => l.month), ...added.assignments.map((a) => a.month)];
         const from = changedMonths.reduce((a, b) => (b < a ? b : a));
@@ -347,8 +347,8 @@ describe("budget engine properties", () => {
     return [...sums.values()].map((s) => s.sum);
   };
 
-  it("lines already added up give the same totals", () => {
-    fc.assert(
+  it("lines already added up give the same totals", async () => {
+    await fc.assert(
       fc.property(history, fc.nat(40), (data, kept) => {
         const some = { ...data, lines: data.lines.slice(0, kept), sums: addedUp(data.lines.slice(kept)) };
         expect(rebuildAll(some)).toEqual(rebuildAll(data));
@@ -356,8 +356,8 @@ describe("budget engine properties", () => {
     );
   });
 
-  it("recalculating only some categories gives their months, and the plan's, as a rebuild does", () => {
-    fc.assert(
+  it("recalculating only some categories gives their months, and the plan's, as a rebuild does", async () => {
+    await fc.assert(
       fc.property(history, month, fc.subarray(spendingIds), (data, from, only) => {
         const stored = rebuildAll(data);
         const has = (id: string | null) => id === null || id === "income" || only.includes(id);
@@ -392,8 +392,8 @@ describe("budget engine properties", () => {
     );
   });
 
-  it("keeps the totals tied to the account balances, so nothing drifts", () => {
-    fc.assert(
+  it("keeps the totals tied to the account balances, so nothing drifts", async () => {
+    await fc.assert(
       fc.property(history, (data) => {
         const state = rebuildAll(data);
         // Cards count like any budget account: their debt is a negative balance.

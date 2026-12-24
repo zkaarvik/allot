@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { cents, negate } from "./money";
 import {
@@ -86,8 +86,8 @@ describe("computeSettlement", () => {
     payerShareBps: fc.oneof(fc.constant(5000), fc.integer({ min: 0, max: 10_000 })),
   });
 
-  it("category lines always sum to the net, in whole cents", () => {
-    fc.assert(
+  it("category lines always sum to the net, in whole cents", async () => {
+    await fc.assert(
       fc.property(fc.array(itemArb, { maxLength: 60 }), (items) => {
         const s = computeSettlement(items);
         const sum = s.categories.reduce((t, c) => t + c.balanceA, 0);
@@ -97,8 +97,8 @@ describe("computeSettlement", () => {
     );
   });
 
-  it("net is within half a cent of the exact value", () => {
-    fc.assert(
+  it("net is within half a cent of the exact value", async () => {
+    await fc.assert(
       fc.property(fc.array(itemArb, { maxLength: 60 }), (items) => {
         const exact = items.reduce(
           (t, i) => t + ((i.payer === "A" ? 1 : -1) * i.sharedAmount * (10_000 - i.payerShareBps)) / 10_000,
@@ -109,8 +109,8 @@ describe("computeSettlement", () => {
     );
   });
 
-  it("swapping partners negates everything", () => {
-    fc.assert(
+  it("swapping partners negates everything", async () => {
+    await fc.assert(
       fc.property(fc.array(itemArb, { maxLength: 40 }), (items) => {
         const a = computeSettlement(items);
         const b = computeSettlement(
@@ -121,8 +121,8 @@ describe("computeSettlement", () => {
     );
   });
 
-  it("does not depend on item order", () => {
-    fc.assert(
+  it("does not depend on item order", async () => {
+    await fc.assert(
       fc.property(fc.array(itemArb, { maxLength: 40 }), fc.integer(), (items, seed) => {
         const shuffled = [...items].sort((x, y) => ((x.sharedAmount * seed) % 7) - ((y.sharedAmount * seed) % 7));
         const a = computeSettlement(items);
