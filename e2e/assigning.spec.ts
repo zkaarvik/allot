@@ -4,6 +4,12 @@ import { expect, test } from "./fixtures";
 test("give money a job, add to it, and cover an overspent category", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Earls Kitchen", 40, plan.diningOut);
+  await parseResponse(
+    allot.planApi.categories[":categoryId"].$patch({
+      param: { planId: plan.id, categoryId: plan.groceries },
+      json: { monthlyTarget: 1000_00 },
+    }),
+  );
   await page.goto(`/plans/${plan.id}`);
 
   const coin = page.getByRole("region", { name: "Waiting for a job" });
@@ -33,26 +39,9 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
   await expect(groceries).toHaveValue("$350.00");
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
 
-  // Reaching every target is offered only while enough money is waiting.
-  await parseResponse(
-    allot.planApi.categories[":categoryId"].$patch({
-      param: { planId: plan.id, categoryId: plan.groceries },
-      json: { monthlyTarget: 1000_00 },
-    }),
-  );
-  await page.reload();
+  // The target's action is offered, as enough money is waiting, and the category says what's missing.
   await expect(coin.getByRole("button", { name: "Assign $650.00 to reach 1 target" })).toBeVisible();
-  await parseResponse(
-    allot.planApi.categories[":categoryId"].$patch({
-      param: { planId: plan.id, categoryId: plan.groceries },
-      json: { monthlyTarget: 1000_01 },
-    }),
-  );
-  await page.reload();
-  await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
-  // The category says only what's missing from its target.
-  await expect(page.getByText("$650.01 under target")).toBeVisible();
-  await expect(coin.getByRole("button", { name: /to reach 1 target/ })).toHaveCount(0);
+  await expect(page.getByText("$650.00 under target")).toBeVisible();
 
   // Cover the overspent category from Groceries.
   await page.getByRole("button", { name: /^Dining out: −\$40\.00 available/ }).click();

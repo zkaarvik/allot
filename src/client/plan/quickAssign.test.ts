@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import type { MonthCategory } from "../lib/plan";
-import { quickAssignOptions, targetShortfall } from "./quickAssign";
+import { quickAssignOptions, reachableTargets, targetShortfall } from "./quickAssign";
 
 const category = (fields: Partial<MonthCategory>): MonthCategory =>
   ({
@@ -66,5 +66,20 @@ describe("targets", () => {
       category({ id: "c", assigned: cents(0), monthlyTarget: null }),
     ]);
     expect(shortfall).toEqual({ amounts: [{ categoryId: "a", amount: 50000 }], total: 40000, count: 1 });
+  });
+
+  it("can all be reached only while enough money is waiting", () => {
+    const short = [
+      category({ id: "a", assigned: cents(35000), monthlyTarget: 100000 }),
+      category({ id: "b", assigned: cents(0), monthlyTarget: 5000 }),
+    ];
+    expect(reachableTargets(short, cents(70000))).toMatchObject({ total: 70000, count: 2 });
+    expect(reachableTargets(short, cents(69999))).toBeNull();
+    expect(reachableTargets(short, cents(-100))).toBeNull();
+  });
+
+  it("have nothing to reach once each is met", () => {
+    expect(reachableTargets([category({ assigned: cents(5000), monthlyTarget: 5000 })], cents(70000))).toBeNull();
+    expect(reachableTargets([], cents(0))).toBeNull();
   });
 });

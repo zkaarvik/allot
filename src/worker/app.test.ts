@@ -112,9 +112,38 @@ describe("in production", async () => {
     expect(body).toMatchObject({ error: { code: "access_not_configured" } });
   });
 
+  /** Every route there is, as "GET /api/me", with something in place of its parameters. */
+  const routes = [
+    ...new Set(
+      app.routes
+        .filter((r) => r.method !== "ALL")
+        .map((r) => `${r.method} ${r.path.replaceAll(/:\w+(\{[^}]*\})?/g, "x")}`),
+    ),
+  ];
+  const isDev = (route: string) => route.includes(" /api/dev/");
+  /** What answers without a sign-in: the way back from one, and the bank's webhooks, which have their own check. */
+  const isOpen = (route: string) => route === "GET /api/sign-in" || route.includes(" /api/webhooks/");
+  const send = (route: string, headers: Record<string, string> = {}) => {
+    const [method, path] = route.split(" ") as [string, string];
+    return app.request(path, { method, headers }, productionEnv);
+  };
+
+  it("refuses every route without a real Access token, whether it reads or changes", async () => {
+    const needSignIn = routes.filter((route) => !isDev(route) && !isOpen(route));
+    expect(needSignIn).toEqual(expect.arrayContaining(["GET /api/me", "POST /api/plans", "GET /api/sharing"]));
+    const madeUp = { "Cf-Access-Jwt-Assertion": "not.a.token", Cookie: `allot_dev_user=${sam.id}` };
+    for (const route of needSignIn)
+      for (const headers of [{}, madeUp]) {
+        const res = await send(route, headers);
+        expect(res.status, route).toBe(403);
+        expect(await res.json(), route).toMatchObject({ error: { code: "access_denied" } });
+      }
+  });
+
   it("hides the dev routes", async () => {
-    const res = await app.request("/api/dev/users", {}, productionEnv);
-    expect(res.status).toBe(404);
+    const dev = routes.filter(isDev);
+    expect(dev).toEqual(expect.arrayContaining(["GET /api/dev/users", "POST /api/dev/seed"]));
+    for (const route of dev) expect((await send(route)).status, route).toBe(404);
   });
 });
 

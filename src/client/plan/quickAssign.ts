@@ -34,3 +34,12 @@ export function targetShortfall(categories: MonthCategory[]) {
     count: below.length,
   };
 }
+
+/**
+ * What reaches every target, or null when there's nothing to reach or too little waiting for all of them: assigning
+ * more than there is would undo what the other actions ask for.
+ */
+export function reachableTargets(categories: MonthCategory[], waiting: Cents) {
+  const shortfall = targetShortfall(categories);
+  return shortfall.count > 0 && waiting >= shortfall.total ? shortfall : null;
+}

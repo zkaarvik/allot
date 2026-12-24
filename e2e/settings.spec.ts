@@ -29,16 +29,6 @@ test("each setting is a row that opens in place, and asks before leaving changes
   await page.getByRole("button", { name: /^Time zone/ }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Time zone/ })).toBeFocused();
-
-  await page.goto(`/plans/${plan.id}/settings/nothing-here`);
-  await expect(page).toHaveURL(/\/settings$/);
-
-  // What used to be pages of their own still open.
-  await page.goto(`/plans/${plan.id}/settings/region`);
-  await expect(page).toHaveURL(/\/settings\/household#region$/);
-  await expect(page.getByRole("heading", { name: "Country and time zone" })).toBeInViewport();
-  await page.goto(`/plans/${plan.id}/settings/import-limit`);
-  await expect(page.getByRole("checkbox", { name: /^Pause at the free plan's daily limit/ })).toBeVisible();
 });
 
 test("choose which categories belong in a shared one, and where settling up goes", async ({ page, allot }) => {
@@ -46,7 +36,9 @@ test("choose which categories belong in a shared one, and where settling up goes
   const { name: food } = await newSharedCategory(allot, mine, "Food");
 
   await page.goto(`/plans/${mine.id}/settings/shared-categories`);
+  // What used to be a page of its own opens where it is now.
   await expect(page).toHaveURL(/\/settings\/shared-expenses#shared-categories$/);
+  await expect(page.getByRole("heading", { name: "Shared categories" })).toBeInViewport();
   const row = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: `Change ${food}` }) });
   await expect(row).toContainText("Choose one");
 

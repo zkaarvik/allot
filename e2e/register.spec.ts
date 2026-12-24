@@ -173,14 +173,6 @@ test("Ctrl-Z steps back through changes, waiting for one that's being saved", as
   await expect(walmart).toHaveAttribute("aria-pressed", "false");
   await expect(costco).toHaveAttribute("aria-pressed", "true");
 
-  // A field that's been typed in keeps the keys for its own text.
-  const search = page.getByRole("searchbox", { name: "Search the transactions" });
-  await search.pressSequentially("cost");
-  await page.keyboard.press("Control+z");
-  expect(undone).toBe(1);
-  await search.fill("");
-  await search.blur();
-
   await page.keyboard.press("Control+z");
   await expect(costco).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Control+z");

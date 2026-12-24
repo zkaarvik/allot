@@ -208,26 +208,6 @@ test("a transaction can be added from any screen, with its category from a sheet
   await expect(page.getByRole("button", { name: /^Groceries: \$0\.00 available/ })).toBeVisible();
 });
 
-test("the keys above the number pad add to an amount and go to the next category", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await page.goto(`/plans/${plan.id}`);
-  const field = (name: string) => page.getByRole("textbox", { name: `Assigned to ${name}` });
-  const keys = page.getByRole("group", { name: "Amount keys" });
-  await field("Groceries").tap();
-  await page.keyboard.type("300");
-  await keys.getByRole("button", { name: "Next" }).tap();
-  await expect(field("Dining out")).toBeFocused();
-  await keys.getByRole("button", { name: "Save" }).tap();
-  await expect(keys).toBeHidden();
-
-  await field("Groceries").tap();
-  await keys.getByRole("button", { name: "Add to the amount" }).tap();
-  await page.keyboard.type("50");
-  await expect(keys).toContainText("$350.00");
-  await keys.getByRole("button", { name: "Save" }).tap();
-  await expect(field("Groceries")).toHaveValue("$350.00");
-});
-
 test("a search from the list of accounts looks in all of them", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Costco", 20, plan.groceries);

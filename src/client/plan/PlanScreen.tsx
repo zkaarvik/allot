@@ -45,7 +45,7 @@ import { GettingStarted } from "./GettingStarted";
 import { MonthNav } from "./MonthNav";
 import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
-import { targetShortfall } from "./quickAssign";
+import { reachableTargets } from "./quickAssign";
 import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
 
@@ -549,25 +549,23 @@ function moneyActions(
 function useActions({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const formatMoney = useFormatMoney();
   const assignMany = useAssignMany(planId, month);
-  const shortfall = targetShortfall(targets);
   const waiting = cents(view?.waiting ?? 0);
-  // Only when the money is there: otherwise this would undo what the other actions ask for.
-  const reachTargets: Action | null =
-    shortfall.count > 0 && waiting >= shortfall.total
-      ? (variant) => (
-          <Button
-            key="targets"
-            saves
-            variant={variant}
-            size="small"
-            isDisabled={assignMany.pending}
-            onPress={() => void assignMany.run({ amounts: shortfall.amounts, reason: "targets" }).catch(() => {})}
-          >
-            Assign {formatMoney(shortfall.total)} to reach{" "}
-            {shortfall.count === 1 ? "1 target" : `${shortfall.count} targets`}
-          </Button>
-        )
-      : null;
+  const reachable = reachableTargets(targets, waiting);
+  const reachTargets: Action | null = reachable
+    ? (variant) => (
+        <Button
+          key="targets"
+          saves
+          variant={variant}
+          size="small"
+          isDisabled={assignMany.pending}
+          onPress={() => void assignMany.run({ amounts: reachable.amounts, reason: "targets" }).catch(() => {})}
+        >
+          Assign {formatMoney(reachable.total)} to reach{" "}
+          {reachable.count === 1 ? "1 target" : `${reachable.count} targets`}
+        </Button>
+      )
+    : null;
   const categorise: Action | null =
     // This month's are in their own row of the plan, which says the same.
     view && view.needCategory.count > 0 && !needsCategoryShown(view)
