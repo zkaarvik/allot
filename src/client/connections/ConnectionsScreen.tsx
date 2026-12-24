@@ -27,6 +27,7 @@ import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 import { Panel } from "../ui/Panel";
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -157,20 +158,7 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
         </div>
         <ActionMenu
           label={`More for ${link.institutionName}`}
-          trigger={
-            <Button
-              variant="quiet"
-              size="small"
-              aria-label={`More for ${link.institutionName}`}
-              isDisabled={actions.busy}
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-                <circle cx="3" cy="8" r="1.5" />
-                <circle cx="8" cy="8" r="1.5" />
-                <circle cx="13" cy="8" r="1.5" />
-              </svg>
-            </Button>
-          }
+          trigger={<MoreButton label={`More for ${link.institutionName}`} isDisabled={actions.busy} />}
         >
           {canSync(link) && <ActionItem onAction={() => actions.sync.mutate()}>Sync now</ActionItem>}
           <ActionItem onAction={() => setRemoving(true)}>Pause or remove…</ActionItem>

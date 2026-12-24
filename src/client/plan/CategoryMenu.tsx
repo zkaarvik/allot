@@ -3,6 +3,7 @@ import { useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
 import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu, ActionSection } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 
 type Group = MonthView["groups"][number];
 
@@ -37,21 +38,9 @@ export function CategoryMenu({ planId, category, group, onEdit, onRemove }: Cate
   const order = (categoryIds: string[]) =>
     void writes.orderCategories.run({ groupId: group.id, categoryIds }).catch(() => {});
   const spending = category.role === "spending";
-  const trigger = (
-    <AriaButton
-      aria-label={`Change ${category.name}`}
-      className="grid size-7 flex-none place-items-center rounded-tab outline-none max-sm:size-11 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5"
-    >
-      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-        <circle cx="3" cy="8" r="1.5" />
-        <circle cx="8" cy="8" r="1.5" />
-        <circle cx="13" cy="8" r="1.5" />
-      </svg>
-    </AriaButton>
-  );
 
   return (
-    <ActionMenu label={category.name} trigger={trigger}>
+    <ActionMenu label={category.name} trigger={<MoreButton label={`Change ${category.name}`} />}>
       <ActionSection>
         {spending && <ActionItem onAction={onEdit}>Edit</ActionItem>}
         <ActionItem isDisabled={!up} onAction={() => up && order(up)}>

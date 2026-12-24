@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Button as AriaButton } from "react-aria-components";
 import { formatMoney, cents } from "../../domain/money";
 import { useCurrency } from "../lib/planSettings";
 
 import { useAccountWrites } from "../lib/manage";
 import type { AccountSummary } from "../lib/plan";
 import { ActionItem, ActionMenu } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 import { NameDialog } from "../ui/NameDialog";
 import { FileImportDialog } from "./FileImportDialog";
 
@@ -44,18 +44,7 @@ export function AccountMenu({
     <>
       <ActionMenu
         label={`Change ${account.name}`}
-        trigger={
-          <AriaButton
-            aria-label="Change account"
-            className="grid size-9 flex-none place-items-center rounded-control outline-none data-hovered:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus max-sm:-mr-3 max-sm:size-11"
-          >
-            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-              <circle cx="3" cy="8" r="1.5" />
-              <circle cx="8" cy="8" r="1.5" />
-              <circle cx="13" cy="8" r="1.5" />
-            </svg>
-          </AriaButton>
-        }
+        trigger={<MoreButton label="Change account" className="max-sm:-mr-3" />}
       >
         <ActionItem onAction={() => setRenaming(true)}>Rename</ActionItem>
         {!account.closed && <ActionItem onAction={() => setImporting(true)}>Import a bank file</ActionItem>}

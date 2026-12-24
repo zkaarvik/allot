@@ -11,6 +11,7 @@ import { repeatNames, type ScheduledItem, scheduledQuery, useScheduledWrites } f
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import type { OpenTransaction } from "./Register";
@@ -127,19 +128,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
                 <Money amount={amountHere(t)} tone="flow" className="font-semibold" />
                 <ActionMenu
                   label={`${name(t)}, ${date}`}
-                  trigger={
-                    <AriaButton
-                      isDisabled={readOnly}
-                      aria-label={`Options for ${name(t)}, ${date}`}
-                      className="grid size-9 flex-none place-items-center rounded-tab outline-none data-disabled:opacity-50 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised max-sm:size-11"
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-                        <circle cx="3" cy="8" r="1.5" />
-                        <circle cx="8" cy="8" r="1.5" />
-                        <circle cx="13" cy="8" r="1.5" />
-                      </svg>
-                    </AriaButton>
-                  }
+                  trigger={<MoreButton label={`Options for ${name(t)}, ${date}`} isDisabled={readOnly} />}
                 >
                   <ActionItem onAction={() => onOpen({ draft: draftFromScheduled(t, currency) })}>Edit</ActionItem>
                   <ActionItem onAction={() => run(writes.enter.run(t.id))}>Enter now</ActionItem>

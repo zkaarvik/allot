@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button as AriaButton } from "react-aria-components";
 import { connectionsQuery, sourcesByAccount, statusMessage } from "../lib/connections";
 import { accountsQuery } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { CountBadge } from "../ui/CountBadge";
 import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 import { Panel } from "../ui/Panel";
 import { AccountGroup } from "./AccountGroup";
 import { AddAccountDialog } from "./AddAccountDialog";
@@ -149,21 +149,7 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
         </Button>
         {/* The phone has these in its header's menu, or leaves them to a wider screen. */}
         {wide && (
-          <ActionMenu
-            label="More for accounts"
-            trigger={
-              <AriaButton
-                aria-label="More for accounts"
-                className="ml-auto grid size-7 place-items-center rounded-tab outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5"
-              >
-                <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-                  <circle cx="3" cy="8" r="1.5" />
-                  <circle cx="8" cy="8" r="1.5" />
-                  <circle cx="13" cy="8" r="1.5" />
-                </svg>
-              </AriaButton>
-            }
-          >
+          <ActionMenu label="More for accounts" trigger={<MoreButton label="More for accounts" className="ml-auto" />}>
             <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>
               Bank links
             </ActionItem>

@@ -6,7 +6,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
-import { Button as AriaButton } from "react-aria-components";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
@@ -22,6 +21,7 @@ import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { ActionItem, ActionMenu } from "../ui/Menu";
+import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
 import { Panel, rowRule } from "../ui/Panel";
@@ -392,18 +392,7 @@ function TabMenu({
   return (
     <ActionMenu
       label="Change the tabs"
-      trigger={
-        <AriaButton
-          aria-label="Change tabs"
-          className="grid size-9 flex-none place-items-center rounded-control text-ink outline-none data-hovered:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus max-sm:size-10 max-sm:bg-raised"
-        >
-          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
-            <circle cx="3" cy="8" r="1.5" />
-            <circle cx="8" cy="8" r="1.5" />
-            <circle cx="13" cy="8" r="1.5" />
-          </svg>
-        </AriaButton>
-      }
+      trigger={<MoreButton label="Change tabs" className="max-sm:rounded-control max-sm:bg-raised" />}
     >
       <ActionItem onAction={onNew}>Open a new tab</ActionItem>
       {tab && <ActionItem onAction={onRename}>Rename {tab.name}</ActionItem>}
