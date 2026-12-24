@@ -129,6 +129,8 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 
 [CI](../.github/workflows/ci.yml) runs the first seven on every push to `main` and every pull request, unless only docs changed. The end-to-end tests run beside the other checks, and a newer push cancels a run that's still going. It doesn't deploy.
 
+A hook can check the formatting and lint before each commit, in about 2 seconds: run `git config core.hooksPath .githooks` once. `git commit --no-verify` skips it.
+
 To have `git blame` look past the commits that only laid the code out again, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ### When to run what

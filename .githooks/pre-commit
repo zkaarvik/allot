@@ -1,0 +1,25 @@
+#!/bin/sh
+# Checks the formatting of what's being committed, then lints everything: a few seconds, for what CI would refuse.
+# To turn it on, once per clone: git config core.hooksPath .githooks
+# To commit without it: git commit --no-verify
+
+# Nothing here checks Markdown.
+git diff --cached --quiet -- ':!*.md' && exit 0
+
+# Prints what a check said only when it fails.
+quietly() {
+  said=$("$@" 2>&1) || {
+    echo "$said" >&2
+    return 1
+  }
+}
+
+formatted() {
+  git diff --cached --name-only -z --diff-filter=d | xargs -0 npx --no-install oxfmt --check --no-error-on-unmatched-pattern
+}
+
+quietly formatted || {
+  echo 'Run "npm run format", then stage the changes.' >&2
+  exit 1
+}
+quietly npm run --silent lint
