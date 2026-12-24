@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import type { Locator, Page } from "playwright/test";
 import { expect, importStatement, pairedPlans, test, today } from "./fixtures";
 
@@ -45,9 +46,9 @@ test("the daily approving on a phone: swipe to approve, and choose a category", 
   await approve.tap();
   await expect(waiting).toBeHidden();
 
-  const { transactions } = await allot.api("GET", `/plans/${plan.id}/transactions`);
-  expect(transactions.filter((t: { needsReview: boolean }) => t.needsReview)).toEqual([]);
-  expect(transactions.map((t: { memo: string | null }) => t.memo)).toContain("For the weekend");
+  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+  expect(transactions.filter((t) => t.needsReview)).toEqual([]);
+  expect(transactions.map((t) => t.memo)).toContain("For the weekend");
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).tap();
   await expect(page.getByRole("button", { name: /^Dining out: −\$6\.25 available/ })).toBeVisible();
@@ -87,11 +88,11 @@ test("the details of one to approve can be saved without approving", async ({ pa
   await expect(details).toBeHidden();
   await expect(waiting.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
 
-  const { transactions } = await allot.api("GET", `/plans/${plan.id}/approvals`);
-  const saved = transactions.filter((t: { memo: string | null }) => t.memo === "For the weekend");
+  const { transactions } = await parseResponse(allot.planApi.approvals.$get({ param: { planId: plan.id }, query: {} }));
+  const saved = transactions.filter((t) => t.memo === "For the weekend");
   expect(saved).toHaveLength(1);
   // The suggested category it opened with was saved too.
-  expect(saved[0].lines[0].categoryId).toBe(plan.groceries);
+  expect(saved[0]!.lines[0]!.categoryId).toBe(plan.groceries);
 });
 
 test("a transaction is marked cleared from its row: with the tick, or a swipe right", async ({ page, allot }) => {
@@ -101,8 +102,8 @@ test("a transaction is marked cleared from its row: with the tick, or a swipe ri
   const row = page.getByRole("region", { name: "Transactions" }).getByRole("listitem").filter({ hasText: "Costco" });
   const cleared = row.getByRole("button", { name: /^Cleared: Costco/ });
   const stored = async () => {
-    const { transactions } = await allot.api("GET", `/plans/${plan.id}/transactions`);
-    return transactions.find((t: { payee: string | null }) => t.payee === "Costco").cleared as string;
+    const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+    return transactions.find((t) => t.payee === "Costco")!.cleared;
   };
   await expect(cleared).toHaveAttribute("aria-pressed", "false");
 
@@ -126,7 +127,7 @@ test("a transaction is marked cleared from its row: with the tick, or a swipe ri
 
 test("add a transaction at the till: the amount first, in the account used last", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
-  await allot.api("POST", `/plans/${plan.id}/accounts`, { name: "Visa", kind: "credit_card", startingBalance: 0, date: today });
+  await parseResponse(allot.planApi.accounts.$post({ param: { planId: plan.id }, json: { name: "Visa", kind: "credit_card", startingBalance: 0, date: today } }));
   await page.goto(`/plans/${plan.id}/accounts`);
 
   await page.getByRole("button", { name: "Add a transaction" }).tap();

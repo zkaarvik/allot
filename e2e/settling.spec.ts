@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import { type Allot, expect, newSharedCategory, pairedPlans, test } from "./fixtures";
 
 const tabName = "Everyday expenses";
@@ -7,11 +8,13 @@ async function sharingPlans(allot: Allot) {
   const { mine, theirs } = await pairedPlans(allot);
   const { id: shared, name } = await newSharedCategory(allot, mine, "Food");
   for (const plan of [mine, theirs]) {
-    await allot.api("PUT", `/sharing/plans/${plan.id}/mappings`, {
+    const param = { planId: plan.id };
+    const json = {
       import: [{ categoryId: plan.groceries, sharedCategoryId: shared }],
       settlement: [{ sharedCategoryId: shared, categoryId: plan.groceries }],
-    });
-    await allot.api("PUT", `/sharing/plans/${plan.id}/settlement-account`, { accountId: plan.accountId });
+    };
+    await parseResponse(allot.api.sharing.plans[":planId"].mappings.$put({ param, json }));
+    await parseResponse(allot.api.sharing.plans[":planId"]["settlement-account"].$put({ param, json: { accountId: plan.accountId } }));
   }
   return { mine, theirs, name };
 }
@@ -69,10 +72,10 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
   await page.goto(`/plans/${theirs.id}`);
   const owes = page.getByRole("link", { name: "$50.00 you owe for Groceries. Open Settle up" });
   await expect(owes).toBeVisible();
-  await allot.api("PATCH", `/plans/${theirs.id}/categories/${theirs.groceries}`, { hidden: true });
+  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: theirs.id, categoryId: theirs.groceries }, json: { hidden: true } }));
   await page.reload();
   await expect(owes).toBeVisible();
-  await allot.api("PATCH", `/plans/${theirs.id}/categories/${theirs.groceries}`, { hidden: false });
+  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: theirs.id, categoryId: theirs.groceries }, json: { hidden: false } }));
 
   // The plan says what's coming back to the category, and the marker opens Settle up.
   await page.goto(`/plans/${mine.id}`);
@@ -172,15 +175,16 @@ test("what either plan is missing is chosen while settling up", async ({ page, a
   const { mine } = await pairedPlans(allot);
   const { id: shared, name } = await newSharedCategory(allot, mine, "Meals");
   // Robin's plan needs only an account; Jamie's needs a category too.
-  await allot.api("PUT", `/sharing/plans/${mine.id}/mappings`, { import: [{ categoryId: mine.diningOut, sharedCategoryId: shared }] });
+  const param = { planId: mine.id };
+  await parseResponse(allot.api.sharing.plans[":planId"].mappings.$put({ param, json: { import: [{ categoryId: mine.diningOut, sharedCategoryId: shared }] } }));
   const share = async (amount: number) => {
     await allot.spend(mine, "Earls Kitchen", amount / 100, mine.diningOut);
-    const { transactions } = await allot.api("GET", `/plans/${mine.id}/transactions`);
-    const line = transactions.flatMap((t: { lines: { id: string; amount: number }[] }) => t.lines).find((l: { amount: number }) => l.amount === -amount);
-    await allot.api("POST", `/plans/${mine.id}/shared`, { lineIds: [line.id] });
+    const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param, query: {} }));
+    const line = transactions.flatMap((t) => t.lines).find((l) => l.amount === -amount)!;
+    await parseResponse(allot.planApi.shared.$post({ param, json: { lineIds: [line.id] } }));
   };
   await share(80_00);
-  await allot.api("POST", `/plans/${mine.id}/settle/add-all`);
+  await parseResponse(allot.planApi.settle["add-all"].$post({ param, json: {} }));
 
   await page.goto(`/plans/${mine.id}/settle`);
   await page.getByRole("button", { name: "Settle up", exact: true }).click();

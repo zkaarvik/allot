@@ -1,4 +1,5 @@
 /** The register's everyday tools (product plan §5.3): adding in place, payees, bulk edits, reconciling and scheduling. */
+import { parseResponse } from "hono/client";
 import { addDays } from "../src/domain/dates";
 import { expect, test, today } from "./fixtures";
 
@@ -300,8 +301,8 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
   await expect(row("Costco")).toBeFocused();
 
   // A reconciled one keeps its mark.
-  const { clearedBalance } = (await allot.api("GET", `/plans/${plan.id}/accounts`)).accounts[0];
-  await allot.api("POST", `/plans/${plan.id}/accounts/${plan.accountId}/reconcile`, { balance: clearedBalance, clearedBalance });
+  const { clearedBalance } = (await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } }))).accounts[0]!;
+  await parseResponse(allot.planApi.accounts[":accountId"].reconcile.$post({ param: { planId: plan.id, accountId: plan.accountId }, json: { balance: clearedBalance, clearedBalance } }));
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   await row("Hydro").focus();
   await page.keyboard.press("l");

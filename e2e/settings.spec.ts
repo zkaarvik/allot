@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import { expect, newSharedCategory, pairedPlans, test } from "./fixtures";
 
 test("each setting is a row that opens in place, and asks before leaving changes behind", async ({ page, allot }) => {
@@ -64,8 +65,8 @@ test("choose which categories belong in a shared one, and where settling up goes
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(row.getByRole("button", { name: `Change ${food}` })).toContainText("Groceries, Dining out");
 
-  const { mappings } = await allot.api("GET", "/sharing");
-  const saved = mappings.filter((m: { planId: string }) => m.planId === mine.id).map((m: { kind: string; categoryId: string }) => `${m.kind} ${m.categoryId}`);
+  const { mappings } = await parseResponse(allot.api.sharing.$get());
+  const saved = mappings.filter((m) => m.planId === mine.id).map((m) => `${m.kind} ${m.categoryId}`);
   expect(saved.sort()).toEqual([`import ${mine.groceries}`, `import ${mine.diningOut}`, `settlement ${mine.diningOut}`].sort());
 });
 

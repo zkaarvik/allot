@@ -1,14 +1,14 @@
 /** What every end-to-end test starts with: someone signed in, and a plan of their own. Everything is made up. */
+import { hc, parseResponse } from "hono/client";
 import { test as base, expect, type Page } from "playwright/test";
 import { parseOfx } from "../src/domain/bank/file";
 import { DEFAULT_TIME_ZONE, todayIn } from "../src/domain/months";
+import type { AppType } from "../src/worker/app";
 import { APP_URL } from "./addresses";
 
 export { expect };
 
 export const today = todayIn(DEFAULT_TIME_ZONE, Date.now());
-
-type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface TestPlan {
   id: string;
@@ -19,8 +19,13 @@ export interface TestPlan {
   diningOut: string;
 }
 
+type Api = ReturnType<typeof hc<AppType>>["api"];
+
 export interface Allot {
-  api: (method: "GET" | "POST" | "PUT" | "PATCH", path: string, data?: unknown) => Promise<Json>;
+  /** Calls the API as the person signed in on the page. */
+  api: Api;
+  /** The routes under one plan. */
+  planApi: Api["plans"][":planId"];
   newPlan: (personName: string) => Promise<TestPlan>;
   spend: (plan: TestPlan, payee: string, dollars: number, categoryId: string) => Promise<void>;
 }
@@ -39,31 +44,39 @@ ${[
 </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
 
 async function signedIn(page: Page): Promise<Allot> {
-  const api: Allot["api"] = async (method, path, data) => {
-    const response = await page.request.fetch(`/api${path}`, { method, data, headers: { Origin: APP_URL } });
-    expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBe(true);
-    return response.json();
-  };
-  const { users } = await api("GET", "/dev/users");
-  await api("POST", "/dev/sign-in", { userId: users.find((u: Json) => u.name === "Sam").id });
+  const { api } = hc<AppType>(APP_URL, {
+    headers: { Origin: APP_URL },
+    // Sent by Playwright, so that it carries the page's cookies.
+    fetch: async (input: string | URL | Request, init?: RequestInit) => {
+      const answer = await page.request.fetch(input as string, { method: init?.method, headers: Object.fromEntries(new Headers(init?.headers)), data: init?.body });
+      // As a list, because `headers()` joins two cookies in a way `Response` refuses.
+      const headers = answer.headersArray().map(({ name, value }): [string, string] => [name, value]);
+      return new Response(new Uint8Array(await answer.body()), { status: answer.status(), statusText: answer.statusText(), headers });
+    },
+  });
+  const planApi = api.plans[":planId"];
+  const { users } = await parseResponse(api.dev.users.$get());
+  await parseResponse(api.dev["sign-in"].$post({ json: { userId: users.find((u) => u.name === "Sam")!.id } }));
 
   return {
     api,
+    planApi,
     async newPlan(personName) {
       const name = `${personName}'s plan ${Math.random().toString(36).slice(2, 7)}`;
-      const { plan } = await api("POST", "/plans", { name, personName, currency: "CAD" });
-      const p = `/plans/${plan.id}`;
-      const made = async (path: string, data: unknown): Promise<string> => (await api("POST", p + path, data)).value.id;
-      const accountId = await made("/accounts", { name: "Chequing", kind: "chequing", startingBalance: 1000_00, date: today });
-      const groupId = await made("/groups", { name: "Everyday" });
-      const groceries = await made("/categories", { groupId, name: "Groceries" });
-      const diningOut = await made("/categories", { groupId, name: "Dining out" });
+      const { plan } = await parseResponse(api.plans.$post({ json: { name, personName, currency: "CAD" } }));
+      const param = { planId: plan.id };
+      const category = async (name: string) => (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
+      const accountId = (await parseResponse(planApi.accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 1000_00, date: today } }))).value.id;
+      const groupId = (await parseResponse(planApi.groups.$post({ param, json: { name: "Everyday" } }))).value.id;
+      const groceries = await category("Groceries");
+      const diningOut = await category("Dining out");
       // Recognizes one of the statement's two shops; the other needs a category.
-      await api("POST", `${p}/rules`, { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries });
+      await parseResponse(planApi.rules.$post({ param, json: { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries } }));
       return { id: plan.id, name, accountId, groceries, diningOut };
     },
     async spend(plan, payee, dollars, categoryId) {
-      await api("POST", `/plans/${plan.id}/transactions`, { accountId: plan.accountId, date: today, payee, lines: [{ categoryId, amount: -Math.round(dollars * 100) }] });
+      const json = { accountId: plan.accountId, date: today, payee, lines: [{ categoryId, amount: -Math.round(dollars * 100) }] };
+      await parseResponse(planApi.transactions.$post({ param: { planId: plan.id }, json }));
     },
   };
 }
@@ -71,22 +84,22 @@ async function signedIn(page: Page): Promise<Allot> {
 /** Puts the statement's three transactions in the plan's account, waiting to be approved. */
 export async function importStatement(allot: Allot, plan: TestPlan) {
   const [account] = parseOfx(statement, "CAD");
-  await allot.api("POST", `/plans/${plan.id}/import/file`, { accountId: plan.accountId, transactions: account!.file.transactions });
+  await parseResponse(allot.planApi.import.file.$post({ param: { planId: plan.id }, json: { accountId: plan.accountId, transactions: account!.file.transactions } }));
 }
 
 /** Robin's plan and Jamie's, which share expenses. */
 export async function pairedPlans(allot: Allot) {
   const mine = await allot.newPlan("Robin");
   const theirs = await allot.newPlan("Jamie");
-  await allot.api("POST", "/sharing/pairs", { planAId: mine.id, planBId: theirs.id });
+  await parseResponse(allot.api.sharing.pairs.$post({ json: { planAId: mine.id, planBId: theirs.id } }));
   return { mine, theirs };
 }
 
 /** A shared category. They belong to the household, so its name has the plan's ID, to be the test's own. */
 export async function newSharedCategory(allot: Allot, plan: TestPlan, label: string) {
   const name = `${label} ${plan.id.slice(-5)}`;
-  const { sharedCategories } = await allot.api("POST", "/sharing/categories", { names: [name] });
-  return { id: sharedCategories.find((c: Json) => c.name === name).id as string, name };
+  const { sharedCategories } = await parseResponse(allot.api.sharing.categories.$post({ json: { names: [name] } }));
+  return { id: sharedCategories.find((c) => c.name === name)!.id, name };
 }
 
 export const test = base.extend<{ allot: Allot }>({

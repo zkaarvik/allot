@@ -106,7 +106,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 - **Field styles** are in `client/ui/fieldStyles.ts`, and a form's problem shows in `<Problem>`.
 - **Routes** check the input and call a read in `queries/` or an operation in `services/`, without using the database themselves. `me.ts`, the plan check in `shared.ts` and the development routes are the exceptions.
 - **A refusal** is thrown from a service with `notFound`, `invalid` or `conflict`, and becomes the API's standard error.
-- **API tests** call the routes through the typed `api` and `planApi` in `src/worker/test/api.ts`: `parseResponse` for a request that should work, and the status and `json()` of one that should be refused.
+- **API tests** call the routes through the typed `api` and `planApi` in `src/worker/test/api.ts`: `parseResponse` for a request that should work, and the status and `json()` of one that should be refused. The end-to-end tests have the same two on their `allot` fixture.
 - **Exports are named,** except where a tool needs a default.
 - **Comments** say why, or what a name can't. One on a declaration is `/** … */`.
 - **Spelling:** text people read is Canadian with -ize. Names in the code and database keep the spelling they have, such as `uncategorised`.

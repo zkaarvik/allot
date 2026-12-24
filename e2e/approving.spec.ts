@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import { addDays } from "../src/domain/dates";
 import { parseOfx } from "../src/domain/bank/file";
 import { type Allot, expect, importStatement, statement, test, type TestPlan, today } from "./fixtures";
@@ -43,12 +44,15 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
 
 /** Feeds the plan's account from the made-up bank, and answers a transit card's top-up, which is always the same amount. */
 async function topUpFromBank(allot: Allot, plan: TestPlan) {
-  const path = `/plans/${plan.id}/connections`;
-  const { connectionId, accounts } = await allot.api("POST", path, { provider: "fake", publicToken: "fake-public-rbc" });
-  await allot.api("PUT", `${path}/accounts/${accounts[0].connectionAccountId}/feeds`, { accountId: plan.accountId, activeFrom: addDays(today, -20) });
-  await allot.api("POST", `${path}/${connectionId}/sync`);
-  const { transactions } = await allot.api("GET", `/plans/${plan.id}/approvals`);
-  return transactions.filter((t: { payee: string }) => t.payee === "Compass Card").at(-1) as { date: string };
+  const planId = plan.id;
+  const { connections } = allot.planApi;
+  const { connectionId, accounts } = await parseResponse(connections.$post({ param: { planId }, json: { provider: "fake", publicToken: "fake-public-rbc" } }));
+  const { connectionAccountId } = accounts[0]!;
+  const feed = { accountId: plan.accountId, activeFrom: addDays(today, -20) };
+  await parseResponse(connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId }, json: feed }));
+  await parseResponse(connections[":connectionId"].sync.$post({ param: { planId, connectionId } }));
+  const { transactions } = await parseResponse(allot.planApi.approvals.$get({ param: { planId }, query: {} }));
+  return transactions.filter((t) => t.payee === "Compass Card").at(-1)!;
 }
 
 test("a row left out for being like the bank's from another day can be imported anyway", async ({ page, allot }) => {
@@ -144,10 +148,11 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
 test("the keyboard makes a suggested transfer", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
-  const other = await allot.api("POST", `/plans/${plan.id}/accounts`, { name: "Savings", kind: "savings", startingBalance: 0, date: today });
+  const param = { planId: plan.id };
+  const other = await parseResponse(allot.planApi.accounts.$post({ param, json: { name: "Savings", kind: "savings", startingBalance: 0, date: today } }));
   const [account] = parseOfx(statement, "CAD");
   const deposit = { ...account!.file.transactions[0]!, amount: 42_17 };
-  await allot.api("POST", `/plans/${plan.id}/import/file`, { accountId: other.value.id, transactions: [deposit] });
+  await parseResponse(allot.planApi.import.file.$post({ param, json: { accountId: other.value.id, transactions: [deposit] } }));
   await page.goto(`/plans/${plan.id}/accounts/${other.value.id}`);
 
   await expect(page.getByText(/^Looks like a transfer from Chequing/)).toBeVisible();

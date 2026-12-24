@@ -38,17 +38,6 @@ export default tseslint.config(
   },
   // Vitest's own matchers, such as `expect.any`, are `any`.
   { files: ["**/*.test.{ts,tsx}"], rules: { "@typescript-eslint/no-unsafe-assignment": "off" } },
-  // The end-to-end tests read the API's answers as `any`.
-  {
-    files: ["e2e/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-unsafe-argument": "off",
-      "@typescript-eslint/no-unsafe-assignment": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-member-access": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-    },
-  },
   { files: ["**/*.{js,mjs}"], ...tseslint.configs.disableTypeChecked },
   {
     rules: {

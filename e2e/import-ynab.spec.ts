@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import type { Page } from "playwright/test";
 import { ynabTestPlan } from "../src/domain/ynab/testPlan";
 import { type Allot, expect, test, today } from "./fixtures";
@@ -19,8 +20,8 @@ async function playYnab(page: Page, plan = () => ynab) {
 }
 
 async function emptyPlan(allot: Allot) {
-  const { plan } = await allot.api("POST", "/plans", { name: `From YNAB ${Math.random().toString(36).slice(2, 7)}`, personName: "Sam", currency: "CAD" });
-  return plan as { id: string; name: string };
+  const { plan } = await parseResponse(allot.api.plans.$post({ json: { name: `From YNAB ${Math.random().toString(36).slice(2, 7)}`, personName: "Sam", currency: "CAD" } }));
+  return plan;
 }
 
 async function choosePlan(page: Page) {
@@ -68,8 +69,8 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
   await page.getByRole("link", { name: "Open the plan" }).click();
   await expect(page.getByText("Groceries").first()).toBeVisible();
 
-  const { accounts } = await allot.api("GET", `/plans/${plan.id}/accounts`);
-  expect(accounts.find((a: { name: string }) => a.name === "Investments").kind).toBe("investment");
+  const { accounts } = await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } }));
+  expect(accounts.find((a) => a.name === "Investments")!.kind).toBe("investment");
 
   expect(toAllot.length).toBeGreaterThan(5);
   expect(toAllot.filter((r) => r.includes("made-up-token"))).toEqual([]);
@@ -121,9 +122,9 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(note).toBeVisible();
 
   // Something changed in Allot, then something new in YNAB with an account it's vague about.
-  const { groups } = await allot.api("GET", `/plans/${plan.id}/months/2026-11`);
-  const groceries = groups.flatMap((g: { categories: { id: string; name: string }[] }) => g.categories).find((c: { name: string }) => c.name === "Groceries");
-  await allot.api("PUT", `/plans/${plan.id}/months/2026-11/assigned/${groceries.id}`, { amount: 123_00 });
+  const { groups } = await parseResponse(allot.planApi.months[":month"].$get({ param: { planId: plan.id, month: "2026-11" } }));
+  const groceries = groups.flatMap((g) => g.categories).find((c) => c.name === "Groceries")!;
+  await parseResponse(allot.planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId: plan.id, month: "2026-11", categoryId: groceries.id }, json: { amount: 123_00 } }));
   changed.accounts.push({ ...changed.accounts[2]!, id: "a-new", name: "Cabin", balance: 0, cleared_balance: 0 });
   changed.transactions.push({ ...changed.transactions[1]!, id: "t-new", amount: -45_000 });
 
@@ -162,6 +163,6 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(leave.getByText(/^Up to date\./)).toBeVisible();
   await leave.getByRole("button", { name: "Stop following YNAB", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No longer following YNAB" })).toBeVisible();
-  const { transactions } = await allot.api("GET", `/plans/${plan.id}/transactions`);
-  expect(transactions.map((t: { amount: number }) => t.amount)).toContain(-4567);
+  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+  expect(transactions.map((t) => t.amount)).toContain(-4567);
 });

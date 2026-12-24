@@ -5,7 +5,7 @@ for (const path of ["/api/me", "/api/plans/01JDEVPLANSAM0000000000000/accounts",
   test(`${path} refuses a request without Access`, async ({ request }) => {
     const none = await request.get(path);
     expect(none.status()).toBe(403);
-    expect((await none.json()).error.code).toBe("access_denied");
+    expect(await none.json()).toMatchObject({ error: { code: "access_denied" } });
     const madeUp = await request.get(path, { headers: { "Cf-Access-Jwt-Assertion": "not.a.token", Cookie: "allot_dev_user=01JDEVUSERSAM0000000000000" } });
     expect(madeUp.status()).toBe(403);
   });

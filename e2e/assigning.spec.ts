@@ -1,3 +1,4 @@
+import { parseResponse } from "hono/client";
 import { expect, test } from "./fixtures";
 
 test("give money a job, add to it, and cover an overspent category", async ({ page, allot }) => {
@@ -33,10 +34,10 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
 
   // Reaching every target is offered only while enough money is waiting.
-  await allot.api("PATCH", `/plans/${plan.id}/categories/${plan.groceries}`, { monthlyTarget: 1000_00 });
+  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: plan.id, categoryId: plan.groceries }, json: { monthlyTarget: 1000_00 } }));
   await page.reload();
   await expect(coin.getByRole("button", { name: "Assign $650.00 to reach 1 target" })).toBeVisible();
-  await allot.api("PATCH", `/plans/${plan.id}/categories/${plan.groceries}`, { monthlyTarget: 1000_01 });
+  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: plan.id, categoryId: plan.groceries }, json: { monthlyTarget: 1000_01 } }));
   await page.reload();
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
   // The category says only what's missing from its target.
