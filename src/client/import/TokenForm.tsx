@@ -35,8 +35,8 @@ export function TokenForm({ ynab, busy, action, saves = false, onSubmit }: Props
           {ynab.remember
             ? "Uses the YNAB access token saved on this device."
             : "Uses the YNAB access token you entered. Allot forgets it when it's closed."}
-          <Button variant="quiet" size="small" isDisabled={busy} onPress={ynab.change}>
-            Change the token
+          <Button variant="quiet" size="small" aria-label="Change the token" isDisabled={busy} onPress={ynab.change}>
+            Change
           </Button>
         </p>
       </form>
