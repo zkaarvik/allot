@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { cx } from "../ui/cx";
 import { inputClass, labelClass } from "../ui/fieldStyles";
 import type { YnabToken } from "./useYnabToken";
 
@@ -53,12 +54,23 @@ export function TokenForm({ ynab, busy, action, saves = false, onSubmit }: Props
         <TextField
           value={ynab.text}
           onChange={ynab.setText}
-          type="password"
           isDisabled={busy}
           className="flex min-w-[220px] flex-1 flex-col gap-1"
         >
           <Label className={labelClass}>YNAB access token</Label>
-          <Input autoComplete="off" spellCheck={false} className={inputClass} />
+          {/* Not a password field, or browsers and password managers offer to save the token, or fill in a login. */}
+          <Input
+            type="text"
+            name="ynab-access-token"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            data-1p-ignore
+            data-bwignore
+            data-lpignore="true"
+            className={cx(inputClass, "[-webkit-text-security:disc]")}
+          />
         </TextField>
         <Button type="submit" saves={saves} variant="primary" isDisabled={!ynab.token || busy}>
           {action}
