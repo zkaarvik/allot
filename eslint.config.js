@@ -31,9 +31,9 @@ export default tseslint.config(
   },
   // Vitest's own matchers, such as `expect.any`, are `any`.
   { files: ["**/*.test.{ts,tsx}"], rules: { "@typescript-eslint/no-unsafe-assignment": "off" } },
-  // The end-to-end tests read the API's answers as `any`, and so do a few of the client's and the domain's.
+  // The end-to-end tests read the API's answers as `any`.
   {
-    files: ["src/client/**/*.test.{ts,tsx}", "src/domain/**/*.test.ts", "scripts/**/*.test.ts", "e2e/**/*.ts"],
+    files: ["e2e/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unsafe-argument": "off",
       "@typescript-eslint/no-unsafe-assignment": "off",

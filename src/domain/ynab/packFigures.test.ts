@@ -14,8 +14,8 @@ describe("packFigures", () => {
 
   it("refuses an unknown version or a position that isn't there", () => {
     expect(() => unpackFigures(JSON.stringify({ v: 2 }))).toThrow(/version 2/);
-    const broken = JSON.parse(packFigures(figures));
-    broken.categoryMonths[0][1] = 99;
+    const broken = JSON.parse(packFigures(figures)) as { categoryMonths: number[][] };
+    broken.categoryMonths[0]![1] = 99;
     expect(() => unpackFigures(JSON.stringify(broken))).toThrow(/position 99/);
   });
 });

@@ -5,7 +5,7 @@ import { rememberPlace } from "./lastPlace";
 vi.mock("idb-keyval", () => ({ clear: async () => {}, del: async () => {}, get: async () => undefined, set: async () => {} }));
 
 /** The browser's storage: what's saved is its own properties, as in a real one. */
-const storage = (): Storage =>
+const storage = () =>
   Object.create({
     getItem(this: Record<string, string>, key: string) {
       return this[key] ?? null;
@@ -19,7 +19,7 @@ const storage = (): Storage =>
     clear(this: Record<string, string>) {
       for (const key of Object.keys(this)) delete this[key];
     },
-  });
+  }) as Storage;
 
 it("a tab that was opening as another one removed the data doesn't leave its last place behind", async () => {
   vi.stubGlobal("localStorage", storage());
