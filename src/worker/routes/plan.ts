@@ -2,16 +2,14 @@
  * Everything under /api/plans/:planId (technical design §8). Reads come from `queries/`, writes go
  * through `services/`. A write answers `{ value, activityId, summary }`; Undo sends the activity id back.
  */
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { NOTES_MAX } from "../../domain/limits";
-import { accountKinds, activityLog } from "../../db/schema";
+import { accountKinds } from "../../db/schema";
 import { cents as toCents } from "../../domain/money";
 import { monthOf, todayIn } from "../../domain/months";
 import { SEARCH_MAX, searchWords } from "../../domain/registerSearch";
 import type { AppEnv } from "../env";
-import { apiError } from "../errors";
 import { activityList, accountList, categoryList, lastCategory, payeeList, REGISTER_PAGE_LIMIT, register } from "../queries/lists";
 import { monthView } from "../queries/month";
 import { createAccount, orderAccounts, updateAccount } from "../services/accounts";
@@ -22,9 +20,9 @@ import { setMonthNotes } from "../services/notes";
 import { reconcile, reconcileView } from "../services/reconcile";
 import { shareLines, unshareLines, updateSharedItem } from "../services/sharedItems";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction, updateTransfer } from "../services/transactions";
-import { rebuildStatements } from "../services/totals";
+import { rebuildTotals } from "../services/totals";
 import { createPlan, planHoldsMoney, updatePlan } from "../services/settings";
-import { undoActivity } from "../services/undo";
+import { undoInPlan } from "../services/undo";
 import { approvalRoutes } from "./approvals";
 import { connectionRoutes } from "./connections";
 import { ruleRoutes } from "./rules";
@@ -311,12 +309,9 @@ export const planRoutes = new Hono<AppEnv>()
 
   // Stored totals: rewrite them from transactions and assignments, after a migration that changes how
   // they're worked out (technical design §6.2). They're derived, so this changes no one's data.
-  .post("/:planId/totals/rebuild", async (c) => {
-    const { db } = c.var;
-    const statements = await rebuildStatements(db, c.var.plan.id, monthOf(todayIn(c.var.household.timeZone, Date.now())));
-    if (statements.length > 0) await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
-    return c.json({ rowsChanged: statements.length });
-  })
+  .post("/:planId/totals/rebuild", async (c) =>
+    c.json({ rowsChanged: await rebuildTotals(c.var.db, c.var.plan.id, monthOf(todayIn(c.var.household.timeZone, Date.now()))) }),
+  )
 
   // The YNAB import (technical design §10.2)
   .route("/:planId/import/ynab", importYnabRoutes)
@@ -339,12 +334,4 @@ export const planRoutes = new Hono<AppEnv>()
   .route("/:planId/connections", connectionRoutes)
 
   // Undo
-  .post("/:planId/activity/:activityId/undo", async (c) => {
-    const activityId = c.req.param("activityId");
-    const entry = await c.var.db.query.activityLog.findFirst({
-      where: and(eq(activityLog.id, activityId), eq(activityLog.planId, c.var.plan.id)),
-    });
-    if (!entry) return apiError(c, 404, "activity_not_found", "This change isn't in this plan's activity.");
-    const { db, user, idempotencyKey } = writeContext(c);
-    return c.json(await undoActivity({ db, user, idempotencyKey }, activityId));
-  });
+  .post("/:planId/activity/:activityId/undo", async (c) => c.json(await undoInPlan(writeContext(c), c.req.param("activityId"))));

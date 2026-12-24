@@ -9,13 +9,23 @@ import { type RowChange, storedRows } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { undoSettlement } from "./settlements";
-import { replay, runWrite, type UndoRecipe, type WriteResult } from "./write";
+import { replay, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
 export interface UndoContext {
   db: Db;
   user: s.User;
   now?: number;
   idempotencyKey?: string;
+}
+
+/** Undoes a change in the plan's own activity. */
+export async function undoInPlan(ctx: WriteContext, activityId: string): Promise<WriteResult<null>> {
+  const entry = await ctx.db.query.activityLog.findFirst({
+    columns: { id: true },
+    where: and(eq(s.activityLog.id, activityId), eq(s.activityLog.planId, ctx.planId)),
+  });
+  if (!entry) throw notFound("activity_not_found", "This change isn't in this plan's activity.");
+  return undoActivity(ctx, entry.id);
 }
 
 export async function undoActivity(ctx: UndoContext, activityId: string): Promise<WriteResult<null>> {

@@ -464,3 +464,10 @@ async function diffStatements(db: Db, planId: string, state: BudgetState, from: 
 export function rebuildStatements(db: Db, planId: string, currentMonth: Month) {
   return totalsStatements(db, planId, [], currentMonth, { rebuild: true });
 }
+
+/** "Rebuild totals": makes the stored totals equal a rebuild from scratch. Answers how many rows were wrong. */
+export async function rebuildTotals(db: Db, planId: string, currentMonth: Month): Promise<number> {
+  const statements = await rebuildStatements(db, planId, currentMonth);
+  if (statements.length > 0) await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
+  return statements.length;
+}

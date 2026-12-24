@@ -501,6 +501,12 @@ export async function requestSync(ctx: SyncContext, connectionId: string, workfl
   return { background: true, started: await workflowStarter(workflow).start(connectionId, reason) };
 }
 
+/** "Sync now", for one of the plan's own bank links. */
+export async function syncNow(ctx: ConnectionContext, connectionId: string, workflow: Workflow<SyncParams> | null): Promise<SyncRequest> {
+  const connection = await connectionInPlan(ctx, connectionId);
+  return requestSync(ctx, connection.id, workflow, "sync_now");
+}
+
 /** Keeps the bank's accounts current: names, masks and balances, and any it has added. */
 async function saveAccounts(db: Db, connectionId: string, accounts: ProviderAccount[], balances: ProviderBalance[], now: number) {
   if (accounts.length === 0) return;

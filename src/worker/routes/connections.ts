@@ -3,12 +3,10 @@
  * choose what each of its accounts feeds, sign in again (update mode), and sync. Plaid links once its
  * secrets are set; the Fake bank only in development.
  */
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import * as s from "../../db/schema";
+import type * as s from "../../db/schema";
 import type { AppEnv } from "../env";
-import { apiError } from "../errors";
 import {
   type ConnectionContext,
   availableProviders,
@@ -21,8 +19,8 @@ import {
   removeConnection,
   resumeConnection,
   startLink,
-  requestSync,
   startUpdateLink,
+  syncNow,
   unlinkAccount,
 } from "../services/connections";
 import { date, id, syncWorkflow, valid } from "./shared";
@@ -83,10 +81,4 @@ export const connectionRoutes = new Hono<AppEnv>()
     return c.json({ removed: true });
   })
   /** "Sync now": within the request for the Fake bank, otherwise started in the background. */
-  .post("/:connectionId/sync", async (c) => {
-    const connection = await c.var.db.query.connections.findFirst({
-      where: and(eq(s.connections.id, c.req.param("connectionId")), eq(s.connections.planId, c.var.plan.id)),
-    });
-    if (!connection) return apiError(c, 404, "connection_not_found", "This bank link isn't in the plan.");
-    return c.json(await requestSync(context(c), connection.id, syncWorkflow(c), "sync_now"));
-  });
+  .post("/:connectionId/sync", async (c) => c.json(await syncNow(context(c), c.req.param("connectionId"), syncWorkflow(c))));
