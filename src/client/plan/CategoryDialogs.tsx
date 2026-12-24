@@ -1,15 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import {
-  Button as AriaButton,
-  Input,
-  Label,
-  ListBox,
-  ListBoxItem,
-  Select,
-  SelectValue,
-  TextField,
-} from "react-aria-components";
+import { Input, Label, TextField } from "react-aria-components";
 import { parseAmount } from "../../domain/amountInput";
 import { amountText, cents, formatMoney } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
@@ -23,10 +14,9 @@ import { categoriesQuery } from "../lib/register";
 import { sharingQuery } from "../lib/sharing";
 import { Button } from "../ui/Button";
 import { Problem } from "../ui/Problem";
-import { cx } from "../ui/cx";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { AppDialog } from "../ui/Dialog";
-import { Popover } from "../ui/Popover";
-import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 
 type Group = MonthView["groups"][number];
 
@@ -100,45 +90,7 @@ function EditCategoryForm({
         <Label className={labelClass}>Category name</Label>
         <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />
       </TextField>
-      {ownGroups.length > 1 && (
-        <Select
-          selectedKey={group || null}
-          onSelectionChange={(key) => setGroup(String(key))}
-          className="flex flex-col gap-1"
-        >
-          <Label className={labelClass}>Group</Label>
-          <AriaButton
-            className={cx(
-              inputClass,
-              "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink",
-            )}
-          >
-            <SelectValue className="truncate" />
-            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-              <path
-                d="M4 6l4 4 4-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </AriaButton>
-          <Popover
-            offset={4}
-            className="w-(--trigger-width) rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-          >
-            <ListBox items={ownGroups} className="max-h-[300px] overflow-y-auto outline-none">
-              {(g) => (
-                <ListBoxItem id={g.id} textValue={g.name} className={itemClass}>
-                  {g.name}
-                </ListBoxItem>
-              )}
-            </ListBox>
-          </Popover>
-        </Select>
-      )}
+      {ownGroups.length > 1 && <ChoiceSelect label="Group" value={group} onChange={setGroup} options={ownGroups} />}
       <div className="flex flex-col gap-1">
         <AmountField label="Monthly target" value={target} onChange={setTarget} />
         <p className="text-small text-slate">Leave empty for no target.</p>

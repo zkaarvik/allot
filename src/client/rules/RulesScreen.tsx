@@ -4,16 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import {
-  Button as AriaButton,
-  Input,
-  Label,
-  ListBox,
-  ListBoxItem,
-  Select,
-  SelectValue,
-  TextField,
-} from "react-aria-components";
+import { Input, Label, TextField } from "react-aria-components";
 import { plural } from "../../domain/words";
 import { CategoryPicker } from "../accounts/fields";
 import { usePageTitle } from "../lib/pageTitle";
@@ -22,13 +13,13 @@ import { matchWords, type Rule, type RuleBody, type RuleMatch, rulesQuery, useRu
 import { usePlanPair } from "../lib/sharing";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { OpenRow } from "../ui/OpenRow";
 import { RowForm } from "../ui/RowForm";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
-import { Popover } from "../ui/Popover";
-import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
+import { inputClass, labelClass } from "../ui/fieldStyles";
 
 export function RulesScreen({ planId }: { planId: string }) {
   usePageTitle("Payee rules");
@@ -254,43 +245,12 @@ function RuleForm({
       }
     >
       <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-        <Select
-          selectedKey={match}
-          onSelectionChange={(key) => setMatch(key as RuleMatch)}
-          className="flex flex-col gap-1"
-        >
-          <Label className={labelClass}>When the bank text</Label>
-          <AriaButton
-            className={cx(
-              inputClass,
-              "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink",
-            )}
-          >
-            <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
-            <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-              <path
-                d="M4 6l4 4 4-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </AriaButton>
-          <Popover
-            offset={4}
-            className="w-(--trigger-width) rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-          >
-            <ListBox items={matchOptions} className="outline-none">
-              {(o) => (
-                <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
-                  {o.name}
-                </ListBoxItem>
-              )}
-            </ListBox>
-          </Popover>
-        </Select>
+        <ChoiceSelect
+          label="When the bank text"
+          value={match}
+          onChange={(id) => setMatch(id as RuleMatch)}
+          options={matchOptions}
+        />
         <TextField value={pattern} onChange={setPattern} autoFocus className="flex flex-col gap-1">
           <Label className={labelClass}>Text</Label>
           <Input autoComplete="off" maxLength={100} placeholder="tim hortons" className={inputClass} />

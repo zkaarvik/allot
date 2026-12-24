@@ -8,17 +8,7 @@ import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { useMemo, useState } from "react";
-import {
-  Button as AriaButton,
-  DropZone,
-  FileTrigger,
-  Label,
-  ListBox,
-  ListBoxItem,
-  Select,
-  SelectValue,
-  Text,
-} from "react-aria-components";
+import { DropZone, FileTrigger, Text } from "react-aria-components";
 import {
   type CsvMapping,
   type DateOrder,
@@ -44,11 +34,10 @@ import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
-import { Popover } from "../ui/Popover";
-import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 
 type Chosen =
   | { kind: "csv"; name: string; rows: string[][] }
@@ -241,13 +230,13 @@ function CsvStep({
         <Checkbox isSelected={mapping.hasHeader} onChange={(hasHeader) => set({ hasHeader })} className="sm:col-span-2">
           The first row names the columns
         </Checkbox>
-        <Choice
+        <ChoiceSelect
           label="Date"
           options={columnNames}
           value={String(mapping.date)}
           onChange={(v) => set({ date: Number(v) })}
         />
-        <Choice
+        <ChoiceSelect
           label="Dates are written"
           options={[
             { id: "mdy", name: "Month first (12/31/2026)" },
@@ -256,15 +245,15 @@ function CsvStep({
           ]}
           value={mapping.dateOrder}
           onChange={(v) => set({ dateOrder: v as DateOrder })}
-          note={ambiguous ? "Either order reads these dates. Check the preview." : undefined}
+          description={ambiguous ? "Either order reads these dates. Check the preview." : undefined}
         />
-        <Choice
+        <ChoiceSelect
           label="Description"
           options={columnNames}
           value={String(mapping.description[0])}
           onChange={(v) => set({ description: [Number(v), ...mapping.description.slice(1)] })}
         />
-        <Choice
+        <ChoiceSelect
           label="More description (optional)"
           options={[{ id: "none", name: "None" }, ...columnNames]}
           value={mapping.description[1] === undefined ? "none" : String(mapping.description[1])}
@@ -272,7 +261,7 @@ function CsvStep({
             set({ description: v === "none" ? [mapping.description[0]!] : [mapping.description[0]!, Number(v)] })
           }
         />
-        <Choice
+        <ChoiceSelect
           label="Amounts"
           options={[
             { id: "one", name: "One column" },
@@ -298,7 +287,7 @@ function CsvStep({
         />
         {mapping.amount.kind === "one" ? (
           <div className="flex flex-col gap-2">
-            <Choice
+            <ChoiceSelect
               label="Amount"
               options={columnNames}
               value={String(mapping.amount.column)}
@@ -313,13 +302,13 @@ function CsvStep({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2">
-            <Choice
+            <ChoiceSelect
               label="Money out"
               options={columnNames}
               value={String(mapping.amount.out)}
               onChange={(v) => set({ amount: { ...mapping.amount, out: Number(v) } as CsvMapping["amount"] })}
             />
-            <Choice
+            <ChoiceSelect
               label="Money in"
               options={columnNames}
               value={String(mapping.amount.in)}
@@ -360,7 +349,7 @@ function OfxStep({
   return (
     <>
       {accounts.length > 1 && (
-        <Choice
+        <ChoiceSelect
           label="The file has more than one account. Import"
           options={accounts.map((a, i) => ({
             id: String(i),
@@ -651,58 +640,4 @@ function importSummary(accountName: string, t: Totals): string {
     t.beforeStart > 0 ? `${t.beforeStart} from before your YNAB history ends` : null,
   ].filter((p) => p !== null);
   return `Imported into ${accountName}: ${parts.join(", ")}`;
-}
-
-// ── A labelled choice ─────────────────────────────────────────────────────────
-
-function Choice({
-  label,
-  options,
-  value,
-  onChange,
-  note,
-}: {
-  label: string;
-  options: { id: string; name: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  note?: string | undefined;
-}) {
-  return (
-    <Select
-      selectedKey={value}
-      onSelectionChange={(key) => key !== null && onChange(String(key))}
-      className="flex min-w-0 flex-col gap-1"
-    >
-      <Label className={labelClass}>{label}</Label>
-      <AriaButton
-        className={cx(inputClass, "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink")}
-      >
-        <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </AriaButton>
-      {note && <span className="text-small text-slate">{note}</span>}
-      <Popover
-        offset={4}
-        className="w-(--trigger-width) min-w-[220px] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-      >
-        <ListBox items={options} className="max-h-[300px] overflow-y-auto outline-none">
-          {(o) => (
-            <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
-              {o.name}
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </Select>
-  );
 }

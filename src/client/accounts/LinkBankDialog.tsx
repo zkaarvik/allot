@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue } from "react-aria-components";
 import { addDays, dayLabel } from "../../domain/dates";
 import { currencyName } from "../../domain/currency";
 import { cents, formatMoney } from "../../domain/money";
@@ -24,11 +23,10 @@ import { type AccountSummary, accountsQuery, planKeys } from "../lib/plan";
 import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
-import { Popover } from "../ui/Popover";
-import { compactInputClass, inputClass, itemClass, labelClass } from "../ui/fieldStyles";
 import { DateField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
@@ -432,43 +430,13 @@ export function FeedSelect({
   options: { id: string; name: string }[];
 }) {
   return (
-    <Select
-      selectedKey={value}
-      onSelectionChange={(key) => onChange(String(key))}
-      className="flex min-w-0 flex-col gap-1"
-    >
-      <Label className={compact ? "sr-only" : labelClass}>{compact ? label : "Transactions go to"}</Label>
-      <AriaButton
-        aria-label={label}
-        className={cx(
-          compact ? compactInputClass : inputClass,
-          "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink",
-        )}
-      >
-        <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </AriaButton>
-      <Popover
-        offset={4}
-        className="w-(--trigger-width) min-w-[260px] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-      >
-        <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
-          {(o) => (
-            <ListBoxItem id={o.id} textValue={o.name} className={itemClass}>
-              {o.name}
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </Select>
+    <ChoiceSelect
+      label={compact ? label : "Transactions go to"}
+      aria-label={label}
+      compact={compact}
+      value={value}
+      onChange={onChange}
+      options={options}
+    />
   );
 }

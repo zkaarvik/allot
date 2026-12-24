@@ -1,8 +1,5 @@
-import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
-import { cx } from "../ui/cx";
-import { inputClass, itemClass, labelClass } from "../ui/fieldStyles";
-import { Popover } from "../ui/Popover";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 
 export interface KindOption {
   id: AccountKind;
@@ -34,8 +31,7 @@ export function KindSelect({
   onChange,
   options = accountKindOptions,
   hideLabel = false,
-  isDisabled,
-  className,
+  ...props
 }: {
   label: string;
   value: AccountKind;
@@ -46,45 +42,14 @@ export function KindSelect({
   className?: string;
 }) {
   return (
-    <Select
-      isDisabled={isDisabled}
-      selectedKey={value}
-      onSelectionChange={(key) => onChange(key as AccountKind)}
-      className={cx("flex flex-col gap-1", className)}
-    >
-      <Label className={hideLabel ? "sr-only" : labelClass}>{label}</Label>
-      <AriaButton
-        className={cx(
-          inputClass,
-          "flex items-center justify-between gap-2 text-left data-disabled:opacity-50 data-focus-visible:border-ink",
-        )}
-      >
-        <SelectValue className="truncate">{({ selectedText }) => selectedText || "Choose a type"}</SelectValue>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </AriaButton>
-      <Popover
-        offset={4}
-        className="w-(--trigger-width) min-w-[260px] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-      >
-        {/* A flat list: React Aria's ListBoxSection crashes React 19.3's development render logging. */}
-        <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
-          {(k) => (
-            <ListBoxItem id={k.id} textValue={k.name} className={cx(itemClass, "justify-between gap-3")}>
-              {k.name}
-              {!k.budget && <span className="flex-none text-small font-normal text-slate">Tracking</span>}
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </Select>
+    <ChoiceSelect
+      label={label}
+      labelClassName={hideLabel ? "sr-only" : ""}
+      value={value}
+      onChange={(id) => onChange(id as AccountKind)}
+      options={options.map((k) => ({ id: k.id, name: k.name, note: k.budget ? undefined : "Tracking" }))}
+      placeholder="Choose a type"
+      {...props}
+    />
   );
 }

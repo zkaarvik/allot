@@ -11,11 +11,10 @@ import {
   TextField,
   ListBox,
   ListBoxItem,
-  Select,
-  SelectValue,
 } from "react-aria-components";
 import { type AccountSummary, useAvailable } from "../lib/plan";
 import type { CategoryGroup } from "../lib/register";
+import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { compactInputClass, inputClass, itemClass, labelClass, popoverClass } from "../ui/fieldStyles";
 import { CategoryField } from "./CategorySheet";
@@ -354,44 +353,13 @@ interface AccountSelectProps {
 }
 
 /** Chooses one of the plan's accounts: budget accounts first, then tracking accounts. */
-export function AccountSelect({
-  accounts,
-  value,
-  onChange,
-  label,
-  isDisabled,
-  compact = false,
-  className,
-}: AccountSelectProps) {
+export function AccountSelect({ accounts, ...props }: AccountSelectProps) {
   return (
-    <Select
-      selectedKey={value || null}
-      onSelectionChange={(key) => onChange(String(key))}
-      isDisabled={isDisabled}
+    <ChoiceSelect
+      {...props}
+      options={accounts.map((a) => ({ id: a.id, name: a.name, note: a.onBudget ? undefined : "Tracking" }))}
       placeholder="Choose an account"
-      className={cx("flex min-w-0 flex-col gap-1", className)}
-    >
-      <Label className={compact ? "sr-only" : labelClass}>{label}</Label>
-      <AriaButton
-        className={cx(
-          compact ? compactInputClass : inputClass,
-          "flex items-center justify-between gap-2 text-left data-disabled:opacity-60 data-focus-visible:border-ink",
-        )}
-      >
-        <SelectValue className="truncate data-placeholder:text-slate" />
-        <Chevron />
-      </AriaButton>
-      <Popover offset={4} className={popoverClass}>
-        <ListBox items={accounts} className="max-h-[300px] overflow-y-auto outline-none">
-          {(account) => (
-            <ListBoxItem id={account.id} textValue={account.name} className={cx(itemClass, "justify-between gap-3")}>
-              {account.name}
-              {!account.onBudget && <span className="text-small text-slate">Tracking</span>}
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </Select>
+    />
   );
 }
 

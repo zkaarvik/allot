@@ -2,11 +2,13 @@ import { Button as AriaButton, Label, ListBox, ListBoxItem, Select, SelectValue 
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
-import { inputClass, itemClass, labelClass, slimInputClass } from "./fieldStyles";
+import { compactInputClass, inputClass, itemClass, labelClass, popoverClass, slimInputClass } from "./fieldStyles";
 
 export interface Choice {
   id: string;
   name: string;
+  /** Said quietly after the name in the list, such as "Tracking". */
+  note?: string | undefined;
 }
 
 /** A choice from a list, such as a currency or a time zone. Typing a name's first letters jumps to it. */
@@ -19,7 +21,10 @@ export function ChoiceSelect({
   isDisabled,
   description,
   slim,
+  compact,
+  placeholder,
   className,
+  "aria-label": ariaLabel,
 }: {
   label: ReactNode;
   /** To hide the label where a column heading names the field. */
@@ -32,23 +37,32 @@ export function ChoiceSelect({
   description?: string | undefined;
   /** Small and without a visible label, for a row of filters whose choices explain themselves. */
   slim?: boolean;
+  /** The smaller size without a visible label, for a row whose column names the field. */
+  compact?: boolean;
+  /** What it says while nothing is chosen. */
+  placeholder?: string;
   className?: string;
+  /** Its name for screen readers, when the label alone doesn't say which one it is. */
+  "aria-label"?: string;
 }) {
   return (
     <Select
       isDisabled={isDisabled}
-      selectedKey={value}
-      onSelectionChange={(key) => onChange(String(key))}
-      className={cx("flex flex-col gap-1", className)}
+      selectedKey={options.some((o) => o.id === value) ? value : null}
+      onSelectionChange={(key) => key !== null && onChange(String(key))}
+      className={cx("flex min-w-0 flex-col gap-1", className)}
     >
-      <Label className={cx(slim ? "sr-only" : labelClass, labelClassName)}>{label}</Label>
+      <Label className={cx(slim || compact ? "sr-only" : labelClass, labelClassName)}>{label}</Label>
       <AriaButton
+        aria-label={ariaLabel}
         className={cx(
-          slim ? cx(slimInputClass, "border-transparent") : inputClass,
+          slim ? cx(slimInputClass, "border-transparent") : compact ? compactInputClass : inputClass,
           "flex items-center justify-between gap-2 text-left data-disabled:opacity-50 data-focus-visible:border-ink",
         )}
       >
-        <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
+        <SelectValue className="truncate data-placeholder:text-slate">
+          {({ isPlaceholder, selectedText }) => (isPlaceholder ? placeholder : selectedText)}
+        </SelectValue>
         <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("flex-none", slim ? "size-3.5" : "size-4")}>
           <path
             d="M4 6l4 4 4-4"
@@ -61,14 +75,13 @@ export function ChoiceSelect({
         </svg>
       </AriaButton>
       {description && <p className="text-small text-slate">{description}</p>}
-      <Popover
-        offset={4}
-        className="w-(--trigger-width) min-w-[260px] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
-      >
+      <Popover offset={4} className={cx(popoverClass, "min-w-[260px]!")}>
+        {/* A flat list: React Aria's ListBoxSection crashes React 19.3's development render logging. */}
         <ListBox items={options} className="max-h-[320px] overflow-y-auto outline-none">
           {(choice) => (
-            <ListBoxItem id={choice.id} textValue={choice.name} className={itemClass}>
+            <ListBoxItem id={choice.id} textValue={choice.name} className={cx(itemClass, "justify-between gap-3")}>
               {choice.name}
+              {choice.note && <span className="flex-none text-small font-normal text-slate">{choice.note}</span>}
             </ListBoxItem>
           )}
         </ListBox>
