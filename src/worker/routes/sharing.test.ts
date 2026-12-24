@@ -1,7 +1,7 @@
 import { parseResponse } from "hono/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEV_SEED, seedDevData } from "../devSeed";
-import { api, db } from "../test/api";
+import { api, db, planApi } from "../test/api";
 
 const [samPlan, rileyPlan] = DEV_SEED.plans;
 
@@ -9,7 +9,7 @@ const { sharing } = api;
 const pair = sharing.pairs[":pairId"];
 const sharedCategory = sharing.categories[":sharedCategoryId"];
 const { mappings, "settlement-account": settlementAccount } = sharing.plans[":planId"];
-const { accounts, categories, groups } = api.plans[":planId"];
+const { accounts, categories, groups } = planApi;
 
 const setup = () => parseResponse(sharing.$get());
 

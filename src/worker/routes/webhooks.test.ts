@@ -1,13 +1,17 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
+import { parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { setFakeSwitch, setFakeToday } from "../providers/fake/state";
-import { apiCall, app, db, developmentEnv } from "../test/api";
+import { app, db, developmentEnv, planApi } from "../test/api";
 
 let planId: string;
+
+const { connections } = planApi;
+const bankLink = connections[":connectionId"];
 
 beforeEach(async () => {
   await seedDevData(db);
@@ -17,9 +21,9 @@ beforeEach(async () => {
 });
 
 async function link() {
-  const { status, body } = await apiCall("POST", `/api/plans/${planId}/connections`, { provider: "fake", publicToken: "fake-public-rbc" });
-  expect(status).toBe(201);
-  const connectionId = body["connectionId"] as string;
+  const linked = await connections.$post({ param: { planId }, json: { provider: "fake", publicToken: "fake-public-rbc" } });
+  expect(linked.status).toBe(201);
+  const { connectionId } = await parseResponse(linked);
   return (await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) }))!;
 }
 
@@ -74,20 +78,18 @@ describe("webhooks", () => {
 });
 
 describe("update mode", () => {
-  const api = (path: string, body: unknown = {}) => apiCall("POST", `/api/plans/${planId}/connections${path}`, body);
-
   it("signs in again to the same link: back to ok, new accounts cleared, synced", async () => {
     const c = await link();
     await setFakeSwitch(env.DB, c.providerItemId, "login_broken", true);
-    expect((await api(`/${c.id}/sync`)).body["status"]).toBe("login_required");
+    expect(await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: c.id } }))).toMatchObject({ status: "login_required" });
     await webhook("fake", { webhook_code: "NEW_ACCOUNTS_AVAILABLE", item_id: c.providerItemId });
 
-    const session = await api(`/${c.id}/link-session`, { newAccounts: true });
+    const session = await bankLink["link-session"].$post({ param: { planId, connectionId: c.id }, json: { newAccounts: true } });
     expect(session.status).toBe(200);
-    expect(session.body["provider"]).toBe("fake");
-    const finished = await api(`/${c.id}/relinked`);
+    expect((await parseResponse(session)).provider).toBe("fake");
+    const finished = await bankLink.relinked.$post({ param: { planId, connectionId: c.id } });
     expect(finished.status).toBe(200);
-    expect(finished.body["sync"]).toMatchObject({ status: "ok", error: null });
+    expect((await parseResponse(finished)).sync).toMatchObject({ status: "ok", error: null });
     expect(await connection(c.id)).toMatchObject({ status: "ok", statusDetail: null, newAccountsAt: null });
     // Still one link.
     expect(await db.query.connections.findMany({ where: eq(s.connections.planId, planId) })).toHaveLength(1);
@@ -96,10 +98,10 @@ describe("update mode", () => {
   it("keeps a paused link paused, and refuses a revoked one", async () => {
     const c = await link();
     await db.update(s.connections).set({ status: "paused" }).where(eq(s.connections.id, c.id));
-    expect((await api(`/${c.id}/relinked`)).body["sync"]).toBeNull();
+    expect((await parseResponse(bankLink.relinked.$post({ param: { planId, connectionId: c.id } }))).sync).toBeNull();
     expect((await connection(c.id)).status).toBe("paused");
 
     await db.update(s.connections).set({ status: "revoked" }).where(eq(s.connections.id, c.id));
-    expect((await api(`/${c.id}/link-session`)).status).toBe(409);
+    expect((await bankLink["link-session"].$post({ param: { planId, connectionId: c.id }, json: {} })).status).toBe(409);
   });
 });

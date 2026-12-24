@@ -11,8 +11,9 @@
  */
 import { env } from "cloudflare:workers";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { hc, parseResponse } from "hono/client";
 import { ulid } from "ulid";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, assert, beforeAll, describe, expect, it } from "vitest";
 import * as s from "../../../db/schema";
 import { cents } from "../../../domain/money";
 import { monthOf, DEFAULT_TIME_ZONE, todayIn } from "../../../domain/months";
@@ -21,7 +22,9 @@ import { DEV_SEED, seedDevData } from "../../devSeed";
 import { createAccount } from "../../services/accounts";
 import { rebuildStatements } from "../../services/totals";
 import { type PlaidClient, PlaidApiError, createPlaidClient, plaidSettings, syncSchema } from "./client";
-import { apiCall, type Json, db, developmentEnv, sam } from "../../test/api";
+import type { AppType } from "../../app";
+import { DEV_USER_COOKIE } from "../../middleware";
+import { app, db, developmentEnv, sam } from "../../test/api";
 
 const running = (env as unknown as Record<string, string | undefined>)["PLAID_SANDBOX_RUN"] === "1";
 
@@ -35,14 +38,20 @@ const madeTokens = new Set<string>();
 /** Allot's address in these requests: the local dev server's, which Plaid's Dashboard allows as the OAuth redirect. */
 const ORIGIN = "http://localhost:5173";
 
-const call = (method: string, path: string, body?: unknown) => apiCall(method, `${ORIGIN}${path}`, body);
-const api = (method: string, path: string, body?: unknown) => call(method, `/api/plans/${planId}/connections${path}`, body);
+const { api } = hc<AppType>(ORIGIN, {
+  headers: { Cookie: `${DEV_USER_COOKIE}=${sam.id}` },
+  fetch: (input: RequestInfo | URL, init?: RequestInit) => app.request(input, init, developmentEnv),
+});
+const { connections } = api.plans[":planId"];
+const bankLink = connections[":connectionId"];
 
-/** Links a Sandbox bank through the dev route, as Plaid Link would. */
-async function sandboxLink(institutionId: string, options: { user?: "user_transactions_dynamic" | "user_good"; password?: string } = {}) {
-  const { user = "user_transactions_dynamic", password = "pass_good" } = options;
-  const linked = await call("POST", "/api/dev/plaid/link", { planId, institutionId, user, password });
-  if (linked.status === 201) madeTokens.add(await accessToken(linked.body["connectionId"]));
+/** Asks the dev route to link a Sandbox bank, as Plaid Link would. */
+const sandboxLink = (institutionId: string, options: { user?: "user_good"; password?: string } = {}) => api.dev.plaid.link.$post({ json: { planId, institutionId, ...options } });
+
+/** Links a Sandbox bank that takes its login. */
+async function linkBank(institutionId: string) {
+  const linked = await parseResponse(sandboxLink(institutionId));
+  madeTokens.add(await accessToken(linked.connectionId));
   return linked;
 }
 
@@ -111,34 +120,32 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
   });
 
   it("links a bank without OAuth and lists its accounts, card and loan balances as owed", async () => {
-    const linked = await sandboxLink("ins_109508");
-    expect(linked.status, JSON.stringify(linked.body)).toBe(201);
-    expect(linked.body["institutionName"]).toBe("First Platypus Bank");
-    const accounts = linked.body["accounts"] as Json[];
-    const checking = accounts.find((a) => a["subtype"] === "checking")!;
-    const card = accounts.find((a) => a["type"] === "credit")!;
-    expect(checking["balanceCurrent"]).toBeGreaterThan(0);
-    expect(card["balanceCurrent"]).toBeLessThan(0);
-    for (const loan of accounts.filter((a) => a["type"] === "loan")) expect(loan["balanceCurrent"]).toBeLessThanOrEqual(0);
+    const linked = await linkBank("ins_109508");
+    expect(linked.institutionName).toBe("First Platypus Bank");
+    const accounts = linked.accounts;
+    const checking = accounts.find((a) => a.subtype === "checking")!;
+    const card = accounts.find((a) => a.type === "credit")!;
+    expect(checking.balanceCurrent).toBeGreaterThan(0);
+    expect(card.balanceCurrent).toBeLessThan(0);
+    for (const loan of accounts.filter((a) => a.type === "loan")) expect(loan.balanceCurrent).toBeLessThanOrEqual(0);
 
     // Checking and the card feed new accounts from long ago, so everything Plaid has counts.
     const user = (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!;
     const fed = new Map<string, string>();
     for (const bank of [checking, card]) {
       const kind = bank === card ? "credit_card" : "chequing";
-      const account = (await createAccount({ db, user, planId, now: Date.now() }, { name: String(bank["name"]), kind, startingBalance: cents(0), date: "2020-01-01" })).value;
-      expect((await api("PUT", `/accounts/${bank["connectionAccountId"]}/feeds`, { accountId: account.id, activeFrom: "2020-01-02" })).status).toBe(200);
-      fed.set(String(bank["providerAccountId"]), account.id);
+      const account = (await createAccount({ db, user, planId, now: Date.now() }, { name: bank.name, kind, startingBalance: cents(0), date: "2020-01-01" })).value;
+      expect((await connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId: bank.connectionAccountId }, json: { accountId: account.id, activeFrom: "2020-01-02" } })).status).toBe(200);
+      fed.set(bank.providerAccountId, account.id);
     }
-    const connectionId = linked.body["connectionId"] as string;
+    const connectionId = linked.connectionId;
     platypus = { connectionId, token: await accessToken(connectionId), fed };
   });
 
   it("links an OAuth bank", async () => {
-    const linked = await sandboxLink("ins_127287");
-    expect(linked.status, JSON.stringify(linked.body)).toBe(201);
-    expect(linked.body["institutionName"]).toBe("Platypus OAuth Bank");
-    expect((linked.body["accounts"] as Json[]).length).toBeGreaterThan(0);
+    const linked = await linkBank("ins_127287");
+    expect(linked.institutionName).toBe("Platypus OAuth Bank");
+    expect(linked.accounts.length).toBeGreaterThan(0);
   });
 
   it("the first sync brings in everything Plaid has for the fed accounts, and the totals add up", async () => {
@@ -146,10 +153,10 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
     let inserted = 0;
     for (let tries = 0; tries < 10 && inserted === 0; tries++) {
       if (tries > 0) await wait(3000);
-      const sync = await api("POST", `/${platypus.connectionId}/sync`);
-      expect(sync.status).toBe(200);
-      expect(sync.body).toMatchObject({ background: false, status: "ok", error: null });
-      inserted += sync.body["totals"].inserted;
+      const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
+      assert(!sync.background);
+      expect(sync).toMatchObject({ status: "ok", error: null });
+      inserted += sync.totals.inserted;
     }
     expect(inserted).toBeGreaterThan(0);
 
@@ -164,9 +171,10 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
   it("syncing again leaves Allot matching Plaid, with nothing twice", async () => {
     // Plaid's dynamic Sandbox user can add transactions between two syncs, so the count of new rows
     // isn't fixed; what matters is that Allot still matches Plaid and no bank transaction is stored twice.
-    const sync = await api("POST", `/${platypus.connectionId}/sync`);
-    expect(sync.body).toMatchObject({ status: "ok", error: null });
-    expect(sync.body["totals"].duplicates).toBe(0);
+    const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
+    expect(sync).toMatchObject({ status: "ok", error: null });
+    assert(!sync.background);
+    expect(sync.totals.duplicates).toBe(0);
     await expectMatchesPlaid();
   });
 
@@ -185,22 +193,23 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
       ctx.skip();
     }
 
-    const sync = await api("POST", `/${platypus.connectionId}/sync`);
-    expect(sync.body["error"]).toBeNull();
+    const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
+    assert(!sync.background);
+    expect(sync.error).toBeNull();
     await expectMatchesPlaid();
   });
 
   it("a lapsed login stops the sync with login_required, and update mode gives a sign-in session", async () => {
-    expect((await call("POST", "/api/dev/plaid/break", { connectionId: platypus.connectionId, what: "reset_login" })).status).toBe(200);
-    const sync = await api("POST", `/${platypus.connectionId}/sync`);
-    expect(sync.body).toMatchObject({ status: "login_required", error: { kind: "login_required" } });
+    expect((await api.dev.plaid.break.$post({ json: { connectionId: platypus.connectionId, what: "reset_login" } })).status).toBe(200);
+    const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
+    expect(sync).toMatchObject({ status: "login_required", error: { kind: "login_required" } });
     expect((await connection(platypus.connectionId)).statusDetail).toMatch(/^ITEM_LOGIN_REQUIRED \(/);
 
-    const session = await api("POST", `/${platypus.connectionId}/link-session`, { newAccounts: false });
+    const session = await bankLink["link-session"].$post({ param: { planId, connectionId: platypus.connectionId }, json: { newAccounts: false } });
     expect(session.status).toBe(200);
-    expect(session.body["token"]).toMatch(/^link-sandbox-/);
+    expect((await parseResponse(session)).token).toMatch(/^link-sandbox-/);
     // Without signing in through Plaid Link, finishing update mode still finds the login lapsed.
-    expect((await api("POST", `/${platypus.connectionId}/relinked`)).status).toBe(502);
+    expect((await bankLink.relinked.$post({ param: { planId, connectionId: platypus.connectionId } })).status).toBe(502);
   });
 
   it("a login Plaid doesn't know marks the link revoked", async () => {
@@ -215,25 +224,25 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
       createdAt: Date.now(),
       updatedAt: Date.now(),
     });
-    const sync = await api("POST", `/${id}/sync`);
-    expect(sync.body).toMatchObject({ status: "revoked", error: { kind: "revoked" } });
+    const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: id } }));
+    expect(sync).toMatchObject({ status: "revoked", error: { kind: "revoked" } });
   });
 
   it("linking errors come back in Allot's terms", async () => {
     // Sandbox's error passwords work with user_good.
     const down = await sandboxLink("ins_109508", { user: "user_good", password: "error_INSTITUTION_DOWN" });
     expect(down.status).toBe(503);
-    expect(down.body["error"]["code"]).toBe("provider_unavailable");
+    expect(await down.json()).toMatchObject({ error: { code: "provider_unavailable" } });
 
     const locked = await sandboxLink("ins_109508", { user: "user_good", password: "error_ITEM_LOCKED" });
     expect(locked.status).toBe(502);
-    expect(locked.body["error"]["code"]).toBe("provider_login_required");
+    expect(await locked.json()).toMatchObject({ error: { code: "provider_login_required" } });
   });
 
   it("removing a link removes it at Plaid and keeps its transactions", async () => {
     const accountId = [...platypus.fed.values()][0]!;
     const before = (await bankIdsIn(accountId)).size;
-    expect((await api("DELETE", `/${platypus.connectionId}`)).status).toBe(200);
+    expect((await bankLink.$delete({ param: { planId, connectionId: platypus.connectionId } })).status).toBe(200);
     expect(await connection(platypus.connectionId)).toMatchObject({ status: "removed", accessTokenEnc: null });
     expect((await bankIdsIn(accountId)).size).toBe(before);
 

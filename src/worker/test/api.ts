@@ -3,11 +3,10 @@ import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/d1";
 import { testClient } from "hono/testing";
 import * as s from "../../db/schema";
+import type { UploadRequest } from "../../domain/ynab/batches";
 import { createApp } from "../app";
 import { DEV_SEED } from "../devSeed";
 import { DEV_USER_COOKIE } from "../middleware";
-
-export type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const db = drizzle(env.DB, { schema: s });
 export const app = createApp();
@@ -15,27 +14,19 @@ export const developmentEnv: Env = { ...env, ENVIRONMENT: "development" };
 export const sam = DEV_SEED.users[0];
 
 /**
- * The API as Sam sees it, typed from the routes. `parseResponse` (hono/client) gives the answer of a request
+ * The API as a user sees it, typed from the routes. `parseResponse` (hono/client) gives the answer of a request
  * that should work, and throws when it's refused.
  */
-export const { api } = testClient(app, developmentEnv, undefined, { headers: { Cookie: `${DEV_USER_COOKIE}=${sam.id}` } });
+export const apiAs = (user: { id: string }) => testClient(app, developmentEnv, undefined, { headers: { Cookie: `${DEV_USER_COOKIE}=${user.id}` } }).api;
 
-/** Sends a request as Sam, unless told otherwise. */
-export async function apiRequest(method: string, path: string, body?: unknown, options: { user?: { id: string }; headers?: Record<string, string> } = {}) {
-  const { user = sam, headers = {} } = options;
-  return app.request(
-    path,
-    {
-      method,
-      headers: { Cookie: `${DEV_USER_COOKIE}=${user.id}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    },
-    developmentEnv,
-  );
-}
+/** The API as Sam sees it. */
+export const api = apiAs(sam);
+export const planApi = api.plans[":planId"];
 
-/** The same, answering the status and the JSON. */
-export async function apiCall(...request: Parameters<typeof apiRequest>) {
-  const res = await apiRequest(...request);
-  return { status: res.status, body: await res.json<Json>() };
+const ynabImport = planApi.import.ynab;
+
+/** Sends one request of a YNAB import (`uploadRequests`). */
+export function sendUploadRequest(planId: string, uploadId: string, position: number, request: Pick<UploadRequest, "path" | "body">) {
+  // Each path's body is built for that path's input, and they all answer alike; the Worker checks it.
+  return ynabImport[request.path as "transactions"].$post({ param: { planId }, query: { upload: uploadId, position: String(position) }, json: request.body as never });
 }

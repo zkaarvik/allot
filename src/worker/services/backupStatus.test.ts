@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { OVERDUE_AFTER, STUCK_AFTER } from "../../domain/backupSchedule";
-import { apiCall, db } from "../test/api";
+import { api, db } from "../test/api";
 import { seedDevData } from "../devSeed";
 import type { BackupParams } from "../workflows/start";
 import { backupDone, backupFailed, backupStatus, requestBackup, runWeeklyBackup } from "./backupStatus";
@@ -85,5 +85,7 @@ it("does nothing without a bucket", async () => {
 });
 
 it("answers the status to someone signed in", async () => {
-  expect(await apiCall("GET", "/api/backups")).toMatchObject({ status: 200, body: { setUp: true, running: false } });
+  const res = await api.backups.$get();
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ setUp: true, running: false });
 });

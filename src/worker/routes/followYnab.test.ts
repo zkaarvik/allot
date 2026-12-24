@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { type InferRequestType, parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
@@ -15,19 +16,14 @@ import { ynabTestPlan } from "../../domain/ynab/testPlan";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { applyUpdate } from "../services/followYnab";
 import { rebuildStatements } from "../services/totals";
-import { apiCall, apiRequest, type Json, db } from "../test/api";
+import { api, db, planApi, sendUploadRequest } from "../test/api";
 
 const currentMonth = monthOf(todayIn(DEFAULT_TIME_ZONE, Date.now()));
 
 let planId: string;
 
-const request = (method: string, path: string, body?: unknown) => apiRequest(method, `/api/plans/${planId}${path}`, body);
-const api = (method: string, path: string, body?: unknown) => apiCall(method, `/api/plans/${planId}${path}`, body);
-const text = async (path: string) => {
-  const res = await request("GET", path);
-  if (res.status !== 200) throw new Error(await res.text());
-  return res.text();
-};
+const ynabImport = planApi.import.ynab;
+type Update = InferRequestType<typeof ynabImport.update.$post>["json"];
 
 function mapped(ynab: YnabPlan, kinds = {}): MappedPlan {
   const result = mapYnabPlan(ynab, { planId, currency: "CAD", kinds });
@@ -39,22 +35,18 @@ async function importPlan(ynab: YnabPlan) {
   const plan = mapped(ynab);
   const requests = uploadRequests(plan, currentMonth);
   const uploadId = ulid();
-  const ok = async (path: string, body: unknown) => {
-    const res = await api("POST", `/import/ynab/${path}`, body);
-    if (res.status !== 200) throw new Error(JSON.stringify(res.body));
-    return res.body;
-  };
-  await ok("start", { uploadId, ynabPlanName: ynab.name, ynabPlanId: ynab.id, total: requests.length });
-  while ((await ok("clear", { uploadId })).position === 0);
-  for (const [i, r] of requests.entries()) await ok(`${r.path}?upload=${uploadId}&position=${i + 1}`, r.body);
-  await ok(`finish?upload=${uploadId}&position=${requests.length + 1}`, finishBody(plan));
+  const param = { planId };
+  await parseResponse(ynabImport.start.$post({ param, json: { uploadId, ynabPlanName: ynab.name, ynabPlanId: ynab.id, total: requests.length } }));
+  while ((await parseResponse(ynabImport.clear.$post({ param, json: { uploadId } }))).position === 0);
+  for (const [i, r] of requests.entries()) await parseResponse(sendUploadRequest(planId, uploadId, i + 1, r));
+  await parseResponse(ynabImport.finish.$post({ param, query: { upload: uploadId, position: String(requests.length + 1) }, json: finishBody(plan) }));
   // So a change made next has a time of its own.
   await new Promise((r) => setTimeout(r, 3));
 }
 
 async function state(): Promise<FollowState> {
-  const [p, t, l] = [await text("/import/ynab/follow/plan"), await text("/import/ynab/follow/transactions"), await text("/import/ynab/follow/lines")];
-  const read = readFollowState(p, t, l);
+  const text = (part: "plan" | "transactions" | "lines") => parseResponse(ynabImport.follow[":part"].$get({ param: { planId, part } }));
+  const read = readFollowState(await text("plan"), await text("transactions"), await text("lines"));
   if (!read) throw new Error("The plan changed.");
   return read;
 }
@@ -68,10 +60,7 @@ async function update(ynab: YnabPlan, take: string[] = []): Promise<PlanUpdate &
   let summary: string | null = null;
   for (const [i, step] of found.steps.entries()) {
     const finish = i === found.steps.length - 1 ? { ynabPlanId: ynab.id, ynabPlanName: ynab.name, figures: packFigures(plan.ynab), counts: found.counts } : null;
-    const res = await api("POST", "/import/ynab/update", { revision, ...step, finish });
-    if (res.status !== 200) throw new Error(JSON.stringify(res.body));
-    revision = res.body.revision;
-    summary = res.body.summary;
+    ({ revision, summary } = await parseResponse(ynabImport.update.$post({ param: { planId }, json: { revision, ...step, finish } })));
   }
   await new Promise((r) => setTimeout(r, 3));
   await consistent();
@@ -101,7 +90,7 @@ describe("a plan that follows YNAB", () => {
     const { counts, kept, summary, steps } = await update(ynabTestPlan());
     expect({ counts, kept, summary }).toEqual({ counts: nothing, kept: [], summary: null });
     expect(steps).toHaveLength(1);
-    const status = (await api("GET", "/import/ynab")).body.import;
+    const status = (await parseResponse(ynabImport.$get({ param: { planId } }))).import!;
     expect(status).toMatchObject({ ynabPlanId: "plan", acceptedAt: null });
     expect(status.updatedAt).toBeGreaterThan(status.importedAt);
   });
@@ -206,14 +195,14 @@ describe("a plan that follows YNAB", () => {
     const groceries = await categoryNamed("Groceries");
     const dining = await categoryNamed("Dining out");
     // Changed, deleted and added in Allot; money taken away and money assigned.
-    expect((await api("PUT", `/months/2026-11/assigned/${groceries.id}`, { amount: 0 })).status).toBe(200);
-    expect((await api("PUT", `/months/2026-11/assigned/${dining.id}`, { amount: 5_000 })).status).toBe(200);
+    expect((await planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId, month: "2026-11", categoryId: groceries.id }, json: { amount: 0 } })).status).toBe(200);
+    expect((await planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId, month: "2026-11", categoryId: dining.id }, json: { amount: 5_000 } })).status).toBe(200);
     const [shop] = (await transactionsOf("Corner market")).filter((t) => t.amount === -3_000);
-    expect((await api("DELETE", `/transactions/${shop!.id}`)).status).toBe(200);
+    expect((await planApi.transactions[":transactionId"].$delete({ param: { planId, transactionId: shop!.id } })).status).toBe(200);
     const line = (await db.query.transactionLines.findFirst({ where: eq(s.transactionLines.transactionId, pay!.id) }))!;
-    const added = await api("POST", "/transactions", { accountId: pay!.accountId, date: "2026-12-05", payee: "Only here", lines: [{ categoryId: dining.id, amount: -500 }] });
+    const added = await planApi.transactions.$post({ param: { planId }, json: { accountId: pay!.accountId, date: "2026-12-05", payee: "Only here", lines: [{ categoryId: dining.id, amount: -500 }] } });
     expect(added.status).toBe(201);
-    const edit = await api("PUT", `/transactions/${pay!.id}`, { accountId: pay!.accountId, date: pay!.date, payee: "Employer", memo: "My note", lines: [{ id: line.id, categoryId: line.categoryId, amount: line.amount }] });
+    const edit = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: pay!.id }, json: { accountId: pay!.accountId, date: pay!.date, payee: "Employer", memo: "My note", lines: [{ id: line.id, categoryId: line.categoryId, amount: line.amount }] } });
     expect(edit.status).toBe(200);
 
     // YNAB changes the same transaction meanwhile.
@@ -245,7 +234,7 @@ describe("a plan that follows YNAB", () => {
   it("goes back to following a row once Allot and YNAB agree, and keeps a target set in Allot", async () => {
     await importPlan(ynabTestPlan());
     const dining = await categoryNamed("Dining out");
-    expect((await api("PATCH", `/categories/${dining.id}`, { monthlyTarget: 9_000 })).status).toBe(200);
+    expect((await planApi.categories[":categoryId"].$patch({ param: { planId, categoryId: dining.id }, json: { monthlyTarget: 9_000 } })).status).toBe(200);
     expect((await update(ynabTestPlan())).kept).toEqual([]);
     const ynab = ynabTestPlan();
     change(ynab.categories, "c-dining", { name: "Restaurants" });
@@ -257,7 +246,7 @@ describe("a plan that follows YNAB", () => {
     await importPlan(ynabTestPlan());
     const groceries = await categoryNamed("Groceries");
     const dining = await categoryNamed("Dining out");
-    expect((await api("DELETE", `/categories/${groceries.id}?moveTo=${dining.id}`)).status).toBe(200);
+    expect((await planApi.categories[":categoryId"].$delete({ param: { planId, categoryId: groceries.id }, query: { moveTo: dining.id } })).status).toBe(200);
     const ynab = ynabTestPlan();
     ynab.transactions.push({ ...ynab.transactions[1]!, id: "t-later", date: "2026-12-11", amount: -7_000 });
     const { kept, counts } = await update(ynab);
@@ -285,10 +274,17 @@ describe("a plan that follows YNAB", () => {
     const plan = mapped(ynab);
     const { steps, counts } = planUpdate(plan, now, { currentMonth });
     const finish = { ynabPlanId: "plan", ynabPlanName: "Made-up plan", figures: packFigures(plan.ynab), counts };
-    const send = (more: Json) => api("POST", "/import/ynab/update", { revision: now.revision, ...steps[0], finish, ...more });
-    expect(await send({ revision: now.revision - 1 })).toMatchObject({ status: 409, body: { error: { code: "import_changed" } } });
-    expect(await send({ totals: { planMonths: [], categoryMonths: [], removedCategoryMonths: [] } })).toMatchObject({ status: 422, body: { error: { code: "import_totals" } } });
-    expect(await send({ finish: { ...finish, ynabPlanId: "other" } })).toMatchObject({ status: 409, body: { error: { code: "other_ynab_plan" } } });
+    const send = (more: Partial<Update>) => ynabImport.update.$post({ param: { planId }, json: { revision: now.revision, ...steps[0]!, finish, ...more } });
+    const refusals: [Partial<Update>, number, string][] = [
+      [{ revision: now.revision - 1 }, 409, "import_changed"],
+      [{ totals: { planMonths: [], categoryMonths: [], removedCategoryMonths: [] } }, 422, "import_totals"],
+      [{ finish: { ...finish, ynabPlanId: "other" } }, 409, "other_ynab_plan"],
+    ];
+    for (const [more, status, code] of refusals) {
+      const refused = await send(more);
+      expect(refused.status).toBe(status);
+      expect(await refused.json()).toMatchObject({ error: { code } });
+    }
     expect((await state()).revision).toBe(now.revision);
     await consistent();
     expect((await send({})).status).toBe(200);
@@ -305,9 +301,11 @@ describe("a plan that follows YNAB", () => {
     const now = await state();
     const step = planUpdate(mapped(ynab), now, { currentMonth }).steps[0]!;
     const account = { ...step, transactions: step.transactions.map((t) => ({ ...t, accountId: theirs.accountId })) };
-    expect(await api("POST", "/import/ynab/update", { revision: now.revision, ...account, finish: null })).toMatchObject({ status: 422, body: { error: { code: "import_missing_row" } } });
+    const refused = await ynabImport.update.$post({ param: { planId }, json: { revision: now.revision, ...account, finish: null } });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ error: { code: "import_missing_row" } });
     const row = { ...step, transactions: step.transactions.map((t) => ({ ...t, id: theirs.id })) };
-    expect(await api("POST", "/import/ynab/update", { revision: now.revision, ...row, finish: null })).toMatchObject({ status: 422 });
+    expect((await ynabImport.update.$post({ param: { planId }, json: { revision: now.revision, ...row, finish: null } })).status).toBe(422);
     expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, theirs.id) })).toMatchObject({ amount: 200_000 });
   });
 
@@ -315,13 +313,13 @@ describe("a plan that follows YNAB", () => {
     await importPlan(ynabTestPlan());
     const other = ulid();
     await db.insert(s.plans).values({ id: other, householdId: DEV_SEED.household.id, name: "Other", personName: "Riley" });
-    const pair = await apiCall("POST", "/api/sharing/pairs", { planAId: planId, planBId: other });
+    const pair = await api.sharing.pairs.$post({ json: { planAId: planId, planBId: other } });
     expect(pair.status).toBeLessThan(300);
 
     const before = ynabTestPlan().transactions.find((x) => x.id === "t-shop")!;
     const shopLine = async () => (await db.select({ line: s.transactionLines }).from(s.transactionLines).innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId)).where(and(eq(s.transactions.planId, planId), eq(s.transactions.date, before.date), eq(s.transactionLines.amount, before.amount / 10))))[0]!.line;
     const lineId = (await shopLine()).id;
-    expect((await api("POST", "/shared", { lineIds: [lineId] })).status).toBeLessThan(300);
+    expect((await planApi.shared.$post({ param: { planId }, json: { lineIds: [lineId] } })).status).toBeLessThan(300);
     const item = async () => (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, lineId) }))!;
     expect(await item()).toMatchObject({ originalAmount: -before.amount / 10, tabId: null });
 
@@ -342,13 +340,17 @@ describe("a plan that follows YNAB", () => {
 
   it("refuses bank links while it follows, says so in the plan list, and allows them once it has stopped", async () => {
     await importPlan(ynabTestPlan());
-    const updatedAt = async () => ((await apiCall("GET", "/api/me")).body).plans.find((p: Json) => p.id === planId).ynabUpdatedAt;
+    const updatedAt = async () => (await parseResponse(api.me.$get())).plans.find((p) => p.id === planId)!.ynabUpdatedAt;
     expect(await updatedAt()).toEqual(expect.any(Number));
-    expect(await api("POST", "/connections/link-session", { provider: "fake" })).toMatchObject({ status: 409, body: { error: { code: "following_ynab" } } });
+    const refused = await planApi.connections["link-session"].$post({ param: { planId }, json: { provider: "fake" } });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "following_ynab" } });
     const { revision } = await state();
-    expect((await api("POST", "/import/ynab/stop", { revision, differences: 0 })).status).toBe(200);
+    expect((await ynabImport.stop.$post({ param: { planId }, json: { revision, differences: 0 } })).status).toBe(200);
     expect(await updatedAt()).toBeNull();
-    expect((await api("POST", "/connections/link-session", { provider: "fake" })).status).toBe(200);
-    expect(await api("GET", "/import/ynab/follow/plan")).toMatchObject({ status: 409, body: { error: { code: "not_following" } } });
+    expect((await planApi.connections["link-session"].$post({ param: { planId }, json: { provider: "fake" } })).status).toBe(200);
+    const stopped = await ynabImport.follow[":part"].$get({ param: { planId, part: "plan" } });
+    expect(stopped.status).toBe(409);
+    expect(await stopped.json()).toMatchObject({ error: { code: "not_following" } });
   });
 });

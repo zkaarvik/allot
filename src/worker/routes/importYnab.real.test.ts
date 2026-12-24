@@ -6,6 +6,7 @@
  * `npm test` leaves it out. Skips when there are no files.
  */
 import { eq, sql } from "drizzle-orm";
+import { parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
@@ -20,8 +21,9 @@ import { allotFigures, verifyImport } from "../../domain/ynab/verify";
 import { DEFAULT_TIME_ZONE, monthOf, todayIn } from "../../domain/months";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { rebuildStatements } from "../services/totals";
-import { apiRequest, db } from "../test/api";
+import { db, planApi, sendUploadRequest } from "../test/api";
 
+const ynabImport = planApi.import.ynab;
 const files = import.meta.glob<string>("../../../private/ynab-*.json", { query: "?raw", import: "default" });
 
 describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () => {
@@ -30,14 +32,9 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
       await seedDevData(db);
       const planId = ulid();
       await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Real import", personName: "Sam" });
-      const post = async (stage: string, body: unknown) => {
-        // A day's limit would stop it; the ledger starts again before each request instead.
-        await db.delete(s.importUsage);
-        const res = await apiRequest("POST", `/api/plans/${planId}/import/ynab/${stage}`, body);
-        const json = await res.json<{ position: number | null; rowsWritten: number; counts?: unknown }>();
-        if (res.status !== 200) throw new Error(`${stage}: ${res.status} ${JSON.stringify(json)}`);
-        return json;
-      };
+      const param = { planId };
+      // A day's limit would stop it; the ledger starts again before each request instead.
+      const newDay = () => db.delete(s.importUsage);
 
       const parsed = parseYnabExport(await load());
       if (!parsed.ok) throw new Error(parsed.problems.join("\n"));
@@ -49,17 +46,21 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
       const estimated: Record<string, number> = {};
       const requests = uploadRequests(plan, monthOf(todayIn(DEFAULT_TIME_ZONE, Date.now())));
       const uploadId = ulid();
-      await post("start", { uploadId, ynabPlanName: parsed.plan.name, ynabPlanId: parsed.plan.id, total: requests.length });
-      await post("clear", { uploadId });
+      await newDay();
+      await parseResponse(ynabImport.start.$post({ param, json: { uploadId, ynabPlanName: parsed.plan.name, ynabPlanId: parsed.plan.id, total: requests.length } }));
+      await newDay();
+      await parseResponse(ynabImport.clear.$post({ param, json: { uploadId } }));
       let slowest = 0;
       for (const [index, r] of requests.entries()) {
         const sent = performance.now();
-        written[r.path] = (written[r.path] ?? 0) + (await post(`${r.path}?upload=${uploadId}&position=${index + 1}`, r.body)).rowsWritten;
+        await newDay();
+        written[r.path] = (written[r.path] ?? 0) + (await parseResponse(sendUploadRequest(planId, uploadId, index + 1, r))).rowsWritten;
         slowest = Math.max(slowest, performance.now() - sent);
         estimated[r.path] = (estimated[r.path] ?? 0) + r.writes;
       }
       const started = performance.now();
-      const finish = await post(`finish?upload=${uploadId}&position=${requests.length + 1}`, finishBody(plan));
+      await newDay();
+      const finish = await parseResponse(ynabImport.finish.$post({ param, query: { upload: uploadId, position: String(requests.length + 1) }, json: finishBody(plan) }));
       written.finish = finish.rowsWritten;
       const finishMs = Math.round(performance.now() - started);
 
@@ -86,9 +87,8 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
       expect(differ).toEqual([]);
 
       // The report from D1 finds every figure matching, as the in-memory verification does.
-      const get = (path: string) => apiRequest("GET", `/api/plans/${planId}/import/ynab/${path}`);
-      const { accounts } = await (await get("report")).json<{ accounts: Parameters<typeof verifyImport>[1] }>();
-      const { ynab, allot } = readFigures(await (await get("report/figures")).text());
+      const { accounts } = await parseResponse(ynabImport.report.$get({ param }));
+      const { ynab, allot } = readFigures(await parseResponse(ynabImport.report.figures.$get({ param })));
       const r = verifyImport(ynab, accounts, allot);
       expect(r.differences).toEqual([]);
       expect(r.ok).toBe(true);
@@ -105,7 +105,8 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
         const again = mapYnabPlan(parsed.plan, { planId, currency: "CAD" });
         if (!again.ok) throw new Error(JSON.stringify(again.errors));
         const readAt = performance.now();
-        const texts = [await (await get("follow/plan")).text(), await (await get("follow/transactions")).text(), await (await get("follow/lines")).text()] as const;
+        const text = (part: "plan" | "transactions" | "lines") => parseResponse(ynabImport.follow[":part"].$get({ param: { planId, part } }));
+        const texts = [await text("plan"), await text("transactions"), await text("lines")] as const;
         const readMs = Math.round(performance.now() - readAt);
         const state = readFollowState(...texts);
         if (!state) throw new Error("The plan changed.");
@@ -116,7 +117,8 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
         let rowsWritten = 0;
         for (const [i, step] of found.steps.entries()) {
           const finish = i === found.steps.length - 1 ? { ynabPlanId: parsed.plan.id, ynabPlanName: parsed.plan.name, figures: packFigures(again.plan.ynab), counts: found.counts } : null;
-          rowsWritten += (await post("update", { revision: state.revision + i, ...step, finish })).rowsWritten;
+          await newDay();
+          rowsWritten += (await parseResponse(ynabImport.update.$post({ param, json: { revision: state.revision + i, ...step, finish } }))).rowsWritten;
         }
         console.log(JSON.stringify({ file: path.split("/").pop(), update: found.counts, kept: found.kept.length, requests: found.steps.length, readBytes: texts.map((t) => t.length), readMs, workOutMs, sendMs: Math.round(performance.now() - sentAt), rowsWritten }));
         expect(found.kept).toEqual([]);
