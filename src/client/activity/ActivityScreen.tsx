@@ -9,7 +9,7 @@ import { usePlanSettings } from "../lib/planSettings";
 import { call } from "../lib/api";
 import { planApi, planKeys, useUndo } from "../lib/plan";
 import { useToday } from "../lib/thisMonth";
-import { hasKeyboard, undoKeys } from "../lib/undoKey";
+import { hasKeyboard, redoKeys, undoKeys } from "../lib/undoKey";
 import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Key } from "../ui/Key";
@@ -59,8 +59,9 @@ export function ActivityScreen({ planId }: { planId: string }) {
           <p className="text-small text-slate">Every change to the plan, newest first.</p>
         </div>
         {hasKeyboard() && (
-          <p className="ml-auto text-small text-slate max-sm:hidden">
+          <p className="ml-auto flex gap-x-3 text-small text-slate max-sm:hidden">
             <Key keys={undoKeys()}>undoes your last change</Key>
+            <Key keys={redoKeys()}>redoes it</Key>
           </p>
         )}
       </div>
@@ -174,7 +175,9 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
           </span>
         )}
         {entry.undone ? (
-          <span className="flex-none text-small text-slate">Undone {undoneWhen}</span>
+          <span className="flex-none text-small text-slate">
+            {entry.action === "undo" ? "Redone" : "Undone"} {undoneWhen}
+          </span>
         ) : entry.canUndo ? (
           // With a mouse it waits for the row to be pointed at, so the column isn't a wall of buttons.
           <Button

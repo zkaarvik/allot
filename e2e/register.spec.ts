@@ -187,6 +187,49 @@ test("Ctrl-Z steps back through changes, waiting for one that's being saved", as
   await expect(page.getByText("Nothing left to undo.")).toBeVisible();
 });
 
+test("Ctrl-Shift-Z redoes what was undone, until there's a new change", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await allot.spend(plan, "Costco", 120, plan.groceries);
+  await allot.spend(plan, "Walmart", 30, plan.groceries);
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  const list = page.getByRole("region", { name: "Transactions" });
+  const costco = list.getByRole("button", { name: /^Cleared: Costco/ });
+  const walmart = list.getByRole("button", { name: /^Cleared: Walmart/ });
+  const status = page.getByRole("status");
+  await costco.click();
+  await expect(status.getByText(/Costco.* as cleared/)).toHaveCount(1);
+  await walmart.click();
+  await expect(status.getByText(/Walmart.* as cleared/)).toHaveCount(1);
+
+  // Pressed one after another, each waits for the one before.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(costco).toHaveAttribute("aria-pressed", "false");
+  await expect(walmart).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(status.getByText(/^Redid .*Costco/)).toBeVisible();
+  await expect(costco).toHaveAttribute("aria-pressed", "true");
+  await expect(walmart).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(walmart).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(page.getByText("Nothing to redo.")).toBeVisible();
+
+  // What was redone can be undone, and a new change leaves nothing to redo.
+  await page.keyboard.press("Control+z");
+  await expect(walmart).toHaveAttribute("aria-pressed", "false");
+  await costco.click();
+  await expect(status.getByText(/Costco.* as not cleared/)).toHaveCount(1);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(page.getByText("Nothing to redo.")).toBeVisible();
+  await expect(walmart).toHaveAttribute("aria-pressed", "false");
+
+  // In Activity, an undo and its redo leave no rows of their own.
+  await page.goto(`/plans/${plan.id}/activity`);
+  await expect(page.getByText(/Walmart.* as cleared/)).toHaveCount(1);
+  await expect(page.getByText(/Redid|Undid/)).toHaveCount(0);
+});
+
 test("reconciling right after ticking a transaction shows the balance with it", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Costco", 120, plan.groceries);

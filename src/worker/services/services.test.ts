@@ -16,12 +16,13 @@ import {
   updateCategory,
 } from "./categories";
 import { setMonthNotes } from "./notes";
+import { reconcile } from "./reconcile";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
 import { rebuildStatements } from "./totals";
 import { createRule } from "./rules";
 import { createScheduled } from "./scheduled";
 import { createSharedCategories, setMappings } from "./sharing";
-import { undoActivity } from "./undo";
+import { redoActivity, undoActivity } from "./undo";
 import { runWrite, type WriteContext } from "./write";
 
 const db = drizzle(env.DB, { schema: s });
@@ -309,6 +310,105 @@ describe("undo", () => {
     });
     await undoActivity({ db, user: ctx.user, now: NOW }, activityId);
     await expect(undoActivity({ db, user: ctx.user, now: NOW }, activityId)).rejects.toThrow("already been undone");
+  });
+});
+
+describe("redo", () => {
+  const line = (accountId: string, categoryId: string, amount: number) => ({
+    accountId,
+    date: "2026-12-11",
+    lines: [{ categoryId, amount: cents(amount) }],
+  });
+
+  it("steps back and forward through several changes, as often as wanted", async () => {
+    const { ctx, planId, chequing, groceries, dining } = await setup();
+    const made = await createTransaction(ctx, { ...line(chequing, groceries, -1000), payee: "Costco" });
+    const edit = await updateTransaction({ ...ctx, now: NOW + 1000 }, made.value.id, line(chequing, dining, -2000));
+    const budget = await assign(
+      { ...ctx, now: NOW + 2000 },
+      { categoryId: dining, month: DECEMBER, amount: cents(5000) },
+    );
+    const gone = await deleteTransaction({ ...ctx, now: NOW + 3000 }, made.value.id);
+    const all = [made, edit, budget, gone];
+    const available = async () => {
+      const december = await stored(planId, DECEMBER);
+      return [december.available(groceries), december.available(dining)];
+    };
+    const steps = [
+      [0, 0],
+      [-1000, 0],
+      [0, -2000],
+      [0, 3000],
+      [0, 5000],
+    ];
+    let now = NOW + 4000;
+    for (let round = 0; round < 2; round++) {
+      for (let i = all.length - 1; i >= 0; i--) {
+        await undoActivity({ db, user: ctx.user, now: now++ }, all[i]!.activityId);
+        expect(await available()).toEqual(steps[i]);
+      }
+      for (const [i, change] of all.entries()) {
+        const redone = await redoActivity({ db, user: ctx.user, now: now++ }, change.activityId);
+        expect(redone).toMatchObject({ action: "redo", summary: `Redid "${change.summary}"`, undoable: false });
+        expect(await available()).toEqual(steps[i + 1]);
+      }
+      await expectConsistent(planId);
+    }
+  });
+
+  it("marks the change as made again, and its undo as undone", async () => {
+    const { ctx, chequing, groceries } = await setup();
+    const { activityId } = await createTransaction(ctx, line(chequing, groceries, -100));
+    const undo = await undoActivity(ctx, activityId);
+    const redo = await redoActivity(ctx, activityId);
+    const undoneBy = async (id: string) =>
+      (await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, id) }))?.undoneBy;
+    expect(await undoneBy(activityId)).toBeNull();
+    expect(await undoneBy(undo.activityId)).toBe(redo.activityId);
+    await expect(redoActivity(ctx, activityId)).rejects.toMatchObject({ code: "not_undone" });
+  });
+
+  it("refuses when the same transaction changed since the undo", async () => {
+    const { ctx, planId, chequing, groceries } = await setup();
+    const { value } = await createTransaction(ctx, line(chequing, groceries, -1000));
+    const edit = await updateTransaction({ ...ctx, now: NOW + 1000 }, value.id, line(chequing, groceries, -2000));
+    await undoActivity({ ...ctx, now: NOW + 2000 }, edit.activityId);
+    await updateTransaction({ ...ctx, now: NOW + 3000 }, value.id, line(chequing, groceries, -3000));
+    await expect(redoActivity({ ...ctx, now: NOW + 4000 }, edit.activityId)).rejects.toMatchObject({
+      code: "redo_conflict",
+    });
+    expect((await stored(planId, DECEMBER)).available(groceries)).toBe(-3000);
+  });
+
+  it("refuses when a payee it added has been added again since", async () => {
+    const { ctx, chequing, groceries } = await setup();
+    const costco = { ...line(chequing, groceries, -1000), payee: "Costco" };
+    const { activityId } = await createTransaction(ctx, costco);
+    await undoActivity({ ...ctx, now: NOW + 1000 }, activityId);
+    await createTransaction({ ...ctx, now: NOW + 2000 }, costco);
+    await expect(redoActivity({ ...ctx, now: NOW + 3000 }, activityId)).rejects.toMatchObject({
+      code: "redo_conflict",
+    });
+  });
+
+  it("refuses to put money in a category that has been deleted since", async () => {
+    const { ctx, chequing, dining } = await setup();
+    const { activityId } = await createTransaction(ctx, line(chequing, dining, -1000));
+    await undoActivity({ ...ctx, now: NOW + 1000 }, activityId);
+    await deleteCategory({ ...ctx, now: NOW + 2000 }, dining, {});
+    await expect(redoActivity({ ...ctx, now: NOW + 3000 }, activityId)).rejects.toMatchObject({
+      code: "redo_conflict",
+    });
+  });
+
+  it("refuses a reconciliation, saying what to do instead", async () => {
+    const { ctx, chequing } = await setup();
+    const { activityId } = await reconcile(ctx, chequing, {
+      balance: cents(300000),
+      clearedBalance: cents(300000),
+    });
+    await undoActivity({ ...ctx, now: NOW + 1000 }, activityId);
+    await expect(redoActivity({ ...ctx, now: NOW + 2000 }, activityId)).rejects.toThrow("Reconcile the account again");
   });
 });
 

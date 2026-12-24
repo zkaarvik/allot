@@ -7,7 +7,7 @@ import { FollowingNote } from "../import/FollowingNote";
 import { ImportUnfinished } from "../import/ImportUnfinished";
 import { useReadOnly } from "../lib/connection";
 import { placeAt, rememberPlace } from "../lib/lastPlace";
-import { accountsQuery, useUndo } from "../lib/plan";
+import { accountsQuery, useRedo, useUndo } from "../lib/plan";
 import { PhoneHeader, type PhonePlace, PhoneTabs } from "../PhoneNav";
 import { usePageTitle } from "../lib/pageTitle";
 import { PlanSettingsFor, usePlanSettings } from "../lib/planSettings";
@@ -152,9 +152,9 @@ function EnterDue({ planId, enabled }: { planId: string; enabled: boolean }) {
   return null;
 }
 
-/** Undoes with Ctrl-Z or Cmd-Z on every screen of the plan. */
+/** Undoes with Ctrl-Z or Cmd-Z, and redoes with Shift too, on every screen of the plan. */
 function UndoKey({ planId }: { planId: string }) {
-  useUndoKey(planId, useUndo(planId));
+  useUndoKey(planId, useUndo(planId), useRedo(planId));
   return null;
 }
 

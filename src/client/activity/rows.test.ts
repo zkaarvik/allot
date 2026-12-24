@@ -55,6 +55,22 @@ describe("the activity list's rows", () => {
     ]);
   });
 
+  it("leaves out an undo and its redo, unless they were on different days", () => {
+    expect(
+      shape([
+        entry("redo-b", 220, { action: "redo" }),
+        entry("undo-b", 170, { action: "undo", undoneBy: "redo-b" }),
+        entry("redo-a", 160, { action: "redo" }),
+        entry("undo-a", 150, { action: "undo", undoneBy: "redo-a" }),
+        entry("b", 140),
+        entry("a", 130),
+      ]),
+    ).toEqual([
+      ["day 2", "redo-b"],
+      ["day 1", "undo-b", "b", "a"],
+    ]);
+  });
+
   it("keeps an undo whose change isn't loaded yet", () => {
     expect(shape([entry("undo", 1, { action: "undo" })])).toEqual([["day 0", "undo"]]);
   });

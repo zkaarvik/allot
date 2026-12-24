@@ -47,7 +47,7 @@ import {
 } from "../services/transactions";
 import { rebuildTotals } from "../services/totals";
 import { createPlan, planHoldsMoney, updatePlan } from "../services/settings";
-import { undoInPlan } from "../services/undo";
+import { redoInPlan, undoInPlan } from "../services/undo";
 import { approvalRoutes } from "./approvals";
 import { connectionRoutes } from "./connections";
 import { ruleRoutes } from "./rules";
@@ -463,7 +463,10 @@ export const planRoutes = new Hono<AppEnv>()
   // Bank connections (technical design §9)
   .route("/:planId/connections", connectionRoutes)
 
-  // Undo
+  // Undo and redo
   .post("/:planId/activity/:activityId/undo", async (c) =>
     c.json(await undoInPlan(writeContext(c), c.req.param("activityId"))),
+  )
+  .post("/:planId/activity/:activityId/redo", async (c) =>
+    c.json(await redoInPlan(writeContext(c), c.req.param("activityId"))),
   );

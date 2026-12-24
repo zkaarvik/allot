@@ -12,7 +12,7 @@ import { assignMany } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategories, deleteCategory } from "./categories";
 import { rebuildStatements } from "./totals";
-import { undoActivity } from "./undo";
+import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
 
 /** Cloudflare's 50, less some for the request's own reads: who is asking, their plan. */
@@ -155,10 +155,16 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
   for (const change of changes) {
     const before = await rows();
     const { activityId } = await within(change);
-    expect(await rows()).not.toEqual(before);
+    const after = await rows();
+    expect(after).not.toEqual(before);
     expect(await rebuildStatements(real, planId, "2026-12")).toEqual([]);
     await within(() => undoActivity({ db, user, now: ++now }, activityId));
     expect(await rows()).toEqual(before);
     expect(await rebuildStatements(real, planId, "2026-12")).toEqual([]);
+    await within(() => redoActivity({ db, user, now: ++now }, activityId));
+    expect(await rows()).toEqual(after);
+    expect(await rebuildStatements(real, planId, "2026-12")).toEqual([]);
+    await within(() => undoActivity({ db, user, now: ++now }, activityId));
+    expect(await rows()).toEqual(before);
   }
 });

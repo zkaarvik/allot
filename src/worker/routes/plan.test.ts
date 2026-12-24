@@ -241,6 +241,19 @@ describe("safe retries", () => {
     expect(await parseResponse(second)).toEqual(first);
   });
 
+  it("redoes an undone change, and only in its own plan", async () => {
+    const { groceries } = await basics();
+    const { activityId } = await parseResponse(assign(groceries, 100));
+    await parseResponse(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }));
+    const headers = { "Idempotency-Key": "redo-retry-0001" };
+    const redo = () => planApi.activity[":activityId"].redo.$post({ param: { planId, activityId } }, { headers });
+    const first = await parseResponse(redo());
+    expect(first).toMatchObject({ action: "redo", undoable: false });
+    expect(await parseResponse(redo())).toEqual(first);
+    const missing = await planApi.activity[":activityId"].redo.$post({ param: { planId, activityId: "elsewhere" } });
+    expect(missing.status).toBe(404);
+  });
+
   it("refuses a malformed Idempotency-Key", async () => {
     await basics();
     const res = await planApi.groups.$post(

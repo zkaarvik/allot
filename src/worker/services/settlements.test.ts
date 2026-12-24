@@ -14,7 +14,7 @@ import { shareLines } from "./sharedItems";
 import { createPair, createSharedCategories, setMappings, setSettlementAccount } from "./sharing";
 import { createTransaction } from "./transactions";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
-import { undoActivity } from "./undo";
+import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
 
 const db = drizzle(env.DB, { schema: s });
@@ -302,6 +302,9 @@ describe("settling a tab", () => {
     await expect(undoActivity({ db, user: riley.ctx.user, now: NOW + 2000 }, entry.id)).rejects.toMatchObject({
       code: "already_undone",
     });
+    await expect(redoActivity({ db, user: riley.ctx.user, now: NOW + 2000 }, entry.id)).rejects.toThrow(
+      "Settle up again instead.",
+    );
     await expectConsistent();
   });
 

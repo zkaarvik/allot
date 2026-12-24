@@ -13,7 +13,7 @@ import { api, ApiError, call, SERVER_STOPPED } from "./api";
 import { refreshPlan, type RegisterTouch } from "./refreshPlan";
 import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
-import { announceChange, type ChangeMade, forgetChange } from "./undoKey";
+import { announceChange, changeRedone, type ChangeMade, changeUndone, forgetChange, forgetUndone } from "./undoKey";
 
 export const planApi = api.plans[":planId"];
 
@@ -143,7 +143,7 @@ export function useUndo(planId: string) {
       call(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, keyHeader(key))),
     retry: retryWrite,
     onSuccess: (result, { activityId }) => {
-      forgetChange(planId, activityId);
+      changeUndone(planId, activityId);
       showToast({ message: result.summary });
     },
     onError: (error, { activityId }) => {
@@ -158,6 +158,45 @@ export function useUndo(planId: string) {
     },
   });
   return (activityId: string) => mutation.mutate(withKey({ activityId }));
+}
+
+const REFUSED_REDOS = new Set(["redo_conflict", "not_undone", "not_redoable", "activity_not_found"]);
+
+/** Makes an undone change again. One in several parts goes in the order they were made, as a part may need those before it. */
+export function useRedo(planId: string) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async ({ parts }: { parts: Keyed<{ activityId: string }>[] }) => {
+      let result: Written | undefined;
+      for (const { activityId, key } of parts) {
+        try {
+          result = await call(
+            planApi.activity[":activityId"].redo.$post({ param: { planId, activityId } }, keyHeader(key)),
+          );
+        } catch (error) {
+          // Refused for good, so the next one goes on to the change after. Otherwise it can be tried again.
+          if (error instanceof ApiError && REFUSED_REDOS.has(error.code))
+            for (const part of parts) forgetUndone(planId, part.activityId);
+          throw error;
+        }
+        changeRedone(planId, activityId);
+      }
+      return result;
+    },
+    retry: retryWrite,
+    onSuccess: (result) => {
+      if (result) showToast({ message: result.summary });
+    },
+    onError: (error) => showToast({ message: error.message, tone: "error" }),
+    onSettled: (result, _error, { parts }) => {
+      // Redoing a merge moves its shared category matches again.
+      void queryClient.invalidateQueries({ queryKey: ["sharing"] });
+      // The answer is about the last part only.
+      return refreshPlan(queryClient, planId, parts.length === 1 ? result : undefined);
+    },
+  });
+  return (activityIds: string[]) =>
+    mutation.mutate({ parts: activityIds.map((activityId) => withKey({ activityId })) });
 }
 
 /** `delta` is the change from the current assigned amount, for the optimistic update. */

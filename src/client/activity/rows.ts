@@ -22,19 +22,23 @@ export interface ActivityDay<E> {
   rows: ActivityRow<E>[];
 }
 
-const UNDOS = new Set(["undo", "settlement.undo"]);
+const UNDOS = new Set(["undo", "settlement.undo", "redo"]);
 
 export function activityDays<E extends EntryLike>(
   entries: readonly E[],
   dayOf: (at: number) => string,
 ): ActivityDay<E>[] {
   // An undo from the same day is told by the row it undid. A later one keeps its row, as that day's change.
+  // A redo undoes the undo, so within a day both go, and the change is there as if neither had been.
   const undidAt = new Map(entries.flatMap((e) => (e.undoneBy ? [[e.undoneBy, e.at] as const] : [])));
+  const madeAt = new Map(entries.map((e) => [e.id, e.at]));
   const days: ActivityDay<E>[] = [];
   for (const entry of entries) {
     const date = dayOf(entry.at);
     const target = UNDOS.has(entry.action) ? undidAt.get(entry.id) : undefined;
     if (target !== undefined && dayOf(target) === date) continue;
+    const redone = entry.action === "undo" && entry.undoneBy ? madeAt.get(entry.undoneBy) : undefined;
+    if (redone !== undefined && dayOf(redone) === date) continue;
     let day = days.at(-1);
     if (day?.date !== date) days.push((day = { date, rows: [] }));
     const last = day.rows.at(-1);
