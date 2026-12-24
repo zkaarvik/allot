@@ -149,7 +149,7 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
   );
   return (
     <li className={rowRule()}>
-      <div className="group/entry flex min-h-[52px] items-center gap-x-2.5 py-2 hover:bg-raised/50 sm:min-h-7 sm:py-0.5">
+      <div className="group/entry -mx-2.5 flex min-h-[52px] items-center gap-x-2.5 rounded-tab px-2.5 py-2 hover:bg-raised/50 sm:min-h-7 sm:py-0.5">
         <span className={timeColumn}>{timeOf(entry.at)}</span>
         <span className="flex w-4 flex-none justify-center text-slate max-sm:hidden">
           {big && <BigIcon kind={big} />}
@@ -186,7 +186,7 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
             size="small"
             aria-label={`Undo "${entry.summary}"`}
             onPress={() => onUndo(entry.id)}
-            className="-mr-3.5 sm:-mr-2.5 sm:min-h-6! sm:py-0! pointer-fine:opacity-0 pointer-fine:group-focus-within/entry:opacity-100 pointer-fine:group-hover/entry:opacity-100"
+            className="-mr-2.5 sm:min-h-6! sm:py-0! pointer-fine:opacity-0 pointer-fine:group-focus-within/entry:opacity-100 pointer-fine:group-hover/entry:opacity-100"
           >
             Undo
           </Button>

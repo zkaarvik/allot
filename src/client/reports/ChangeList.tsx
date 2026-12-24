@@ -91,7 +91,7 @@ export function ChangeList({
                 onClick={() => onPress(c.categoryId)}
                 className={cx(
                   columns,
-                  "w-full cursor-default gap-y-1.5 py-2 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:py-0",
+                  "-mx-2.5 w-[calc(100%+1.25rem)] cursor-default gap-y-1.5 rounded-tab px-2.5 py-2 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:py-0",
                 )}
               >
                 <svg

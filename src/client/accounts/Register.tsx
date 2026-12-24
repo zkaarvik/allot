@@ -916,12 +916,12 @@ function Results({ total, toApprove, onClear }: { total: number | null; toApprov
         ? " 1 transaction to approve isn't included."
         : ` ${toApprove} transactions to approve aren't included.`;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 sm:-my-1.5">
+    <div className="flex flex-wrap items-center gap-x-1 sm:-my-1.5">
       <p role="status" className="text-slate">
         {found}
         {total !== null && left}
       </p>
-      <Button variant="quiet" size="small" className="-ml-3.5 underline sm:-ml-2.5" onPress={onClear}>
+      <Button variant="quiet" size="small" className="underline" onPress={onClear}>
         Clear
       </Button>
     </div>
@@ -975,7 +975,8 @@ function Row({
 }: RowProps & { onEdit: (focus: Field, lineId?: string) => void }) {
   const cell = (focus: Field) => ({ onClick: () => onEdit(focus) });
   return (
-    <div className="group hover:bg-raised/50">
+    // The highlight starts a little before the text, clear of the tick box.
+    <div className="group -ml-2 rounded-tab pl-2 hover:bg-raised/50">
       <div className={cx("grid min-h-7 items-center gap-x-2.5", grid)}>
         <span {...cell("date")} {...clipped()} className="tabular self-stretch content-center truncate text-slate">
           {date}

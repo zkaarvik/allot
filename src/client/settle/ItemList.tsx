@@ -181,7 +181,10 @@ function Row({
   grid,
 }: RowProps & { grid: string }) {
   return (
-    <div onClick={onOpen} className={cx("grid min-h-7 items-center gap-x-2.5 hover:bg-raised/50", grid)}>
+    <div
+      onClick={onOpen}
+      className={cx("-mx-2.5 grid min-h-7 items-center gap-x-2.5 rounded-tab px-2.5 hover:bg-raised/50", grid)}
+    >
       <span {...clipped()} className="tabular truncate text-slate">
         {date}
       </span>
