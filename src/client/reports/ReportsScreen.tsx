@@ -1,7 +1,7 @@
 /**
  * Reports (route /plans/$planId/reports, product plan §5.7): spending by category, spending over time,
  * income vs spending, net worth, plan vs actual and income by payee. One row of filters (date range,
- * accounts, categories, my share only) above the report. The ones by month have a chart with its table under it; spending and income are one
+ * accounts, categories, my share only) above the report; on a phone they're a grid that starts with which report. The ones by month have a chart with its table under it; spending and income are one
  * ranked list whose rows open their transactions. Each exports as CSV.
  * The filters are in the address, so a report can be shared as a link.
  */
@@ -85,21 +85,15 @@ interface Context {
   exporter: ReactNode;
 }
 
-/** On a phone there's one report (product plan §9): a month's spending by category. */
-function phoneSearch(search: ReportSearch): ReportSearch {
-  return { report: "spending", range: search.range === "last-month" ? "last-month" : "this-month", mine: search.mine };
-}
-
-export function ReportsScreen({ planId, search: asked, setSearch }: { planId: string; search: ReportSearch; setSearch: (change: Partial<ReportSearch>) => void }) {
+export function ReportsScreen({ planId, search, setSearch }: { planId: string; search: ReportSearch; setSearch: (change: Partial<ReportSearch>) => void }) {
   const wide = useWide();
-  const search = wide ? asked : phoneSearch(asked);
   const lookups = useQuery(lookupsQuery(planId));
   const today = useToday();
   const currency = useCurrency();
   const [table, setTable] = useState<ReportTable | null>(null);
   const sharing = usePlanPair(planId) !== null;
   const title = REPORTS.find((r) => r.id === search.report)!.name;
-  usePageTitle(wide ? `Reports: ${title}` : "Spending by category");
+  usePageTitle(`Reports: ${title}`);
 
   if (lookups.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
   if (lookups.isError) return <Panel role="alert">{lookups.error.message}</Panel>;
@@ -132,8 +126,9 @@ export function ReportsScreen({ planId, search: asked, setSearch }: { planId: st
 
   return (
     <main className="flex flex-col gap-[18px] sm:gap-3">
-      <div className={cx(titleRowClass, "gap-3")}>
-        <h1 className={cx(headingClass, "max-sm:text-title")}>{wide ? "Reports" : "Spending by category"}</h1>
+      {/* A phone's header already says Reports, and its filters have the choice of report. */}
+      <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
+        <h1 className={headingClass}>Reports</h1>
         <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
           {REPORTS.map((r) => (
             <button
@@ -152,7 +147,7 @@ export function ReportsScreen({ planId, search: asked, setSearch }: { planId: st
         </nav>
       </div>
 
-      {wide ? <Filters ctx={ctx} dates={dates} sharing={sharing} /> : <PhoneFilters ctx={ctx} sharing={sharing} />}
+      <Filters ctx={ctx} dates={dates} sharing={sharing} wide={wide} />
 
       <Panel aria-label={title} className="flex flex-col gap-4">
         {search.report === "spending" && <SpendingReport ctx={ctx} />}
@@ -162,7 +157,7 @@ export function ReportsScreen({ planId, search: asked, setSearch }: { planId: st
         {search.report === "income" && <IncomeReport ctx={ctx} />}
       </Panel>
 
-      {wide && table && table.rows.length > 0 && BY_MONTH.has(search.report) && (
+      {table && table.rows.length > 0 && BY_MONTH.has(search.report) && (
         <Panel aria-label={`${title}: by month`} className="overflow-x-auto">
           <h2 className="mb-2 text-subtitle font-bold">By month</h2>
           <DataTable table={table} currency={currency} />
@@ -194,7 +189,7 @@ function DataTable({ table, currency }: { table: ReportTable; currency: Currency
         {table.rows.map((row, r) => (
           <tr key={r} className="border-t border-rule">
             {row.map((cell, i) => (
-              <td key={i} className={cx("py-1.5 pr-3", typeof cell === "number" ? "tabular text-right whitespace-nowrap" : "text-left", typeof cell === "number" && amountLook(cell, table.signed?.includes(i) ?? false, table.strong === i))}>
+              <td key={i} className={cx("py-1.5 pr-3", typeof cell === "number" ? "tabular text-right whitespace-nowrap" : "text-left whitespace-nowrap", typeof cell === "number" && amountLook(cell, table.signed?.includes(i) ?? false, table.strong === i))}>
                 {typeof cell === "number" ? formatMoney(cents(cell), currency, table.signed?.includes(i) ? { sign: "always" } : {}) : cell}
               </td>
             ))}
@@ -205,33 +200,7 @@ function DataTable({ table, currency }: { table: ReportTable; currency: Currency
   );
 }
 
-function PhoneFilters({ ctx, sharing }: { ctx: Context; sharing: boolean }) {
-  const { search, setSearch } = ctx;
-  return (
-    <div role="group" aria-label="Filters" className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex gap-1 rounded-nav bg-track p-1">
-        {(["this-month", "last-month"] as const).map((range) => (
-          <button
-            key={range}
-            type="button"
-            aria-pressed={search.range === range}
-            onClick={() => setSearch({ range })}
-            className={cx("min-h-10 cursor-default rounded-tab px-3.5 sm:min-h-7 sm:px-2.5 font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus", search.range === range && "bg-raised")}
-          >
-            {RANGE_LABELS[range]}
-          </button>
-        ))}
-      </div>
-      {sharing && (
-        <Checkbox isSelected={search.mine ?? false} onChange={(mine) => setSearch({ mine: mine || undefined })}>
-          My share only
-        </Checkbox>
-      )}
-    </div>
-  );
-}
-
-function Filters({ ctx, dates, sharing }: { ctx: Context; dates: { from: string; to: string }; sharing: boolean }) {
+function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: string; to: string }; sharing: boolean; wide: boolean }) {
   const { search, setSearch, lookups } = ctx;
   const accountOptions = lookups.accounts.map((a) => ({ id: a.id, name: a.name, note: a.closed ? "closed" : a.onBudget ? undefined : "tracking" }));
   const groupName = new Map(lookups.groups.map((g) => [g.id, g.name]));
@@ -240,8 +209,11 @@ function Filters({ ctx, dates, sharing }: { ctx: Context; dates: { from: string;
     .sort((a, b) => lookups.groups.findIndex((g) => g.id === a.groupId) - lookups.groups.findIndex((g) => g.id === b.groupId))
     .map((c) => ({ id: c.id, name: c.name, note: groupName.get(c.groupId) }));
   return (
-    <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2">
+    <div role="group" aria-label="Filters" className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:items-center">
+      {!wide && <ChoiceSelect slim label="Report" value={search.report} onChange={(id) => setSearch({ report: id as ReportKind })} options={REPORTS} className="col-span-2" />}
       <ChoiceSelect
+        // A phone has From and To side by side under it.
+        className={cx("min-w-0", search.range === "custom" && "max-sm:col-span-2")}
         label="Dates"
         value={search.range}
         onChange={(id) => setSearch(id === "custom" ? { range: "custom", from: dates.from, to: dates.to } : { range: id as RangePreset, from: undefined, to: undefined })}
@@ -262,6 +234,7 @@ function Filters({ ctx, dates, sharing }: { ctx: Context; dates: { from: string;
       )}
       {USES.by.has(search.report) && (
         <ChoiceSelect
+          className="min-w-0"
           label="Show"
           value={search.by ?? "category"}
           onChange={(by) => setSearch({ by: by === "group" ? "group" : undefined })}
@@ -273,7 +246,7 @@ function Filters({ ctx, dates, sharing }: { ctx: Context; dates: { from: string;
         />
       )}
       {sharing && USES.mine.has(search.report) && (
-        <Checkbox className="ml-1.5 text-small leading-6" isSelected={search.mine ?? false} onChange={(mine) => setSearch({ mine: mine || undefined })}>
+        <Checkbox className="max-sm:col-span-2 sm:ml-1.5 sm:text-small sm:leading-6" isSelected={search.mine ?? false} onChange={(mine) => setSearch({ mine: mine || undefined })}>
           My share only
         </Checkbox>
       )}

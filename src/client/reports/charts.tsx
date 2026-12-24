@@ -5,7 +5,7 @@
  * numbers for screen readers and covers light mode's paler series colours. Ranked figures (spending by
  * category, income by payee) are a list instead: `RankedList`.
  */
-import { type ReactNode, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -118,7 +118,17 @@ export interface Series {
 /** One row per month: `month` and a value in cents for each series id. */
 export type MonthRow = { month: string } & Record<string, number | string>;
 
-const HEIGHT = 400;
+/** A chart as wide as its panel, and shorter on a phone, so it fits on the screen with its legend. */
+function ChartBox({ children }: { children: ReactElement }) {
+  return (
+    <div className="h-[280px] sm:h-[400px]">
+      <ResponsiveContainer width="100%" height="100%">
+        {children}
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 const yAxisProps = (currency: CurrencyCode) => ({ tick, tickFormatter: (v: number) => compactMoney(v, currency), axisLine: false, tickLine: false, width: 56 });
 const xAxisProps = (monthLabel: (m: string) => string) => ({ dataKey: "month", tick, tickFormatter: monthLabel, axisLine: false, tickLine: false, minTickGap: 12 });
 const margin = { top: 8, right: 8, bottom: 0, left: 0 };
@@ -145,7 +155,7 @@ export function StackedByMonth({ data, series, picked, average, monthLabel, full
     />
   );
   return (
-    <ResponsiveContainer width="100%" height={HEIGHT}>
+    <ChartBox>
       {data.length > 24 ? (
         <AreaChart data={data} margin={room} accessibilityLayer title={label}>
           <CartesianGrid vertical={false} stroke={GRID} />
@@ -171,14 +181,14 @@ export function StackedByMonth({ data, series, picked, average, monthLabel, full
           {averageLine}
         </BarChart>
       )}
-    </ResponsiveContainer>
+    </ChartBox>
   );
 }
 
 /** Income and spending side by side each month, with the net as a line on the same axis. */
 export function IncomeSpending({ data, monthLabel, fullMonth, currency, label }: { data: { month: string; income: number; spending: number; net: number }[]; monthLabel: (m: string) => string; fullMonth: (m: string) => string; currency: CurrencyCode; label: string }) {
   return (
-    <ResponsiveContainer width="100%" height={HEIGHT}>
+    <ChartBox>
       <ComposedChart data={data} margin={margin} barGap={2} barCategoryGap="24%" accessibilityLayer title={label}>
         <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis {...xAxisProps(monthLabel)} />
@@ -206,7 +216,7 @@ export function IncomeSpending({ data, monthLabel, fullMonth, currency, label }:
         <Bar dataKey="spending" name="Spending" fill={SPENDING} radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
         <Line dataKey="net" name="Net" stroke={INK} strokeWidth={2} dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
       </ComposedChart>
-    </ResponsiveContainer>
+    </ChartBox>
   );
 }
 
@@ -245,7 +255,7 @@ export function NetWorth({ data, monthLabel, endOf, currency, label }: { data: {
   const assetsFill = `${id}-assets`;
   const debtsFill = `${id}-debts`;
   return (
-    <ResponsiveContainer width="100%" height={HEIGHT}>
+    <ChartBox>
       <ComposedChart data={data} margin={margin} stackOffset="sign" barCategoryGap="28%" accessibilityLayer title={label}>
         <AmountGradient id={assetsFill} color={SERIES[0]!} peak={Math.max(0, ...data.map((d) => d.assets))} />
         <AmountGradient id={debtsFill} color={SERIES[7]!} peak={Math.min(0, ...data.map((d) => d.debts))} />
@@ -275,6 +285,6 @@ export function NetWorth({ data, monthLabel, endOf, currency, label }: { data: {
         <Bar dataKey="debts" name="Debts" stackId="worth" fill={`url(#${debtsFill})`} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
         <Line dataKey="net" name="Net worth" type="linear" stroke={INK} strokeWidth={2} dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} activeDot={{ r: 5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} isAnimationActive={false} />
       </ComposedChart>
-    </ResponsiveContainer>
+    </ChartBox>
   );
 }

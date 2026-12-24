@@ -441,7 +441,7 @@ The Fake provider has to be good enough to build and test almost everything with
 | Plan | View; assign, cover and move money | Full, including targets and managing categories |
 | Accounts and registers | View, search, edit one transaction | Full, including bulk edit and reconcile |
 | Settle up | View tabs, edit items, settle | Full |
-| Reports | One simple view: this month's spending by category | All reports |
+| Reports | All reports, with their dates and filters | All reports, and export to CSV |
 | Bank connections | Status and reconnect | Full, including linking new banks |
 | Plan switcher (any plan in the household) | Yes | Yes |
 | YNAB import, payee rules, settings | — | Desktop only |

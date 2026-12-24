@@ -246,3 +246,31 @@ test("an everyday change has Undo in its message, as there's no Ctrl-Z", async (
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(groceries).toHaveValue("$0.00");
 });
+
+test("every report can be chosen on a phone, for any dates", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await allot.spend(plan, "Costco", 75, plan.groceries);
+  await page.goto(`/plans/${plan.id}`);
+  await page.getByRole("link", { name: "Reports" }).tap();
+  await expect(page.getByRole("list", { name: "Spending by category" })).toContainText("Groceries");
+
+  const filters = page.getByRole("group", { name: "Filters" });
+  await filters.getByRole("button", { name: /Dates$/ }).tap();
+  await page.getByRole("option", { name: "Last 12 months" }).tap();
+  await expect(page).toHaveURL(/range=12-months/);
+
+  for (const name of ["Over time", "Income", "Income vs spending", "Net worth"]) {
+    await filters.getByRole("button", { name: /Report$/ }).tap();
+    await page.getByRole("option", { name, exact: true }).tap();
+    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const [content, screen] = await page.evaluate<[number, number]>("[document.documentElement.scrollWidth, document.documentElement.clientWidth]");
+    expect(content, `the width of ${name}`).toBeLessThanOrEqual(screen);
+  }
+  await expect(page.getByRole("region", { name: "Net worth: by month" })).toBeVisible();
+
+  await filters.getByRole("button", { name: /Dates$/ }).tap();
+  await page.getByRole("option", { name: "Custom" }).tap();
+  await expect(filters.getByLabel("From")).toBeVisible();
+  await expect(filters.getByLabel("To", { exact: true })).toBeVisible();
+});

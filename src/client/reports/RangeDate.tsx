@@ -26,14 +26,14 @@ export function RangeDate({ label, value, onChange }: { label: string; value: st
           onChange(date);
         }
       }}
-      className="flex items-center gap-1.5"
+      className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-1.5"
     >
       <Label className="text-small text-slate">{label}</Label>
       <Input
         type="date"
         // Four digits to a year: without this Chrome takes six.
         max="9999-12-31"
-        className={`${slimInputClass} w-[140px] border-transparent`}
+        className={`${slimInputClass} sm:w-[140px] border-transparent`}
         onPointerDown={() => (typing.current = false)}
         onKeyDown={(e) => {
           if (e.key === "Enter") apply();
