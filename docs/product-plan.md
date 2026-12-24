@@ -252,7 +252,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 
 ### 5.7 Spending reports
 - **Spending by category:** donut or bar chart for any date range, with click-through to the transactions.
-- **What changed:** one month's spending in each category against its usual, the median of the 6 months before. A month that isn't over goes with the same days of those months. Each change is a bar from one line, right for more and left for less, the largest first; the smaller ones fold into one line. A category opens on its months, how many purchases it had and its transactions. What isn't spent on in most months, such as a yearly bill, has no usual, so it's listed apart and not counted in the total.
+- **What changed:** one month's spending in each category against its usual, the median of the 6 months before. A month that isn't over goes with the same days of those months. Each change is a bar from one line, right for more and left for less, the largest first; the smaller ones fold into one line. A category opens on its months, how many purchases it had and its transactions. What isn't spent on in most months, such as a yearly bill, has no usual, so it's listed apart and not counted in the total. A menu compares with the last 12 months instead, or with the same month last year, where everything counts.
 - **Spending over time:** monthly trend per category or group. With 10 years of history, long ranges and year-over-year comparisons must be fast.
 - **Income vs spending:** monthly bars with the net amount.
 - **Net worth:** budget plus tracking accounts, minus debts, over time.

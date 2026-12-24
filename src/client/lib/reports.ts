@@ -8,6 +8,7 @@ import { addDays, dayLabel, daysBetween } from "../../domain/dates";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
 import { call } from "./api";
 import { planApi } from "./plan";
+import type { Comparison } from "./whatChanged";
 
 const reportApi = planApi.reports;
 
@@ -28,6 +29,8 @@ export interface ReportSearch {
   mine?: boolean | undefined;
   /** Spending by group rather than by category. */
   by?: "category" | "group" | undefined;
+  /** What a month is compared with in What changed; the 6 months before when left out. */
+  usual?: Exclude<Comparison, "6-months"> | undefined;
 }
 
 export const RANGE_LABELS: Record<RangePreset, string> = {

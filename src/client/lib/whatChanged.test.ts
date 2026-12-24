@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mainCauses, median, purchasesText, type SpentRow, whatChanged } from "./whatChanged";
+import { comparedMonths, mainCauses, median, purchasesText, type SpentRow, whatChanged } from "./whatChanged";
 
 const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
 const MONTH = "2026-12";
+const six = { compared: months, shown: months };
 
 /** A category's months, the last being the one shown. Zeros have no row, as in the database. */
 const spent = (categoryId: string, amounts: number[], purchases = 1): SpentRow[] =>
@@ -18,7 +19,7 @@ describe("median", () => {
 
 describe("whatChanged", () => {
   it("compares with the median, which one odd month doesn't move", () => {
-    const { standOut, total } = whatChanged(spent("dining", [200, 200, 2_000, 200, 200, 200, 350]), months, MONTH);
+    const { standOut, total } = whatChanged(spent("dining", [200, 200, 2_000, 200, 200, 200, 350]), six, MONTH);
     expect(standOut).toMatchObject([{ now: 350, usual: 200, change: 150, history: [200, 200, 2_000, 200, 200, 200, 350] }]);
     expect(total).toBe(150);
   });
@@ -27,7 +28,7 @@ describe("whatChanged", () => {
     const steady = (n: number, last: number) => [n, n, n, n, n, n, last];
     const { standOut, smaller, total } = whatChanged(
       [...spent("rent", steady(100_000, 100_500)), ...spent("fun", steady(5_000, 9_000)), ...spent("clothes", steady(8_000, 0)), ...spent("coffee", steady(500, 700)), ...spent("phone", steady(4_000, 4_000))],
-      months,
+      six,
       MONTH,
     );
     expect(standOut.map((c) => [c.categoryId, c.change])).toEqual([["clothes", -8_000], ["fun", 4_000]]);
@@ -37,7 +38,7 @@ describe("whatChanged", () => {
   });
 
   it("keeps what isn't spent on in most months apart, out of the total", () => {
-    const { irregular, standOut, total } = whatChanged([...spent("insurance", [0, 0, 0, 0, 0, 0, 124_000]), ...spent("gifts", [0, 0, 3_000, 0, 0, 0, 0])], months, MONTH);
+    const { irregular, standOut, total } = whatChanged([...spent("insurance", [0, 0, 0, 0, 0, 0, 124_000]), ...spent("gifts", [0, 0, 3_000, 0, 0, 0, 0])], six, MONTH);
     expect(irregular.map((c) => c.categoryId)).toEqual(["insurance"]);
     expect(standOut).toEqual([]);
     expect(total).toBe(0);
@@ -45,7 +46,39 @@ describe("whatChanged", () => {
 
   it("adds up what settling up did", () => {
     const rows: SpentRow[] = [...spent("rent", [100, 100, 100, 100, 100, 100, 0]), { month: MONTH, categoryId: "rent", amount: -50, purchases: 0, settled: -50 }];
-    expect(whatChanged(rows, months, MONTH)).toMatchObject({ settled: -50, standOut: [{ change: -150, settled: -50 }] });
+    expect(whatChanged(rows, six, MONTH)).toMatchObject({ settled: -50, standOut: [{ change: -150, settled: -50 }] });
+  });
+});
+
+describe("against the same month last year", () => {
+  it("counts everything, also what wasn't spent on then, and keeps the year's history", () => {
+    const rows: SpentRow[] = [
+      { month: "2025-12", categoryId: "gifts", amount: 300, purchases: 3, settled: 0 },
+      { month: "2026-11", categoryId: "gifts", amount: 50, purchases: 1, settled: 0 },
+      { month: MONTH, categoryId: "gifts", amount: 200, purchases: 2, settled: 0 },
+      { month: MONTH, categoryId: "insurance", amount: 900, purchases: 1, settled: 0 },
+    ];
+    const { standOut, irregular, total } = whatChanged(rows, comparedMonths("last-year", MONTH, "2020-01-01"), MONTH);
+    expect(standOut).toMatchObject([
+      { categoryId: "insurance", usual: 0, change: 900 },
+      { categoryId: "gifts", usual: 300, change: -100, usualPurchases: 3, history: [300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 200] },
+    ]);
+    expect(irregular).toEqual([]);
+    expect(total).toBe(800);
+  });
+});
+
+describe("comparedMonths", () => {
+  it("reaches back 6 or 12 months, or to the same month last year", () => {
+    expect(comparedMonths("6-months", MONTH, "2020-01-01")).toEqual(six);
+    expect(comparedMonths("12-months", MONTH, "2020-01-01").compared).toHaveLength(12);
+    expect(comparedMonths("last-year", MONTH, "2020-01-01")).toMatchObject({ compared: ["2025-12"], shown: { length: 12 } });
+  });
+  it("leaves out what's before the plan's first full month, and says when that's too few", () => {
+    expect(comparedMonths("12-months", MONTH, "2026-08-15").compared).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(comparedMonths("6-months", MONTH, "2026-09-02").compared).toEqual([]);
+    expect(comparedMonths("last-year", MONTH, "2025-12-02").compared).toEqual([]);
+    expect(comparedMonths("last-year", MONTH, "2025-12-01").compared).toEqual(["2025-12"]);
   });
 });
 
@@ -61,7 +94,9 @@ describe("mainCauses", () => {
 });
 
 it("says how the purchases compare", () => {
-  expect(purchasesText({ purchases: 7, usualPurchases: 4 })).toBe("7 purchases, usually 4.");
-  expect(purchasesText({ purchases: 4, usualPurchases: 4 })).toBe("4 purchases, as usual.");
-  expect(purchasesText({ purchases: 0, usualPurchases: 1 })).toBe("No purchases, usually 1.");
+  expect(purchasesText({ purchases: 7, usualPurchases: 4 }, "6-months")).toBe("7 purchases, usually 4.");
+  expect(purchasesText({ purchases: 4, usualPurchases: 4 }, "6-months")).toBe("4 purchases, as usual.");
+  expect(purchasesText({ purchases: 0, usualPurchases: 1 }, "12-months")).toBe("No purchases, usually 1.");
+  expect(purchasesText({ purchases: 7, usualPurchases: 4 }, "last-year")).toBe("7 purchases, 4 last year.");
+  expect(purchasesText({ purchases: 4, usualPurchases: 4 }, "last-year")).toBe("4 purchases, the same as last year.");
 });

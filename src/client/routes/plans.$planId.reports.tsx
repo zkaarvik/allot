@@ -16,6 +16,7 @@ const searchSchema = z.object({
   categories: ids,
   mine: z.boolean().optional().catch(undefined),
   by: z.enum(["category", "group"]).optional().catch(undefined),
+  usual: z.enum(["12-months", "last-year"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/plans/$planId/reports")({

@@ -71,4 +71,14 @@ test("What changed compares a month with the ones before it, and a row opens on 
   await page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /Month$/ }).click();
   await page.getByRole("option", { name: "Last month" }).click();
   await expect(report).toContainText("The same as usual");
+
+  // The plan began less than a year ago, so there's no last year to compare with.
+  await page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /Compared with$/ }).click();
+  await page.getByRole("option", { name: "vs last year" }).click();
+  await expect(report).toContainText("to compare with");
+  await expect(page).toHaveURL(/usual=last-year/);
+  await spendIn(13, 70, plan.groceries);
+  await page.reload();
+  await expect(report).toContainText("$90.00 more than last year");
+  await expect(rows.getByRole("button", { name: /^Groceries/ })).toContainText("$100.00, was $70.00");
 });

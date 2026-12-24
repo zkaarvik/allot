@@ -40,7 +40,7 @@ import {
 } from "../lib/reports";
 import { usePlanPair } from "../lib/sharing";
 import { useToday } from "../lib/thisMonth";
-import { type Change, FEWEST_MONTHS, mainCauses, purchasesText, USUAL_MONTHS, whatChanged } from "../lib/whatChanged";
+import { type Change, comparedMonths, type Comparison, COMPARISON_LABELS, FEWEST_MONTHS, mainCauses, purchasesText, whatChanged } from "../lib/whatChanged";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
@@ -222,7 +222,17 @@ function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: s
     <div role="group" aria-label="Filters" className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:items-center">
       {!wide && <ChoiceSelect slim label="Report" value={search.report} onChange={(id) => setSearch({ report: id as ReportKind })} options={REPORTS} className="col-span-2" />}
       {search.report === "changes" ? (
-        <MonthSelect ctx={ctx} month={monthOf(dates.from)} />
+        <>
+          <MonthSelect ctx={ctx} month={monthOf(dates.from)} />
+          <ChoiceSelect
+            slim
+            className="min-w-0"
+            label="Compared with"
+            value={search.usual ?? "6-months"}
+            onChange={(id) => setSearch({ usual: id === "12-months" || id === "last-year" ? id : undefined })}
+            options={Object.entries(COMPARISON_LABELS).map(([id, name]) => ({ id, name }))}
+          />
+        </>
       ) : (
         <ChoiceSelect
           // A phone has From and To side by side under it.
@@ -364,16 +374,17 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   );
 }
 
-/** A month's spending against its usual: the median of the 6 months before, up to the same day in each. */
+/** A month's spending against its usual, the median of the months before, or against the same month last year. Each goes up to the same day. */
 function ChangesReport({ ctx }: { ctx: Context }) {
   const today = useToday();
   const { search, lookups, currency } = ctx;
   const { from, to } = ctx.query;
   const month = monthOf(from);
-  // The month the plan began partway through can't say what's usual.
-  const before = monthRange(addMonths(month, -USUAL_MONTHS), addMonths(month, -1)).filter((m) => lookups.firstDate !== null && `${m}-01` >= lookups.firstDate);
-  const enough = before.length >= FEWEST_MONTHS;
-  const spent = useQuery({ ...sameDaysQuery(ctx.planId, { ...ctx.query, from: `${before[0] ?? month}-01`, ...(search.mine ? { mine: "true" as const } : {}) }), enabled: enough });
+  const comparison: Comparison = search.usual ?? "6-months";
+  const lastYear = comparison === "last-year";
+  const { compared, shown } = comparedMonths(comparison, month, lookups.firstDate);
+  const enough = compared.length > 0;
+  const spent = useQuery({ ...sameDaysQuery(ctx.planId, { ...ctx.query, from: `${shown[0] ?? month}-01`, ...(search.mine ? { mine: "true" as const } : {}) }), enabled: enough });
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const names = nameMaps(lookups);
@@ -381,15 +392,16 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const chosen = new Set(search.categories ?? []);
   // Another month's figures, shown while this one's load, would all read as nothing spent.
   const rows = spent.isPlaceholderData ? [] : (spent.data?.rows ?? []);
-  const changes = whatChanged(rows.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)), before, month);
+  const changes = whatChanged(rows.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)), { compared, shown }, month);
   const { standOut, smaller, irregular, total, settled } = changes;
   const listed = all ? [...standOut, ...smaller] : standOut;
   const table: ReportTable = {
-    columns: ["Category", "Group", "Spent", "Usual", "Change"],
+    columns: ["Category", "Group", "Spent", lastYear ? monthLabel(addMonths(month, -12)) : "Usual", "Change"],
     rows: [...standOut, ...smaller, ...irregular].map((c) => [nameOf(c.categoryId), names.group.get(names.category.get(c.categoryId)?.groupId ?? "") ?? "", c.now, c.usual, c.change]),
   };
   useReportTable(ctx, table);
 
+  if (!enough && lastYear) return <Empty>The plan doesn&rsquo;t have all of {monthLabel(addMonths(month, -12))} to compare with. Choose a later month, or compare with the last 6 months.</Empty>;
   if (!enough) return <Empty>What&rsquo;s usual needs {FEWEST_MONTHS} full months before this one. Choose a later month, or come back when there are more.</Empty>;
   if (spent.isError) return <p role="alert">{spent.error.message}</p>;
   if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
@@ -400,11 +412,11 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const details = (c: Change) => (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        <div className="w-full sm:w-[24rem]">
-          <MonthHistory change={c} months={[...before, month]} currency={currency} label={`${nameOf(c.categoryId)} by month`} />
+        <div className={cx("w-full", comparison === "6-months" ? "sm:w-[24rem]" : "sm:w-[40rem]")}>
+          <MonthHistory change={c} months={[...shown, month]} currency={currency} label={`${nameOf(c.categoryId)} by month`} lineName={lastYear ? "Last year" : "Usually"} />
         </div>
         <div>
-          <p>{purchasesText(c)}</p>
+          <p>{purchasesText(c, comparison)}</p>
           {c.settled !== 0 && <p className="text-slate">{settledText(c.settled)} this.</p>}
         </div>
       </div>
@@ -413,19 +425,20 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   );
   const causes = mainCauses(changes).map((c) => nameOf(c.categoryId));
   const whole = endsMonth(to);
-  const compared = `${periodLabel({ from, to }, today)}, against ${whole ? "" : "the same days in "}the ${before.length} months before`;
+  const against = lastYear ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12)) : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
+  const than = lastYear ? "last year" : "usual";
   return (
     <Loading busy={spent.isFetching}>
       <Heading
         action={ctx.exporter}
-        title={total === 0 ? "The same as usual" : `${money(Math.abs(total))} ${total > 0 ? "more" : "less"} than usual`}
+        title={total === 0 ? `The same as ${than}` : `${money(Math.abs(total))} ${total > 0 ? "more" : "less"} than ${than}`}
         compare={causes.length > 0 && `Mostly ${causes.join(" and ")}.`}
-        note={`${compared}${search.mine ? ", your share only" : ""}.${settled === 0 ? "" : ` ${settledText(settled)} this month’s spending.`}`}
+        note={`${periodLabel({ from, to }, today)}, against ${against}${search.mine ? ", your share only" : ""}.${settled === 0 ? "" : ` ${settledText(settled)} this month’s spending.`}`}
       />
       {listed.length > 0 ? (
-        <ChangeList changes={listed} nameOf={nameOf} currency={currency} label="Changes by category" open={open} onPress={press} details={details} />
+        <ChangeList changes={listed} nameOf={nameOf} currency={currency} lastYear={lastYear} label="Changes by category" open={open} onPress={press} details={details} />
       ) : (
-        irregular.length === 0 && smaller.length === 0 && <Empty>{rows.length === 0 ? "No spending in these months." : "Every category is at its usual."}</Empty>
+        irregular.length === 0 && smaller.length === 0 && <Empty>{rows.length === 0 ? "No spending in these months." : lastYear ? "Every category is the same as last year." : "Every category is at its usual."}</Empty>
       )}
       {smaller.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2.5">

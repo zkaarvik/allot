@@ -1,13 +1,33 @@
 /**
  * What changed (product plan §5.7): a month's spending in each category against its usual, which is the
- * median of the months before it. Unlike an average, one odd month hardly moves a median.
+ * median of the months before it. Unlike an average, one odd month hardly moves a median. It can go with
+ * the same month last year instead.
  */
-import type { Month } from "../../domain/months";
+import { addMonths, type Month, monthRange } from "../../domain/months";
 
-/** How many months before the one shown say what's usual. */
-export const USUAL_MONTHS = 6;
+/** What a month is compared with. */
+export type Comparison = "6-months" | "12-months" | "last-year";
+
+export const COMPARISON_LABELS: Record<Comparison, string> = {
+  "6-months": "vs last 6 months",
+  "12-months": "vs last 12 months",
+  "last-year": "vs last year",
+};
+
 /** With fewer, there's no telling what's usual. */
 export const FEWEST_MONTHS = 3;
+/**
+ * The months a comparison goes by, and the ones a category's history shows: a year of them for a comparison
+ * that reaches that far. Neither has a month from before the plan's first full one, which can't say what's
+ * usual. `compared` is empty when there are too few.
+ */
+export function comparedMonths(comparison: Comparison, month: Month, firstDate: string | null): { compared: Month[]; shown: Month[] } {
+  const full = (m: Month) => firstDate !== null && `${m}-01` >= firstDate;
+  const shown = monthRange(addMonths(month, comparison === "6-months" ? -6 : -12), addMonths(month, -1)).filter(full);
+  const compared = comparison === "last-year" ? shown.filter((m) => m === addMonths(month, -12)) : shown.length >= FEWEST_MONTHS ? shown : [];
+  return { compared, shown };
+}
+
 /** How many changes show before the smaller ones are folded into one line. */
 const MOST_SHOWN = 8;
 
@@ -52,8 +72,12 @@ export function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
 }
 
-/** `months` are the ones before `month`, the earliest first. A month without a row is one with nothing spent. */
-export function whatChanged(rows: readonly SpentRow[], months: readonly Month[], month: Month): Changes {
+/**
+ * `compared` are the months that say what's usual, and `shown` the ones in each history before `month`, the
+ * earliest first. A month without a row is one with nothing spent. Against one month alone, nothing is
+ * irregular: a category without spending in it changed by all that was spent.
+ */
+export function whatChanged(rows: readonly SpentRow[], { compared, shown }: { compared: readonly Month[]; shown: readonly Month[] }, month: Month): Changes {
   const byCategory = new Map<string, Map<Month, SpentRow>>();
   for (const row of rows) {
     const of = byCategory.get(row.categoryId) ?? new Map<Month, SpentRow>();
@@ -61,30 +85,31 @@ export function whatChanged(rows: readonly SpentRow[], months: readonly Month[],
     byCategory.set(row.categoryId, of);
   }
   const all = [...byCategory].map(([categoryId, of]): Change => {
-    const before = months.map((m) => of.get(m)?.amount ?? 0);
+    const spentIn = (m: Month) => of.get(m)?.amount ?? 0;
     const now = of.get(month)?.amount ?? 0;
-    const usual = median(before);
+    const usual = median(compared.map(spentIn));
     return {
       categoryId,
       now,
       usual,
       change: now - usual,
       purchases: of.get(month)?.purchases ?? 0,
-      usualPurchases: median(months.map((m) => of.get(m)?.purchases ?? 0)),
+      usualPurchases: median(compared.map((m) => of.get(m)?.purchases ?? 0)),
       settled: of.get(month)?.settled ?? 0,
-      history: [...before, now],
+      history: [...shown.map(spentIn), now],
     };
   });
   const largestFirst = (a: Change, b: Change) => Math.abs(b.change) - Math.abs(a.change) || (a.categoryId < b.categoryId ? -1 : 1);
-  const regular = all.filter((c) => c.usual !== 0 && c.change !== 0).sort(largestFirst);
+  const hasUsual = (c: Change) => c.usual !== 0 || compared.length === 1;
+  const regular = all.filter((c) => hasUsual(c) && c.change !== 0).sort(largestFirst);
   const usualTotal = all.reduce((t, c) => t + Math.abs(c.usual), 0);
   // A tenth of its own usual, and a hundredth of everything's, so neither a steady large bill nor a small category's few dollars stands out.
   const standOut = regular.filter((c) => Math.abs(c.change) * 10 >= Math.abs(c.usual) && Math.abs(c.change) * 100 >= usualTotal).slice(0, MOST_SHOWN);
-  const shown = new Set(standOut);
+  const standing = new Set(standOut);
   return {
     standOut,
-    smaller: regular.filter((c) => !shown.has(c)),
-    irregular: all.filter((c) => c.usual === 0 && c.now !== 0).sort(largestFirst),
+    smaller: regular.filter((c) => !standing.has(c)),
+    irregular: all.filter((c) => !hasUsual(c) && c.now !== 0).sort(largestFirst),
     total: regular.reduce((t, c) => t + c.change, 0),
     settled: all.reduce((t, c) => t + c.settled, 0),
   };
@@ -99,8 +124,9 @@ export function mainCauses({ standOut, total }: Pick<Changes, "standOut" | "tota
   return !second || Math.abs(first.change) * 2 > sum ? [first] : [first, second];
 }
 
-/** How a category's purchases compare with usual: "7 purchases, usually 4." */
-export function purchasesText({ purchases, usualPurchases }: Pick<Change, "purchases" | "usualPurchases">): string {
+/** How a category's purchases compare: "7 purchases, usually 4." or "7 purchases, 4 last year." */
+export function purchasesText({ purchases, usualPurchases }: Pick<Change, "purchases" | "usualPurchases">, comparison: Comparison): string {
   const now = purchases === 0 ? "No purchases" : `${purchases} ${purchases === 1 ? "purchase" : "purchases"}`;
+  if (comparison === "last-year") return purchases === usualPurchases ? `${now}, the same as last year.` : `${now}, ${usualPurchases} last year.`;
   return purchases === usualPurchases ? `${now}, as usual.` : `${now}, usually ${usualPurchases}.`;
 }
