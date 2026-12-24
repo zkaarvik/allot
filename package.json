@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "vite",
     "dev:fresh": "node scripts/dev-fresh.ts",
+    "dev:sample": "node scripts/dev-fresh.ts --sample",
+    "review": "node scripts/review.ts",
+    "screenshot": "node scripts/screenshot.ts",
     "build": "vite build",
     "preview": "npm run build && vite preview",
     "deploy": "node scripts/deploy.ts",

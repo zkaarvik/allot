@@ -40,6 +40,12 @@ There's no Cloudflare Access locally, so the app opens a dev picker instead. Sel
 - **As a new install:** `npm run dev:fresh` serves Allot on http://localhost:5183 with an empty database, emptied again at each start. It leaves your everyday local data alone.
 - **As someone joining:** in the dev picker, enter an email that's new to Allot under **Or arrive with another email**.
 
+### Trying a change
+
+- **With made-up budgets, from nothing:** `npm run dev:sample` serves the folder it's run in on http://localhost:5190. It needs no `.dev.vars`, and starts from a new database each time.
+- **A pull request:** `npm run review 42` does the same for pull request 42, in a folder of its own beside yours. Run it again for the latest commits. It removes the folders of pull requests that are finished, and doesn't run ones from forks. It needs the [GitHub CLI](https://cli.github.com).
+- **A picture of a screen:** with `npm run dev:sample` running, `npm run screenshot -- "/plans/:sam" plan.png --phone`. The other options are at the top of `scripts/screenshot.ts`.
+
 ### Local data
 
 - **Where it lives:** `.cloudflare/state`, ignored by git. To use another folder, such as a copy for an experiment, set `ALLOT_STATE` to its path when starting the dev server.
