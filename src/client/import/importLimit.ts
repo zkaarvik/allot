@@ -4,7 +4,7 @@ import { api, call } from "../lib/api";
 import { meQuery } from "../lib/queries";
 import { importStatusQuery } from "./upload";
 
-export const IMPORT_LIMIT_LABEL = "Pause at the free plan's daily limit";
+export const IMPORT_LIMIT_LABEL = "Pause at the daily limit of Cloudflare's free plan";
 export const IMPORT_LIMIT_ABOUT =
   "Turn this off on Cloudflare's Workers Paid plan, or on your own computer. On the free plan, going past the limit stops all of Allot until the next day.";
 

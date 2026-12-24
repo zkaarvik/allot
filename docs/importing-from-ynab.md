@@ -28,7 +28,7 @@ On Cloudflare's free plan, a long history can take a few days. Ten years with 10
 
 The free plan limits how much can be saved in a day, so the import pauses before that limit and carries on after midnight UTC. It does that by itself while the page is open, or when you open the page again in the same browser. Until the import finishes, that browser keeps a copy of the plan's history, which isn't encrypted, so don't import on a shared computer. The limit covers every plan together, so two people importing at once takes longer.
 
-On Cloudflare's Workers Paid plan (not the Pro website plan), or when running Allot on your own computer, turn off **Pause at the free plan's daily limit** in **Settings → Household**.
+On Cloudflare's Workers Paid plan (not the Pro website plan), or when running Allot on your own computer, turn off **Pause at the daily limit of Cloudflare's free plan** in **Settings → Household**.
 
 ## Save a YNAB plan as a file
 
