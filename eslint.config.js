@@ -7,8 +7,8 @@ export default tseslint.config(
   // Worktrees are checkouts of their own, linted from inside them.
   { ignores: [".claude/worktrees/", ".cloudflare/", ".tsbuild/", "dist/", "node_modules/", "src/client/routeTree.gen.ts"] },
   js.configs.recommended,
-  // The rules that need types, such as the one for promises nobody waits for, see a change in another file only
-  // without the cache, as CI runs them.
+  // Some rules need types, such as the one for promises nobody waits for. ESLint's cache would miss a change to
+  // a type in another file, so lint runs without it.
   ...tseslint.configs.recommendedTypeChecked,
   { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },
   {
