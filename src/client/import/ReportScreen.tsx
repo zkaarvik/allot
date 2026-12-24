@@ -99,7 +99,7 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
   const following = status.acceptedAt === null && status.ynabPlanId !== null;
   return (
     <>
-      {following && status.updatedAt === status.importedAt && <ImportSteps at="Check" />}
+      {following && status.updatedAt === status.importedAt && <ImportSteps at="finished" />}
       <Panel className="flex flex-col gap-2 py-4">
         <p className="text-slate">
           From the YNAB plan {status.ynabPlanName}, updated {dateOf(status.updatedAt, today, timeZone)}.

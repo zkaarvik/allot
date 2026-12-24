@@ -1,11 +1,47 @@
 /** What the import and update screens share: problems in YNAB's plan, and account types. */
+import { type ReactNode, useEffect, useRef } from "react";
 import type { AccountKind } from "../../db/schema";
 import type { ImportIssue } from "../../domain/ynab/map";
 import type { YnabPlan } from "../../domain/ynab/schema";
 import { accountKindOptions, KindSelect } from "../accounts/KindSelect";
 import { cx } from "../ui/cx";
+import { errorMessage } from "../lib/errorMessage";
 import { rowRule } from "../ui/Panel";
+import { Problem } from "../ui/Problem";
+import { Unreadable } from "./readPlan";
 import { number } from "./words";
+
+/** A step's heading. The button that led here is gone, so the keyboard and screen readers carry on from this. */
+export function StepTitle({ id, children }: { id: string; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, []);
+  return (
+    <h2 ref={heading} id={id} tabIndex={-1} className="font-display text-title font-bold outline-none">
+      {children}
+    </h2>
+  );
+}
+
+/** Why a plan couldn't be read, with where a file or answer isn't what Allot expects, for whoever looks into it. */
+export function ReadProblem({ error }: { error: unknown }) {
+  return (
+    <div>
+      <Problem message={errorMessage(error)} />
+      {error instanceof Unreadable && (
+        <details className="mt-2">
+          <summary className="cursor-default font-semibold">Technical details</summary>
+          <ul className="mt-1 list-disc pl-5 text-small text-slate">
+            {error.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export function Issues({ title, issues, tone }: { title: string; issues: ImportIssue[]; tone: "error" | "warning" }) {
   return (

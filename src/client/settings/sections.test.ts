@@ -40,7 +40,11 @@ describe("where an address in Settings goes", () => {
       hash: "region",
     });
     expect(sectionRedirect("p1", "plans")).toEqual({ to: page, params: { planId: "p1", section: "household" } });
-    expect(sectionRedirect("p1", "import-limit")).toEqual({ to: "/plans/$planId/import", params: { planId: "p1" } });
+    expect(sectionRedirect("p1", "import-limit")).toEqual({
+      to: page,
+      params: { planId: "p1", section: "household" },
+      hash: "import-limit",
+    });
   });
 
   it("is the list for a page that never was", () => {

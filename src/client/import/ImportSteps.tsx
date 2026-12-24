@@ -2,13 +2,13 @@
 import { cx } from "../ui/cx";
 import { Tick } from "../ui/Tick";
 
-const STEPS = ["Connect", "Review", "Import", "Check"] as const;
+const STEPS = ["Connect", "Choose", "Read", "Review", "Import"] as const;
 export type ImportStep = (typeof STEPS)[number];
 
-export function ImportSteps({ at }: { at: ImportStep }) {
-  const current = STEPS.indexOf(at);
+export function ImportSteps({ at }: { at: ImportStep | "finished" }) {
+  const current = at === "finished" ? STEPS.length : STEPS.indexOf(at);
   return (
-    <ol aria-label="Steps of the import" className="flex flex-wrap gap-x-2.5 gap-y-2 sm:gap-x-5">
+    <ol aria-label="Steps of the import" className="flex flex-wrap gap-x-2.5 gap-y-2 sm:gap-x-3.5">
       {STEPS.map((step, i) => (
         <li
           key={step}

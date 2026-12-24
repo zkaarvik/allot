@@ -23,6 +23,7 @@ const MOVED: Partial<Record<string, { section: SectionId; hash?: string }>> = {
   "shared-categories": { section: "shared-expenses", hash: "shared-categories" },
   region: { section: "household", hash: "region" },
   plans: { section: "household" },
+  "import-limit": { section: "household", hash: "import-limit" },
 };
 
 /**
@@ -31,7 +32,6 @@ const MOVED: Partial<Record<string, { section: SectionId; hash?: string }>> = {
  */
 export function sectionRedirect(planId: string, section: string) {
   if (isSection(section)) return null;
-  if (section === "import-limit") return linkOptions({ to: "/plans/$planId/import", params: { planId } });
   const moved = Object.hasOwn(MOVED, section) ? MOVED[section] : undefined;
   if (!moved) return linkOptions({ to: "/plans/$planId/settings", params: { planId } });
   return linkOptions({

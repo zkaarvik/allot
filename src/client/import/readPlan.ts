@@ -8,7 +8,7 @@ export class Unreadable extends Error {
     name: string,
     readonly problems: string[],
   ) {
-    super(`Allot couldn't read ${name} as a YNAB plan:`);
+    super(`${name} isn't in the form Allot expects from YNAB.`);
   }
 }
 

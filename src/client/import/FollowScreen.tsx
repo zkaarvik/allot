@@ -11,18 +11,16 @@ import { dayLabel } from "../../domain/dates";
 import { monthLabel, monthOf, todayIn } from "../../domain/months";
 import type { Kept, UpdateCounts } from "../../domain/ynab/follow";
 import type { YnabPlan } from "../../domain/ynab/schema";
-import { errorMessage } from "../lib/errorMessage";
 import { planKeys } from "../lib/plan";
 import { usePlanSettings } from "../lib/planSettings";
 import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
-import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
-import { Issues, Kinds } from "./parts";
-import { readPlanFrom, Unreadable } from "./readPlan";
+import { Issues, Kinds, ReadProblem } from "./parts";
+import { readPlanFrom } from "./readPlan";
 import { reportQuery } from "./report";
 import { runUpdate, type UpdateProgress, type UpdateResult } from "./runUpdate";
 import { updateStages } from "./stages";
@@ -158,18 +156,7 @@ export function FollowScreen({
         <div role="status" className="empty:hidden">
           {result?.status === "done" ? <p className="font-semibold">{changesText(result.counts)}</p> : null}
         </div>
-        {update.isError && (
-          <div>
-            <Problem message={errorMessage(update.error)} />
-            {update.error instanceof Unreadable && (
-              <ul className="mt-1 list-disc pl-5 text-negative">
-                {update.error.problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        {update.isError && <ReadProblem error={update.error} />}
         {result?.status === "blocked" && (
           <Issues title="Fix these in YNAB, then update again" issues={result.errors} tone="error" />
         )}

@@ -111,8 +111,8 @@ async function problemOf(response: Response): Promise<YnabError> {
 }
 
 /** The token's plans, the last changed first. */
-export async function ynabPlans(token: string): Promise<YnabPlanSummary[]> {
-  const { data } = JSON.parse(await get("/plans", token)) as {
+export async function ynabPlans(token: string, options?: ReadOptions): Promise<YnabPlanSummary[]> {
+  const { data } = JSON.parse(await get("/plans", token, options)) as {
     data: { plans: { id: string; name: string; last_modified_on?: string | null }[] };
   };
   return data.plans
