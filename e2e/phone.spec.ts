@@ -259,7 +259,7 @@ test("every report can be chosen on a phone, for any dates", async ({ page, allo
   await page.getByRole("option", { name: "Last 12 months" }).tap();
   await expect(page).toHaveURL(/range=12-months/);
 
-  for (const name of ["Over time", "Income", "Income vs spending", "Net worth"]) {
+  for (const name of ["What changed", "Over time", "Income", "Income vs spending", "Net worth"]) {
     await filters.getByRole("button", { name: /Report$/ }).tap();
     await page.getByRole("option", { name, exact: true }).tap();
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();

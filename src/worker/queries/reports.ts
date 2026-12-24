@@ -12,6 +12,7 @@
  * - **Net worth** is each account's balance at the end of each month, worked back from its stored balance.
  */
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { addDays } from "../../domain/dates";
 import { FULL_BPS } from "../../domain/settlement";
 import { addMonths, monthOf, monthRange } from "../../domain/months";
 import * as s from "../../db/schema";
@@ -23,6 +24,8 @@ export interface ReportFilter {
   to: string;
   /** Only these accounts; all when left out. */
   accountIds?: string[] | undefined;
+  /** Only this far into each month, such as "24": December 1 to 24 and November 1 to 24. */
+  throughDay?: string | undefined;
 }
 
 const STARTING_BALANCE = "starting balance";
@@ -42,6 +45,7 @@ function lineFilters(planId: string, f: ReportFilter) {
     isNull(s.transactions.deletedAt),
     gte(s.transactions.date, f.from),
     lte(s.transactions.date, f.to),
+    f.throughDay ? sql`substr(${s.transactions.date}, 9, 2) <= ${f.throughDay}` : undefined,
     // A line's month is its transaction's, so these change nothing but how many rows are read.
     ...(byMonth ? [gte(s.transactionLines.month, first), lte(s.transactionLines.month, last)] : []),
     f.accountIds && f.accountIds.length > 0 ? inArray(s.transactions.accountId, f.accountIds) : undefined,
@@ -56,14 +60,34 @@ function share(amount: number, bps: number): number {
 
 /** Spending by month and category: `amount` positive for money spent. */
 export async function spendingRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+  return (await spendingDetails(db, planId, f)).map(({ month, categoryId, amount }) => ({ month, categoryId, amount }));
+}
+
+/**
+ * Spending by month and category, each month only as far in as the range's last day is in its own, so a
+ * month that isn't over goes with the same days of the ones before it. A month's last day takes whole months.
+ */
+export function sameDaysRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+  const wholeMonths = monthOf(addDays(f.to, 1)) !== monthOf(f.to);
+  return spendingDetails(db, planId, { ...f, throughDay: wholeMonths ? undefined : f.to.slice(8) });
+}
+
+/** With each amount, how many purchases it's from, and how much of it is settling up: negative when that brought money in. */
+async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
   const rows = await db
-    .select({ month: s.transactionLines.month, categoryId: s.transactionLines.categoryId, amount: sql<number>`-sum(${s.transactionLines.amount})` })
+    .select({
+      month: s.transactionLines.month,
+      categoryId: s.transactionLines.categoryId,
+      amount: sql<number>`-sum(${s.transactionLines.amount})`,
+      purchases: sql<number>`sum(${s.transactionLines.amount} < 0 and ${s.transactions.source} <> 'settlement')`,
+      settled: sql<number>`-sum(case when ${s.transactions.source} = 'settlement' then ${s.transactionLines.amount} else 0 end)`,
+    })
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
     .where(and(lineFilters(planId, f), eq(s.categories.role, "spending")))
     .groupBy(s.transactionLines.month, s.transactionLines.categoryId);
-  const result = rows.map((r) => ({ month: r.month, categoryId: r.categoryId!, amount: Number(r.amount) }));
+  const result = rows.map((r) => ({ month: r.month, categoryId: r.categoryId!, amount: Number(r.amount), purchases: Number(r.purchases), settled: Number(r.settled) || 0 }));
   if (!f.mine) return result;
 
   // The other plan's part of what this plan paid for both, until it's settled.
@@ -80,7 +104,7 @@ export async function spendingRows(db: Db, planId: string, f: ReportFilter & { m
     const theirs = share(item.sharedAmount, FULL_BPS - item.payerShareBps);
     if (theirs === 0) continue;
     const key = `${item.month}|${item.categoryId}`;
-    const row = byKey.get(key) ?? { month: item.month, categoryId: item.categoryId!, amount: 0 };
+    const row = byKey.get(key) ?? { month: item.month, categoryId: item.categoryId!, amount: 0, purchases: 0, settled: 0 };
     row.amount -= theirs;
     if (!byKey.has(key)) {
       byKey.set(key, row);

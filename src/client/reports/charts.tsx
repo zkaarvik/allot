@@ -21,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { cents, type CurrencyCode, formatMoney } from "../../domain/money";
+import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
 import { cx } from "../ui/cx";
 
 export const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `var(--color-series-${n})`);
@@ -38,7 +38,7 @@ const SURFACE = "var(--color-chalk)";
 
 /** Short amounts for an axis: $1.2K, $34K, $1.5M. */
 export function compactMoney(amount: number, currency: CurrencyCode): string {
-  return new Intl.NumberFormat("en-CA", { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(amount / 100);
+  return new Intl.NumberFormat("en-CA", { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(amount / 10 ** minorUnits(currency));
 }
 
 const tick = { fill: "var(--color-slate)", fontSize: 11 };

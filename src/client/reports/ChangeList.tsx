@@ -1,0 +1,157 @@
+/**
+ * What changed's list (product plan §5.7): each category's change from its usual, as a bar from one line
+ * down the whole list, to the right for more and to the left for less. A row opens on its months.
+ * More is marigold and less is sage: brick means overspent, which spending more than usual isn't.
+ */
+import { type ReactNode, useId } from "react";
+import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
+import { type Month, monthLabel } from "../../domain/months";
+import type { Change } from "../lib/whatChanged";
+import { cx } from "../ui/cx";
+import { compactMoney } from "./charts";
+
+const MORE = "var(--color-marigold)";
+const LESS = "var(--color-chart-single)";
+const colourOf = (change: number) => (change > 0 ? MORE : LESS);
+
+/** On a phone the bar goes under the words. The heading's row and the changes share these columns, so the line is in one place. */
+const columns = "grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-center gap-x-2 sm:grid-cols-[0.75rem_minmax(0,15rem)_minmax(0,1fr)_7rem]";
+const barCell = "relative col-span-2 col-start-2 sm:col-span-1 sm:col-start-3 sm:row-start-1";
+
+/** Where the usual line is across the bars, as a percentage, and how much of the width a cent takes. */
+export function barScale(changes: readonly number[]) {
+  const more = Math.max(0, ...changes);
+  const less = Math.max(0, ...changes.map((c) => -c));
+  // Room for the headings on both sides, even when everything went one way.
+  const line = Math.min(80, Math.max(20, more + less > 0 ? (less / (more + less)) * 100 : 50));
+  const perCent = Math.min(more > 0 ? (100 - line) / more : Infinity, less > 0 ? line / less : Infinity);
+  return { line, width: (change: number) => (Number.isFinite(perCent) ? Math.abs(change) * perCent : 0) };
+}
+
+export function ChangeList({
+  changes,
+  nameOf,
+  currency,
+  label,
+  open,
+  onPress,
+  details,
+}: {
+  changes: Change[];
+  nameOf: (categoryId: string) => string;
+  currency: CurrencyCode;
+  label: string;
+  open: string | null;
+  onPress: (categoryId: string) => void;
+  details: (change: Change) => ReactNode;
+}) {
+  const id = useId();
+  const { line, width } = barScale(changes.map((c) => c.change));
+  return (
+    <div>
+      <div aria-hidden="true" className={cx(columns, "pb-1 text-small text-slate")}>
+        <span className={cx(barCell, "h-5")}>
+          <span className="absolute" style={{ right: `calc(${100 - line}% + 1.75rem)` }}>
+            Less
+          </span>
+          <span className="absolute -translate-x-1/2 font-semibold text-ink" style={{ left: `${line}%` }}>
+            Usual
+          </span>
+          <span className="absolute" style={{ left: `calc(${line}% + 1.75rem)` }}>
+            More
+          </span>
+        </span>
+      </div>
+      <ul aria-label={label}>
+        {changes.map((c, i) => {
+          const isOpen = open === c.categoryId;
+          return (
+            <li key={c.categoryId} className="border-t border-rule">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? `${id}-${i}` : undefined}
+                onClick={() => onPress(c.categoryId)}
+                className={cx(columns, "w-full cursor-default gap-y-1.5 py-2 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:py-0")}
+              >
+                <svg aria-hidden="true" viewBox="0 0 12 12" className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")}>
+                  <path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="min-w-0 sm:py-1.5">
+                  <span className="block truncate font-semibold">{nameOf(c.categoryId)}</span>{" "}
+                  <span className="tabular block text-small text-slate">
+                    {formatMoney(cents(c.now), currency)}, usually {formatMoney(cents(c.usual), currency)}
+                  </span>
+                </span>
+                <span aria-hidden="true" className={cx(barCell, "row-start-2 h-3 sm:h-full")}>
+                  {/* As tall as the row on a wider screen, so the rows' pieces make one line. */}
+                  <span className="absolute -inset-y-1 w-px bg-edge-strong sm:inset-y-0" style={{ left: `${line}%` }} />
+                  <span
+                    className={cx("absolute inset-y-0 min-w-[3px] sm:inset-y-auto sm:top-1/2 sm:h-3.5 sm:-translate-y-1/2", c.change > 0 ? "ml-px rounded-r-[4px]" : "rounded-l-[4px]")}
+                    style={{ ...(c.change > 0 ? { left: `${line}%` } : { right: `${100 - line}%` }), width: `${width(c.change)}%`, background: colourOf(c.change) }}
+                  />
+                </span>
+                <span className="tabular col-start-3 row-start-1 text-right font-semibold whitespace-nowrap sm:col-start-4">{formatMoney(cents(c.change), currency, { sign: "always" })}</span>
+              </button>
+              {isOpen && (
+                <div id={`${id}-${i}`} className="pb-4 pl-5">
+                  {details(c)}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const short = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
+const shortMonth = (month: Month) => short.format(new Date(`${month}-01T00:00:00Z`)).replace(".", "");
+
+/** Short enough for a narrow column: "$271", or "$2.8K". */
+const columnAmount = (amount: number, currency: CurrencyCode) => {
+  const unit = 10 ** minorUnits(currency);
+  return compactMoney(Math.abs(amount) < 1_000 * unit ? (Math.round(amount / unit) || 0) * unit : amount, currency).replace("-", "−");
+};
+
+const HISTORY_HEIGHT = 72;
+
+/** A category's months as small columns, each with its amount, and a dashed line at the usual. */
+export function MonthHistory({ change, months, currency, label }: { change: Change; months: Month[]; currency: CurrencyCode; label: string }) {
+  const most = Math.max(1, change.usual, ...change.history);
+  const height = (amount: number) => (Math.max(0, amount) / most) * HISTORY_HEIGHT;
+  return (
+    <div className="max-w-[24rem]">
+      <ul aria-label={label} className="relative flex gap-1.5">
+        {months.map((month, i) => {
+          const amount = change.history[i]!;
+          const last = i === months.length - 1;
+          return (
+            <li key={month} className={cx("flex min-w-0 flex-1 flex-col items-center text-[0.75rem] leading-4", last ? "font-semibold" : "text-slate")}>
+              <span className="sr-only">
+                {monthLabel(month)}: {formatMoney(cents(amount), currency)}
+              </span>
+              <span aria-hidden="true" className="flex w-full flex-col items-center justify-end" style={{ height: HISTORY_HEIGHT + 18 }}>
+                <span className="tabular whitespace-nowrap">{columnAmount(amount, currency)}</span>
+                {/* An amount below the line would have it through its text, so it goes above it. */}
+                <span style={{ height: 3 + Math.max(0, height(change.usual) - height(amount)) }} />
+                <span className="w-full max-w-7 rounded-t-[3px]" style={{ height: height(amount), background: last ? colourOf(change.change) : "var(--color-edge)" }} />
+              </span>
+              <span aria-hidden="true" className="mt-1">
+                {shortMonth(month)}
+              </span>
+            </li>
+          );
+        })}
+        {change.usual > 0 && <li aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink" style={{ bottom: 20 + height(change.usual) }} />}
+      </ul>
+      {change.usual > 0 && (
+        <p className="mt-1.5 flex items-center gap-2 text-small text-slate">
+          <span aria-hidden="true" className="w-4 flex-none border-t border-dashed border-ink" />
+          Usually {formatMoney(cents(change.usual), currency)}
+        </p>
+      )}
+    </div>
+  );
+}

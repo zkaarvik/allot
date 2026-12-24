@@ -12,7 +12,7 @@ import { shareLines } from "../services/sharedItems";
 import { createPair } from "../services/sharing";
 import { createTransaction, createTransfer } from "../services/transactions";
 import type { WriteContext } from "../services/write";
-import { incomeRows, netWorthRows, spendingRows } from "./reports";
+import { incomeRows, netWorthRows, sameDaysRows, spendingRows } from "./reports";
 
 const db = drizzle(env.DB, { schema: s });
 const NOW = Date.UTC(2026, 11, 15, 21);
@@ -81,6 +81,19 @@ describe("reports", () => {
       ].sort((a, b) => (a.month + a.categoryId < b.month + b.categoryId ? -1 : 1)),
     );
     expect(sum(await spendingRows(db, ctx.planId, { ...range, accountIds: [visa] }))).toBe(9_000);
+  });
+
+  it("same days: each month only as far in as the last day, with how many purchases", async () => {
+    const rows = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-12-04" });
+    // October 5, November 20 and November 22 are past the 4th.
+    expect(rows).toEqual([{ month: "2026-11", categoryId: groceries, amount: 6_000, purchases: 1, settled: 0 }]);
+    // To a month's last day, whole months: October 31 counts with November 30.
+    const whole = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-11-30" });
+    expect(sum(whole)).toBe(19_000);
+    // A refund isn't a purchase.
+    expect(whole.find((r) => r.categoryId === dining)).toMatchObject({ amount: 3_000, purchases: 1 });
+    // The other half of what's shared comes off here too, only for the same days.
+    expect(sum(await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-12-04", mine: true }))).toBe(3_000);
   });
 
   it("my share only: takes off the other plan's half of what's shared and not settled", async () => {

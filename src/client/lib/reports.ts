@@ -11,7 +11,7 @@ import { planApi } from "./plan";
 
 const reportApi = planApi.reports;
 
-export type ReportKind = "spending" | "trend" | "cashflow" | "net-worth" | "income";
+export type ReportKind = "spending" | "changes" | "trend" | "cashflow" | "net-worth" | "income";
 export type RangePreset = "this-month" | "last-month" | "3-months" | "12-months" | "this-year" | "last-year" | "all" | "custom";
 
 export interface ReportSearch {
@@ -161,6 +161,10 @@ export const lookupsQuery = (planId: string) =>
 
 export const spendingQuery = (planId: string, query: RangeQuery & { mine?: "true" | undefined }) =>
   queryOptions({ queryKey: keys(planId, "spending", query), queryFn: () => call(reportApi.spending.$get({ param: { planId }, query })), placeholderData: keepPreviousData });
+
+/** Spending by month and category, every month only as far in as the range's last day. */
+export const sameDaysQuery = (planId: string, query: RangeQuery & { mine?: "true" | undefined }) =>
+  queryOptions({ queryKey: keys(planId, "same-days", query), queryFn: () => call(reportApi["same-days"].$get({ param: { planId }, query })), placeholderData: keepPreviousData });
 
 export const incomeQuery = (planId: string, query: RangeQuery) =>
   queryOptions({ queryKey: keys(planId, "income", query), queryFn: () => call(reportApi.income.$get({ param: { planId }, query })), placeholderData: keepPreviousData });

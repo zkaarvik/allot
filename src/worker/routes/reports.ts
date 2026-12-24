@@ -5,7 +5,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
-import { incomeRows, netWorthRows, reportLines, reportLookups, spendingRows } from "../queries/reports";
+import { incomeRows, netWorthRows, reportLines, reportLookups, sameDaysRows, spendingRows } from "../queries/reports";
 import { date, id, valid } from "./shared";
 
 const range = z
@@ -26,6 +26,11 @@ export const reportRoutes = new Hono<AppEnv>()
   .get("/spending", valid("query", range.and(z.object({ mine: z.enum(["true", "false"]).optional() }))), async (c) => {
     const q = c.req.valid("query");
     return c.json({ rows: await spendingRows(c.var.db, c.var.plan.id, { from: q.from, to: q.to, accountIds: q.accounts, mine: q.mine === "true" }) });
+  })
+  // Every month from the range's first, as far in as its last day.
+  .get("/same-days", valid("query", range.and(z.object({ mine: z.enum(["true", "false"]).optional() }))), async (c) => {
+    const q = c.req.valid("query");
+    return c.json({ rows: await sameDaysRows(c.var.db, c.var.plan.id, { from: q.from, to: q.to, accountIds: q.accounts, mine: q.mine === "true" }) });
   })
   .get("/income", valid("query", range), async (c) => {
     const q = c.req.valid("query");
