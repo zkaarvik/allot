@@ -202,7 +202,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - **Monthly target** per category ("I want $X here each month") plus an "assign all targets" button. Targets stay quiet (D34): a category only says how much is missing from its target, and nothing once it's reached. Richer goal types aren't included (§11).
 - An **"owed to you"** or **"you owe"** marker on categories with unsettled shared spending (for example, "Groceries: $62.00 owed to you"), so a category that looks overspent because of shared costs makes sense, and money that isn't all yours isn't mistaken for it (§6.4). It shows in the current month, which settling pays into, and never changes Available. A hidden category shows while it has one. An amount for a shared category with no category in the plan is listed above the groups, with a link to choose one.
 - Rename, reorder, hide or merge categories. Deleting a category asks where its history goes.
-- Month navigation and a notes field per month.
+- Month navigation, and a notes field per month, which a phone leaves out.
 - **Plan switcher:** open any plan in the household at any time, with no new sign-in, and edit it like your own (§10.6). The plan's name is always visible in the header, so it's clear whose plan is open.
 
 ### 5.2 Approving transactions (in each account)
