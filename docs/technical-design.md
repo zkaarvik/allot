@@ -921,6 +921,12 @@ What other sections or the product plan describe, but Allot doesn't have:
 - **A "Rebuild totals" button** in Settings. For now it's an API request from the browser console (§6.2).
 - **Renaming or archiving a shared category** on a screen. The API has it (§8).
 - **Exporting everything at once** (product plan §5.8). Reports can be exported as CSV.
+- **Settled costs in the month they were spent,** in reports. A settlement's lines count in the month of the settling, so settling last month's rent takes it off this month's spending, which can even go below zero. That also throws off comparisons between months, so it's worth doing before any report that adds more of them. What was planned:
+  - Reports leave out a settlement's lines and split it over its items' purchase months, by category, adding up to the settlement to the cent (`domain/settlement.ts`). Working from the items also covers costs that cancelled out and left no line. A category's transactions show the split amounts too, so they add up to its total.
+  - It's always on, with no switch. The Plan screen, balances and "Spent by month" in a category's details stay by the date the money moved. An account filter goes by the account the settlement is in.
+  - A settlement line since moved to another category stays in its settlement's month, and so do settlements imported from YNAB, which came without their items.
+  - "My share only" would also add this plan's share of what the other one paid and isn't settled yet, which it leaves out now, so settling barely changes it.
+  - It needs no migration and writes nothing. It would read an estimated one or two more rows for each settled item, whatever the dates, as shared items have no index by date.
 - **The browser extension** (§9.6), and **SimpleFIN** as a second pull provider (product plan §7.3).
 - **Currency details** for plans outside Canada (§6.5).
 
