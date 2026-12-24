@@ -11,7 +11,7 @@ Take one issue, and leave behind either a pull request to review or a clear ques
 
 This repository, its pull requests and its commits are public. The Linear issue is private, and its screenshots often show someone's real money.
 
-- Never put these in a commit, branch name, pull request or file in the repo: amounts, payees, account or category names, people or banks from the issue; its screenshots; or a link to Linear. The issue's ID, such as `ALT-12`, is fine.
+- Never put these in a commit, branch name, pull request or file in the repo: amounts, payees, account or category names, people or banks from the issue; its title; or its screenshots. Its ID is fine, and so is its link when it ends at the ID, as in `https://linear.app/allot-dev/issue/ALT-12`. Linear's own links go on to spell out the title, so cut that off.
 - Describe the problem in your own words, with made-up examples.
 - Take every screenshot from the made-up budget, and put it only on the Linear issue.
 
@@ -26,7 +26,7 @@ Use the Linear connector's tools, searching for them if they aren't loaded. The 
 
 Read its description, every comment and every image. Then move it to **In Progress**.
 
-If it already has an open pull request, this is a second round: read the owner's comments there and the newest ones on the issue, and update that branch instead of starting another.
+If it already has an open pull request, this is a second round: read the owner's comments there and the newest ones on the issue, and update that branch instead of starting another. If its pull request was closed without merging, start over from `main`.
 
 ## 2. Decide what it needs
 
@@ -52,7 +52,7 @@ mkdir -p /opt/google/chrome && ln -s "$(readlink -f "$CHROME_PATH")" /opt/google
 
 Read `docs/development.md` before changing code, and the parts of `docs/product-plan.md` and `docs/technical-design.md` about what you're changing. For anything people read, follow product plan §3.2.
 
-Branch from the latest `main` as `claude/alt-12-few-words`, with the issue's own number. Linear follows the pull request by that ID.
+Start from the latest `main`. If the session came with a branch of its own, use that. Otherwise name one `claude/alt-12-few-words`, with the issue's own number.
 
 ## 4. Reproduce it, and take the "before"
 
@@ -79,11 +79,12 @@ If the change can't be seen, skip the screenshots and say what shows that it wor
 Push the branch. `gh pr` doesn't work in the cloud, because it uses GitHub's GraphQL API: use the built-in GitHub tools, or `gh api`:
 
 ```bash
-gh api repos/{owner}/{repo}/pulls -f title="…" -f head="claude/alt-12-few-words" -f base=main -F body=@.cloudflare/pr.md
+gh api repos/{owner}/{repo}/pulls -f title="…" -f head="<branch>" -f base=main -F body=@.cloudflare/pr.md
 ```
 
-Title it as you would the commit, ending with the ID: `The register keeps its place (ALT-12)`. In the body, briefly:
+Title it as you would the commit, ending with the ID: `The register keeps its place (ALT-12)`. Linear follows the pull request by that ID. In the body, briefly:
 
+- First, on a line of its own: `Before and after: [ALT-12](https://linear.app/allot-dev/issue/ALT-12)`. The cloud can't upload images to GitHub, so the screenshots are there. Without any, write `Issue:` instead.
 - What was wrong, and what's different now
 - **To check:** `npm run review <number>`, then where to go and what to select
 - The checks you ran, and anything you couldn't check
