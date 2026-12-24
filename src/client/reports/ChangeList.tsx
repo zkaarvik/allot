@@ -12,6 +12,8 @@ import { compactMoney } from "./charts";
 
 const MORE = "var(--color-marigold)";
 const LESS = "var(--color-chart-single)";
+/** Savings, where neither way is spending more. */
+const NEUTRAL = "var(--color-chart-spending)";
 const colourOf = (change: number) => (change > 0 ? MORE : LESS);
 
 /** On a phone the bar goes under the words. The heading's row and the changes share these columns, so the line is in one place. */
@@ -37,6 +39,8 @@ export function ChangeList({
   open,
   onPress,
   details,
+  text,
+  neutral,
 }: {
   changes: Change[];
   nameOf: (categoryId: string) => string;
@@ -47,6 +51,10 @@ export function ChangeList({
   open: string | null;
   onPress: (categoryId: string) => void;
   details: (change: Change) => ReactNode;
+  /** What a row says under its name, when it isn't what was spent. */
+  text?: (change: Change) => string;
+  /** In one quiet colour, for changes that aren't spending. */
+  neutral?: boolean;
 }) {
   const id = useId();
   const { line, width } = barScale(changes.map((c) => c.change));
@@ -85,7 +93,7 @@ export function ChangeList({
                 <span className="min-w-0 sm:py-1.5">
                   <span className="block truncate font-semibold">{nameOf(c.categoryId)}</span>{" "}
                   <span className="tabular block text-small text-slate">
-                    {formatMoney(cents(c.now), currency)}, {lastYear ? "was" : "usually"} {formatMoney(cents(c.usual), currency)}
+                    {text ? text(c) : `${formatMoney(cents(c.now), currency)}, ${lastYear ? "was" : "usually"} ${formatMoney(cents(c.usual), currency)}`}
                   </span>
                 </span>
                 <span aria-hidden="true" className={cx(barCell, "row-start-2 h-3 sm:h-full")}>
@@ -93,7 +101,7 @@ export function ChangeList({
                   <span className="absolute -inset-y-1 w-px bg-edge-strong sm:inset-y-0" style={{ left: `${line}%` }} />
                   <span
                     className={cx("absolute inset-y-0 min-w-[3px] sm:inset-y-auto sm:top-1/2 sm:h-3.5 sm:-translate-y-1/2", c.change > 0 ? "ml-px rounded-r-[4px]" : "rounded-l-[4px]")}
-                    style={{ ...(c.change > 0 ? { left: `${line}%` } : { right: `${100 - line}%` }), width: `${width(c.change)}%`, background: colourOf(c.change) }}
+                    style={{ ...(c.change > 0 ? { left: `${line}%` } : { right: `${100 - line}%` }), width: `${width(c.change)}%`, background: neutral ? NEUTRAL : colourOf(c.change) }}
                   />
                 </span>
                 <span className="tabular col-start-3 row-start-1 text-right font-semibold whitespace-nowrap sm:col-start-4">{formatMoney(cents(c.change), currency, { sign: "always" })}</span>
@@ -121,6 +129,7 @@ const columnAmount = (amount: number, currency: CurrencyCode) => {
 };
 
 const HISTORY_HEIGHT = 72;
+const AMOUNT_HEIGHT = 18;
 
 /** With more months than this, a phone's columns are too narrow for each to have its amount. */
 const ROOM_ON_PHONE = 7;
@@ -129,10 +138,17 @@ const ROOM_ON_PHONE = 7;
  * A category's months as small columns, each with its amount, and a dashed line at what the last one is
  * compared with. `lineName` says what that is.
  */
-export function MonthHistory({ change, months, currency, label, lineName }: { change: Change; months: Month[]; currency: CurrencyCode; label: string; lineName: string }) {
+export function MonthHistory({ change, months, currency, label, lineName, neutral }: { change: Change; months: Month[]; currency: CurrencyCode; label: string; lineName: string; neutral?: boolean }) {
   const many = months.length > ROOM_ON_PHONE;
-  const most = Math.max(1, change.usual, ...change.history);
-  const height = (amount: number) => (Math.max(0, amount) / most) * HISTORY_HEIGHT;
+  const highest = Math.max(0, change.usual, ...change.history);
+  const lowest = Math.min(0, change.usual, ...change.history);
+  const height = (amount: number) => (Math.abs(amount) / Math.max(1, highest - lowest)) * HISTORY_HEIGHT;
+  // Down from the top: amounts over the columns, the columns, zero, then columns for money that came in with theirs under them.
+  const zero = AMOUNT_HEIGHT + height(highest);
+  const bottom = zero + height(lowest) + (change.history.some((amount) => amount < 0) ? AMOUNT_HEIGHT : 0);
+  const line = change.usual < 0 ? zero + height(change.usual) : zero - height(change.usual);
+  /** Where an amount goes: past its column's end, and past the line too when the column stops short of it. */
+  const amountTop = (amount: number) => (amount < 0 ? Math.max(zero + height(amount), change.usual < 0 ? line : 0) + 2 : Math.min(zero - height(amount), change.usual > 0 ? line : zero) - AMOUNT_HEIGHT);
   return (
     <div className={many ? "max-w-[40rem]" : "max-w-[24rem]"}>
       <ul aria-label={label} className={cx("relative flex", many ? "gap-1 sm:gap-1.5" : "gap-1.5")}>
@@ -144,11 +160,14 @@ export function MonthHistory({ change, months, currency, label, lineName }: { ch
               <span className="sr-only">
                 {monthLabel(month)}: {formatMoney(cents(amount), currency)}
               </span>
-              <span aria-hidden="true" className="flex w-full flex-col items-center justify-end" style={{ height: HISTORY_HEIGHT + 18 }}>
-                <span className={cx("tabular whitespace-nowrap", many && !last && "max-sm:hidden")}>{columnAmount(amount, currency)}</span>
-                {/* An amount below the line would have it through its text, so it goes above it. */}
-                <span style={{ height: 3 + Math.max(0, height(change.usual) - height(amount)) }} />
-                <span className="w-full max-w-7 rounded-t-[3px]" style={{ height: height(amount), background: last ? colourOf(change.change) : "var(--color-edge)" }} />
+              <span aria-hidden="true" className="relative block w-full" style={{ height: bottom }}>
+                <span className={cx("tabular absolute left-1/2 -translate-x-1/2 whitespace-nowrap", many && !last && "max-sm:hidden")} style={{ top: amountTop(amount) }}>
+                  {columnAmount(amount, currency)}
+                </span>
+                <span
+                  className={cx("absolute inset-x-0 mx-auto max-w-7", amount < 0 ? "rounded-b-[3px]" : "rounded-t-[3px]")}
+                  style={{ top: amount < 0 ? zero : zero - height(amount), height: height(amount), background: last ? (neutral ? NEUTRAL : colourOf(change.change)) : "var(--color-edge)" }}
+                />
               </span>
               <span aria-hidden="true" className="mt-1">
                 {many ? (
@@ -163,9 +182,10 @@ export function MonthHistory({ change, months, currency, label, lineName }: { ch
             </li>
           );
         })}
-        {change.usual > 0 && <li aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink" style={{ bottom: 20 + height(change.usual) }} />}
+        {lowest < 0 && <li aria-hidden="true" className="pointer-events-none absolute inset-x-0 h-px bg-edge-strong" style={{ top: zero }} />}
+        {change.usual !== 0 && <li aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink" style={{ top: line }} />}
       </ul>
-      {change.usual > 0 && (
+      {change.usual !== 0 && (
         <p className="mt-1.5 flex items-center gap-2 text-small text-slate">
           <span aria-hidden="true" className="w-4 flex-none border-t border-dashed border-ink" />
           {lineName} {formatMoney(cents(change.usual), currency)}

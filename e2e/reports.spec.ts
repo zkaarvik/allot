@@ -81,4 +81,8 @@ test("What changed compares a month with the ones before it, and a row opens on 
   await page.reload();
   await expect(report).toContainText("$90.00 more than last year");
   await expect(rows.getByRole("button", { name: /^Groceries/ })).toContainText("$100.00, was $70.00");
+  // An open row lists last year's transactions too.
+  await rows.getByRole("button", { name: /^Groceries/ }).click();
+  await expect(rows.getByRole("region", { name: /^Spending in Groceries, / })).toHaveCount(2);
+  await expect(rows.getByRole("region", { name: /^Spending in Groceries, / }).last()).toContainText("$70.00");
 });

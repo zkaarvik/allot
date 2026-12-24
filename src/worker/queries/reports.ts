@@ -11,10 +11,11 @@
  *   and YNAB's "Starting Balance" payee).
  * - **Net worth** is each account's balance at the end of each month, worked back from its stored balance.
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { addDays } from "../../domain/dates";
 import { FULL_BPS } from "../../domain/settlement";
 import { addMonths, monthOf, monthRange } from "../../domain/months";
+import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 
@@ -66,28 +67,44 @@ export async function spendingRows(db: Db, planId: string, f: ReportFilter & { m
 /**
  * Spending by month and category, each month only as far in as the range's last day is in its own, so a
  * month that isn't over goes with the same days of the ones before it. A month's last day takes whole months.
+ * Money moved to savings isn't in `amount`: it's `saved`, negative when more came back.
  */
-export function sameDaysRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+export async function sameDaysRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
   const wholeMonths = monthOf(addDays(f.to, 1)) !== monthOf(f.to);
-  return spendingDetails(db, planId, { ...f, throughDay: wholeMonths ? undefined : f.to.slice(8) });
+  const rows = await spendingDetails(db, planId, { ...f, throughDay: wholeMonths ? undefined : f.to.slice(8) });
+  return rows.map((r) => ({ ...r, amount: r.amount - r.saved }));
 }
 
-/** With each amount, how many purchases it's from, and how much of it is settling up: negative when that brought money in. */
+/** What's owed on tracking accounts. Paying it is spending, while the other ones hold savings. */
+const DEBT_KINDS: s.AccountKind[] = ["credit_card", "line_of_credit", "mortgage", "loan", "other_liability"];
+
+const otherSide = alias(s.transactions, "other_side");
+const otherAccount = alias(s.accounts, "other_account");
+const toSavings = sql`(${otherAccount.onBudget} = 0 and ${notInArray(otherAccount.kind, DEBT_KINDS)})`;
+
+/**
+ * With each amount, how many purchases it's from, and how much of it is settling up or moving money to
+ * tracking accounts that aren't debts: negative when that brought money in.
+ */
 async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
   const rows = await db
     .select({
       month: s.transactionLines.month,
       categoryId: s.transactionLines.categoryId,
       amount: sql<number>`-sum(${s.transactionLines.amount})`,
-      purchases: sql<number>`sum(${s.transactionLines.amount} < 0 and ${s.transactions.source} <> 'settlement')`,
+      purchases: sql<number>`sum(${s.transactionLines.amount} < 0 and ${s.transactions.source} <> 'settlement' and not coalesce(${toSavings}, 0))`,
       settled: sql<number>`-sum(case when ${s.transactions.source} = 'settlement' then ${s.transactionLines.amount} else 0 end)`,
+      saved: sql<number>`-sum(case when ${toSavings} then ${s.transactionLines.amount} else 0 end)`,
     })
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    // Only a transfer has these, so they read little.
+    .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
+    .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .where(and(lineFilters(planId, f), eq(s.categories.role, "spending")))
     .groupBy(s.transactionLines.month, s.transactionLines.categoryId);
-  const result = rows.map((r) => ({ month: r.month, categoryId: r.categoryId!, amount: Number(r.amount), purchases: Number(r.purchases), settled: Number(r.settled) || 0 }));
+  const result = rows.map((r) => ({ month: r.month, categoryId: r.categoryId!, amount: Number(r.amount), purchases: Number(r.purchases), settled: Number(r.settled) || 0, saved: Number(r.saved) || 0 }));
   if (!f.mine) return result;
 
   // The other plan's part of what this plan paid for both, until it's settled.
@@ -104,7 +121,7 @@ async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?
     const theirs = share(item.sharedAmount, FULL_BPS - item.payerShareBps);
     if (theirs === 0) continue;
     const key = `${item.month}|${item.categoryId}`;
-    const row = byKey.get(key) ?? { month: item.month, categoryId: item.categoryId!, amount: 0, purchases: 0, settled: 0 };
+    const row = byKey.get(key) ?? { month: item.month, categoryId: item.categoryId!, amount: 0, purchases: 0, settled: 0, saved: 0 };
     row.amount -= theirs;
     if (!byKey.has(key)) {
       byKey.set(key, row);
@@ -202,8 +219,11 @@ export async function reportLookups(db: Db, planId: string) {
 
 export const LINES_LIMIT = 500;
 
-/** The lines behind a bar: one category's spending, or one payee's income, in the range. Newest first. */
-export async function reportLines(db: Db, planId: string, f: ReportFilter & { categoryId?: string | undefined; payeeId?: string | null | undefined }) {
+/**
+ * The lines behind a bar: one category's spending, or one payee's income, in the range. Newest first.
+ * `only` keeps what What changed counts as spending, or as savings.
+ */
+export async function reportLines(db: Db, planId: string, f: ReportFilter & { categoryId?: string | undefined; payeeId?: string | null | undefined; only?: "spending" | "savings" | undefined }) {
   const rows = await db
     .select({
       lineId: s.transactionLines.id,
@@ -212,6 +232,8 @@ export async function reportLines(db: Db, planId: string, f: ReportFilter & { ca
       accountId: s.transactions.accountId,
       account: s.accounts.name,
       payee: s.payees.name,
+      /** The other account of a transfer, which often has no payee. */
+      transferAccount: otherAccount.name,
       memo: sql<string | null>`coalesce(${s.transactionLines.memo}, ${s.transactions.memo})`,
       categoryId: s.transactionLines.categoryId,
       amount: s.transactionLines.amount,
@@ -221,9 +243,12 @@ export async function reportLines(db: Db, planId: string, f: ReportFilter & { ca
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
     .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
+    .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
+    .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .where(
       and(
         lineFilters(planId, f),
+        f.only === "savings" ? toSavings : f.only === "spending" ? sql`not coalesce(${toSavings}, 0)` : undefined,
         f.categoryId ? eq(s.transactionLines.categoryId, f.categoryId) : undefined,
         f.payeeId !== undefined
           ? and(eq(s.categories.role, "income"), ne(s.transactions.source, "adjustment"), f.payeeId === null ? isNull(s.transactions.payeeId) : eq(s.transactions.payeeId, f.payeeId))

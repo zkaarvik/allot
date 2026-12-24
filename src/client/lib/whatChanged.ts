@@ -37,6 +37,8 @@ export interface SpentRow {
   amount: number;
   purchases: number;
   settled: number;
+  /** Moved to savings, and not in `amount`: negative when more came back. */
+  saved: number;
 }
 
 export interface Change {
@@ -60,6 +62,8 @@ export interface Changes {
   smaller: Change[];
   /** Spent this month in categories with nothing in most months, such as a yearly bill: they have no usual to go by. */
   irregular: Change[];
+  /** What was moved to savings, or came back when it's negative, where that changed. It isn't spending, so nothing else counts it. */
+  saved: Change[];
   /** What `standOut` and `smaller` add up to. */
   total: number;
   settled: number;
@@ -99,6 +103,12 @@ export function whatChanged(rows: readonly SpentRow[], { compared, shown }: { co
       history: [...shown.map(spentIn), now],
     };
   });
+  const savedIn = (of: Map<Month, SpentRow>, m: Month) => of.get(m)?.saved ?? 0;
+  const saved = [...byCategory].map(([categoryId, of]): Change => {
+    const now = savedIn(of, month);
+    const usual = median(compared.map((m) => savedIn(of, m)));
+    return { categoryId, now, usual, change: now - usual, purchases: 0, usualPurchases: 0, settled: 0, history: [...shown.map((m) => savedIn(of, m)), now] };
+  });
   const largestFirst = (a: Change, b: Change) => Math.abs(b.change) - Math.abs(a.change) || (a.categoryId < b.categoryId ? -1 : 1);
   const hasUsual = (c: Change) => c.usual !== 0 || compared.length === 1;
   const regular = all.filter((c) => hasUsual(c) && c.change !== 0).sort(largestFirst);
@@ -110,6 +120,7 @@ export function whatChanged(rows: readonly SpentRow[], { compared, shown }: { co
     standOut,
     smaller: regular.filter((c) => !standing.has(c)),
     irregular: all.filter((c) => !hasUsual(c) && c.now !== 0).sort(largestFirst),
+    saved: saved.filter((c) => c.change !== 0).sort(largestFirst),
     total: regular.reduce((t, c) => t + c.change, 0),
     settled: all.reduce((t, c) => t + c.settled, 0),
   };
@@ -129,4 +140,24 @@ export function purchasesText({ purchases, usualPurchases }: Pick<Change, "purch
   const now = purchases === 0 ? "No purchases" : `${purchases} ${purchases === 1 ? "purchase" : "purchases"}`;
   if (comparison === "last-year") return purchases === usualPurchases ? `${now}, the same as last year.` : `${now}, ${usualPurchases} last year.`;
   return purchases === usualPurchases ? `${now}, as usual.` : `${now}, usually ${usualPurchases}.`;
+}
+
+/**
+ * What a category's row doesn't say about its change: how many purchases there were, and money that came
+ * in, such as a refund, which makes spending negative. `money` writes an amount.
+ */
+export function changeText(c: Pick<Change, "now" | "usual" | "purchases" | "usualPurchases">, comparison: Comparison, money: (amount: number) => string): string {
+  const cameIn = (amount: number, purchases: number) => `${money(-amount)} ${purchases > 0 ? "more came in than was spent" : "came in"}.`;
+  const parts: string[] = [];
+  if (c.purchases > 0 || c.usualPurchases > 0) parts.push(purchasesText(c, comparison));
+  else if (c.now === 0) parts.push("Nothing spent.");
+  if (c.now < 0) parts.push(cameIn(c.now, c.purchases));
+  if (c.usual < 0) parts.push(`${comparison === "last-year" ? "Last year" : "Usually"}, ${cameIn(c.usual, c.usualPurchases)}`);
+  return parts.join(" ");
+}
+
+/** A row of savings: "Nothing saved, $5,000.00 withdrawn last year" or "$500.00 saved, usually $400.00 saved". */
+export function savedText({ now, usual }: Pick<Change, "now" | "usual">, comparison: Comparison, money: (amount: number) => string): string {
+  const moved = (amount: number) => (amount === 0 ? "nothing" : `${money(Math.abs(amount))} ${amount > 0 ? "saved" : "withdrawn"}`);
+  return `${now === 0 ? "Nothing saved" : moved(now)}, ${comparison === "last-year" ? `${moved(usual)} last year` : `usually ${moved(usual)}`}`;
 }

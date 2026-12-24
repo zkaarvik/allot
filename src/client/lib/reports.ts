@@ -175,7 +175,7 @@ export const incomeQuery = (planId: string, query: RangeQuery) =>
 export const netWorthQuery = (planId: string, query: RangeQuery) =>
   queryOptions({ queryKey: keys(planId, "net-worth", query), queryFn: () => call(reportApi["net-worth"].$get({ param: { planId }, query })), placeholderData: keepPreviousData });
 
-export const linesQuery = (planId: string, query: RangeQuery & { categoryId?: string; payeeId?: string }) =>
+export const linesQuery = (planId: string, query: RangeQuery & { categoryId?: string; payeeId?: string; only?: "spending" | "savings" }) =>
   queryOptions({ queryKey: keys(planId, "lines", query), queryFn: () => call(reportApi.lines.$get({ param: { planId }, query })) });
 
 /** A report's figures as a table: what Export CSV writes, and for a report by month, what's shown under its chart. */

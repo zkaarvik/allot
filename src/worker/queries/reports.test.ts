@@ -12,7 +12,7 @@ import { shareLines } from "../services/sharedItems";
 import { createPair } from "../services/sharing";
 import { createTransaction, createTransfer } from "../services/transactions";
 import type { WriteContext } from "../services/write";
-import { incomeRows, netWorthRows, sameDaysRows, spendingRows } from "./reports";
+import { incomeRows, netWorthRows, reportLines, sameDaysRows, spendingRows } from "./reports";
 
 const db = drizzle(env.DB, { schema: s });
 const NOW = Date.UTC(2026, 11, 15, 21);
@@ -86,7 +86,7 @@ describe("reports", () => {
   it("same days: each month only as far in as the last day, with how many purchases", async () => {
     const rows = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-12-04" });
     // October 5, November 20 and November 22 are past the 4th.
-    expect(rows).toEqual([{ month: "2026-11", categoryId: groceries, amount: 6_000, purchases: 1, settled: 0 }]);
+    expect(rows).toEqual([{ month: "2026-11", categoryId: groceries, amount: 6_000, purchases: 1, settled: 0, saved: 0 }]);
     // To a month's last day, whole months: October 31 counts with November 30.
     const whole = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-11-30" });
     expect(sum(whole)).toBe(19_000);
@@ -140,5 +140,22 @@ describe("reports", () => {
         expect(byKey(await netWorthRows(db, ctx.planId, { from, to, accountIds })), `${from} to ${to}`).toEqual(expected);
       }
     }
+  });
+
+  // Last, as its transfers change the balances the ones above check.
+  it("same days: money moved to and from savings is apart from spending, and paying a debt isn't", async () => {
+    const days = { from: "2026-08-01", to: "2026-08-31" };
+    const mortgage = (await createAccount(ctx, { name: "Mortgage", kind: "mortgage", startingBalance: cents(0), date: "2026-08-01", onBudget: false })).value.id;
+    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: house, amount: cents(7_000), date: "2026-08-03", categoryId: dining });
+    await createTransfer(ctx, { fromAccountId: house, toAccountId: chequing, amount: cents(9_000), date: "2026-08-04", categoryId: dining });
+    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: mortgage, amount: cents(2_500), date: "2026-08-05", categoryId: dining });
+    expect(await sameDaysRows(db, ctx.planId, days)).toEqual([{ month: "2026-08", categoryId: dining, amount: 2_500, purchases: 1, settled: 0, saved: -2_000 }]);
+    // The other reports count all of it, as the plan does.
+    expect(sum(await spendingRows(db, ctx.planId, days))).toBe(500);
+    // A row's transactions are the ones in its amount.
+    const listed = async (only?: "spending" | "savings") => (await reportLines(db, ctx.planId, { ...days, categoryId: dining, only })).lines.map((l) => [l.transferAccount, l.amount]);
+    expect(await listed("savings")).toEqual([["House", 9_000], ["House", -7_000]]);
+    expect(await listed("spending")).toEqual([["Mortgage", -2_500]]);
+    expect(await listed()).toHaveLength(3);
   });
 });

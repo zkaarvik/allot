@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparedMonths, mainCauses, median, purchasesText, type SpentRow, whatChanged } from "./whatChanged";
+import { changeText, comparedMonths, mainCauses, median, purchasesText, savedText, type SpentRow, whatChanged } from "./whatChanged";
 
 const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
 const MONTH = "2026-12";
@@ -7,7 +7,7 @@ const six = { compared: months, shown: months };
 
 /** A category's months, the last being the one shown. Zeros have no row, as in the database. */
 const spent = (categoryId: string, amounts: number[], purchases = 1): SpentRow[] =>
-  [...months, MONTH].flatMap((month, i) => (amounts[i] ? [{ month, categoryId, amount: amounts[i], purchases, settled: 0 }] : []));
+  [...months, MONTH].flatMap((month, i) => (amounts[i] ? [{ month, categoryId, amount: amounts[i], purchases, settled: 0, saved: 0 }] : []));
 
 describe("median", () => {
   it("is the middle one, or halfway between the middle two", () => {
@@ -45,7 +45,7 @@ describe("whatChanged", () => {
   });
 
   it("adds up what settling up did", () => {
-    const rows: SpentRow[] = [...spent("rent", [100, 100, 100, 100, 100, 100, 0]), { month: MONTH, categoryId: "rent", amount: -50, purchases: 0, settled: -50 }];
+    const rows: SpentRow[] = [...spent("rent", [100, 100, 100, 100, 100, 100, 0]), { month: MONTH, categoryId: "rent", amount: -50, purchases: 0, settled: -50, saved: 0 }];
     expect(whatChanged(rows, six, MONTH)).toMatchObject({ settled: -50, standOut: [{ change: -150, settled: -50 }] });
   });
 });
@@ -53,10 +53,10 @@ describe("whatChanged", () => {
 describe("against the same month last year", () => {
   it("counts everything, also what wasn't spent on then, and keeps the year's history", () => {
     const rows: SpentRow[] = [
-      { month: "2025-12", categoryId: "gifts", amount: 300, purchases: 3, settled: 0 },
-      { month: "2026-11", categoryId: "gifts", amount: 50, purchases: 1, settled: 0 },
-      { month: MONTH, categoryId: "gifts", amount: 200, purchases: 2, settled: 0 },
-      { month: MONTH, categoryId: "insurance", amount: 900, purchases: 1, settled: 0 },
+      { month: "2025-12", categoryId: "gifts", amount: 300, purchases: 3, settled: 0, saved: 0 },
+      { month: "2026-11", categoryId: "gifts", amount: 50, purchases: 1, settled: 0, saved: 0 },
+      { month: MONTH, categoryId: "gifts", amount: 200, purchases: 2, settled: 0, saved: 0 },
+      { month: MONTH, categoryId: "insurance", amount: 900, purchases: 1, settled: 0, saved: 0 },
     ];
     const { standOut, irregular, total } = whatChanged(rows, comparedMonths("last-year", MONTH, "2020-01-01"), MONTH);
     expect(standOut).toMatchObject([
@@ -99,4 +99,29 @@ it("says how the purchases compare", () => {
   expect(purchasesText({ purchases: 0, usualPurchases: 1 }, "12-months")).toBe("No purchases, usually 1.");
   expect(purchasesText({ purchases: 7, usualPurchases: 4 }, "last-year")).toBe("7 purchases, 4 last year.");
   expect(purchasesText({ purchases: 4, usualPurchases: 4 }, "last-year")).toBe("4 purchases, the same as last year.");
+});
+
+describe("savings", () => {
+  const rows: SpentRow[] = [
+    { month: "2025-12", categoryId: "fund", amount: 0, purchases: 0, settled: 0, saved: -5_000 },
+    { month: MONTH, categoryId: "dining", amount: 10, purchases: 1, settled: 0, saved: 0 },
+  ];
+  const dollars = (n: number) => `$${n}`;
+  it("are apart from spending, and not in its total", () => {
+    const { standOut, total, saved } = whatChanged(rows, comparedMonths("last-year", MONTH, "2020-01-01"), MONTH);
+    expect(standOut.map((c) => c.categoryId)).toEqual(["dining"]);
+    expect(total).toBe(10);
+    expect(saved).toMatchObject([{ categoryId: "fund", now: 0, usual: -5_000, change: 5_000 }]);
+    expect(saved[0]!.history[0]).toBe(-5_000);
+  });
+  it("say which way the money went", () => {
+    expect(savedText({ now: 0, usual: -5_000 }, "last-year", dollars)).toBe("Nothing saved, $5000 withdrawn last year");
+    expect(savedText({ now: 500, usual: 400 }, "6-months", dollars)).toBe("$500 saved, usually $400 saved");
+    expect(savedText({ now: -50, usual: 0 }, "12-months", dollars)).toBe("$50 withdrawn, usually nothing");
+  });
+  it("say when money came in to a category", () => {
+    expect(changeText({ now: 0, usual: -90, purchases: 0, usualPurchases: 0 }, "last-year", dollars)).toBe("Nothing spent. Last year, $90 came in.");
+    expect(changeText({ now: -20, usual: 30, purchases: 1, usualPurchases: 2 }, "6-months", dollars)).toBe("1 purchase, usually 2. $20 more came in than was spent.");
+    expect(changeText({ now: 40, usual: 30, purchases: 2, usualPurchases: 2 }, "6-months", dollars)).toBe("2 purchases, as usual.");
+  });
 });

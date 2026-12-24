@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { dayLabel } from "../../domain/dates";
+import { addDays, dayLabel } from "../../domain/dates";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
 import { useWide } from "../accounts/rows";
@@ -40,7 +40,7 @@ import {
 } from "../lib/reports";
 import { usePlanPair } from "../lib/sharing";
 import { useToday } from "../lib/thisMonth";
-import { type Change, comparedMonths, type Comparison, COMPARISON_LABELS, FEWEST_MONTHS, mainCauses, purchasesText, whatChanged } from "../lib/whatChanged";
+import { type Change, changeText, comparedMonths, type Comparison, COMPARISON_LABELS, FEWEST_MONTHS, mainCauses, savedText, whatChanged } from "../lib/whatChanged";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
@@ -393,11 +393,12 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   // Another month's figures, shown while this one's load, would all read as nothing spent.
   const rows = spent.isPlaceholderData ? [] : (spent.data?.rows ?? []);
   const changes = whatChanged(rows.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)), { compared, shown }, month);
-  const { standOut, smaller, irregular, total, settled } = changes;
+  const { standOut, smaller, irregular, saved, total, settled } = changes;
+  const [openSaved, setOpenSaved] = useState<string | null>(null);
   const listed = all ? [...standOut, ...smaller] : standOut;
   const table: ReportTable = {
-    columns: ["Category", "Group", "Spent", lastYear ? monthLabel(addMonths(month, -12)) : "Usual", "Change"],
-    rows: [...standOut, ...smaller, ...irregular].map((c) => [nameOf(c.categoryId), names.group.get(names.category.get(c.categoryId)?.groupId ?? "") ?? "", c.now, c.usual, c.change]),
+    columns: ["Category", "Group", "Kind", "Amount", lastYear ? monthLabel(addMonths(month, -12)) : "Usual", "Change"],
+    rows: [...[...standOut, ...smaller, ...irregular].map((c) => ({ ...c, kind: "Spending" })), ...saved.map((c) => ({ ...c, kind: "Savings" }))].map((c) => [nameOf(c.categoryId), names.group.get(names.category.get(c.categoryId)?.groupId ?? "") ?? "", c.kind, c.now, c.usual, c.change]),
   };
   useReportTable(ctx, table);
 
@@ -409,22 +410,41 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const money = (amount: number) => formatMoney(cents(amount), currency);
   const press = (id: string) => setOpen(open === id ? null : id);
   const settledText = (amount: number) => `Settling up ${amount < 0 ? "took" : "added"} ${money(Math.abs(amount))} ${amount < 0 ? "off" : "to"}`;
-  const details = (c: Change) => (
+  const whole = endsMonth(to);
+  const yearAgo = addMonths(month, -12);
+  /** The months whose transactions an open row lists: last year's too, when that's what it's compared with. */
+  const listedMonths = [
+    { month, dates: { from, to } },
+    ...(lastYear ? [{ month: yearAgo, dates: { from: `${yearAgo}-01`, to: whole ? addDays(`${addMonths(yearAgo, 1)}-01`, -1) : `${yearAgo}-${to.slice(8)}` } }] : []),
+  ];
+  const hasLines = (m: Month, categoryId: string, savings: boolean) =>
+    rows.some((r) => r.month === m && r.categoryId === categoryId && (savings ? r.saved !== 0 : r.amount !== 0 || r.purchases > 0 || r.settled !== 0));
+  const details = (c: Change, savings = false) => (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         <div className={cx("w-full", comparison === "6-months" ? "sm:w-[24rem]" : "sm:w-[40rem]")}>
-          <MonthHistory change={c} months={[...shown, month]} currency={currency} label={`${nameOf(c.categoryId)} by month`} lineName={lastYear ? "Last year" : "Usually"} />
+          <MonthHistory change={c} months={[...shown, month]} currency={currency} label={`${nameOf(c.categoryId)} by month`} lineName={lastYear ? "Last year" : "Usually"} neutral={savings} />
         </div>
         <div>
-          <p>{purchasesText(c, comparison)}</p>
+          {!savings && <p>{changeText(c, comparison, money)}</p>}
           {c.settled !== 0 && <p className="text-slate">{settledText(c.settled)} this.</p>}
         </div>
       </div>
-      {c.now !== 0 && <Lines ctx={ctx} filter={{ categoryId: c.categoryId }} title={`Spending in ${nameOf(c.categoryId)}`} />}
+      {listedMonths
+        .filter((l) => hasLines(l.month, c.categoryId, savings))
+        .map((l) => (
+          <Lines
+            key={l.month}
+            ctx={ctx}
+            filter={{ categoryId: c.categoryId, only: savings ? "savings" : "spending" }}
+            dates={l.dates}
+            heading={lastYear ? periodLabel(l.dates, today) : undefined}
+            title={`${savings ? "Savings" : "Spending"} in ${nameOf(c.categoryId)}${lastYear ? `, ${monthLabel(l.month)}` : ""}`}
+          />
+        ))}
     </div>
   );
   const causes = mainCauses(changes).map((c) => nameOf(c.categoryId));
-  const whole = endsMonth(to);
   const against = lastYear ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12)) : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
   const than = lastYear ? "last year" : "usual";
   return (
@@ -438,7 +458,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
       {listed.length > 0 ? (
         <ChangeList changes={listed} nameOf={nameOf} currency={currency} lastYear={lastYear} label="Changes by category" open={open} onPress={press} details={details} />
       ) : (
-        irregular.length === 0 && smaller.length === 0 && <Empty>{rows.length === 0 ? "No spending in these months." : lastYear ? "Every category is the same as last year." : "Every category is at its usual."}</Empty>
+        irregular.length === 0 && smaller.length === 0 && saved.length === 0 && <Empty>{rows.length === 0 ? "No spending in these months." : lastYear ? "Every category is the same as last year." : "Every category is at its usual."}</Empty>
       )}
       {smaller.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2.5">
@@ -461,6 +481,24 @@ function ChangesReport({ ctx }: { ctx: Context }) {
             open={open}
             onPress={press}
             details={(row) => details(irregular.find((c) => c.categoryId === row.id)!)}
+          />
+        </section>
+      )}
+      {saved.length > 0 && (
+        <section aria-label="Saved and withdrawn" className="mt-6">
+          <h2 className="text-subtitle font-bold">Saved and withdrawn</h2>
+          <p className="mb-2 text-small text-slate">Moving money to and from tracking accounts isn&rsquo;t spending, so it isn&rsquo;t counted above. Payments on a debt are.</p>
+          <ChangeList
+            changes={saved}
+            nameOf={nameOf}
+            currency={currency}
+            lastYear={lastYear}
+            label="Savings by category"
+            open={openSaved}
+            onPress={(id) => setOpenSaved(openSaved === id ? null : id)}
+            details={(c) => details(c, true)}
+            text={(c) => savedText(c, comparison, money)}
+            neutral
           />
         </section>
       )}
@@ -753,12 +791,27 @@ function IncomeReport({ ctx }: { ctx: Context }) {
 const LISTED = 10;
 
 /** The transactions behind a row, newest first, each linking to its account. */
-function Lines({ ctx, filter, title }: { ctx: Context; filter: { categoryId?: string; payeeId?: string }; title: string }) {
+function Lines({
+  ctx,
+  filter,
+  title,
+  dates,
+  heading,
+}: {
+  ctx: Context;
+  filter: { categoryId?: string; payeeId?: string; only?: "spending" | "savings" };
+  title: string;
+  /** Other dates than the report's. */
+  dates?: { from: string; to: string };
+  /** Shown over the list, where there's more than one. */
+  heading?: string | undefined;
+}) {
   const today = useToday();
   const [all, setAll] = useState(false);
-  const lines = useQuery(linesQuery(ctx.planId, { ...ctx.query, ...filter }));
+  const lines = useQuery(linesQuery(ctx.planId, { ...ctx.query, ...dates, ...filter }));
   return (
     <section aria-label={title}>
+      {heading && <h3 className="font-semibold">{heading}</h3>}
       {lines.isPending ? (
         <p className="text-slate">Loading…</p>
       ) : lines.isError ? (
@@ -779,7 +832,7 @@ function Lines({ ctx, filter, title }: { ctx: Context; filter: { categoryId?: st
               {lines.data.lines.slice(0, all ? undefined : LISTED).map((l) => (
                 <tr key={l.lineId} className="border-t border-rule">
                   <td className="tabular py-1 pr-3 whitespace-nowrap text-slate">{dayLabel(l.date, today)}</td>
-                  <td className="py-1 pr-3">{l.payee ?? ""}</td>
+                  <td className="py-1 pr-3">{l.payee ?? (l.transferAccount ? `Transfer: ${l.transferAccount}` : "")}</td>
                   <td className="hidden py-1 pr-3 sm:table-cell">
                     <Link to="/plans/$planId/accounts/$accountId" params={{ planId: ctx.planId, accountId: l.accountId }} className="underline-offset-2 hover:underline">
                       {l.account}

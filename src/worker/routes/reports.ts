@@ -40,9 +40,9 @@ export const reportRoutes = new Hono<AppEnv>()
     const q = c.req.valid("query");
     return c.json({ rows: await netWorthRows(c.var.db, c.var.plan.id, { from: q.from, to: q.to, accountIds: q.accounts }) });
   })
-  .get("/lines", valid("query", range.and(z.object({ categoryId: id.optional(), payeeId: z.string().optional() }))), async (c) => {
+  .get("/lines", valid("query", range.and(z.object({ categoryId: id.optional(), payeeId: z.string().optional(), only: z.enum(["spending", "savings"]).optional() }))), async (c) => {
     const q = c.req.valid("query");
     // payeeId "none": income with no payee.
     const payeeId = q.payeeId === undefined ? undefined : q.payeeId === "none" ? null : q.payeeId;
-    return c.json(await reportLines(c.var.db, c.var.plan.id, { from: q.from, to: q.to, accountIds: q.accounts, categoryId: q.categoryId, payeeId }));
+    return c.json(await reportLines(c.var.db, c.var.plan.id, { from: q.from, to: q.to, accountIds: q.accounts, categoryId: q.categoryId, payeeId, only: q.only }));
   });
