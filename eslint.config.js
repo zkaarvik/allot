@@ -7,7 +7,10 @@ export default tseslint.config(
   // Worktrees are checkouts of their own, linted from inside them.
   { ignores: [".claude/worktrees/", ".cloudflare/", ".tsbuild/", "dist/", "node_modules/", "src/client/routeTree.gen.ts"] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  // The rules that need types, such as the one for promises nobody waits for, see a change in another file only
+  // without the cache, as CI runs them.
+  ...tseslint.configs.recommendedTypeChecked,
+  { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },
   {
     files: ["src/client/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.browser },
@@ -18,13 +21,28 @@ export default tseslint.config(
     files: ["*.{js,mjs,ts}", "scripts/**/*.{js,mjs,ts}", "e2e/**/*.{mjs,ts}"],
     languageOptions: { globals: globals.node },
   },
-  // A promise nobody waits for hides its error: await it, catch it, or mark it with `void`. This needs types,
-  // so an unchanged file is only checked again without the cache, as CI does.
   {
-    files: ["**/*.{ts,tsx}"],
-    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
-    rules: { "@typescript-eslint/no-floating-promises": "error" },
+    rules: {
+      // The router's redirects and "not found" are thrown, though they aren't errors.
+      "@typescript-eslint/only-throw-error": ["error", { allow: [{ from: "package", package: "@tanstack/router-core", name: ["Redirect", "NotFoundError"] }] }],
+      // Doesn't know that an amount (`Cents`) is a number.
+      "@typescript-eslint/no-unsafe-unary-minus": "off",
+      // A function can be async only because its caller expects a promise.
+      "@typescript-eslint/require-await": "off",
+    },
   },
+  // Tests read the API's answers as `any`.
+  {
+    files: ["**/*.test.{ts,tsx}", "src/worker/test/**/*.ts", "e2e/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-unsafe-argument": "off",
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-call": "off",
+      "@typescript-eslint/no-unsafe-member-access": "off",
+      "@typescript-eslint/no-unsafe-return": "off",
+    },
+  },
+  { files: ["**/*.{js,mjs}"], ...tseslint.configs.disableTypeChecked },
   {
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
