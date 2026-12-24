@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Button as AriaButton, Input, Label, ListBox, ListBoxItem, Select, SelectValue, TextField } from "react-aria-components";
 import { parseAmount } from "../../domain/amountInput";
 import { amountText, cents, formatMoney } from "../../domain/money";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 
 import { AmountField, CategoryPicker, inputClass, labelClass } from "../accounts/fields";
@@ -25,8 +26,6 @@ function Problem({ message }: { message: string | null }) {
     </p>
   ) : null;
 }
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Changes a category's name, group and monthly target. */
 export function EditCategoryDialog({ planId, category, groups, onClose }: { planId: string; category: MonthCategory | null; groups: Group[]; onClose: () => void }) {
@@ -65,7 +64,7 @@ function EditCategoryForm({ planId, category, groups, onClose }: { planId: strin
       await writes.changeCategory.run({ categoryId: category.id, ...change });
       onClose();
     } catch (error) {
-      setProblem(errorText(error));
+      setProblem(errorMessage(error));
     }
   }
 
@@ -156,7 +155,7 @@ function RemoveCategoryForm({ planId, request, onClose }: { planId: string; requ
         setProblem(null);
         return;
       }
-      setProblem(errorText(error));
+      setProblem(errorMessage(error));
     }
   }
 

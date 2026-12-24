@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useWide } from "../accounts/rows";
+import { errorMessage } from "../lib/errorMessage";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { type Receipt, receiptText } from "./receipt";
@@ -36,7 +37,7 @@ export function ReceiptImage({ receipt }: { receipt: Receipt }) {
     const name = r.tabName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
     drawReceipt(canvas.current!, r).then(
       (blob) => current && setFile(new File([blob], `allot-${name || "receipt"}.png`, { type: "image/png" })),
-      (error: unknown) => current && setProblem(error instanceof Error ? error.message : String(error)),
+      (error: unknown) => current && setProblem(errorMessage(error)),
     );
     return () => {
       current = false;

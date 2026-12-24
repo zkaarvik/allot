@@ -18,6 +18,7 @@ import {
   syncNow,
   syncSummary,
 } from "../lib/connections";
+import { errorMessage } from "../lib/errorMessage";
 import { forgetLinkSession, openPlaidLink, rememberLinkSession } from "../lib/plaidLink";
 import { type AccountSummary, accountsQuery, planKeys } from "../lib/plan";
 import { useToday } from "../lib/thisMonth";
@@ -112,7 +113,7 @@ function PlaidStart({ planId, onLinked }: { planId: string; onLinked: (linked: L
       forgetLinkSession();
       onLinked(result);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     } finally {
       setStep("idle");
     }
@@ -148,7 +149,7 @@ function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Li
     try {
       onLinked(await completeFakeLink(planId, institutionId), bankToday);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     } finally {
       setLinking(null);
     }
@@ -234,7 +235,7 @@ export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: 
       if (result.background) refreshAfterBackgroundSync(queryClient, planId);
       onClose();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     } finally {
       setSaving(false);
       void queryClient.invalidateQueries({ queryKey: planKeys.all(planId) });

@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { likelyShared, plainCategoryName } from "../../domain/categoryMatch";
 import { labelClass } from "../accounts/fields";
 import { api, call } from "../lib/api";
+import { errorMessage } from "../lib/errorMessage";
 import { planKeys } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { sharingQuery } from "../lib/sharing";
@@ -91,7 +92,7 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
     try {
       showToast({ message: await work() });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     } finally {
       setBusy(false);
     }

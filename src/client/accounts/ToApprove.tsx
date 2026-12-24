@@ -8,6 +8,7 @@
  * the category when one is needed), C changes the category, S shares, T accepts the suggested transfer, M matches the one it may be.
  */
 import { useQuery } from "@tanstack/react-query";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { dayLabel } from "../../domain/dates";
@@ -122,7 +123,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const saveCategory = (t: ApprovalItem, categoryId: string) => {
     bulk.run({ transactionIds: [t.id], change: { kind: "categorise", categoryId } }).then(
       () => offerRule(t, categoryId),
-      (error: unknown) => showToast({ message: error instanceof Error ? error.message : String(error), tone: "error" }),
+      (error: unknown) => showToast({ message: errorMessage(error), tone: "error" }),
     );
   };
 
@@ -161,7 +162,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     setOffer(null);
     ruleWrites.create
       .run({ match: "contains", pattern: o.pattern, payee: o.payee === o.pattern ? null : o.payee, categoryId: o.categoryId })
-      .catch((error: unknown) => showToast({ message: error instanceof Error ? error.message : String(error), tone: "error" }));
+      .catch((error: unknown) => showToast({ message: errorMessage(error), tone: "error" }));
   };
 
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */

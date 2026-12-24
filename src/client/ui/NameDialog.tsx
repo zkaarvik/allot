@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { inputClass, labelClass } from "../accounts/fields";
+import { errorMessage } from "../lib/errorMessage";
 import { Button } from "./Button";
 import { AppDialog } from "./Dialog";
 
@@ -41,7 +42,7 @@ function NameForm({ initial, isNew = false, label, action, onSave, onClose }: Om
       await onSave(trimmed);
       onClose();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     } finally {
       setSaving(false);
     }

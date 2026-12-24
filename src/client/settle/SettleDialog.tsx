@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatMoney } from "../../domain/money";
 import type { SettlementResult } from "../../domain/settlement";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { previewQuery, type SettleView, type SettleWrites } from "../lib/settle";
 import { Button } from "../ui/Button";
@@ -9,8 +10,6 @@ import { CategoryTable } from "./CategoryTable";
 import { PlanLegs } from "./PlanLegs";
 import { SettleFixes } from "./SettleFixes";
 import { otherOf, owesText, type Plan, sideOf, totalsFor } from "./shares";
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** What settling a tab will do in each plan, anything to choose first, and the button that does it. */
 export function SettleDialog({ planId, tabId, v, me, writes, onSettled, onClose }: { planId: string; tabId: string; v: SettleView; me: Plan; writes: SettleWrites; onSettled: (settlementId: string) => void; onClose: () => void }) {
@@ -33,7 +32,7 @@ export function SettleDialog({ planId, tabId, v, me, writes, onSettled, onClose 
       const done = await writes.settle.run({ tabId, netA: p.result.netA });
       onSettled(done.value.settlementId);
     } catch (error) {
-      setProblem(message(error));
+      setProblem(errorMessage(error));
     }
   }
 

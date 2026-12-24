@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_TIME_ZONE } from "../../domain/months";
 import { ChooseFeeds, type Linked } from "../accounts/LinkBankDialog";
 import { completeLink, finishUpdateLink, refreshAfterBackgroundSync, syncFailed, syncSummary } from "../lib/connections";
+import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { planKeys } from "../lib/plan";
 import { forgetLinkSession, openPlaidLink, storedLinkSession } from "../lib/plaidLink";
@@ -70,7 +71,7 @@ function OAuthReturn() {
           backToAccounts();
         }
       } catch (error) {
-        setProblem(error instanceof Error ? error.message : String(error));
+        setProblem(errorMessage(error));
       }
     })();
     // Runs once, on arrival.

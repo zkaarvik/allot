@@ -4,10 +4,11 @@ import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
 import { timeLabel } from "../import/words";
 import { backupProblem, backupsQuery, sizeLabel, useBackUpNow } from "../lib/backups";
+import { errorMessage } from "../lib/errorMessage";
 import { usePlanSettings } from "../lib/planSettings";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
-import { errorMessage, Problem, Rows, Section, SettingRow } from "./forms";
+import { Problem, Rows, Section, SettingRow } from "./forms";
 
 export function BackupSettings() {
   const backups = useQuery(backupsQuery);

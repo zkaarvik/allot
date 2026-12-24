@@ -4,6 +4,7 @@ import { parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
 import { amountText, cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
+import { errorMessage } from "../lib/errorMessage";
 import type { AccountSummary } from "../lib/plan";
 import { useFormatMoney, usePlanSettings } from "../lib/planSettings";
 import { type ReconcileView, reconcileQuery, useReconcile } from "../lib/reconcile";
@@ -77,7 +78,7 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
       await reconcile.run({ balance, clearedBalance: view.clearedBalance, adjust });
       onClose();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     }
   }
 

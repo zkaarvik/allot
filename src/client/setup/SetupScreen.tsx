@@ -5,10 +5,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { ApiError, api, call } from "../lib/api";
+import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { meQuery, type SetupView, setupQuery } from "../lib/queries";
 import { countryChoices, currencyChoices, timeZoneChoices } from "../settings/choices";
-import { errorMessage, Field, Problem } from "../settings/forms";
+import { Field, Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Logo } from "../ui/Logo";

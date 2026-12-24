@@ -12,6 +12,7 @@ import {
 } from "react-aria-components";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import type { AccountSummary } from "../lib/plan";
 import type { CategoryGroup, RegisterTransaction } from "../lib/register";
@@ -99,7 +100,7 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
       await write();
       onClose();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     }
   }
 

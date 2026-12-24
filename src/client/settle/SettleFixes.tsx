@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call } from "../lib/api";
 import { useReadOnly } from "../lib/connection";
+import { errorMessage } from "../lib/errorMessage";
 import { accountsQuery, planKeys } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import type { SettlementPreview, SettleView } from "../lib/settle";
@@ -53,7 +54,7 @@ export function SettleFixes({ problems, v, me, onSaving }: { problems: readonly 
       await Promise.all([sharingQuery.queryKey, planKeys.all(me.id), planKeys.all(fix.planId)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     } catch (e) {
       setMade(before);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       onSaving(false);
     }

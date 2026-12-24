@@ -5,6 +5,7 @@ import { dayLabel } from "../../domain/dates";
 import { cents, formatMoney } from "../../domain/money";
 import { FULL_BPS, usualShareOf } from "../../domain/settlement";
 import { inputClass, labelClass } from "../accounts/fields";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import type { SettleItem, SettleView, SettleWrites } from "../lib/settle";
 import { useToday } from "../lib/thisMonth";
@@ -12,8 +13,6 @@ import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Money } from "../ui/Money";
 import { otherOf, partOf, type Plan, planOf, shareBps } from "./shares";
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type SplitChoice = "half" | "usual" | "other_all" | "custom";
 
@@ -105,7 +104,7 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
       if (addTo) await writes.move.run({ itemIds: [item.id], tabId: addTo });
       onClose();
     } catch (error) {
-      setProblem(message(error));
+      setProblem(errorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -118,7 +117,7 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
       await writes.move.run({ itemIds: [item.id], tabId });
       onClose();
     } catch (error) {
-      setProblem(message(error));
+      setProblem(errorMessage(error));
     } finally {
       setSaving(false);
     }

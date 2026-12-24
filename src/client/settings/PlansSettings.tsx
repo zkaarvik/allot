@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { currencyName } from "../../domain/currency";
 import { api, call } from "../lib/api";
+import { errorMessage } from "../lib/errorMessage";
 import { meQuery } from "../lib/queries";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
@@ -12,7 +13,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { rowRule } from "../ui/Panel";
 import { currencyChoices } from "./choices";
-import { errorMessage, Field, Part, Problem, Rows } from "./forms";
+import { Field, Part, Problem, Rows } from "./forms";
 
 export function PlansSettings({ planId }: { planId: string }) {
   const plans = useQuery(meQuery).data?.plans ?? [];

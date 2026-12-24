@@ -4,6 +4,7 @@
  * a bank page, so what's already in the account is left out and the rest waits to be approved.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, DropZone, FileTrigger, Label, ListBox, ListBoxItem, Select, SelectValue, Text } from "react-aria-components";
@@ -268,7 +269,7 @@ function Preview({ file, planId, account, mapping, onLeftOut, onClose }: { file:
         setTotals(sum);
         setActivityIds(ids);
       } catch (error) {
-        setProgress({ status: "failed", done: part, message: error instanceof Error ? error.message : String(error) });
+        setProgress({ status: "failed", done: part, message: errorMessage(error) });
         void queryClient.invalidateQueries({ queryKey: planKeys.all(planId) });
         return;
       }

@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { plansWithSavedUpload } from "../import/savedUpload";
 import { removeDeviceData } from "../lib/deviceData";
+import { errorMessage } from "../lib/errorMessage";
 import { Button } from "../ui/Button";
 import { AppDialog } from "../ui/Dialog";
 import { Panel } from "../ui/Panel";
-import { errorMessage, Problem, Section } from "./forms";
+import { Problem, Section } from "./forms";
 
 export function DeviceSettings() {
   /** Open, and whether this browser holds an import that needs its data to carry on. */

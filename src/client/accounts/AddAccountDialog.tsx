@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { parseAmount } from "../../domain/amountInput";
 import { amountText, cents } from "../../domain/money";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 
 import type { AccountKind } from "../../db/schema";
@@ -53,7 +54,7 @@ function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: ()
       onClose();
       onAdded?.(result.value.id);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     }
   }
 

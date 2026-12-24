@@ -16,12 +16,13 @@ import { daysToWrite, finishBody, uploadRequests } from "../../domain/ynab/batch
 import { kindIsUnsure, mapYnabPlan, type MappedPlan, suggestedKind } from "../../domain/ynab/map";
 import type { YnabPlan } from "../../domain/ynab/schema";
 import { call } from "../lib/api";
+import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { planApi, planKeys } from "../lib/plan";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
-import { errorMessage, Problem, SettingsHeader } from "../settings/forms";
+import { Problem, SettingsHeader } from "../settings/forms";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { cx } from "../ui/cx";

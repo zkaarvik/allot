@@ -1,5 +1,6 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { Input, TextField } from "react-aria-components";
 import { fieldsStyle } from "../lib/columnWidths";
@@ -212,7 +213,7 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
       if (approve && onApprove) onApprove(built.kind === "transfer" || next.split ? null : next.categoryId, true);
       onDone();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(errorMessage(error));
     }
   }
 

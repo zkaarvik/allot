@@ -7,6 +7,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { inputClass, labelClass } from "../accounts/fields";
+import { errorMessage } from "../lib/errorMessage";
 import { Button } from "../ui/Button";
 import { type Choice, ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
@@ -14,8 +15,6 @@ import { AppDialog } from "../ui/Dialog";
 import { Panel, rowRule } from "../ui/Panel";
 import { headingClass, StickyHeader } from "../ui/StickyHeader";
 import { SECTION_TITLES, type SectionId } from "./sections";
-
-export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function Problem({ message }: { message: string | null }) {
   return message ? (

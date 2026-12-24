@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { cents } from "../../domain/money";
 import { useReadOnly } from "../lib/connection";
+import { errorMessage } from "../lib/errorMessage";
 import { useFormatMoney } from "../lib/planSettings";
 import { type BulkBody, useBulkEdit } from "../lib/reconcile";
 import type { CategoryGroup, RegisterTransaction } from "../lib/register";
@@ -38,7 +39,7 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
       await bulk.run({ transactionIds: selected.map((t) => t.id), change });
       onClear();
     } catch (error) {
-      showToast({ message: error instanceof Error ? error.message : String(error), tone: "error" });
+      showToast({ message: errorMessage(error), tone: "error" });
     }
   }
 

@@ -1,7 +1,8 @@
 /** Whether YNAB imports pause before Cloudflare's free daily limit, for every plan (technical design §10.4). */
 import { useQuery } from "@tanstack/react-query";
+import { errorMessage } from "../lib/errorMessage";
 import { meQuery } from "../lib/queries";
-import { errorMessage, Problem } from "../settings/forms";
+import { Problem } from "../settings/forms";
 import { Checkbox } from "../ui/Checkbox";
 import { Panel } from "../ui/Panel";
 import { IMPORT_LIMIT_ABOUT, IMPORT_LIMIT_LABEL, useImportLimit } from "./importLimit";

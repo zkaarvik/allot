@@ -2,9 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { currencyName } from "../../domain/currency";
 import { call } from "../lib/api";
+import { errorMessage } from "../lib/errorMessage";
 import { planApi, planKeys } from "../lib/plan";
 import { meQuery } from "../lib/queries";
-import { errorMessage, Problem } from "../settings/forms";
+import { Problem } from "../settings/forms";
 import { Button } from "../ui/Button";
 
 export function CurrencyFix({ planId, planName, currency }: { planId: string; planName: string; currency: string }) {
