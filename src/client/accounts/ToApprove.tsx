@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { cleanName } from "../../domain/payeeRules";
@@ -85,9 +85,12 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const keysId = useId();
 
   // A nudged row in this list scrolls back into view.
+  const showEditing = useEffectEvent(() => {
+    if (editing) document.getElementById(`approve-${editing.id}`)?.scrollIntoView({ block: "nearest" });
+  });
   useEffect(() => {
-    if (nudge > 0 && editing) document.getElementById(`approve-${editing.id}`)?.scrollIntoView({ block: "nearest" });
-  }, [nudge]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (nudge > 0) showEditing();
+  }, [nudge]);
 
   const items = view.data?.transactions ?? [];
   const vanished = view.data?.vanished ?? [];

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { DEFAULT_TIME_ZONE } from "../../domain/months";
 import { ChooseFeeds, type Linked } from "../accounts/LinkBankDialog";
 import { completeLink, finishUpdateLink, refreshAfterBackgroundSync, syncFailed, syncSummary } from "../lib/connections";
@@ -49,7 +49,7 @@ function OAuthReturn() {
   const backToAccounts = () =>
     session ? void navigate({ to: "/plans/$planId/accounts", params: { planId: session.planId } }) : void navigate({ to: "/" });
 
-  useEffect(() => {
+  const finish = useEffectEvent(() => {
     if (!session || started.current) return;
     started.current = true;
     void (async () => {
@@ -74,9 +74,9 @@ function OAuthReturn() {
         setProblem(errorMessage(error));
       }
     })();
-    // Runs once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  // Runs once, on arrival.
+  useEffect(() => finish(), []);
 
   if (linked && session) {
     return (

@@ -2,7 +2,7 @@ import { useInfiniteQuery, usePrefetchQuery, useQuery } from "@tanstack/react-qu
 import { Link } from "@tanstack/react-router";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
@@ -394,9 +394,12 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
   });
 
   // A nudged row scrolls back into view.
+  const showEditing = useEffectEvent(() => {
+    if (editingIndex >= 0) virtualizer.scrollToIndex(editingIndex, { align: "auto" });
+  });
   useEffect(() => {
-    if (nudge > 0 && editingIndex >= 0) virtualizer.scrollToIndex(editingIndex, { align: "auto" });
-  }, [nudge]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (nudge > 0) showEditing();
+  }, [nudge]);
 
   const rowElement = (id: string | undefined) => (id === undefined ? null : document.getElementById(`register-${id}`));
 

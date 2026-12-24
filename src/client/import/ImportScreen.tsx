@@ -6,7 +6,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ProgressBar } from "react-aria-components";
 import { ulid } from "ulid";
 import type { AccountKind } from "../../db/schema";
@@ -95,9 +95,9 @@ export function ImportScreen({ planId }: { planId: string }) {
   // Carries on with an unfinished import as soon as the page opens, when this browser has its data.
   const unfinished = status.data?.upload ?? null;
   const unfinishedId = status.data === undefined ? undefined : (unfinished?.uploadId ?? null);
-  const idle = state.status === "idle";
+  const isIdle = useEffectEvent(() => state.status === "idle");
   useEffect(() => {
-    if (!isCurrent || unfinishedId === undefined || !idle) return;
+    if (!isCurrent || unfinishedId === undefined || !isIdle()) return;
     let left = false;
     void savedUpload(planId).then((saved) => {
       if (left) return;
@@ -110,7 +110,6 @@ export function ImportScreen({ planId }: { planId: string }) {
       left = true;
     };
     // Only when the page opens or the unfinished import changes: ending one mustn't start it again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planId, isCurrent, unfinishedId, carryOn]);
 
   const stopAndClear = () => {
