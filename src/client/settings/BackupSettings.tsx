@@ -8,6 +8,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { usePlanSettings } from "../lib/planSettings";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
+import { Code } from "../ui/Code";
 import { Problem } from "../ui/Problem";
 import { Rows, Section, SettingRow } from "./forms";
 
@@ -23,8 +24,8 @@ export function BackupSettings() {
     return (
       <Section id="backups">
         <p>
-          Backups aren't set up. To turn them on, run <code className="break-words">npm run deploy -- --backups</code>.
-          Cloudflare can still restore Allot's database to any minute in the last 7 days.
+          Backups aren't set up. To turn them on, run <Code>npm run deploy -- --backups</Code>. Cloudflare can still
+          restore Allot's database to any minute in the last 7 days.
         </p>
       </Section>
     );

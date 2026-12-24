@@ -6,6 +6,9 @@ import { Checkbox } from "../ui/Checkbox";
 import { inputClass, labelClass } from "../ui/fieldStyles";
 import type { YnabToken } from "./useYnabToken";
 
+/** Where YNAB makes access tokens. */
+export const YNAB_TOKENS = "https://app.ynab.com/settings/developer";
+
 interface Props {
   ynab: YnabToken;
   busy: boolean;
@@ -41,12 +44,7 @@ export function TokenForm({ ynab, busy, action, saves = false, onSubmit }: Props
     <form onSubmit={submit} className="flex flex-col gap-3">
       <p>
         In YNAB, open{" "}
-        <a
-          href="https://app.ynab.com/settings/developer"
-          target="_blank"
-          rel="noreferrer"
-          className="font-semibold underline"
-        >
+        <a href={YNAB_TOKENS} target="_blank" rel="noreferrer" className="font-semibold underline">
           Account settings, then Developer settings
         </a>
         . Choose New token, then copy the token here.

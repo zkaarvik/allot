@@ -35,8 +35,8 @@ On Cloudflare's Workers Paid plan (not the Pro website plan), or when running Al
 To keep a copy of a YNAB plan, or to import from a file, run these in a terminal in Allot's folder:
 
 ```bash
-YNAB_TOKEN=<token> npm run ynab:export
-YNAB_TOKEN=<token> npm run ynab:export -- "<plan name or ID>"
+YNAB_TOKEN=your-token npm run ynab:export
+YNAB_TOKEN=your-token npm run ynab:export -- "Plan name"
 ```
 
-The first lists your plans; the second saves one in `private/`. Choose it under "Use a saved file instead".
+Put your YNAB access token in place of `your-token`. The first lists your plans; the second saves the one you name in `private/`. Choose it under "Use a saved file instead".

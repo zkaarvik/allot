@@ -10,25 +10,55 @@ import { errorMessage } from "../lib/errorMessage";
 import { usePlanSettings } from "../lib/planSettings";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
+import { Code, CodeBlock } from "../ui/Code";
 import { cx } from "../ui/cx";
 import { Panel, rowRule } from "../ui/Panel";
 import { Problem } from "../ui/Problem";
 import { ReadProblem, StepTitle } from "./parts";
 import { readStages } from "./stages";
-import { TokenForm } from "./TokenForm";
+import { TokenForm, YNAB_TOKENS } from "./TokenForm";
 import type { Source, SourceState } from "./useSource";
 import type { YnabToken } from "./useYnabToken";
 import { WorkProgress } from "./WorkProgress";
 import type { YnabPlanSummary } from "./ynabApi";
 
-/** Which file it takes, and how to get one: it isn't the one YNAB's own export makes. */
-export function SavedFileHelp({ className }: { className?: string }) {
+/** Which file it takes, and how to make one: it isn't the one YNAB's own export makes. */
+export function SavedFileHelp() {
   return (
-    <p className={cx("text-slate", className)}>
-      This is the <code>.json</code> file Allot's export script saves in its <code>private</code> folder: run{" "}
-      <code>npm run ynab:export</code> where Allot is installed. The export in YNAB's own menu makes a different kind of
-      file, which Allot can't read.
-    </p>
+    <div className="flex w-full flex-col gap-3">
+      <p>
+        Choose a YNAB plan you saved with Allot's export command. Its name starts with <Code>ynab-</Code> and ends with{" "}
+        <Code>.json</Code>. Files from YNAB's own export don't work here.
+      </p>
+      <details>
+        <summary className="cursor-default font-semibold">How to make the file</summary>
+        <ol className="mt-3 flex list-decimal flex-col gap-3 pl-5">
+          <li>
+            In YNAB, open{" "}
+            <a href={YNAB_TOKENS} target="_blank" rel="noreferrer" className="font-semibold underline">
+              Account settings, then Developer settings
+            </a>
+            . Choose New token, then copy the token.
+          </li>
+          <li>
+            On the computer where you installed Allot, open a terminal in Allot's folder. List your YNAB plans, with
+            your token in place of <Code>your-token</Code>:
+            <div className="mt-2">
+              <CodeBlock>YNAB_TOKEN=your-token npm run ynab:export</CodeBlock>
+            </div>
+          </li>
+          <li>
+            Save one of them, with its name in place of <Code>Plan name</Code>:
+            <div className="mt-2">
+              <CodeBlock>YNAB_TOKEN=your-token npm run ynab:export -- "Plan name"</CodeBlock>
+            </div>
+          </li>
+          <li>
+            The file is now in the <Code>private</Code> folder, inside Allot's folder. Choose it here.
+          </li>
+        </ol>
+      </details>
+    </div>
   );
 }
 
@@ -55,8 +85,8 @@ function Connect({
     return (
       <Panel aria-labelledby="file-step" className="flex flex-col items-start gap-4 py-4">
         <StepTitle id="file-step">Choose a saved file</StepTitle>
-        <SavedFileHelp />
         <FileDrop onFile={(file) => void source.read(file)} />
+        <SavedFileHelp />
         <Button variant="quiet" className="-ml-4 sm:-ml-3" onPress={() => setUsingFile(false)}>
           Connect to YNAB instead
         </Button>
