@@ -47,21 +47,37 @@ export function FilterBar({ accountId, accounts, groups, today, sharing, filters
     <search aria-label="Transactions" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <SearchBox value={filters.q ?? ""} onSearch={(q) => onChange({ q: q || undefined })} />
-        <Button className="sm:text-small" aria-expanded={open} aria-controls={open ? panelId : undefined} onPress={() => setOpen(!open)}>
+        <Button
+          className="sm:text-small"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onPress={() => setOpen(!open)}
+        >
           {count > 0 ? `Filters (${count})` : "Filters"}
         </Button>
         {sharing && <SharedChoices value={filters.shared} onChange={(shared) => onChange({ shared })} />}
         {action && <div className="ml-auto flex-none">{action}</div>}
       </div>
       {open && (
-        <div id={panelId} role="group" aria-label="Filters" className="grid grid-cols-2 items-start gap-3 sm:flex sm:flex-wrap">
+        <div
+          id={panelId}
+          role="group"
+          aria-label="Filters"
+          className="grid grid-cols-2 items-start gap-3 sm:flex sm:flex-wrap"
+        >
           <MultiPicker
             label="Categories"
             all="All categories"
             className="sm:w-[190px]"
             options={[
               { id: NEEDS_CATEGORY, name: "Needs a category" },
-              ...groups.flatMap((g) => g.categories.map((c) => ({ id: c.id, name: c.name, note: c.hidden || g.hidden ? `${g.name}, hidden` : g.name }))),
+              ...groups.flatMap((g) =>
+                g.categories.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  note: c.hidden || g.hidden ? `${g.name}, hidden` : g.name,
+                })),
+              ),
             ]}
             value={filters.categories ?? []}
             onChange={(categories) => onChange({ categories: categories.length > 0 ? categories : undefined })}
@@ -71,7 +87,11 @@ export function FilterBar({ accountId, accounts, groups, today, sharing, filters
               label="Accounts"
               all="All accounts"
               className="sm:w-[190px]"
-              options={accounts.map((a) => ({ id: a.id, name: a.name, note: a.closed ? "closed" : a.onBudget ? undefined : "tracking" }))}
+              options={accounts.map((a) => ({
+                id: a.id,
+                name: a.name,
+                note: a.closed ? "closed" : a.onBudget ? undefined : "tracking",
+              }))}
               value={filters.accounts ?? []}
               onChange={(chosen) => onChange({ accounts: chosen.length > 0 ? chosen : undefined })}
             />
@@ -124,8 +144,15 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (search: stri
       onSubmit={search}
       className="group relative min-w-0 flex-1 sm:max-w-[380px] sm:min-w-[160px]"
     >
-      <Input placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"} autoComplete="off" className={cx(inputClass, "pr-11 sm:h-8 sm:text-small [&::-webkit-search-cancel-button]:hidden")} />
-      <AriaButton aria-label="Empty the search" className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden">
+      <Input
+        placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"}
+        autoComplete="off"
+        className={cx(inputClass, "pr-11 sm:h-8 sm:text-small [&::-webkit-search-cancel-button]:hidden")}
+      />
+      <AriaButton
+        aria-label="Empty the search"
+        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden"
+      >
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
           <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
@@ -138,8 +165,19 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (search: stri
  * Shows only transactions in one shared state, to find what's been ticked but not added to a tab (product plan §6.2).
  * That choice is "Not on a tab", where a row says "Shared": the ones on a tab are shared too.
  */
-function SharedChoices({ value, onChange }: { value: RegisterFilters["shared"]; onChange: (value: RegisterFilters["shared"]) => void }) {
-  const choices: [RegisterFilters["shared"], string][] = [[undefined, "All"], ["to_share", "Not on a tab"], ["on_tab", "On a tab"], ["settled", "Settled"]];
+function SharedChoices({
+  value,
+  onChange,
+}: {
+  value: RegisterFilters["shared"];
+  onChange: (value: RegisterFilters["shared"]) => void;
+}) {
+  const choices: [RegisterFilters["shared"], string][] = [
+    [undefined, "All"],
+    ["to_share", "Not on a tab"],
+    ["on_tab", "On a tab"],
+    ["settled", "Settled"],
+  ];
   return (
     <div role="group" aria-label="Show shared" className="flex flex-wrap items-center gap-1.5">
       <span className="mr-1 text-small text-slate sm:tight:hidden">Shared:</span>
@@ -168,7 +206,13 @@ const STATUSES: { id: NonNullable<RegisterFilters["status"]>; name: string }[] =
   { id: "pending", name: "Pending" },
 ];
 
-function StatusChoice({ value, onChange }: { value: RegisterFilters["status"]; onChange: (value: RegisterFilters["status"]) => void }) {
+function StatusChoice({
+  value,
+  onChange,
+}: {
+  value: RegisterFilters["status"];
+  onChange: (value: RegisterFilters["status"]) => void;
+}) {
   return (
     <ChoiceSelect
       label="Status"
@@ -182,8 +226,18 @@ function StatusChoice({ value, onChange }: { value: RegisterFilters["status"]; o
 
 const RANGES = (Object.keys(RANGE_LABELS) as (keyof typeof RANGE_LABELS)[]).filter((id) => id !== "all");
 
-function DateChoice({ filters, today, onChange }: { filters: RegisterFilters; today: string; onChange: FilterBarProps["onChange"] }) {
-  const dates = filters.range ? rangeDates({ range: filters.range, from: filters.from, to: filters.to }, today, null) : null;
+function DateChoice({
+  filters,
+  today,
+  onChange,
+}: {
+  filters: RegisterFilters;
+  today: string;
+  onChange: FilterBarProps["onChange"];
+}) {
+  const dates = filters.range
+    ? rangeDates({ range: filters.range, from: filters.from, to: filters.to }, today, null)
+    : null;
   return (
     <>
       <ChoiceSelect
@@ -192,7 +246,10 @@ function DateChoice({ filters, today, onChange }: { filters: RegisterFilters; to
         onChange={(id) => {
           const range = RANGES.find((r) => r === id);
           // Custom starts from the dates shown until now.
-          const start = range === "custom" ? (dates ?? rangeDates({ range: "12-months" }, today, null)) : { from: undefined, to: undefined };
+          const start =
+            range === "custom"
+              ? (dates ?? rangeDates({ range: "12-months" }, today, null))
+              : { from: undefined, to: undefined };
           onChange({ range, ...start });
         }}
         options={[{ id: "any", name: "Any date" }, ...RANGES.map((id) => ({ id, name: RANGE_LABELS[id] }))]}
@@ -209,7 +266,15 @@ function DateChoice({ filters, today, onChange }: { filters: RegisterFilters; to
 }
 
 /** One end of the amounts to show. It applies on leaving the field or pressing Enter. */
-function AmountLimit({ label, value, onChange }: { label: string; value: number | undefined; onChange: (value: number | undefined) => boolean }) {
+function AmountLimit({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number | undefined;
+  onChange: (value: number | undefined) => boolean;
+}) {
   const currency = useCurrency();
   const shown = value === undefined ? "" : amountText(cents(value), currency);
   const [text, setText] = useState(shown);
@@ -229,7 +294,13 @@ function AmountLimit({ label, value, onChange }: { label: string; value: number 
     setText(next === value || !onChange(next) ? shown : next === undefined ? "" : amountText(cents(next), currency));
   };
   return (
-    <TextField value={text} onChange={setText} onBlur={apply} isInvalid={unreadable} className="flex min-w-0 flex-col gap-1 sm:w-[130px]">
+    <TextField
+      value={text}
+      onChange={setText}
+      onBlur={apply}
+      isInvalid={unreadable}
+      className="flex min-w-0 flex-col gap-1 sm:w-[130px]"
+    >
       <Label className={labelClass}>{label}</Label>
       <Input
         inputMode="decimal"

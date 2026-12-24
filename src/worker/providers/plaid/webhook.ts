@@ -55,7 +55,11 @@ const claimsSchema = z.object({ iat: z.number(), request_body_sha256: z.string()
  * Checks a request really came from Plaid. Answers the raw body and its hash when it did, or null.
  * Never throws for a bad request; a failure to fetch the key does throw, so Plaid sends it again.
  */
-export async function verifyPlaidWebhook(client: PlaidClient, request: Request, now: number): Promise<{ body: string; bodyHash: string } | null> {
+export async function verifyPlaidWebhook(
+  client: PlaidClient,
+  request: Request,
+  now: number,
+): Promise<{ body: string; bodyHash: string } | null> {
   const token = request.headers.get("Plaid-Verification");
   if (!token) return null;
   let kid: string | undefined;
@@ -73,7 +77,11 @@ export async function verifyPlaidWebhook(client: PlaidClient, request: Request, 
 
   let claims: z.infer<typeof claimsSchema>;
   try {
-    const { payload } = await jwtVerify(token, key, { algorithms: ["ES256"], maxTokenAge: MAX_AGE_SECONDS, currentDate: new Date(now) });
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ["ES256"],
+      maxTokenAge: MAX_AGE_SECONDS,
+      currentDate: new Date(now),
+    });
     const parsed = claimsSchema.safeParse(payload);
     if (!parsed.success) return null;
     claims = parsed.data;

@@ -29,7 +29,15 @@ interface AccountGroupProps {
 }
 
 /** A group of accounts laid out like a group of the plan: its name and total, then a line for each account with its balance. */
-export function AccountGroup({ title, accounts, planId, selected, sources, compact = false, disclosure }: AccountGroupProps) {
+export function AccountGroup({
+  title,
+  accounts,
+  planId,
+  selected,
+  sources,
+  compact = false,
+  disclosure,
+}: AccountGroupProps) {
   const headingId = useId();
   const total = cents(accounts.reduce((sum, a) => sum + a.balance, 0));
   // Under All accounts in the sidebar, the kind is enough, and leaves room for a large total.
@@ -45,7 +53,12 @@ export function AccountGroup({ title, accounts, planId, selected, sources, compa
   return (
     <Panel aria-labelledby={headingId} className={compact ? "py-0" : "pt-1.5 pb-1.5"}>
       {/* In the sidebar, a rule like the one above All accounts starts each group, and weight alone sets its heading apart from the accounts. */}
-      <div className={cx("flex items-center justify-between gap-3", compact ? "-mx-(--panel-x) min-h-10 border-t border-rule px-(--panel-x) pt-1" : "min-h-11 sm:min-h-8")}>
+      <div
+        className={cx(
+          "flex items-center justify-between gap-3",
+          compact ? "-mx-(--panel-x) min-h-10 border-t border-rule px-(--panel-x) pt-1" : "min-h-11 sm:min-h-8",
+        )}
+      >
         <h2 id={headingId} className={cx("min-w-0 font-bold", compact ? "text-body" : "font-display text-subtitle")}>
           {disclosure ? (
             <button
@@ -55,8 +68,19 @@ export function AccountGroup({ title, accounts, planId, selected, sources, compa
               className="flex min-h-9 sm:min-h-7 cursor-default items-center gap-1.5 rounded-tab text-left outline-none focus-visible:outline-2 focus-visible:outline-focus"
             >
               {name}
-              <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")}>
-                <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")}
+              >
+                <path
+                  d="M6 3l5 5-5 5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </button>
           ) : (
@@ -64,12 +88,20 @@ export function AccountGroup({ title, accounts, planId, selected, sources, compa
           )}
         </h2>
         {problem && (
-          <span title={`${problem.link.institutionName}: ${linkNote(problem.link)?.text}`} className="-ml-1.5 flex-none text-negative">
+          <span
+            title={`${problem.link.institutionName}: ${linkNote(problem.link)?.text}`}
+            className="-ml-1.5 flex-none text-negative"
+          >
             <LinkMark />
             <span className="sr-only">A bank link needs something.</span>
           </span>
         )}
-        <CountBadge count={hidden.reduce((sum, a) => sum + a.toApprove, 0)} noun={["transaction to approve", "transactions to approve"]} tone="quiet" className="ml-auto h-[18px] flex-none" />
+        <CountBadge
+          count={hidden.reduce((sum, a) => sum + a.toApprove, 0)}
+          noun={["transaction to approve", "transactions to approve"]}
+          tone="quiet"
+          className="ml-auto h-[18px] flex-none"
+        />
         {disclosure && !disclosure.total ? (
           <span className="text-small font-semibold text-slate">{accounts.length}</span>
         ) : (
@@ -82,7 +114,14 @@ export function AccountGroup({ title, accounts, planId, selected, sources, compa
       {shown.length > 0 && (
         <ul className={cx(compact && "grid grid-cols-[minmax(0,1fr)_auto_auto]")}>
           {shown.map((account) => (
-            <AccountRow key={account.id} planId={planId} account={account} current={account.id === selected} source={sources?.get(account.id)} compact={compact} />
+            <AccountRow
+              key={account.id}
+              planId={planId}
+              account={account}
+              current={account.id === selected}
+              source={sources?.get(account.id)}
+              compact={compact}
+            />
           ))}
         </ul>
       )}
@@ -90,12 +129,27 @@ export function AccountGroup({ title, accounts, planId, selected, sources, compa
   );
 }
 
-function AccountRow({ planId, account, current, source, compact }: { planId: string; account: AccountSummary; current: boolean; source: BankSource | undefined; compact: boolean }) {
+function AccountRow({
+  planId,
+  account,
+  current,
+  source,
+  compact,
+}: {
+  planId: string;
+  account: AccountSummary;
+  current: boolean;
+  source: BankSource | undefined;
+  compact: boolean;
+}) {
   const note = source ? linkNote(source.link) : null;
   let mark: ReactNode = null;
   if (source && (!compact || note?.problem)) {
     mark = (
-      <span title={`Linked to ${source.link.institutionName}`} className={cx("-ml-0.5 flex-none", note?.problem ? "text-negative" : "text-slate")}>
+      <span
+        title={`Linked to ${source.link.institutionName}`}
+        className={cx("-ml-0.5 flex-none", note?.problem ? "text-negative" : "text-slate")}
+      >
         <LinkMark />
       </span>
     );
@@ -130,12 +184,33 @@ function AccountRow({ planId, account, current, source, compact }: { planId: str
           ) : (
             account.name
           )}
-          {note && <span className={cx("block text-small font-normal", note.problem ? "text-negative" : "text-slate group-aria-[current=page]/account:text-ink")}>{note.text}</span>}
+          {note && (
+            <span
+              className={cx(
+                "block text-small font-normal",
+                note.problem ? "text-negative" : "text-slate group-aria-[current=page]/account:text-ink",
+              )}
+            >
+              {note.text}
+            </span>
+          )}
         </span>
         {!compact && mark}
-        <CountBadge count={account.toApprove} noun={["transaction to approve", "transactions to approve"]} tone={compact ? "quiet" : "strong"} className={cx("flex-none", compact ? "ml-2 h-[18px]" : "h-5 min-w-5")} />
+        <CountBadge
+          count={account.toApprove}
+          noun={["transaction to approve", "transactions to approve"]}
+          tone={compact ? "quiet" : "strong"}
+          className={cx("flex-none", compact ? "ml-2 h-[18px]" : "h-5 min-w-5")}
+        />
         {/* The outline reaches past the figures, so they stay in line with the other balances. */}
-        <span title={toPay ? "To pay" : undefined} className={cx("-mr-1.5 flex-none rounded-tab border px-[5px]", compact ? "ml-1 justify-self-end" : "ml-auto", toPay ? "border-marigold" : "border-transparent")}>
+        <span
+          title={toPay ? "To pay" : undefined}
+          className={cx(
+            "-mr-1.5 flex-none rounded-tab border px-[5px]",
+            compact ? "ml-1 justify-self-end" : "ml-auto",
+            toPay ? "border-marigold" : "border-transparent",
+          )}
+        >
           <Money amount={cents(account.balance)} tone={toPay ? "plain" : "balance"} scan={compact} />
           {toPay && <span className="sr-only"> to pay</span>}
         </span>

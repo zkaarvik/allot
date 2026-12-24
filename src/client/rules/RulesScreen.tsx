@@ -4,7 +4,16 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Button as AriaButton, Input, Label, ListBox, ListBoxItem, Select, SelectValue, TextField } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  Select,
+  SelectValue,
+  TextField,
+} from "react-aria-components";
 import { plural } from "../../domain/words";
 import { CategoryPicker } from "../accounts/fields";
 import { usePageTitle } from "../lib/pageTitle";
@@ -35,7 +44,11 @@ export function RulesScreen({ planId }: { planId: string }) {
   const list = rules.data?.rules ?? [];
   const needle = search.trim().toLowerCase();
   const shown = needle
-    ? list.filter((r) => [r.pattern, r.payee ?? "", r.categoryId ? (categoryName.get(r.categoryId) ?? "") : ""].some((t) => t.toLowerCase().includes(needle)))
+    ? list.filter((r) =>
+        [r.pattern, r.payee ?? "", r.categoryId ? (categoryName.get(r.categoryId) ?? "") : ""].some((t) =>
+          t.toLowerCase().includes(needle),
+        ),
+      )
     : list;
 
   const form = (rule: Rule | null) => (close: () => void) => (
@@ -56,7 +69,11 @@ export function RulesScreen({ planId }: { planId: string }) {
         about="Rules fill in new bank transactions. You still approve each one."
         action={
           <>
-            <Button size="small" isDisabled={writes.fromHistory.pending} onPress={() => void writes.fromHistory.run(null).catch(() => {})}>
+            <Button
+              size="small"
+              isDisabled={writes.fromHistory.pending}
+              onPress={() => void writes.fromHistory.run(null).catch(() => {})}
+            >
               Make rules from history
             </Button>
             <Button size="small" variant="primary" isDisabled={adding} onPress={() => setAdding(true)}>
@@ -82,20 +99,30 @@ export function RulesScreen({ planId }: { planId: string }) {
       ) : (
         <Panel aria-label="Rules" className="pt-2 pb-1">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-subtitle font-bold">
-              {plural(list.length, "rule", "rules")}
-            </h2>
+            <h2 className="font-display text-subtitle font-bold">{plural(list.length, "rule", "rules")}</h2>
             <TextField aria-label="Search the rules" value={search} onChange={setSearch} className="w-full sm:w-72">
               <Input placeholder="Search" autoComplete="off" className={cx(inputClass, "h-9")} />
             </TextField>
           </div>
-          <div aria-hidden="true" className={cx("hidden h-8 items-center border-b border-rule pr-6 text-small text-slate", ruleColumns)}>
+          <div
+            aria-hidden="true"
+            className={cx("hidden h-8 items-center border-b border-rule pr-6 text-small text-slate", ruleColumns)}
+          >
             <span>When the bank text</span>
             <span>Payee</span>
             <span>Category</span>
           </div>
           <ul>
-            {adding && <OpenRow key="new" label="Add a rule" display={null} open onClose={() => setAdding(false)} edit={form(null)} />}
+            {adding && (
+              <OpenRow
+                key="new"
+                label="Add a rule"
+                display={null}
+                open
+                onClose={() => setAdding(false)}
+                edit={form(null)}
+              />
+            )}
             {shown.map((r) => (
               <OpenRow
                 key={r.id}
@@ -109,9 +136,15 @@ export function RulesScreen({ planId }: { planId: string }) {
                       <span className="text-slate">{matchWords[r.match]} </span>
                       <span className="font-semibold">"{r.pattern}"</span>
                     </span>
-                    <span className="truncate text-small text-slate sm:text-body sm:text-ink">{r.payee ?? <span className="text-slate">From the bank text</span>}</span>
+                    <span className="truncate text-small text-slate sm:text-body sm:text-ink">
+                      {r.payee ?? <span className="text-slate">From the bank text</span>}
+                    </span>
                     <span className="min-w-0 break-words text-small text-slate sm:text-body sm:text-ink">
-                      {r.categoryId ? (categoryName.get(r.categoryId) ?? "A deleted category") : <span className="text-slate">No category</span>}
+                      {r.categoryId ? (
+                        (categoryName.get(r.categoryId) ?? "A deleted category")
+                      ) : (
+                        <span className="text-slate">No category</span>
+                      )}
                       {r.shared && (
                         <span className="ml-2 inline-block rounded-control border-[1.5px] border-wheat whitespace-nowrap px-1.5 text-small font-semibold">
                           Shared{r.shareBps !== null ? ` ${r.shareBps / 100}%` : ""}
@@ -171,14 +204,22 @@ function RuleForm({
   const [share, setShare] = useState(initial.share);
   const [removing, setRemoving] = useState(false);
   const changed =
-    match !== initial.match || pattern !== initial.pattern || payee !== initial.payee || categoryId !== initial.categoryId || shared !== initial.shared || share !== initial.share;
+    match !== initial.match ||
+    pattern !== initial.pattern ||
+    payee !== initial.payee ||
+    categoryId !== initial.categoryId ||
+    shared !== initial.shared ||
+    share !== initial.share;
 
   async function save() {
     if (!pattern.trim()) return "Type the bank text the rule looks for.";
     if (!payee.trim() && !categoryId && !shared) return "Choose a payee name, a category, shared, or more than one.";
     const percent = share.trim().replace(/%$/, "");
     const shareBps = shared && percent !== "" ? Math.round(Number(percent) * 100) : null;
-    if (shareBps !== null && !(Number.isFinite(shareBps) && shareBps >= 0 && shareBps <= 10_000 && Number(percent) * 100 === shareBps)) {
+    if (
+      shareBps !== null &&
+      !(Number.isFinite(shareBps) && shareBps >= 0 && shareBps <= 10_000 && Number(percent) * 100 === shareBps)
+    ) {
       return "The share is a percentage from 0 to 100, with at most two decimals, or empty for the usual split.";
     }
     await onSave({ match, pattern, payee: payee.trim() || null, categoryId, shared, shareBps });
@@ -213,18 +254,41 @@ function RuleForm({
       }
     >
       <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-        <Select selectedKey={match} onSelectionChange={(key) => setMatch(key as RuleMatch)} className="flex flex-col gap-1">
+        <Select
+          selectedKey={match}
+          onSelectionChange={(key) => setMatch(key as RuleMatch)}
+          className="flex flex-col gap-1"
+        >
           <Label className={labelClass}>When the bank text</Label>
-          <AriaButton className={cx(inputClass, "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink")}>
+          <AriaButton
+            className={cx(
+              inputClass,
+              "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink",
+            )}
+          >
             <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
             <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M4 6l4 4 4-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </AriaButton>
-          <Popover offset={4} className="w-(--trigger-width) rounded-control bg-chalk p-1 text-ink shadow-pop outline-none">
+          <Popover
+            offset={4}
+            className="w-(--trigger-width) rounded-control bg-chalk p-1 text-ink shadow-pop outline-none"
+          >
             <ListBox items={matchOptions} className="outline-none">
               {(o) => (
-                <ListBoxItem id={o.id} textValue={o.name} className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold">
+                <ListBoxItem
+                  id={o.id}
+                  textValue={o.name}
+                  className="flex min-h-10 cursor-default items-center rounded-tab px-2.5 outline-none data-focused:bg-nav data-hovered:bg-nav data-selected:font-semibold"
+                >
                   {o.name}
                 </ListBoxItem>
               )}
@@ -242,7 +306,13 @@ function RuleForm({
         <Input autoComplete="off" maxLength={200} placeholder="From the bank text" className={inputClass} />
       </TextField>
       <div className="flex items-end gap-2">
-        <CategoryPicker label="Category (optional)" groups={groups} value={categoryId} onChange={setCategoryId} className="flex-1" />
+        <CategoryPicker
+          label="Category (optional)"
+          groups={groups}
+          value={categoryId}
+          onChange={setCategoryId}
+          className="flex-1"
+        />
         {categoryId && (
           <Button variant="quiet" onPress={() => setCategoryId(null)}>
             Clear
@@ -251,7 +321,11 @@ function RuleForm({
       </div>
       {(sharing || shared) && (
         <div className="flex flex-col gap-2">
-          <Checkbox isSelected={shared} onChange={setShared} description="Matching transactions wait on the Settle up screen to be added to a tab.">
+          <Checkbox
+            isSelected={shared}
+            onChange={setShared}
+            description="Matching transactions wait on the Settle up screen to be added to a tab."
+          >
             Mark as shared
           </Checkbox>
           {shared && (

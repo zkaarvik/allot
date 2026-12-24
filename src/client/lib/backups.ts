@@ -26,11 +26,13 @@ export function useBackUpNow() {
 }
 
 /** "5.2 MB", or "640 KB" below one. */
-export const sizeLabel = (bytes: number) => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`);
+export const sizeLabel = (bytes: number) =>
+  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`;
 
 /** What the banner and Settings say about a problem, or null when there's none. */
 export function backupProblem(status: BackupStatus): string | null {
   if (status.problem === "failed") return "The last backup didn't finish.";
-  if (status.problem === "overdue") return status.last ? "There hasn't been a backup for more than a week." : "Allot hasn't been backed up yet.";
+  if (status.problem === "overdue")
+    return status.last ? "There hasn't been a backup for more than a week." : "Allot hasn't been backed up yet.";
   return null;
 }

@@ -41,7 +41,12 @@ export function useLinkActions(planId: string, link: Connection) {
   };
   const onError = (error: Error) => showToast({ message: error.message, tone: "error" });
 
-  const sync = useMutation({ mutationFn: () => syncNow(planId, link.id), onSuccess: reportSync, onError, onSettled: refresh });
+  const sync = useMutation({
+    mutationFn: () => syncNow(planId, link.id),
+    onSuccess: reportSync,
+    onError,
+    onSettled: refresh,
+  });
 
   // Update mode (§9.4): sign in again, or add accounts the bank has added. Never a new link.
   const relink = useMutation({
@@ -73,7 +78,12 @@ export function useLinkActions(planId: string, link: Connection) {
     onError,
     onSettled: refresh,
   });
-  const resume = useMutation({ mutationFn: () => resumeLink(planId, link.id), onSuccess: reportSync, onError, onSettled: refresh });
+  const resume = useMutation({
+    mutationFn: () => resumeLink(planId, link.id),
+    onSuccess: reportSync,
+    onError,
+    onSettled: refresh,
+  });
   const remove = useMutation({
     mutationFn: () => removeLink(planId, link.id),
     onSuccess: () => showToast({ message: `Removed the link to ${link.institutionName}.` }),
@@ -81,7 +91,8 @@ export function useLinkActions(planId: string, link: Connection) {
     onSettled: refresh,
   });
 
-  const needsSignIn = link.status === "login_required" || link.status === "pending_expiration" || link.status === "pending_disconnect";
+  const needsSignIn =
+    link.status === "login_required" || link.status === "pending_expiration" || link.status === "pending_disconnect";
   const busy = sync.isPending || relink.isPending || pause.isPending || resume.isPending || remove.isPending;
   return { sync, relink, pause, resume, remove, needsSignIn, busy };
 }
@@ -94,7 +105,9 @@ export function useSyncAll(planId: string, links: Connection[]) {
     mutationFn: async () => {
       const results: { institution: string; result: SyncRequest | Error }[] = [];
       for (const link of ready) {
-        const result = await syncNow(planId, link.id).catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))));
+        const result = await syncNow(planId, link.id).catch((error: unknown) =>
+          error instanceof Error ? error : new Error(String(error)),
+        );
         results.push({ institution: link.institutionName, result });
       }
       return results;
@@ -102,7 +115,8 @@ export function useSyncAll(planId: string, links: Connection[]) {
     onSuccess: (results) => {
       const { message, failed } = syncAllSummary(results);
       showToast({ message, tone: failed ? "error" : "info" });
-      if (results.some(({ result }) => !(result instanceof Error) && result.background)) refreshAfterBackgroundSync(queryClient, planId);
+      if (results.some(({ result }) => !(result instanceof Error) && result.background))
+        refreshAfterBackgroundSync(queryClient, planId);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
   });

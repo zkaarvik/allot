@@ -17,9 +17,13 @@ export const reconcileQuery = (planId: string, accountId: string) =>
   });
 
 export function useReconcile(planId: string, accountId: string) {
-  return usePlanWrite(planId, (json: InferRequestType<typeof reconcileApi.$post>["json"], key) => call(reconcileApi.$post({ param: { planId, accountId }, json }, keyHeader(key))));
+  return usePlanWrite(planId, (json: InferRequestType<typeof reconcileApi.$post>["json"], key) =>
+    call(reconcileApi.$post({ param: { planId, accountId }, json }, keyHeader(key))),
+  );
 }
 
 export function useBulkEdit(planId: string) {
-  return usePlanWrite(planId, (json: BulkBody, key) => call(planApi.transactions.bulk.$post({ param: { planId }, json }, keyHeader(key))));
+  return usePlanWrite(planId, (json: BulkBody, key) =>
+    call(planApi.transactions.bulk.$post({ param: { planId }, json }, keyHeader(key))),
+  );
 }

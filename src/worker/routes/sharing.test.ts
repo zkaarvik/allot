@@ -15,7 +15,9 @@ const setup = () => parseResponse(sharing.$get());
 
 async function spendingCategory(planId: string, name: string) {
   const group = await parseResponse(groups.$post({ param: { planId }, json: { name: `${name} group` } }));
-  const category = await parseResponse(categories.$post({ param: { planId }, json: { groupId: group.value.id, name } }));
+  const category = await parseResponse(
+    categories.$post({ param: { planId }, json: { groupId: group.value.id, name } }),
+  );
   return category.value.id;
 }
 
@@ -31,7 +33,14 @@ beforeAll(async () => {
 describe("the sharing pair", () => {
   it("starts at 50/50 with an open default tab", async () => {
     expect((await setup()).pairs).toEqual([
-      expect.objectContaining({ id: pairId, planAId: samPlan.id, planBId: rileyPlan.id, usualSplitPlanId: null, usualSplitBps: 5000, defaultTabId: expect.any(String) }),
+      expect.objectContaining({
+        id: pairId,
+        planAId: samPlan.id,
+        planBId: rileyPlan.id,
+        usualSplitPlanId: null,
+        usualSplitBps: 5000,
+        defaultTabId: expect.any(String),
+      }),
     ]);
   });
 
@@ -52,9 +61,13 @@ describe("the sharing pair", () => {
 
   it("sets the usual split for one plan, and stores 50/50 one way", async () => {
     const param = { pairId };
-    const sixty = await parseResponse(pair.$put({ param, json: { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 } }));
+    const sixty = await parseResponse(
+      pair.$put({ param, json: { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 } }),
+    );
     expect(sixty.pair).toMatchObject({ usualSplitPlanId: samPlan.id, usualSplitBps: 6000 });
-    const half = await parseResponse(pair.$put({ param, json: { usualSplitPlanId: rileyPlan.id, usualSplitBps: 5000 } }));
+    const half = await parseResponse(
+      pair.$put({ param, json: { usualSplitPlanId: rileyPlan.id, usualSplitBps: 5000 } }),
+    );
     expect(half.pair).toMatchObject({ usualSplitPlanId: null, usualSplitBps: 5000 });
     const outside = await pair.$put({ param, json: { usualSplitPlanId: "nope", usualSplitBps: 4000 } });
     expect(await outside.json()).toMatchObject({ error: { code: "plan_not_in_pair" } });
@@ -128,7 +141,10 @@ describe("shared categories and mappings", () => {
   it("maps only the plan's own spending categories", async () => {
     const [groceries] = (await setup()).sharedCategories;
     const rileys = await spendingCategory(rileyPlan.id, "Riley's food");
-    const res = await mappings.$put({ param: { planId: samPlan.id }, json: { import: [{ categoryId: rileys, sharedCategoryId: groceries!.id }] } });
+    const res = await mappings.$put({
+      param: { planId: samPlan.id },
+      json: { import: [{ categoryId: rileys, sharedCategoryId: groceries!.id }] },
+    });
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: { code: "category_not_mappable" } });
   });
@@ -137,16 +153,25 @@ describe("shared categories and mappings", () => {
 describe("the settlement account", () => {
   it("takes an open budget account in the plan, and refuses a tracking one", async () => {
     const param = { planId: samPlan.id };
-    const chequing = await parseResponse(accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 0, date: "2026-12-01" } }));
-    const house = await parseResponse(accounts.$post({ param, json: { name: "House", kind: "other_asset", startingBalance: 0, date: "2026-12-01" } }));
+    const chequing = await parseResponse(
+      accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 0, date: "2026-12-01" } }),
+    );
+    const house = await parseResponse(
+      accounts.$post({ param, json: { name: "House", kind: "other_asset", startingBalance: 0, date: "2026-12-01" } }),
+    );
     const set = await parseResponse(settlementAccount.$put({ param, json: { accountId: chequing.value.id } }));
     expect(set).toEqual({ settlementAccountId: chequing.value.id });
     expect((await setup()).settlementAccounts[samPlan.id]).toBe(chequing.value.id);
 
     const tracking = await settlementAccount.$put({ param, json: { accountId: house.value.id } });
     expect(await tracking.json()).toMatchObject({ error: { code: "account_tracking" } });
-    const elsewhere = await settlementAccount.$put({ param: { planId: rileyPlan.id }, json: { accountId: chequing.value.id } });
+    const elsewhere = await settlementAccount.$put({
+      param: { planId: rileyPlan.id },
+      json: { accountId: chequing.value.id },
+    });
     expect(elsewhere.status).toBe(404);
-    expect(await parseResponse(settlementAccount.$put({ param, json: { accountId: null } }))).toEqual({ settlementAccountId: null });
+    expect(await parseResponse(settlementAccount.$put({ param, json: { accountId: null } }))).toEqual({
+      settlementAccountId: null,
+    });
   });
 });

@@ -27,9 +27,17 @@ async function find(query: Query) {
 
 beforeAll(async () => {
   await seedDevData(db);
-  await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
-  const account = async (name: string, kind: AccountKind) => (await parseResponse(planApi.accounts.$post({ param, json: { name, kind, startingBalance: 0, date: "2026-01-01" } }))).value.id;
-  const category = async (name: string) => (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
+  await db
+    .insert(s.plans)
+    .values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
+  const account = async (name: string, kind: AccountKind) =>
+    (
+      await parseResponse(
+        planApi.accounts.$post({ param, json: { name, kind, startingBalance: 0, date: "2026-01-01" } }),
+      )
+    ).value.id;
+  const category = async (name: string) =>
+    (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
   chequing = await account("Chequing", "chequing");
   visa = await account("Visa", "credit_card");
   tfsa = await account("TFSA", "investment");
@@ -38,18 +46,62 @@ beforeAll(async () => {
   dining = await category("Dining out");
   investing = await category("Investing");
 
-  const spend = async (memo: string, accountId: string, date: string, payee: string, lines: [string | null, number, string?][], cleared: Cleared = "uncleared") =>
-    (await parseResponse(planApi.transactions.$post({ param, json: { accountId, date, payee, memo, cleared, lines: lines.map(([categoryId, amount, m]) => ({ categoryId, amount, memo: m })) } }))).value.id;
+  const spend = async (
+    memo: string,
+    accountId: string,
+    date: string,
+    payee: string,
+    lines: [string | null, number, string?][],
+    cleared: Cleared = "uncleared",
+  ) =>
+    (
+      await parseResponse(
+        planApi.transactions.$post({
+          param,
+          json: {
+            accountId,
+            date,
+            payee,
+            memo,
+            cleared,
+            lines: lines.map(([categoryId, amount, m]) => ({ categoryId, amount, memo: m })),
+          },
+        }),
+      )
+    ).value.id;
   await spend("weekly", chequing, "2026-03-05", "Save-On-Foods", [[groceries, -4217]], "cleared");
   await spend("100% rye_bread", visa, "2026-03-10", "Cobs", [[groceries, -650]]);
-  await spend("split", visa, "2026-04-02", "Costco", [[groceries, -8000], [dining, -1200, "Hot dogs"]]);
+  await spend("split", visa, "2026-04-02", "Costco", [
+    [groceries, -8000],
+    [dining, -1200, "Hot dogs"],
+  ]);
   await spend("mystery", chequing, "2026-04-20", "Square", [[null, -4200]]);
   const bank = await spend("bank text", visa, "2026-05-01", "Earls", [[dining, -6000]], "cleared");
-  await db.update(s.transactions).set({ payeeRaw: "EARLS KITCHEN 4412", status: "pending" }).where(eq(s.transactions.id, bank));
+  await db
+    .update(s.transactions)
+    .set({ payeeRaw: "EARLS KITCHEN 4412", status: "pending" })
+    .where(eq(s.transactions.id, bank));
   const locked = await spend("locked", chequing, "2026-05-02", "Telus", [[dining, -9000]], "cleared");
   await db.update(s.transactions).set({ cleared: "reconciled" }).where(eq(s.transactions.id, locked));
-  await parseResponse(planApi.transfers.$post({ param, json: { fromAccountId: chequing, toAccountId: visa, date: "2026-05-03", amount: 30000, memo: "card payment" } }));
-  await parseResponse(planApi.transfers.$post({ param, json: { fromAccountId: chequing, toAccountId: tfsa, date: "2026-05-04", amount: 50000, memo: "saving", categoryId: investing } }));
+  await parseResponse(
+    planApi.transfers.$post({
+      param,
+      json: { fromAccountId: chequing, toAccountId: visa, date: "2026-05-03", amount: 30000, memo: "card payment" },
+    }),
+  );
+  await parseResponse(
+    planApi.transfers.$post({
+      param,
+      json: {
+        fromAccountId: chequing,
+        toAccountId: tfsa,
+        date: "2026-05-04",
+        amount: 50000,
+        memo: "saving",
+        categoryId: investing,
+      },
+    }),
+  );
   await spend("waiting", chequing, "2026-05-05", "Save-On-Foods", [[groceries, -100]]);
   await db.update(s.transactions).set({ needsReview: true }).where(eq(s.transactions.memo, "waiting"));
 });
@@ -90,7 +142,21 @@ describe("searching the register", () => {
 
 describe("a search with everything set", () => {
   it("stays within D1's 100 bound values", async () => {
-    const query: Query = { search: "1.11 2.22 3.33 4.44 5.55 6.66 7.77 8.88", accountId: chequing, categories: `none,${groceries}`, accounts: chequing, from: "2026-01-01", to: "2026-12-31", min: "1", max: "99999", status: "cleared", shared: "to_share", cursor: "2026-12-31|z", through: "2026-01-01|0", limit: "90" };
+    const query: Query = {
+      search: "1.11 2.22 3.33 4.44 5.55 6.66 7.77 8.88",
+      accountId: chequing,
+      categories: `none,${groceries}`,
+      accounts: chequing,
+      from: "2026-01-01",
+      to: "2026-12-31",
+      min: "1",
+      max: "99999",
+      status: "cleared",
+      shared: "to_share",
+      cursor: "2026-12-31|z",
+      through: "2026-01-01|0",
+      limit: "90",
+    };
     expect((await planApi.transactions.$get({ param, query })).status).toBe(200);
   });
 });
@@ -98,7 +164,13 @@ describe("a search with everything set", () => {
 describe("filtering the register", () => {
   it("by category, with any line of a split counting once", async () => {
     expect(await find({ categories: groceries })).toEqual(["100% rye_bread", "split", "weekly"]);
-    expect(await find({ categories: `${groceries},${dining}` })).toEqual(["100% rye_bread", "bank text", "locked", "split", "weekly"]);
+    expect(await find({ categories: `${groceries},${dining}` })).toEqual([
+      "100% rye_bread",
+      "bank text",
+      "locked",
+      "split",
+      "weekly",
+    ]);
   });
 
   it("by the category of a transfer to a tracking account", async () => {
@@ -115,7 +187,12 @@ describe("filtering the register", () => {
   });
 
   it("by account, dates and amount", async () => {
-    expect(await find({ accounts: visa, search: "o" })).toEqual(["100% rye_bread", "bank text", "card payment", "split"]);
+    expect(await find({ accounts: visa, search: "o" })).toEqual([
+      "100% rye_bread",
+      "bank text",
+      "card payment",
+      "split",
+    ]);
     expect(await find({ from: "2026-03-10", to: "2026-04-02" })).toEqual(["100% rye_bread", "split"]);
     expect(await find({ min: "4200", max: "6000" })).toEqual(["bank text", "mystery", "weekly"]);
   });
@@ -159,18 +236,37 @@ describe("reading one page again", () => {
 
     // On the date the second page starts after, with a newer id: it belongs to the first page.
     const date = first.nextCursor!.split("|")[0]!;
-    const added = await parseResponse(planApi.transactions.$post({ param, json: { accountId: chequing, date, payee: "Added", memo: "added", lines: [{ categoryId: groceries, amount: -5 }] } }));
+    const added = await parseResponse(
+      planApi.transactions.$post({
+        param,
+        json: {
+          accountId: chequing,
+          date,
+          payee: "Added",
+          memo: "added",
+          lines: [{ categoryId: groceries, amount: -5 }],
+        },
+      }),
+    );
     expect(added.register).toEqual({ dates: [date], lineIds: [] });
     expect(ids(await again({ through: first.nextCursor! }))).toContain(added.value.id);
     expect(ids(await again(range))).toEqual(ids(second));
-    await parseResponse(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: added.activityId } }));
+    await parseResponse(
+      planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: added.activityId } }),
+    );
   });
 });
 
 // Last, so the lists above don't have its transactions.
 describe("searching for accented letters", () => {
   beforeAll(async () => {
-    const spend = (memo: string, payee: string) => parseResponse(planApi.transactions.$post({ param, json: { accountId: visa, date: "2026-06-01", payee, memo, lines: [{ categoryId: dining, amount: -500 }] } }));
+    const spend = (memo: string, payee: string) =>
+      parseResponse(
+        planApi.transactions.$post({
+          param,
+          json: { accountId: visa, date: "2026-06-01", payee, memo, lines: [{ categoryId: dining, amount: -500 }] },
+        }),
+      );
     await spend("accents", "CAFÉ MÉTRO");
     await spend("école", "École Élan");
   });

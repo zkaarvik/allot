@@ -130,7 +130,12 @@ export function computeSettlement(items: readonly SettlementItem[]): SettlementR
       balanceA: cents(floor + (bumped.has(id) ? 1 : 0) || 0),
     })),
     netA,
-    transfer: netA === 0 ? null : netA > 0 ? { from: "B", to: "A", amount: netA } : { from: "A", to: "B", amount: negate(netA) },
+    transfer:
+      netA === 0
+        ? null
+        : netA > 0
+          ? { from: "B", to: "A", amount: netA }
+          : { from: "A", to: "B", amount: negate(netA) },
   };
 }
 
@@ -161,7 +166,9 @@ export function legAmount(result: SettlementResult, side: Side): Cents {
  * lines with the same category are added up and zeros dropped. Largest first (by size, then category),
  * so both plans' transactions and the preview list them in the same order.
  */
-export function combineByTarget<T extends { target: string; amount: Cents }>(lines: readonly T[]): { target: string; amount: Cents }[] {
+export function combineByTarget<T extends { target: string; amount: Cents }>(
+  lines: readonly T[],
+): { target: string; amount: Cents }[] {
   const sums = new Map<string, number>();
   for (const line of lines) sums.set(line.target, (sums.get(line.target) ?? 0) + line.amount);
   return [...sums.entries()]

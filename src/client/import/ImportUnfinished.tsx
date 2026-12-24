@@ -11,7 +11,10 @@ export function ImportUnfinished({ planId }: { planId: string }) {
         <h1 id="import-unfinished" className="font-display text-title font-bold">
           The import from YNAB isn't finished
         </h1>
-        <p>This plan has only part of its history so far, so its figures would be wrong. The import waits while its page is closed. Open it to carry on.</p>
+        <p>
+          This plan has only part of its history so far, so its figures would be wrong. The import waits while its page
+          is closed. Open it to carry on.
+        </p>
         <Button variant="primary" onPress={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}>
           Open the import
         </Button>

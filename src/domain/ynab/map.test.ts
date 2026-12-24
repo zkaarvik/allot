@@ -18,7 +18,8 @@ function mapped(ynab = plan()): { plan: MappedPlan; warnings: ImportIssue[] } {
 }
 
 /** Whether a row was made from the YNAB transaction: its ID is worked out from YNAB's and the date. */
-const isYnab = (t: { id: string; date: string }, ynabId: string) => t.id === id("transaction", ynabId, timeOfDate(t.date));
+const isYnab = (t: { id: string; date: string }, ynabId: string) =>
+  t.id === id("transaction", ynabId, timeOfDate(t.date));
 
 function errorCodes(ynab: YnabPlan): string[] {
   const result = mapYnabPlan(ynab, { planId: PLAN_ID, currency: "CAD" });
@@ -89,22 +90,35 @@ describe("mapYnabPlan", () => {
     const { plan: p, warnings } = mapped();
     const growth = p.transactions.find((t) => isYnab(t, "t-growth"))!;
     expect(p.lines.find((l) => l.transactionId === growth.id)?.categoryId).toBeNull();
-    expect(warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["tracking_category", "to_approve", "uncategorised", "split_line_payees"]));
+    expect(warnings.map((w) => w.code)).toEqual(
+      expect.arrayContaining(["tracking_category", "to_approve", "uncategorised", "split_line_payees"]),
+    );
   });
 
   it("says that targets aren't imported, leaving out hidden categories", () => {
     const p = plan();
     expect(mapped(p).warnings.map((w) => w.code)).not.toContain("targets");
     for (const c of p.categories) if (["c-groceries", "c-dining", "c-old"].includes(c.id)) c.goal_type = "NEED";
-    expect(mapped(p).warnings.find((w) => w.code === "targets")).toMatchObject({ count: 2, examples: ["Groceries", "Dining out"] });
+    expect(mapped(p).warnings.find((w) => w.code === "targets")).toMatchObject({
+      count: 2,
+      examples: ["Groceries", "Dining out"],
+    });
   });
 
   it("brings across assignments, month notes, scheduled transactions and YNAB's figures in cents", () => {
     const { plan: p } = mapped();
     expect(p.assignments).toEqual([{ month: "2026-11", categoryId: id("category", "c-groceries"), amount: 50_000 }]);
     expect(p.monthNotes).toEqual([{ month: "2026-11", notes: "First month in Allot" }]);
-    expect(p.scheduled[0]).toMatchObject({ firstDate: "2026-01-01", nextDate: "2027-01-01", frequency: "monthly", amount: -2_000, lines: [{ id: id("scheduled-line", "sched#0"), categoryId: id("category", "c-groceries"), amount: -2_000 }] });
-    expect(p.ynab.months).toEqual([{ month: "2026-11", income: 200_000, assigned: 50_000, activity: -11_000, toBeBudgeted: 150_000 }]);
+    expect(p.scheduled[0]).toMatchObject({
+      firstDate: "2026-01-01",
+      nextDate: "2027-01-01",
+      frequency: "monthly",
+      amount: -2_000,
+      lines: [{ id: id("scheduled-line", "sched#0"), categoryId: id("category", "c-groceries"), amount: -2_000 }],
+    });
+    expect(p.ynab.months).toEqual([
+      { month: "2026-11", income: 200_000, assigned: 50_000, activity: -11_000, toBeBudgeted: 150_000 },
+    ]);
     expect(p.ynab.accounts[0]).toEqual({ accountId: id("account", "a-chq"), balance: 189_000, cleared: 189_000 });
     expect(p.ynab.categoryMonths.find((c) => c.categoryId === id("category", "c-groceries"))).toEqual({
       month: "2026-11",
@@ -119,15 +133,28 @@ describe("mapYnabPlan", () => {
   it("leaves out money assigned to card payment categories, and lines in them come in needing a category", () => {
     const p = plan();
     const month = p.months[0]!;
-    month.categories = month.categories.map((c) => (c.id === "c-card" ? { ...c, budgeted: 20_000, balance: 60_000 } : c));
+    month.categories = month.categories.map((c) =>
+      c.id === "c-card" ? { ...c, budgeted: 20_000, balance: 60_000 } : c,
+    );
     const shop = p.transactions.find((t) => t.id === "t-shop")!;
-    p.transactions.push({ ...shop, id: "t-refund", account_id: "a-visa", amount: 5_000, category_id: "c-card", import_payee_name_original: null });
+    p.transactions.push({
+      ...shop,
+      id: "t-refund",
+      account_id: "a-visa",
+      amount: 5_000,
+      category_id: "c-card",
+      import_payee_name_original: null,
+    });
     const result = mapped(p);
     expect(result.plan.assignments.map((a) => a.categoryId)).not.toContain(id("category", "c-card"));
-    expect(result.plan.ynab.paymentCategoryMonths).toEqual([{ month: "2026-11", name: "Visa", assigned: 2_000, activity: 0, available: 6_000 }]);
+    expect(result.plan.ynab.paymentCategoryMonths).toEqual([
+      { month: "2026-11", name: "Visa", assigned: 2_000, activity: 0, available: 6_000 },
+    ]);
     const refund = result.plan.transactions.find((t) => isYnab(t, "t-refund"))!;
     expect(result.plan.lines.find((l) => l.transactionId === refund.id)?.categoryId).toBeNull();
-    expect(result.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["payment_assigned", "payment_category_line"]));
+    expect(result.warnings.map((w) => w.code)).toEqual(
+      expect.arrayContaining(["payment_assigned", "payment_category_line"]),
+    );
   });
 
   it("gives the same IDs every time, different ones in another plan, and transaction IDs that sort by date", () => {
@@ -155,7 +182,12 @@ describe("mapYnabPlan", () => {
 
     it("refuses a split transfer between budget accounts", () => {
       const p = plan();
-      p.subtransactions.push({ ...p.subtransactions[2]!, id: "s-5", transaction_id: "t-pay-card-out", amount: -50_000 });
+      p.subtransactions.push({
+        ...p.subtransactions[2]!,
+        id: "s-5",
+        transaction_id: "t-pay-card-out",
+        amount: -50_000,
+      });
       expect(errorCodes(p)).toContain("split_transfer");
     });
 
@@ -178,7 +210,8 @@ describe("mapYnabPlan", () => {
       const split = (n: number) => {
         const p = plan();
         p.transactions[1]!.amount = -1_000 * n;
-        for (let i = 0; i < n; i++) p.subtransactions.push({ ...p.subtransactions[0]!, id: `n-${i}`, transaction_id: "t-shop", amount: -1_000 });
+        for (let i = 0; i < n; i++)
+          p.subtransactions.push({ ...p.subtransactions[0]!, id: `n-${i}`, transaction_id: "t-shop", amount: -1_000 });
         return p;
       };
 
@@ -207,10 +240,22 @@ describe("mapYnabPlan", () => {
         ["the plan's name", "name_long", (p) => (p.name = long(IMPORT_LIMITS.name + 1))],
         ["a memo", "memo_long", (p) => (p.transactions[0]!.memo = long(IMPORT_LIMITS.memo + 1))],
         ["a split line's memo", "memo_long", (p) => (p.subtransactions[0]!.memo = long(IMPORT_LIMITS.memo + 1))],
-        ["a scheduled transaction's memo", "memo_long", (p) => (p.scheduled_transactions[0]!.memo = long(IMPORT_LIMITS.memo + 1))],
+        [
+          "a scheduled transaction's memo",
+          "memo_long",
+          (p) => (p.scheduled_transactions[0]!.memo = long(IMPORT_LIMITS.memo + 1)),
+        ],
         ["a month's note", "note_long", (p) => (p.months[0]!.note = long(NOTES_MAX + 1))],
-        ["a schedule starting after its next date", "scheduled_dates", (p) => (p.scheduled_transactions[0]!.date_first = "2027-02-01")],
-        ["a scheduled transfer to its own account", "scheduled_transfer", (p) => (p.scheduled_transactions[0]!.transfer_account_id = "a-chq")],
+        [
+          "a schedule starting after its next date",
+          "scheduled_dates",
+          (p) => (p.scheduled_transactions[0]!.date_first = "2027-02-01"),
+        ],
+        [
+          "a scheduled transfer to its own account",
+          "scheduled_transfer",
+          (p) => (p.scheduled_transactions[0]!.transfer_account_id = "a-chq"),
+        ],
       ])("refuses %s", (_what, code, change) => {
         const p = plan();
         change(p);
@@ -219,14 +264,25 @@ describe("mapYnabPlan", () => {
 
       it("refuses scheduled splits that don't add up", () => {
         const p = plan();
-        p.scheduled_subtransactions.push({ id: "x", scheduled_transaction_id: "sched", amount: -5_000, memo: null, payee_id: null, category_id: "c-groceries", transfer_account_id: null, deleted: false });
+        p.scheduled_subtransactions.push({
+          id: "x",
+          scheduled_transaction_id: "sched",
+          amount: -5_000,
+          memo: null,
+          payee_id: null,
+          category_id: "c-groceries",
+          transfer_account_id: null,
+          deleted: false,
+        });
         expect(errorCodes(p)).toEqual(["split_total"]);
       });
 
       it("cuts the bank's own text, which can't be changed in YNAB", () => {
         const p = plan();
         p.transactions[1]!.import_payee_name_original = long(IMPORT_LIMITS.payeeRaw + 1);
-        expect(mapped(p).plan.transactions.find((t) => isYnab(t, "t-shop"))?.payeeRaw).toBe(long(IMPORT_LIMITS.payeeRaw));
+        expect(mapped(p).plan.transactions.find((t) => isYnab(t, "t-shop"))?.payeeRaw).toBe(
+          long(IMPORT_LIMITS.payeeRaw),
+        );
       });
     });
 

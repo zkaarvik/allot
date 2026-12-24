@@ -3,7 +3,11 @@
  * saved to IndexedDB for seven days. Only plan data, the household and the sharing setup are saved.
  */
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
-import { type PersistedClient, persistQueryClientRestore, persistQueryClientSubscribe } from "@tanstack/query-persist-client-core";
+import {
+  type PersistedClient,
+  persistQueryClientRestore,
+  persistQueryClientSubscribe,
+} from "@tanstack/query-persist-client-core";
 import { defaultShouldDehydrateQuery, type InfiniteData, type Query, type QueryClient } from "@tanstack/react-query";
 import { del, get, set } from "idb-keyval";
 import { connectionsQuery } from "./connections";
@@ -42,8 +46,15 @@ export function trimmed(client: PersistedClient): PersistedClient {
       ...client.clientState,
       queries: client.clientState.queries.map((query) => {
         const data = query.state.data as Partial<InfiniteData<unknown>> | undefined;
-        if (!Array.isArray(data?.pages) || !Array.isArray(data.pageParams) || data.pages.length <= SAVED_PAGES) return query;
-        return { ...query, state: { ...query.state, data: { pages: data.pages.slice(0, SAVED_PAGES), pageParams: data.pageParams.slice(0, SAVED_PAGES) } } };
+        if (!Array.isArray(data?.pages) || !Array.isArray(data.pageParams) || data.pages.length <= SAVED_PAGES)
+          return query;
+        return {
+          ...query,
+          state: {
+            ...query.state,
+            data: { pages: data.pages.slice(0, SAVED_PAGES), pageParams: data.pageParams.slice(0, SAVED_PAGES) },
+          },
+        };
       }),
     },
   };
@@ -86,7 +97,10 @@ export async function restoreSavedData(queryClient: QueryClient) {
       shouldDehydrateMutation: () => false,
     },
   };
-  await Promise.race([persistQueryClientRestore(options).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, RESTORE_LIMIT_MS))]);
+  await Promise.race([
+    persistQueryClientRestore(options).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, RESTORE_LIMIT_MS)),
+  ]);
   // Opening or reloading Allot always asks for the latest, however recently this was saved.
   await queryClient.invalidateQueries({ refetchType: "none" });
   persistQueryClientSubscribe(options);

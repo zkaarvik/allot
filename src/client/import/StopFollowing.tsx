@@ -40,9 +40,14 @@ export function StopFollowing({
   const queryClient = useQueryClient();
   const report = useQuery({ ...reportQuery(planId), retry: false });
   const stop = useMutation({
-    mutationFn: ({ revision, differences }: { revision: number; differences: number }) => call(planApi.import.ynab.stop.$post({ param: { planId }, json: { revision, differences } })),
+    mutationFn: ({ revision, differences }: { revision: number; differences: number }) =>
+      call(planApi.import.ynab.stop.$post({ param: { planId }, json: { revision, differences } })),
     // The plan may have changed since the figures were compared: compare again, so the next press has the right ones.
-    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }), queryClient.invalidateQueries({ queryKey: meQuery.queryKey })]),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
+        queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
+      ]),
   });
   const differ = report.data?.open.length ?? 0;
   const waiting = update === "running" || update === "asking" || report.isFetching;
@@ -53,7 +58,10 @@ export function StopFollowing({
         <h2 id="stop-following" className="font-display text-title font-bold">
           Stop following YNAB
         </h2>
-        <p className="text-slate">Allot updates one last time, then stops following YNAB. After that you can link your banks, import bank files and settle up.</p>
+        <p className="text-slate">
+          Allot updates one last time, then stops following YNAB. After that you can link your banks, import bank files
+          and settle up.
+        </p>
       </div>
       {!leaving ? (
         <Button isDisabled={update === "running"} onPress={onLeave}>
@@ -74,14 +82,20 @@ export function StopFollowing({
               </p>
             ) : (
               <p>
-                Allot last updated {last} Enter your access token above and update, or stop now and leave out anything newer in YNAB.
+                Allot last updated {last} Enter your access token above and update, or stop now and leave out anything
+                newer in YNAB.
               </p>
             )}
           </div>
           {stop.isError && <Problem message={errorMessage(stop.error)} />}
           {report.isError && <Problem message={errorMessage(report.error)} />}
           <div className="flex flex-wrap gap-2">
-            <Button saves variant="primary" isDisabled={waiting || stop.isPending || !report.data} onPress={() => report.data && stop.mutate({ revision: report.data.revision, differences: differ })}>
+            <Button
+              saves
+              variant="primary"
+              isDisabled={waiting || stop.isPending || !report.data}
+              onPress={() => report.data && stop.mutate({ revision: report.data.revision, differences: differ })}
+            >
               {stop.isPending ? "Stopping…" : "Stop following YNAB"}
             </Button>
             <Button isDisabled={stop.isPending} onPress={onStay}>

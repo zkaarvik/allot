@@ -2,7 +2,17 @@ import { useInfiniteQuery, usePrefetchQuery, useQuery } from "@tanstack/react-qu
 import { Link } from "@tanstack/react-router";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
@@ -16,7 +26,13 @@ import { payeesQuery } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
 import { undoKeys } from "../lib/undoKey";
-import { type CategoryGroup, categoriesQuery, type RegisterTransaction, registerQuery, useSetCleared } from "../lib/register";
+import {
+  type CategoryGroup,
+  categoriesQuery,
+  type RegisterTransaction,
+  registerQuery,
+  useSetCleared,
+} from "../lib/register";
 import { type FilterQuery, filterQuery, NO_FILTERS, type RegisterFilters } from "../lib/registerFilters";
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { SharedMarker } from "../ui/SharedMarker";
@@ -75,7 +91,10 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const editor = useRowEditing();
   const query = filterQuery(filters, today, accountId);
   /** The row for adding, with a key so each one added leaves a fresh row. */
-  const [adding, setAdding] = useState<{ key: number; draft: TransactionDraft }>({ key: 0, draft: newDraft("", today) });
+  const [adding, setAdding] = useState<{ key: number; draft: TransactionDraft }>({
+    key: 0,
+    draft: newDraft("", today),
+  });
   const [reconciling, setReconciling] = useState(false);
   // Another account's register starts without the row: it would add to the account it was opened in.
   const { editing, done } = editor;
@@ -99,7 +118,9 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const list = accounts.data?.accounts ?? [];
   const account = accountId ? list.find((a) => a.id === accountId) : undefined;
 
-  usePageTitle(!accountId ? "All accounts" : account ? account.name : accounts.data ? "No account at this address" : null);
+  usePageTitle(
+    !accountId ? "All accounts" : account ? account.name : accounts.data ? "No account at this address" : null,
+  );
 
   if (accountId && accounts.data && !account) {
     return (
@@ -159,16 +180,50 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   );
 
   const filterBar = (
-    <FilterBar accountId={accountId} accounts={list} groups={categories.data?.groups ?? []} today={today} sharing={pair !== null} filters={filters} onChange={changeFilters} action={wide ? addButton : null} />
+    <FilterBar
+      accountId={accountId}
+      accounts={list}
+      groups={categories.data?.groups ?? []}
+      today={today}
+      sharing={pair !== null}
+      filters={filters}
+      onChange={changeFilters}
+      action={wide ? addButton : null}
+    />
   );
 
   return (
     <>
-      <RegisterHeader planId={planId} account={account} pending={accounts.isPending} menu={menu} onReconcile={() => setReconciling(true)} />
+      <RegisterHeader
+        planId={planId}
+        account={account}
+        pending={accounts.isPending}
+        menu={menu}
+        onReconcile={() => setReconciling(true)}
+      />
       {wide && filterBar}
       {/* A search covers the list below, so what it finds comes right after it; the list says how many wait. */}
-      {!query && <ToApprove planId={planId} accountId={accountId} accounts={list} groups={categories.data?.groups ?? []} today={today} editor={editor} onOpen={setOpen} />}
-      {!query && <Upcoming planId={planId} accountId={accountId} accounts={list} groups={categories.data?.groups ?? []} today={today} onOpen={setOpen} />}
+      {!query && (
+        <ToApprove
+          planId={planId}
+          accountId={accountId}
+          accounts={list}
+          groups={categories.data?.groups ?? []}
+          today={today}
+          editor={editor}
+          onOpen={setOpen}
+        />
+      )}
+      {!query && (
+        <Upcoming
+          planId={planId}
+          accountId={accountId}
+          accounts={list}
+          groups={categories.data?.groups ?? []}
+          today={today}
+          onOpen={setOpen}
+        />
+      )}
       {/* On a phone, what waits to be approved comes first. */}
       {!wide && filterBar}
       <TransactionList
@@ -185,8 +240,25 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         query={query}
         onClear={() => changeFilters(NO_FILTERS)}
       />
-      {account && <ReconcileDialog planId={planId} account={account} accounts={list} isOpen={reconciling} onClose={() => setReconciling(false)} />}
-      <TransactionDialog planId={planId} draft={open?.draft ?? null} transaction={open?.transaction} onApprove={open?.onApprove} onCategorised={open?.onCategorised} accounts={list} groups={categories.data?.groups ?? []} onClose={() => setOpen(null)} />
+      {account && (
+        <ReconcileDialog
+          planId={planId}
+          account={account}
+          accounts={list}
+          isOpen={reconciling}
+          onClose={() => setReconciling(false)}
+        />
+      )}
+      <TransactionDialog
+        planId={planId}
+        draft={open?.draft ?? null}
+        transaction={open?.transaction}
+        onApprove={open?.onApprove}
+        onCategorised={open?.onCategorised}
+        accounts={list}
+        groups={categories.data?.groups ?? []}
+        onClose={() => setOpen(null)}
+      />
     </>
   );
 }
@@ -213,7 +285,12 @@ function RegisterHeader({ account, pending, ...rest }: RegisterHeaderProps) {
  * What's true of the account: its name and menu, its balances beside the bank's with reconciling them, and the
  * bank behind it. The name and balances stay at the top of the screen; the bank's line scrolls away under them.
  */
-function AccountHeader({ planId, account, menu, onReconcile }: Omit<RegisterHeaderProps, "account" | "pending"> & { account: AccountSummary }) {
+function AccountHeader({
+  planId,
+  account,
+  menu,
+  onReconcile,
+}: Omit<RegisterHeaderProps, "account" | "pending"> & { account: AccountSummary }) {
   const { timeZone } = usePlanSettings();
   const today = useToday();
   const wide = useWide();
@@ -221,7 +298,9 @@ function AccountHeader({ planId, account, menu, onReconcile }: Omit<RegisterHead
   const bank = sourcesByAccount(links ?? []).get(account.id)?.bank;
   const atBank = bank && bank.balanceCurrent !== null && !bank.otherCurrency ? cents(bank.balanceCurrent) : null;
   const uncleared = cents(account.balance - account.clearedBalance);
-  const notes = [account.onBudget ? null : "Tracking account.", account.closed ? "Closed." : null].filter(Boolean).join(" ");
+  const notes = [account.onBudget ? null : "Tracking account.", account.closed ? "Closed." : null]
+    .filter(Boolean)
+    .join(" ");
   return (
     <StickyHeader
       label={account.name}
@@ -236,12 +315,17 @@ function AccountHeader({ planId, account, menu, onReconcile }: Omit<RegisterHead
           <BankLine place="line" planId={planId} account={account} />
           {/* Out of the row above on a phone, which leaves the name its room. */}
           {!wide && <div className="-my-3 ml-auto">{menu}</div>}
-          {wide && account.lastReconciledAt !== null && <p>Reconciled {dayLabel(todayIn(timeZone, account.lastReconciledAt), today)}.</p>}
+          {wide && account.lastReconciledAt !== null && (
+            <p>Reconciled {dayLabel(todayIn(timeZone, account.lastReconciledAt), today)}.</p>
+          )}
         </>
       }
     >
       <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
-        <h1 className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")} title={account.name}>
+        <h1
+          className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")}
+          title={account.name}
+        >
           {account.name}
         </h1>
         {wide && menu}
@@ -252,8 +336,16 @@ function AccountHeader({ planId, account, menu, onReconcile }: Omit<RegisterHead
           <div className="text-right">
             <span className="sr-only">Balance</span>
             <span className="flex items-center justify-end gap-2 whitespace-nowrap">
-              {owesOnCard(account) && <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">To pay</span>}
-              <Money amount={cents(account.balance)} tone={account.kind === "credit_card" ? "plain" : "balance"} className="font-display text-[1.5rem] leading-[1.1] font-extrabold" />
+              {owesOnCard(account) && (
+                <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">
+                  To pay
+                </span>
+              )}
+              <Money
+                amount={cents(account.balance)}
+                tone={account.kind === "credit_card" ? "plain" : "balance"}
+                className="font-display text-[1.5rem] leading-[1.1] font-extrabold"
+              />
             </span>
             <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
               {atBank !== null && (
@@ -284,7 +376,11 @@ function AccountHeader({ planId, account, menu, onReconcile }: Omit<RegisterHead
       ) : (
         <div className="flex-none text-right">
           <span className="sr-only">Balance</span>
-          <Money amount={cents(account.balance)} tone={account.kind === "credit_card" ? "plain" : "balance"} className="block font-display text-[1.375rem] leading-[1.15] font-extrabold" />
+          <Money
+            amount={cents(account.balance)}
+            tone={account.kind === "credit_card" ? "plain" : "balance"}
+            className="block font-display text-[1.375rem] leading-[1.15] font-extrabold"
+          />
           {/* What's to pay goes with the smaller text, which leaves the name its room. */}
           <p className="text-small leading-tight whitespace-nowrap text-slate">
             {owesOnCard(account) && <span className="font-semibold text-ink">To pay, </span>}
@@ -314,13 +410,29 @@ interface TransactionListProps {
   onClear: () => void;
 }
 
-function TransactionList({ planId, accountId, accounts, groups, today, editor, canAdd, onAdd, addRow, onOpen, query, onClear }: TransactionListProps) {
+function TransactionList({
+  planId,
+  accountId,
+  accounts,
+  groups,
+  today,
+  editor,
+  canAdd,
+  onAdd,
+  addRow,
+  onOpen,
+  query,
+  onClear,
+}: TransactionListProps) {
   const currency = useCurrency();
   const register = useInfiniteQuery(registerQuery(planId, accountId, query));
   const waiting = useQuery(approvalsQuery(planId, accountId));
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
-  const categoryNames = useMemo(() => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name]))), [groups]);
+  const categoryNames = useMemo(
+    () => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name]))),
+    [groups],
+  );
   const table = accountId ? "one" : "all";
   const grid = columns[table];
   const wide = useWide();
@@ -414,7 +526,11 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
   }, [editing, wide]);
 
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */
-  const canShare = (t: RegisterTransaction) => pair !== null && !t.transferAccountId && (accountsById.get(t.accountId)?.onBudget ?? false) && t.lines.some((l) => l.amount !== 0);
+  const canShare = (t: RegisterTransaction) =>
+    pair !== null &&
+    !t.transferAccountId &&
+    (accountsById.get(t.accountId)?.onBudget ?? false) &&
+    t.lines.some((l) => l.amount !== 0);
 
   /** Whether a row has a category to change: a budget account's own does, and a transfer between a budget and a tracking account. */
   const hasCategory = (t: RegisterTransaction) => {
@@ -422,7 +538,8 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
     return t.transferAccountId ? onBudget !== (accountsById.get(t.transferAccountId)?.onBudget ?? false) : onBudget;
   };
 
-  const editRow = (t: RegisterTransaction, focus: Field, lineId?: string) => (editing && editor.dirty ? editor.hold() : editor.edit(t.id, focus, lineId));
+  const editRow = (t: RegisterTransaction, focus: Field, lineId?: string) =>
+    editing && editor.dirty ? editor.hold() : editor.edit(t.id, focus, lineId);
 
   // A row can go while it has the focus: marked cleared while only those not cleared are shown, say. The one that
   // takes its place gets the focus, so the next key is for that.
@@ -432,7 +549,8 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
     if (!wide || !at || at.scope !== scope) return;
     const index = rows.findIndex((t) => t.id === at.id);
     if (index >= 0) at.index = index;
-    else if (!editing && document.activeElement === document.body) focusRow(rowElement(rows[Math.min(at.index, rows.length - 1)]?.id));
+    else if (!editing && document.activeElement === document.body)
+      focusRow(rowElement(rows[Math.min(at.index, rows.length - 1)]?.id));
   });
 
   // J moves down and K up, or the arrows, on from what waits to be approved and back to it (`ToApprove`).
@@ -482,10 +600,15 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
   if (!addRow && register.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
   if (!addRow && failed) return <Panel>{failed}</Panel>;
   const results = filtered && register.data && (
-    <Results total={isPlaceholderData ? null : (register.data.pages[0]?.total ?? null)} toApprove={waiting.data?.total ?? 0} onClear={onClear} />
+    <Results
+      total={isPlaceholderData ? null : (register.data.pages[0]?.total ?? null)}
+      toApprove={waiting.data?.total ?? 0}
+      onClear={onClear}
+    />
   );
   // While the next search loads, the last one's empty result isn't an answer yet.
-  if (!addRow && empty && (filtered || isPlaceholderData)) return results || <Panel aria-busy="true" className="h-[420px]" />;
+  if (!addRow && empty && (filtered || isPlaceholderData))
+    return results || <Panel aria-busy="true" className="h-[420px]" />;
   if (!addRow && empty) {
     // Transactions to approve are above; once approved, they move down here.
     if ((waiting.data?.transactions.length ?? 0) > 0) return null;
@@ -506,7 +629,11 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
   return (
     <>
       {results}
-      <Panel aria-label="Transactions" aria-busy={isPlaceholderData || register.isPending || undefined} className={cx("pt-0.5 pb-1.5 transition-opacity max-sm:overflow-clip", isPlaceholderData && "opacity-60")}>
+      <Panel
+        aria-label="Transactions"
+        aria-busy={isPlaceholderData || register.isPending || undefined}
+        className={cx("pt-0.5 pb-1.5 transition-opacity max-sm:overflow-clip", isPlaceholderData && "opacity-60")}
+      >
         {wide && !readOnly && !empty && <RegisterKeys sharing={pair !== null} />}
         {/* The columns' names stay at the top while the rows scroll under them. */}
         <div
@@ -522,7 +649,11 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
               className="h-7"
               checked={selected.length > 0 && selected.length === Math.min(rows.length, SELECT_LIMIT)}
               partly={selected.length > 0}
-              onChange={(on) => setSelection(on ? { ids: new Set(rows.slice(0, SELECT_LIMIT).map((t) => t.id)), anchor: null } : NOTHING)}
+              onChange={(on) =>
+                setSelection(
+                  on ? { ids: new Set(rows.slice(0, SELECT_LIMIT).map((t) => t.id)), anchor: null } : NOTHING,
+                )
+              }
             />
           )}
           <ColumnNames className={grid}>
@@ -551,22 +682,51 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
                 const t = rows[item.index];
                 if (!t) {
                   return (
-                    <li key="more" data-index={item.index} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 border-t border-rule" style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}>
+                    <li
+                      key="more"
+                      data-index={item.index}
+                      ref={virtualizer.measureElement}
+                      className="absolute inset-x-0 top-0 border-t border-rule"
+                      style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
+                    >
                       <p className="py-3 text-small text-slate">Loading earlier transactions</p>
                     </li>
                   );
                 }
                 const account = accountsById.get(t.accountId);
-                const labels = rowLabels(t, (id) => accountsById.get(id)?.name ?? "another account", categoryName, account?.onBudget ?? true);
+                const labels = rowLabels(
+                  t,
+                  (id) => accountsById.get(id)?.name ?? "another account",
+                  categoryName,
+                  account?.onBudget ?? true,
+                );
                 const date = dayLabel(t.date, today);
                 const cleared = (
-                  <ClearedToggle className="max-sm:size-11" cleared={t.cleared} description={`${labels.payee}, ${date}`} onChange={(value) => setCleared(t.id, value)} />
+                  <ClearedToggle
+                    className="max-sm:size-11"
+                    cleared={t.cleared}
+                    description={`${labels.payee}, ${date}`}
+                    onChange={(value) => setCleared(t.id, value)}
+                  />
                 );
                 const shared = canShare(t) ? (
-                  <SharedMarker state={transactionSharedState(t.lines)} description={`${labels.payee}, ${date}`} onToggle={(on) => shareLines(sharedLineIds(t, on), on)} />
+                  <SharedMarker
+                    state={transactionSharedState(t.lines)}
+                    description={`${labels.payee}, ${date}`}
+                    onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
+                  />
                 ) : null;
                 const open = () => onOpen({ draft: draftFrom(t, currency), transaction: t });
-                const rowProps = { t, labels, grid, date, showAccount: !accountId, accountName: account?.name, cleared, shared };
+                const rowProps = {
+                  t,
+                  labels,
+                  grid,
+                  date,
+                  showAccount: !accountId,
+                  accountName: account?.name,
+                  cleared,
+                  shared,
+                };
                 return (
                   <li
                     key={t.id}
@@ -585,9 +745,13 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
                       item.index > 0 && "border-t border-rule",
                       selection.ids.has(t.id) && "bg-raised/60",
                       // The mark goes left of the tick box.
-                      wide && editing?.id !== t.id && "focus-within:bg-raised focus-within:shadow-[-4px_0_0_var(--color-raised),-7px_0_0_var(--color-marigold)]",
+                      wide &&
+                        editing?.id !== t.id &&
+                        "focus-within:bg-raised focus-within:shadow-[-4px_0_0_var(--color-raised),-7px_0_0_var(--color-marigold)]",
                       // Clear of what stays at the top, and of the bar for the ticked rows at the bottom.
-                      accountId ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+78px)]" : "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+30px)]",
+                      accountId
+                        ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+78px)]"
+                        : "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+30px)]",
                       selected.length > 0 && "scroll-mb-20",
                     )}
                     style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
@@ -597,7 +761,17 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
                         label={`Select ${labels.payee}, ${date}`}
                         className="h-7"
                         checked={selection.ids.has(t.id)}
-                        onChange={(on, shift) => setSelection((current: Selection) => toggled(current, rows.map((r) => r.id), t.id, on, shift))}
+                        onChange={(on, shift) =>
+                          setSelection((current: Selection) =>
+                            toggled(
+                              current,
+                              rows.map((r) => r.id),
+                              t.id,
+                              on,
+                              shift,
+                            ),
+                          )
+                        }
                       />
                     )}
                     {!wide ? (
@@ -636,10 +810,7 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
                         }}
                       />
                     ) : (
-                      <Row
-                        {...rowProps}
-                        onEdit={(focus, lineId) => editRow(t, focus, lineId)}
-                      />
+                      <Row {...rowProps} onEdit={(focus, lineId) => editRow(t, focus, lineId)} />
                     )}
                   </li>
                 );
@@ -650,7 +821,13 @@ function TransactionList({ planId, accountId, accounts, groups, today, editor, c
       </Panel>
       {wide && selected.length > 0 && (
         <>
-          <BulkBar planId={planId} selected={selected} groups={groups} sharing={pair !== null} onClear={() => setSelection(NOTHING)} />
+          <BulkBar
+            planId={planId}
+            selected={selected}
+            groups={groups}
+            sharing={pair !== null}
+            onClear={() => setSelection(NOTHING)}
+          />
           {/* Room to scroll the last rows clear of the bar. */}
           <div aria-hidden="true" className="h-16" />
         </>
@@ -676,7 +853,14 @@ function RegisterKeys({ sharing }: { sharing: boolean }) {
           <Key keys={undoKeys()}>undo</Key>
         </p>
       )}
-      <Button variant="quiet" size="small" className="flex-none font-normal! text-slate!" aria-expanded={shown} aria-controls={shown ? id : undefined} onPress={() => setShown(!shown)}>
+      <Button
+        variant="quiet"
+        size="small"
+        className="flex-none font-normal! text-slate!"
+        aria-expanded={shown}
+        aria-controls={shown ? id : undefined}
+        onPress={() => setShown(!shown)}
+      >
         {shown ? "Hide shortcuts" : "Shortcuts"}
       </Button>
     </div>
@@ -684,7 +868,19 @@ function RegisterKeys({ sharing }: { sharing: boolean }) {
 }
 
 /** A row's tick box in the gutter left of the columns. Shift-click ticks every row since the last one. */
-function RowCheck({ label, checked, partly = false, onChange, className }: { label: string; checked: boolean; partly?: boolean; onChange: (on: boolean, shift: boolean) => void; className: string }) {
+function RowCheck({
+  label,
+  checked,
+  partly = false,
+  onChange,
+  className,
+}: {
+  label: string;
+  checked: boolean;
+  partly?: boolean;
+  onChange: (on: boolean, shift: boolean) => void;
+  className: string;
+}) {
   const readOnly = useReadOnly();
   return (
     <label className={cx("absolute top-0 -left-2 grid w-8 place-items-center", className)}>
@@ -705,8 +901,20 @@ function RowCheck({ label, checked, partly = false, onChange, className }: { lab
 
 /** How many transactions match, what the search didn't look at, and the way back to the whole register. */
 function Results({ total, toApprove, onClear }: { total: number | null; toApprove: number; onClear: () => void }) {
-  const found = total === null ? "Searching" : total === 0 ? "No transactions match." : total === 1 ? "1 transaction matches." : `${total.toLocaleString("en-CA")} transactions match.`;
-  const left = toApprove === 0 ? "" : toApprove === 1 ? " 1 transaction to approve isn't included." : ` ${toApprove} transactions to approve aren't included.`;
+  const found =
+    total === null
+      ? "Searching"
+      : total === 0
+        ? "No transactions match."
+        : total === 1
+          ? "1 transaction matches."
+          : `${total.toLocaleString("en-CA")} transactions match.`;
+  const left =
+    toApprove === 0
+      ? ""
+      : toApprove === 1
+        ? " 1 transaction to approve isn't included."
+        : ` ${toApprove} transactions to approve aren't included.`;
   return (
     <div className="flex flex-wrap items-center gap-x-3 sm:-my-1.5">
       <p role="status" className="text-slate">
@@ -733,19 +941,38 @@ interface RowProps {
 }
 
 /** The lines a row's shared toggle changes: ticking shares every line not shared yet; unticking, every line not on a tab yet. */
-export function sharedLineIds(t: { lines: readonly { id: string; amount: number; shared: { state: SharedState } | null }[] }, on: boolean) {
-  return t.lines.filter((l) => (on ? l.shared === null && l.amount !== 0 : l.shared?.state === "to_share")).map((l) => l.id);
+export function sharedLineIds(
+  t: { lines: readonly { id: string; amount: number; shared: { state: SharedState } | null }[] },
+  on: boolean,
+) {
+  return t.lines
+    .filter((l) => (on ? l.shared === null && l.amount !== 0 : l.shared?.state === "to_share"))
+    .map((l) => l.id);
 }
 
 function categoryText(labels: RowLabels) {
-  return labels.category.kind === "name" ? labels.category.text : labels.category.kind === "needs" ? "Needs a category" : "";
+  return labels.category.kind === "name"
+    ? labels.category.text
+    : labels.category.kind === "needs"
+      ? "Needs a category"
+      : "";
 }
 
 /**
  * A row on a wider screen. Clicking a cell changes the row in place with the cursor in that cell.
  * The payee is the row's button for the keyboard; the cleared toggle works on its own.
  */
-function Row({ t, labels, grid, date, showAccount, accountName, cleared, shared, onEdit }: RowProps & { onEdit: (focus: Field, lineId?: string) => void }) {
+function Row({
+  t,
+  labels,
+  grid,
+  date,
+  showAccount,
+  accountName,
+  cleared,
+  shared,
+  onEdit,
+}: RowProps & { onEdit: (focus: Field, lineId?: string) => void }) {
   const cell = (focus: Field) => ({ onClick: () => onEdit(focus) });
   return (
     <div className="group hover:bg-raised/50">
@@ -754,7 +981,11 @@ function Row({ t, labels, grid, date, showAccount, accountName, cleared, shared,
           {date}
         </span>
         {showAccount && (
-          <span {...cell("payee")} {...clipped()} className="hidden self-stretch content-center truncate text-slate roomy:block">
+          <span
+            {...cell("payee")}
+            {...clipped()}
+            className="hidden self-stretch content-center truncate text-slate roomy:block"
+          >
             {accountName}
           </span>
         )}
@@ -772,19 +1003,36 @@ function Row({ t, labels, grid, date, showAccount, accountName, cleared, shared,
             >
               {labels.payee}
             </button>
-            {t.status === "pending" && <span className="flex-none rounded-tab bg-nav px-1.5 text-small font-semibold">Pending</span>}
+            {t.status === "pending" && (
+              <span className="flex-none rounded-tab bg-nav px-1.5 text-small font-semibold">Pending</span>
+            )}
           </span>
-          {showAccount && <span {...clipped()} className="block truncate pb-1 text-small text-slate roomy:hidden">{accountName}</span>}
+          {showAccount && (
+            <span {...clipped()} className="block truncate pb-1 text-small text-slate roomy:hidden">
+              {accountName}
+            </span>
+          )}
         </span>
         <span {...cell("category")} className="flex min-w-0 items-center gap-2 self-stretch">
           {labels.category.kind === "needs" ? (
-            <span {...clipped()} className="block truncate rounded-tab bg-needs px-2 py-0.5 text-small font-semibold whitespace-nowrap text-needs-text">Needs a category</span>
+            <span
+              {...clipped()}
+              className="block truncate rounded-tab bg-needs px-2 py-0.5 text-small font-semibold whitespace-nowrap text-needs-text"
+            >
+              Needs a category
+            </span>
           ) : (
-            <span {...clipped()} className="min-w-0 truncate text-slate">{categoryText(labels)}</span>
+            <span {...clipped()} className="min-w-0 truncate text-slate">
+              {categoryText(labels)}
+            </span>
           )}
           {shared}
         </span>
-        <span {...cell("memo")} {...clipped()} className="hidden self-stretch content-center truncate text-slate roomy:block">
+        <span
+          {...cell("memo")}
+          {...clipped()}
+          className="hidden self-stretch content-center truncate text-slate roomy:block"
+        >
           {t.memo}
         </span>
         <span {...cell("amount")} {...clipped()} className="self-stretch content-center truncate text-right">
@@ -792,7 +1040,9 @@ function Row({ t, labels, grid, date, showAccount, accountName, cleared, shared,
         </span>
         <span className="justify-self-end">{cleared}</span>
       </div>
-      {labels.lines && <SplitRows lines={labels.lines} payee={labels.payee} grid={grid} showAccount={showAccount} onEdit={onEdit} />}
+      {labels.lines && (
+        <SplitRows lines={labels.lines} payee={labels.payee} grid={grid} showAccount={showAccount} onEdit={onEdit} />
+      )}
     </div>
   );
 }
@@ -801,7 +1051,14 @@ function Row({ t, labels, grid, date, showAccount, accountName, cleared, shared,
 function PhoneRow({ t, labels, date, showAccount, accountName, cleared, onOpen }: RowProps & { onOpen: () => void }) {
   return (
     <div className="flex items-center">
-      <PhoneRowText t={t} labels={labels} date={date} accountName={showAccount ? accountName : null} pressed="active:bg-nav" onOpen={onOpen} />
+      <PhoneRowText
+        t={t}
+        labels={labels}
+        date={date}
+        accountName={showAccount ? accountName : null}
+        pressed="active:bg-nav"
+        onOpen={onOpen}
+      />
       <span className="-mr-3 flex-none">{cleared}</span>
     </div>
   );

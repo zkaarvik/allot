@@ -19,9 +19,17 @@ const env: NodeJS.ProcessEnv = { ...process.env, ALLOT_STATE: state };
 delete env["ALLOT_D1_DATABASE_ID"];
 const bin = (name: string) => join(root, "node_modules", ".bin", name);
 
-const migrated = spawnSync(bin("cf"), ["d1", "migrations", "apply", LOCAL_D1_ID, "--local", "--persist-to", state], { cwd: root, env: { ...env, CI: "1" }, stdio: "inherit" });
+const migrated = spawnSync(bin("cf"), ["d1", "migrations", "apply", LOCAL_D1_ID, "--local", "--persist-to", state], {
+  cwd: root,
+  env: { ...env, CI: "1" },
+  stdio: "inherit",
+});
 if (migrated.status !== 0) process.exit(migrated.status ?? 1);
 
-const vite = spawn(bin("vite"), ["--port", String(PORT), "--strictPort", "--bypass-lock"], { cwd: root, env, stdio: "inherit" });
+const vite = spawn(bin("vite"), ["--port", String(PORT), "--strictPort", "--bypass-lock"], {
+  cwd: root,
+  env,
+  stdio: "inherit",
+});
 vite.on("exit", (code) => process.exit(code ?? 1));
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => vite.kill(signal));

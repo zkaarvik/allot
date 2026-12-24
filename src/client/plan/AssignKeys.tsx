@@ -55,7 +55,10 @@ export function AssignKeys({ field, result, onSign, onNext, onSave }: AssignKeys
       // A press here leaves the field focused, so the keyboard stays up.
       onMouseDown={(e) => e.preventDefault()}
       // `amount-keys` has no style of its own: the tabs go while they're here (PhoneNav), or the coin would show above them.
-      className={cx("amount-keys fixed inset-x-0 z-40 flex items-center gap-2 max-[22.5rem]:flex-wrap max-[22.5rem]:gap-y-0 max-[22.5rem]:py-1.5 border-t border-rule border-b-chalk bg-chalk px-3", keyboard === 0 && "pb-[env(safe-area-inset-bottom)]")}
+      className={cx(
+        "amount-keys fixed inset-x-0 z-40 flex items-center gap-2 max-[22.5rem]:flex-wrap max-[22.5rem]:gap-y-0 max-[22.5rem]:py-1.5 border-t border-rule border-b-chalk bg-chalk px-3",
+        keyboard === 0 && "pb-[env(safe-area-inset-bottom)]",
+      )}
       // The border carries the bar's colour on behind the keyboard, which is see-through on an iPhone (Surface has the same).
       style={{ bottom: 0, minHeight: HEIGHT + keyboard, borderBottomWidth: keyboard }}
     >
@@ -66,7 +69,10 @@ export function AssignKeys({ field, result, onSign, onNext, onSave }: AssignKeys
         −
       </PadKey>
       {/* On the narrowest phones, a line of its own above the keys. */}
-      <span aria-live="polite" className="max-[22.5rem]:-order-1 max-[22.5rem]:basis-full max-[22.5rem]:empty:hidden min-w-0 flex-1 truncate text-center font-display text-subtitle font-bold">
+      <span
+        aria-live="polite"
+        className="max-[22.5rem]:-order-1 max-[22.5rem]:basis-full max-[22.5rem]:empty:hidden min-w-0 flex-1 truncate text-center font-display text-subtitle font-bold"
+      >
         {result !== null && (
           <>
             = <Money amount={result} />
@@ -84,14 +90,27 @@ export function AssignKeys({ field, result, onSign, onNext, onSave }: AssignKeys
   );
 }
 
-function PadKey({ label, onPress, className, children }: { label?: string; onPress: () => void; className: string; children: ReactNode }) {
+function PadKey({
+  label,
+  onPress,
+  className,
+  children,
+}: {
+  label?: string;
+  onPress: () => void;
+  className: string;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       tabIndex={-1}
       aria-label={label}
       onClick={onPress}
-      className={cx("grid h-11 flex-none cursor-default place-items-center rounded-control bg-nav font-bold active:scale-[0.96]", className)}
+      className={cx(
+        "grid h-11 flex-none cursor-default place-items-center rounded-control bg-nav font-bold active:scale-[0.96]",
+        className,
+      )}
     >
       {children}
     </button>

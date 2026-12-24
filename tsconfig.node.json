@@ -11,7 +11,14 @@
     // Scripts run in Node as they are, which needs the extension on an import.
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "drizzle.config.ts", "scripts/**/*.ts", "e2e/**/*.ts"],
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "drizzle.config.ts",
+    "scripts/**/*.ts",
+    "e2e/**/*.ts"
+  ],
   // The end-to-end tests use the API's types.
   "references": [{ "path": "./tsconfig.worker.json" }]
 }

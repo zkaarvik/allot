@@ -15,7 +15,16 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } fr
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { cleanName } from "../../domain/payeeRules";
-import { APPROVE_LIMIT, type ApprovalItem, approvalsQuery, categoryFor, isReady, readyToApprove, useApprovalWrites, type VanishedItem } from "../lib/approvals";
+import {
+  APPROVE_LIMIT,
+  type ApprovalItem,
+  approvalsQuery,
+  categoryFor,
+  isReady,
+  readyToApprove,
+  useApprovalWrites,
+  type VanishedItem,
+} from "../lib/approvals";
 import type { AccountSummary } from "../lib/plan";
 import { useBulkEdit } from "../lib/reconcile";
 import type { CategoryGroup } from "../lib/register";
@@ -62,8 +71,8 @@ function hasSwiped() {
   }
 }
 
-
-const focusTransaction = (id: string | undefined) => focusRow(id === undefined ? null : document.getElementById(`approve-${id}`));
+const focusTransaction = (id: string | undefined) =>
+  focusRow(id === undefined ? null : document.getElementById(`approve-${id}`));
 
 export function ToApprove({ planId, accountId, accounts, groups, today, editor, onOpen }: ToApproveProps) {
   const currency = useCurrency();
@@ -105,7 +114,10 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const grid = accountId ? columns.approveOne : columns.approveAll;
 
   /** Every row has one: a square with a sign on a phone, which leaves the row two lines, and its word on a wider screen. */
-  const rowButton = { variant: "secondary", className: wide ? "min-h-6! px-2! py-0!" : "size-11 flex-none px-0!" } as const;
+  const rowButton = {
+    variant: "secondary",
+    className: wide ? "min-h-6! px-2! py-0!" : "size-11 flex-none px-0!",
+  } as const;
 
   /** Offers to make a rule of a category someone chose. */
   const offerRule = (t: ApprovalItem, categoryId: string | null) => {
@@ -149,7 +161,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   };
 
   /** On a phone, choosing a category is all most need. A split's lines are in the details. */
-  const categorise = (t: ApprovalItem) => (t.lines.length === 1 ? setCategorising({ t, categoryId: null }) : openToApprove(t));
+  const categorise = (t: ApprovalItem) =>
+    t.lines.length === 1 ? setCategorising({ t, categoryId: null }) : openToApprove(t);
 
   /** The hint about swiping goes once someone has swiped on this device. */
   const noteSwipe = () => {
@@ -164,12 +177,21 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const makeRule = (o: RuleOffer) => {
     setOffer(null);
     ruleWrites.create
-      .run({ match: "contains", pattern: o.pattern, payee: o.payee === o.pattern ? null : o.payee, categoryId: o.categoryId })
+      .run({
+        match: "contains",
+        pattern: o.pattern,
+        payee: o.payee === o.pattern ? null : o.payee,
+        categoryId: o.categoryId,
+      })
       .catch((error: unknown) => showToast({ message: errorMessage(error), tone: "error" }));
   };
 
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */
-  const canShare = (t: ApprovalItem) => pair !== null && !t.transferAccountId && (accountsById.get(t.accountId)?.onBudget ?? false) && t.lines.some((l) => l.amount !== 0);
+  const canShare = (t: ApprovalItem) =>
+    pair !== null &&
+    !t.transferAccountId &&
+    (accountsById.get(t.accountId)?.onBudget ?? false) &&
+    t.lines.some((l) => l.amount !== 0);
 
   const editRow = (t: ApprovalItem, focus: Field, lineId?: string) => {
     if (editing && editor.dirty) editor.hold();
@@ -237,7 +259,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const ruleOffer = offer && (
     <Panel aria-label="Make a rule" className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 pb-2">
       <p className="min-w-0 flex-1 max-sm:basis-full">
-        Always categorize <span className="font-semibold">{offer.payee}</span> as <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
+        Always categorize <span className="font-semibold">{offer.payee}</span> as{" "}
+        <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
         <span className="block text-small text-slate">For bank text containing "{offer.pattern.toLowerCase()}".</span>
       </p>
       <div className="flex gap-2 max-sm:ml-auto">
@@ -261,7 +284,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           about={
             categorising && (
               <>
-                <Money amount={cents(categorising.t.amount)} tone="flow" className="font-semibold" />, {dayLabel(categorising.t.date, today)}
+                <Money amount={cents(categorising.t.amount)} tone="flow" className="font-semibold" />,{" "}
+                {dayLabel(categorising.t.date, today)}
               </>
             )
           }
@@ -270,10 +294,21 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           onPick={(categoryId) => setCategorising((c) => c && { ...c, categoryId })}
           actions={
             <>
-              <Button saves isDisabled={!categorising?.categoryId} className="min-h-12 flex-1" onPress={withChosen(saveCategory)}>
+              <Button
+                saves
+                isDisabled={!categorising?.categoryId}
+                className="min-h-12 flex-1"
+                onPress={withChosen(saveCategory)}
+              >
                 Save
               </Button>
-              <Button saves variant="primary" isDisabled={!categorising?.categoryId} className="min-h-12 flex-2" onPress={withChosen(approveOne)}>
+              <Button
+                saves
+                variant="primary"
+                isDisabled={!categorising?.categoryId}
+                className="min-h-12 flex-2"
+                onPress={withChosen(approveOne)}
+              >
                 Save and approve
               </Button>
             </>
@@ -281,19 +316,30 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
         />
       )}
       {vanished.length > 0 && (
-        <VanishedNote vanished={vanished} showAccount={!accountId} accountName={accountName} today={today} onDismiss={() => writes.dismiss(vanished.map((v) => v.id))} />
+        <VanishedNote
+          vanished={vanished}
+          showAccount={!accountId}
+          accountName={accountName}
+          today={today}
+          onDismiss={() => writes.dismiss(vanished.map((v) => v.id))}
+        />
       )}
       {wide && ruleOffer}
       {items.length > 0 && (
         <Panel tone="approve" aria-label="To approve" className="overflow-hidden pt-1.5 pb-1.5">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-sm:py-1.5 sm:min-h-8">
             <div className="flex min-w-[160px] flex-1 flex-wrap items-baseline gap-x-3">
-              <h2 className="font-display text-subtitle font-bold">{plural(total, "transaction", "transactions")} to approve</h2>
+              <h2 className="font-display text-subtitle font-bold">
+                {plural(total, "transaction", "transactions")} to approve
+              </h2>
               {total > items.length && <p className="text-small text-slate">Showing the newest {items.length}.</p>}
             </div>
             {wide && !readOnly && showKeys && (
               // On a line of their own until there's room beside the heading and the button.
-              <p id={keysId} className="order-last flex basis-full flex-wrap items-center gap-x-3 gap-y-1 pb-1.5 text-small text-slate roomy:order-none roomy:basis-auto roomy:pb-0">
+              <p
+                id={keysId}
+                className="order-last flex basis-full flex-wrap items-center gap-x-3 gap-y-1 pb-1.5 text-small text-slate roomy:order-none roomy:basis-auto roomy:pb-0"
+              >
                 <span className="sr-only">Shortcuts: </span>
                 <Key keys={["J", "K"]}>move</Key>
                 <Key keys={["A"]}>approve</Key>
@@ -305,12 +351,31 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
               </p>
             )}
             {wide && !readOnly && (
-              <Button variant="quiet" size="small" className="font-normal! text-slate!" aria-expanded={showKeys} aria-controls={showKeys ? keysId : undefined} onPress={() => setShowKeys(!showKeys)}>
+              <Button
+                variant="quiet"
+                size="small"
+                className="font-normal! text-slate!"
+                aria-expanded={showKeys}
+                aria-controls={showKeys ? keysId : undefined}
+                onPress={() => setShowKeys(!showKeys)}
+              >
                 {showKeys ? "Hide shortcuts" : "Shortcuts"}
               </Button>
             )}
             {ready.length > 1 && (
-              <Button saves variant="primary" size="small" onPress={() => writes.approve(ready.map((t) => ({ transactionId: t.id, categoryId: t.needsCategory ? categoryFor(t) : undefined })))}>
+              <Button
+                saves
+                variant="primary"
+                size="small"
+                onPress={() =>
+                  writes.approve(
+                    ready.map((t) => ({
+                      transactionId: t.id,
+                      categoryId: t.needsCategory ? categoryFor(t) : undefined,
+                    })),
+                  )
+                }
+              >
                 {/* On a phone it's beside the heading, which says of what. */}
                 <span>
                   Approve {Math.min(ready.length, APPROVE_LIMIT)}
@@ -327,31 +392,57 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
               const date = dayLabel(t.date, today);
               const partner = t.suggestedTransfer;
               const shared = canShare(t) ? (
-                <SharedMarker state={transactionSharedState(t.lines)} description={`${labels.payee}, ${date}`} onToggle={(on) => shareLines(sharedLineIds(t, on), on)} />
+                <SharedMarker
+                  state={transactionSharedState(t.lines)}
+                  description={`${labels.payee}, ${date}`}
+                  onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
+                />
               ) : null;
               // Without a category, the button goes to choosing one instead.
               const approve = !isReady(t) ? (
-                <Button saves {...rowButton} size="small" onPress={() => (wide ? editRow(t, "category") : categorise(t))} aria-label={`Categorize ${labels.payee}, ${date}`}>
+                <Button
+                  saves
+                  {...rowButton}
+                  size="small"
+                  onPress={() => (wide ? editRow(t, "category") : categorise(t))}
+                  aria-label={`Categorize ${labels.payee}, ${date}`}
+                >
                   {wide ? "Categorize" : <TagIcon />}
                 </Button>
               ) : (
-                <Button saves {...rowButton} variant={t.id === only ? "primary" : rowButton.variant} size="small" onPress={() => approveOne(t)} aria-label={`Approve ${labels.payee}, ${date}`}>
+                <Button
+                  saves
+                  {...rowButton}
+                  variant={t.id === only ? "primary" : rowButton.variant}
+                  size="small"
+                  onPress={() => approveOne(t)}
+                  aria-label={`Approve ${labels.payee}, ${date}`}
+                >
                   {wide ? "Approve" : <TickIcon />}
                 </Button>
               );
               const same = t.suggestedSame;
               const suggestion = same ? (
-                <Suggestion grid={wide ? grid : null} action="Same transaction" onAccept={() => writes.same({ transactionId: t.id, sameAsId: same.id })}>
-                  This may already be in {accountName(t.accountId)}, as {same.payee ?? "one with no payee"} on {dayLabel(same.date, today)}. Approve it only if it's a different transaction.
-                </Suggestion>
-              ) : partner && (
-                <TransferSuggestion
+                <Suggestion
                   grid={wide ? grid : null}
-                  partner={partner}
-                  accountName={accountName}
-                  today={today}
-                  onPair={() => writes.pair({ transactionId: t.id, otherTransactionId: partner.id, categoryId: categoryFor(t) })}
-                />
+                  action="Same transaction"
+                  onAccept={() => writes.same({ transactionId: t.id, sameAsId: same.id })}
+                >
+                  This may already be in {accountName(t.accountId)}, as {same.payee ?? "one with no payee"} on{" "}
+                  {dayLabel(same.date, today)}. Approve it only if it's a different transaction.
+                </Suggestion>
+              ) : (
+                partner && (
+                  <TransferSuggestion
+                    grid={wide ? grid : null}
+                    partner={partner}
+                    accountName={accountName}
+                    today={today}
+                    onPair={() =>
+                      writes.pair({ transactionId: t.id, otherTransactionId: partner.id, categoryId: categoryFor(t) })
+                    }
+                  />
+                )
               );
               // The first swipe also puts the hint away.
               const swipe = (act: () => void) => () => {
@@ -366,16 +457,36 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                   onFocus={() => (place.current = { id: t.id, index: items.indexOf(t) })}
                   // Not called when the row goes while it has the focus, which is when `place` is needed.
                   onBlur={() => (place.current = null)}
-                  className={cx("scroll-mb-2 sm:pl-7", accountId ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+56px)]" : "scroll-mt-2", rowRule("approve"), wide && editing?.id !== t.id && "focus-within:bg-approve-rule focus-within:shadow-[inset_3px_0_0_var(--color-marigold)]")}
+                  className={cx(
+                    "scroll-mb-2 sm:pl-7",
+                    accountId ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+56px)]" : "scroll-mt-2",
+                    rowRule("approve"),
+                    wide &&
+                      editing?.id !== t.id &&
+                      "focus-within:bg-approve-rule focus-within:shadow-[inset_3px_0_0_var(--color-marigold)]",
+                  )}
                 >
                   {!wide ? (
                     <SwipeRow
                       disabled={readOnly}
                       className="-mx-[18px]"
-                      right={isReady(t) ? { label: "Approve", tone: "approve", onSwipe: swipe(() => approveOne(t)) } : { label: "Categorize", tone: "needs", onSwipe: swipe(() => categorise(t)) }}
+                      right={
+                        isReady(t)
+                          ? { label: "Approve", tone: "approve", onSwipe: swipe(() => approveOne(t)) }
+                          : { label: "Categorize", tone: "needs", onSwipe: swipe(() => categorise(t)) }
+                      }
                       left={{ label: "Details", tone: "plain", onSwipe: swipe(() => openToApprove(t)) }}
                     >
-                      <PhoneApproveRow t={t} labels={labels} date={date} showAccount={!accountId} accountName={account?.name} categoryName={categoryName} approve={approve} onOpen={() => openToApprove(t)} />
+                      <PhoneApproveRow
+                        t={t}
+                        labels={labels}
+                        date={date}
+                        showAccount={!accountId}
+                        accountName={account?.name}
+                        categoryName={categoryName}
+                        approve={approve}
+                        onOpen={() => openToApprove(t)}
+                      />
                       {suggestion}
                     </SwipeRow>
                   ) : editing?.id === t.id ? (
@@ -390,7 +501,11 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                       focus={editing.focus}
                       focusLine={editing.lineId}
                       cleared={<span />}
-                      start={t.needsCategory && t.lines.length === 1 && t.suggestedCategoryId ? { categoryId: t.suggestedCategoryId } : undefined}
+                      start={
+                        t.needsCategory && t.lines.length === 1 && t.suggestedCategoryId
+                          ? { categoryId: t.suggestedCategoryId }
+                          : undefined
+                      }
                       onApprove={(categoryId, saved) => approveOne(t, categoryId, saved)}
                       onDone={editor.done}
                       onDirty={editor.setDirty}
@@ -451,14 +566,25 @@ function CategoryCell({ t, labels, categoryName }: Pick<RowProps, "t" | "labels"
   if (labels.category.kind === "needs") {
     return t.suggestedCategoryId && t.lines.length === 1 ? (
       <span className="flex min-w-0 tight:flex-col roomy:items-baseline roomy:gap-1.5">
-        <span {...clipped()} className="truncate">{categoryName(t.suggestedCategoryId)}</span>
+        <span {...clipped()} className="truncate">
+          {categoryName(t.suggestedCategoryId)}
+        </span>
         <span className="text-small text-slate">Suggested</span>
       </span>
     ) : (
-      <span {...clipped()} className="block truncate rounded-tab bg-needs px-2 py-0.5 text-small font-semibold whitespace-nowrap text-needs-text">Needs a category</span>
+      <span
+        {...clipped()}
+        className="block truncate rounded-tab bg-needs px-2 py-0.5 text-small font-semibold whitespace-nowrap text-needs-text"
+      >
+        Needs a category
+      </span>
     );
   }
-  return <span {...clipped()} className="block truncate">{labels.category.kind === "name" ? labels.category.text : ""}</span>;
+  return (
+    <span {...clipped()} className="block truncate">
+      {labels.category.kind === "name" ? labels.category.text : ""}
+    </span>
+  );
 }
 
 const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -472,7 +598,18 @@ function bankText(t: ApprovalItem) {
  * A row on a wider screen, in the register's columns. Clicking a cell changes the row in place with
  * the cursor in that cell; the payee is the row's button for the keyboard.
  */
-function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryName, approve, shared, onEdit }: RowProps & { grid: string; shared: ReactNode; onEdit: (focus: Field, lineId?: string) => void }) {
+function ApproveRow({
+  t,
+  labels,
+  grid,
+  date,
+  showAccount,
+  accountName,
+  categoryName,
+  approve,
+  shared,
+  onEdit,
+}: RowProps & { grid: string; shared: ReactNode; onEdit: (focus: Field, lineId?: string) => void }) {
   const cell = (focus: Field) => ({ onClick: () => onEdit(focus) });
   const raw = bankText(t);
   return (
@@ -482,7 +619,11 @@ function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryN
           {date}
         </span>
         {showAccount && (
-          <span {...cell("payee")} {...clipped()} className="hidden self-stretch content-center truncate text-slate roomy:block">
+          <span
+            {...cell("payee")}
+            {...clipped()}
+            className="hidden self-stretch content-center truncate text-slate roomy:block"
+          >
             {accountName}
           </span>
         )}
@@ -503,10 +644,20 @@ function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryN
             >
               {labels.payee}
             </button>
-            {t.status === "pending" && <span className="flex-none rounded-tab bg-nav px-1.5 text-small font-semibold">Pending</span>}
+            {t.status === "pending" && (
+              <span className="flex-none rounded-tab bg-nav px-1.5 text-small font-semibold">Pending</span>
+            )}
           </span>
-          {raw && <span {...clipped()} className={cx("truncate text-small text-slate", showAccount && "tight:hidden")}>{raw}</span>}
-          {showAccount && <span {...clipped()} className="truncate pb-1 text-small text-slate roomy:hidden">{accountName}</span>}
+          {raw && (
+            <span {...clipped()} className={cx("truncate text-small text-slate", showAccount && "tight:hidden")}>
+              {raw}
+            </span>
+          )}
+          {showAccount && (
+            <span {...clipped()} className="truncate pb-1 text-small text-slate roomy:hidden">
+              {accountName}
+            </span>
+          )}
         </span>
         <span {...cell("category")} className="flex min-w-0 items-center gap-2 self-stretch">
           <span className="min-w-0">
@@ -514,7 +665,11 @@ function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryN
           </span>
           {shared}
         </span>
-        <span {...cell("memo")} {...clipped()} className="hidden self-stretch content-center truncate text-slate roomy:block">
+        <span
+          {...cell("memo")}
+          {...clipped()}
+          className="hidden self-stretch content-center truncate text-slate roomy:block"
+        >
           {t.memo}
         </span>
         <span {...cell("amount")} {...clipped()} className="self-stretch content-center truncate text-right">
@@ -522,7 +677,9 @@ function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryN
         </span>
         <span className="justify-self-end">{approve}</span>
       </div>
-      {labels.lines && <SplitRows lines={labels.lines} payee={labels.payee} grid={grid} showAccount={showAccount} onEdit={onEdit} />}
+      {labels.lines && (
+        <SplitRows lines={labels.lines} payee={labels.payee} grid={grid} showAccount={showAccount} onEdit={onEdit} />
+      )}
     </div>
   );
 }
@@ -531,7 +688,14 @@ function ApproveRow({ t, labels, grid, date, showAccount, accountName, categoryN
 function TickIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5">
-      <path d="M3 8.5l3.5 3.5L13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3 8.5l3.5 3.5L13 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -539,18 +703,41 @@ function TickIcon() {
 function TagIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5 text-needs-text">
-      <path d="M2.5 3.5v4.2l6 6 5-5-6-6H3.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path
+        d="M2.5 3.5v4.2l6 6 5-5-6-6H3.5a1 1 0 0 0-1 1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
       <circle cx="5.6" cy="5.8" r="1" fill="currentColor" />
     </svg>
   );
 }
 
 /** A row on a phone, with the button that approves or categorizes at the end. A swipe right does the same. */
-function PhoneApproveRow({ t, labels, date, showAccount, accountName, categoryName, approve, onOpen }: RowProps & { onOpen: () => void }) {
+function PhoneApproveRow({
+  t,
+  labels,
+  date,
+  showAccount,
+  accountName,
+  categoryName,
+  approve,
+  onOpen,
+}: RowProps & { onOpen: () => void }) {
   const suggested = t.suggestedCategoryId && t.lines.length === 1 ? categoryName(t.suggestedCategoryId) : null;
   return (
     <div className="flex items-center gap-2">
-      <PhoneRowText t={t} labels={labels} date={date} accountName={showAccount ? accountName : null} suggested={suggested} pressed="active:bg-approve-rule" onOpen={onOpen} />
+      <PhoneRowText
+        t={t}
+        labels={labels}
+        date={date}
+        accountName={showAccount ? accountName : null}
+        suggested={suggested}
+        pressed="active:bg-approve-rule"
+        onOpen={onOpen}
+      />
       {approve}
     </div>
   );
@@ -572,14 +759,25 @@ function TransferSuggestion({
 }) {
   return (
     <Suggestion grid={grid} action="Make it a transfer" onAccept={onPair}>
-      Looks like a transfer {partner.amount > 0 ? "to" : "from"} {accountName(partner.accountId)} on {dayLabel(partner.date, today)}
+      Looks like a transfer {partner.amount > 0 ? "to" : "from"} {accountName(partner.accountId)} on{" "}
+      {dayLabel(partner.date, today)}
       {partner.waiting ? ", also waiting to be approved" : ""}.
     </Suggestion>
   );
 }
 
 /** A line under a row that says what it looks like, with a button that makes it so. */
-function Suggestion({ grid, action, onAccept, children }: { grid: string | null; action: string; onAccept: () => void; children: ReactNode }) {
+function Suggestion({
+  grid,
+  action,
+  onAccept,
+  children,
+}: {
+  grid: string | null;
+  action: string;
+  onAccept: () => void;
+  children: ReactNode;
+}) {
   return (
     <div className={cx("mb-1 text-small", grid && cx("grid gap-x-2.5", grid))}>
       <div className="col-start-2 -col-end-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -606,10 +804,13 @@ function VanishedNote({ vanished, showAccount, accountName, today, onDismiss }: 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-subtitle font-bold">
-            The bank removed {vanished.length === 1 ? "a pending transaction" : `${vanished.length} pending transactions`}
+            The bank removed{" "}
+            {vanished.length === 1 ? "a pending transaction" : `${vanished.length} pending transactions`}
           </h2>
           <p className="mt-1 text-small text-slate">
-            {vanished.length === 1 ? "It's removed here too, so it no longer counts." : "They're removed here too, so they no longer count."}
+            {vanished.length === 1
+              ? "It's removed here too, so it no longer counts."
+              : "They're removed here too, so they no longer count."}
           </p>
         </div>
         <Button saves variant="quiet" size="small" onPress={onDismiss}>

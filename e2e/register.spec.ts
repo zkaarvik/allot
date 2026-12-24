@@ -29,7 +29,10 @@ test("add transactions in place, with a payee's last category filled in", async 
   await expect(row).toBeHidden();
 });
 
-test("split a transaction in its row, see its lines in the register, and change one of them", async ({ page, allot }) => {
+test("split a transaction in its row, see its lines in the register, and change one of them", async ({
+  page,
+  allot,
+}) => {
   const plan = await allot.newPlan("Robin");
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   await page.getByRole("button", { name: "Add a transaction" }).click();
@@ -211,7 +214,10 @@ test("reconciling right after ticking a transaction shows the balance with it", 
     refresh();
   });
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
-  await page.getByRole("region", { name: "Transactions" }).getByRole("button", { name: /^Cleared: Costco/ }).click();
+  await page
+    .getByRole("region", { name: "Transactions" })
+    .getByRole("button", { name: /^Cleared: Costco/ })
+    .click();
   await page.getByRole("button", { name: "Reconcile the account" }).click();
   const dialog = page.getByRole("dialog", { name: "Reconcile Chequing" });
   await dialog.getByRole("textbox", { name: "Balance from the bank" }).fill("880");
@@ -272,7 +278,8 @@ test("link an account to a bank from its own register", async ({ page, allot }) 
 
 test("the keyboard marks transactions cleared, one after another", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
-  for (const [n, payee] of ["Costco", "Earls", "Hydro"].entries()) await allot.spend(plan, payee, n + 1, plan.groceries);
+  for (const [n, payee] of ["Costco", "Earls", "Hydro"].entries())
+    await allot.spend(plan, payee, n + 1, plan.groceries);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   const list = page.getByRole("region", { name: "Transactions" });
   const row = (payee: string) => list.getByRole("button", { name: new RegExp(`^Change ${payee}`) });
@@ -301,8 +308,14 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
   await expect(row("Costco")).toBeFocused();
 
   // A reconciled one keeps its mark.
-  const { clearedBalance } = (await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } }))).accounts[0]!;
-  await parseResponse(allot.planApi.accounts[":accountId"].reconcile.$post({ param: { planId: plan.id, accountId: plan.accountId }, json: { balance: clearedBalance, clearedBalance } }));
+  const { clearedBalance } = (await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } })))
+    .accounts[0]!;
+  await parseResponse(
+    allot.planApi.accounts[":accountId"].reconcile.$post({
+      param: { planId: plan.id, accountId: plan.accountId },
+      json: { balance: clearedBalance, clearedBalance },
+    }),
+  );
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   await row("Hydro").focus();
   await page.keyboard.press("l");

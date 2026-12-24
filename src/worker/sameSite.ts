@@ -13,7 +13,8 @@ export const ownSiteOnly = createMiddleware<AppEnv>(async (c, next) => {
   if (!READS.has(c.req.method)) {
     const site = c.req.header("Sec-Fetch-Site");
     const origin = c.req.header("Origin");
-    const elsewhere = (site !== undefined && site !== "same-origin") || (origin !== undefined && origin !== new URL(c.req.url).origin);
+    const elsewhere =
+      (site !== undefined && site !== "same-origin") || (origin !== undefined && origin !== new URL(c.req.url).origin);
     if (elsewhere) return apiError(c, 403, "other_site", "Allot only takes changes made in Allot itself.");
   }
   await next();

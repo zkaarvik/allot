@@ -14,5 +14,10 @@ export const importFileRoutes = new Hono<AppEnv>()
     return c.json({ mapping: account.csvMapping });
   })
   .post("/", valid("json", fileImportSchema), async (c) =>
-    c.json(await importFile({ db: c.var.db, planId: c.var.plan.id, userId: c.var.user.id, now: Date.now() }, c.req.valid("json"))),
+    c.json(
+      await importFile(
+        { db: c.var.db, planId: c.var.plan.id, userId: c.var.user.id, now: Date.now() },
+        c.req.valid("json"),
+      ),
+    ),
   );

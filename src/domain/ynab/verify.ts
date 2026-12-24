@@ -72,8 +72,10 @@ export function verifyImport(ynab: YnabFigures, accounts: readonly Account[], ou
     const o = ourAccounts.get(y.accountId);
     const balance = o?.balance ?? cents(0);
     const cleared = o?.cleared ?? cents(0);
-    if (balance !== y.balance) differences.push({ kind: "account", accountId: y.accountId, field: "balance", ours: balance, ynab: y.balance });
-    if (cleared !== y.cleared) differences.push({ kind: "account", accountId: y.accountId, field: "cleared", ours: cleared, ynab: y.cleared });
+    if (balance !== y.balance)
+      differences.push({ kind: "account", accountId: y.accountId, field: "balance", ours: balance, ynab: y.balance });
+    if (cleared !== y.cleared)
+      differences.push({ kind: "account", accountId: y.accountId, field: "cleared", ours: cleared, ynab: y.cleared });
   }
 
   // Categories, every month YNAB lists them. The engine stores a row for every category and month.
@@ -87,7 +89,15 @@ export function verifyImport(ynab: YnabFigures, accounts: readonly Account[], ou
     const o = ourCategories.get(`${y.month} ${y.categoryId}`);
     for (const field of ["assigned", "activity", "available"] as const) {
       const value = o?.[field] ?? cents(0);
-      if (value !== y[field]) differences.push({ kind: "category", month: y.month, categoryId: y.categoryId, field, ours: value, ynab: y[field] });
+      if (value !== y[field])
+        differences.push({
+          kind: "category",
+          month: y.month,
+          categoryId: y.categoryId,
+          field,
+          ours: value,
+          ynab: y[field],
+        });
     }
   }
 
@@ -115,7 +125,12 @@ export function verifyImport(ynab: YnabFigures, accounts: readonly Account[], ou
     if (y) {
       months++;
       const debt = [...cardBalance.values()].reduce((sum, b) => sum + Math.min(b, 0), 0);
-      const ynabSide = y.toBeBudgeted + (payment.get(pm.month) ?? 0) + debt + (uncategorised.get(pm.month) ?? 0) - cardLinesWithoutCategory;
+      const ynabSide =
+        y.toBeBudgeted +
+        (payment.get(pm.month) ?? 0) +
+        debt +
+        (uncategorised.get(pm.month) ?? 0) -
+        cardLinesWithoutCategory;
       const ourSide = pm.fundsToDate - assignedThrough + pm.uncategorisedAvailable;
       if (ourSide !== ynabSide) {
         differences.push({
@@ -157,14 +172,24 @@ export function planDataOf(plan: MappedPlan): PlanData {
     lines: plan.lines.map((l) => {
       const t = transactions.get(l.transactionId);
       if (!t) throw new Error(`Line ${l.id} has no transaction.`);
-      return { transactionId: t.id, accountId: t.accountId, categoryId: l.categoryId, month: l.month, amount: l.amount, isTransfer: t.transferTransactionId !== null };
+      return {
+        transactionId: t.id,
+        accountId: t.accountId,
+        categoryId: l.categoryId,
+        month: l.month,
+        amount: l.amount,
+        isTransfer: t.transferTransactionId !== null,
+      };
     }),
     assignments: plan.assignments,
   };
 }
 
 /** Allot's figures for a mapped plan, worked out in memory: for tests, scripts and the import preview. */
-export function allotFigures(plan: MappedPlan, state: BudgetState = rebuild(planDataOf(plan), plan.counts.lastMonth ?? "")): AllotFigures {
+export function allotFigures(
+  plan: MappedPlan,
+  state: BudgetState = rebuild(planDataOf(plan), plan.counts.lastMonth ?? ""),
+): AllotFigures {
   const accounts = new Map(plan.accounts.map((a) => [a.id, { accountId: a.id, balance: 0, cleared: 0 }]));
   for (const t of plan.transactions) {
     const a = accounts.get(t.accountId);
@@ -185,10 +210,18 @@ export function allotFigures(plan: MappedPlan, state: BudgetState = rebuild(plan
     if (l.categoryId === null && t.transferTransactionId === null) row.uncategorised += l.amount;
   }
   return {
-    accounts: [...accounts.values()].map((a) => ({ accountId: a.accountId, balance: cents(a.balance), cleared: cents(a.cleared) })),
+    accounts: [...accounts.values()].map((a) => ({
+      accountId: a.accountId,
+      balance: cents(a.balance),
+      cleared: cents(a.cleared),
+    })),
     categoryMonths: state.categoryMonths,
     planMonths: state.planMonths,
-    cardMonths: [...cardMonths.values()].map((r) => ({ ...r, change: cents(r.change), uncategorised: cents(r.uncategorised) })),
+    cardMonths: [...cardMonths.values()].map((r) => ({
+      ...r,
+      change: cents(r.change),
+      uncategorised: cents(r.uncategorised),
+    })),
   };
 }
 

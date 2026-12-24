@@ -36,7 +36,10 @@ export function ReportScreen({ planId }: { planId: string }) {
 
   return (
     <div className="flex w-full max-w-[860px] flex-col gap-4">
-      <SettingsHeader title="Check against YNAB" about={<p>Allot's figures compared with YNAB's, as of the last update.</p>} />
+      <SettingsHeader
+        title="Check against YNAB"
+        about={<p>Allot's figures compared with YNAB's, as of the last update.</p>}
+      />
       {report.isPending ? (
         <Panel aria-busy="true" className="min-h-[200px] py-4">
           <p role="status">Comparing Allot's figures with YNAB's, month by month.</p>
@@ -103,11 +106,21 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
         <p className="flex items-center gap-2.5 font-display text-title font-bold">
           <span
             aria-hidden="true"
-            className={cx("grid size-7 flex-none place-items-center rounded-full", open.length === 0 ? "bg-sage-deep text-ink" : "bg-brick text-on-brick")}
+            className={cx(
+              "grid size-7 flex-none place-items-center rounded-full",
+              open.length === 0 ? "bg-sage-deep text-ink" : "bg-brick text-on-brick",
+            )}
           >
             {open.length === 0 ? (
               <svg viewBox="0 0 16 16" className="size-4">
-                <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="M3.5 8.5l3 3 6-7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             ) : (
               <span className="text-small">{open.length > 99 ? "99+" : open.length}</span>
@@ -120,13 +133,17 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
             : `${number(open.length)} ${open.length === 1 ? "figure differs" : "figures differ"} from YNAB`}
         </p>
         <p className="text-small text-slate">
-          Checked {count(report.checked.accounts, "account balance")}, {count(report.checked.categoryMonths, "category month")} and{" "}
-          {count(report.checked.months, "month")} of Waiting for a job.
+          Checked {count(report.checked.accounts, "account balance")},{" "}
+          {count(report.checked.categoryMonths, "category month")} and {count(report.checked.months, "month")} of
+          Waiting for a job.
           {report.monthsNotChecked.length > 0 &&
             ` ${report.monthsNotChecked.map((m) => monthLabel(m)).join(", ")} ${report.monthsNotChecked.length === 1 ? "isn't checked, because it hasn't" : "aren't checked, because they haven't"} started yet.`}
         </p>
         {open.length > 0 && following && (
-          <p>You can use the plan as it is. A figure differs when something was changed in Allot, or when Allot worked it out differently from YNAB. Each one is listed below.</p>
+          <p>
+            You can use the plan as it is. A figure differs when something was changed in Allot, or when Allot worked it
+            out differently from YNAB. Each one is listed below.
+          </p>
         )}
       </Panel>
 
@@ -137,14 +154,21 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
           </h2>
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>Keep budgeting in YNAB for as long as you like. Allot never changes anything there.</li>
-            <li>To bring in what's new, choose <strong>Update from YNAB</strong> at the top of the plan. Changes you make in Allot are kept.</li>
-            <li>When you're ready to leave YNAB, choose <strong>Stop following YNAB</strong> on that screen. Then you can link your banks.</li>
+            <li>
+              To bring in what's new, choose <strong>Update from YNAB</strong> at the top of the plan. Changes you make
+              in Allot are kept.
+            </li>
+            <li>
+              When you're ready to leave YNAB, choose <strong>Stop following YNAB</strong> on that screen. Then you can
+              link your banks.
+            </li>
           </ul>
         </Panel>
       )}
       {status.acceptedAt !== null && (
         <p className="text-slate">
-          {status.acceptedBy ?? "Someone"} stopped following YNAB on {dateOf(status.acceptedAt, today, timeZone)}. The figures include changes made in Allot since then.
+          {status.acceptedBy ?? "Someone"} stopped following YNAB on {dateOf(status.acceptedAt, today, timeZone)}. The
+          figures include changes made in Allot since then.
         </p>
       )}
       <div className="flex flex-wrap gap-2">
@@ -152,19 +176,18 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
         {status.acceptedAt === null && <ImportLink planId={planId}>Update from YNAB</ImportLink>}
       </div>
 
-      {differences.length > 0 && (
-        <Differences
-          planId={planId}
-          differences={differences}
-          keys={keys}
-          names={names}
-        />
-      )}
+      {differences.length > 0 && <Differences planId={planId} differences={differences} keys={keys} names={names} />}
     </>
   );
 }
 
-const FIELD = { balance: "Balance", cleared: "Cleared balance", assigned: "Assigned", activity: "Spent and received", available: "Available" } as const;
+const FIELD = {
+  balance: "Balance",
+  cleared: "Cleared balance",
+  assigned: "Assigned",
+  activity: "Spent and received",
+  available: "Available",
+} as const;
 
 function Differences({
   planId,
@@ -195,12 +218,7 @@ function Differences({
             </h2>
             <ul className="mt-1">
               {rows.map(({ d, key }) => (
-                <DifferenceRow
-                  key={key}
-                  planId={planId}
-                  difference={d}
-                  names={names}
-                />
+                <DifferenceRow key={key} planId={planId} difference={d} names={names} />
               ))}
             </ul>
           </Panel>
@@ -209,7 +227,8 @@ function Differences({
       {differences.length > SHOWN && (
         <Panel>
           <p className="text-slate">
-            {number(differences.length - SHOWN)} more differences aren't listed. This many differences usually means the import went wrong. Try importing again.
+            {number(differences.length - SHOWN)} more differences aren't listed. This many differences usually means the
+            import went wrong. Try importing again.
           </p>
         </Panel>
       )}
@@ -253,7 +272,11 @@ function DifferenceRow({
           </span>
         </span>
       </div>
-      {explained && <p className="text-small text-slate">Expected: a card was in credit this month or the month before, and YNAB counts a card's credit its own way.</p>}
+      {explained && (
+        <p className="text-small text-slate">
+          Expected: a card was in credit this month or the month before, and YNAB counts a card's credit its own way.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {d.kind === "account" ? (
           <Link
@@ -269,7 +292,9 @@ function DifferenceRow({
           </Button>
         )}
       </div>
-      {showing && d.kind !== "account" && <Lines planId={planId} month={d.month} categoryId={d.kind === "category" ? d.categoryId : undefined} />}
+      {showing && d.kind !== "account" && (
+        <Lines planId={planId} month={d.month} categoryId={d.kind === "category" ? d.categoryId : undefined} />
+      )}
     </li>
   );
 }
@@ -278,11 +303,15 @@ function Lines({ planId, month, categoryId }: { planId: string; month: Month; ca
   const today = useToday();
   const lines = useQuery({
     queryKey: [...planKeys.all(planId), "import", "lines", month, categoryId ?? "waiting"] as const,
-    queryFn: () => call(ynab.report.transactions.$get({ param: { planId }, query: { month, ...(categoryId ? { categoryId } : {}) } })),
+    queryFn: () =>
+      call(
+        ynab.report.transactions.$get({ param: { planId }, query: { month, ...(categoryId ? { categoryId } : {}) } }),
+      ),
   });
   if (lines.isPending) return <p className="text-small text-slate">Loading the transactions…</p>;
   if (lines.isError) return <p className="text-small text-negative">{lines.error.message}</p>;
-  if (lines.data.lines.length === 0) return <p className="text-small text-slate">No transactions in {monthLabel(month)}.</p>;
+  if (lines.data.lines.length === 0)
+    return <p className="text-small text-slate">No transactions in {monthLabel(month)}.</p>;
   return (
     <div className="rounded-control bg-raised px-3 py-1">
       <table className="w-full text-small">

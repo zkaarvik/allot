@@ -30,11 +30,14 @@ export function savedMappings(all: readonly SavedMapping[], planId: string, own:
   const mine = all.filter((m) => m.planId === planId && ids.has(m.categoryId));
   return {
     counts: Object.fromEntries(mine.filter((m) => m.kind === "import").map((m) => [m.categoryId, m.sharedCategoryId])),
-    settles: Object.fromEntries(mine.filter((m) => m.kind === "settlement").map((m) => [m.sharedCategoryId, m.categoryId])),
+    settles: Object.fromEntries(
+      mine.filter((m) => m.kind === "settlement").map((m) => [m.sharedCategoryId, m.categoryId]),
+    ),
   };
 }
 
-export const ownIn = <T extends Named>(m: Mappings, sharedId: string, own: readonly T[]): T[] => own.filter((c) => m.counts[c.id] === sharedId);
+export const ownIn = <T extends Named>(m: Mappings, sharedId: string, own: readonly T[]): T[] =>
+  own.filter((c) => m.counts[c.id] === sharedId);
 
 /** Where settling up goes: the one chosen, or the only category in it, as the Worker works it out. Null when it has to be chosen. */
 export function settleTarget<T extends Named>(m: Mappings, sharedId: string, own: readonly T[]): T | null {
@@ -50,8 +53,14 @@ const differs = (from: Record<string, string | null>, to: Record<string, string 
 /** What saving sends: only what's different from what's saved. */
 export function changes(saved: Mappings, now: Mappings) {
   return {
-    import: differs(saved.counts, now.counts).map((categoryId) => ({ categoryId, sharedCategoryId: now.counts[categoryId] ?? null })),
-    settlement: differs(saved.settles, now.settles).map((sharedCategoryId) => ({ sharedCategoryId, categoryId: now.settles[sharedCategoryId] ?? null })),
+    import: differs(saved.counts, now.counts).map((categoryId) => ({
+      categoryId,
+      sharedCategoryId: now.counts[categoryId] ?? null,
+    })),
+    settlement: differs(saved.settles, now.settles).map((sharedCategoryId) => ({
+      sharedCategoryId,
+      categoryId: now.settles[sharedCategoryId] ?? null,
+    })),
   };
 }
 

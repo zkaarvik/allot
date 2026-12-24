@@ -39,7 +39,8 @@ function dayInMonth(month: string, day: number): string {
   return `${month}-${String(Math.min(day, last)).padStart(2, "0")}`;
 }
 
-const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+const monthsBetween = (a: string, b: string) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
 
 /** The schedule's first date after `after`, or null when there's none left. */
 export function nextScheduledDate(frequency: ScheduleFrequency, firstDate: string, after: string): string | null {
@@ -69,9 +70,13 @@ export function nextScheduledDate(frequency: ScheduleFrequency, firstDate: strin
 }
 
 /** The schedule's dates from `nextDate` up to `through`, at most `limit` of them. */
-export function scheduledDates(schedule: { frequency: ScheduleFrequency; firstDate: string; nextDate: string }, through: string, limit: number): string[] {
+export function scheduledDates(
+  schedule: { frequency: ScheduleFrequency; firstDate: string; nextDate: string },
+  through: string,
+  limit: number,
+): string[] {
   const dates: string[] = [];
-  for (let date: string | null = schedule.nextDate; date !== null && date <= through && dates.length < limit; ) {
+  for (let date: string | null = schedule.nextDate; date !== null && date <= through && dates.length < limit;) {
     dates.push(date);
     date = nextScheduledDate(schedule.frequency, schedule.firstDate, date);
   }
@@ -95,13 +100,18 @@ interface UpcomingSchedule {
  * scheduled transfer counts, and both can arrive together; otherwise each schedule is used once. Answers
  * schedule ids by transaction id.
  */
-export function matchSchedules(transactions: readonly { id: string; accountId: string; date: string; amount: number }[], schedules: readonly UpcomingSchedule[]): Map<string, string> {
+export function matchSchedules(
+  transactions: readonly { id: string; accountId: string; date: string; amount: number }[],
+  schedules: readonly UpcomingSchedule[],
+): Map<string, string> {
   const options = transactions.flatMap((t) =>
     schedules.flatMap((s) => {
       const here = s.accountId === t.accountId && s.amount === t.amount;
       const otherSide = s.transferAccountId === t.accountId && s.amount === -t.amount;
       const gap = Math.abs(daysBetween(s.nextDate, t.date));
-      return (here || otherSide) && gap <= SCHEDULE_MATCH_DAYS ? [{ t: t.id, s: s.id, side: `${s.id}|${t.accountId}`, gap }] : [];
+      return (here || otherSide) && gap <= SCHEDULE_MATCH_DAYS
+        ? [{ t: t.id, s: s.id, side: `${s.id}|${t.accountId}`, gap }]
+        : [];
     }),
   );
   options.sort((a, b) => a.gap - b.gap || a.t.localeCompare(b.t) || a.s.localeCompare(b.s));

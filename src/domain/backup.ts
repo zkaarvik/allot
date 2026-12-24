@@ -46,4 +46,5 @@ export const manifestKey = (backup: string) => `${BACKUP_FOLDER}${backup}/manife
 export const secretsKey = (backup: string) => `${BACKUP_FOLDER}${backup}/secrets.json.age`;
 
 /** One page of a table, counted from 1: gzipped JSON Lines, encrypted with age. */
-export const pageKey = (backup: string, name: string, page: number) => `${BACKUP_FOLDER}${backup}/${name}-${page}.jsonl.gz.age`;
+export const pageKey = (backup: string, name: string, page: number) =>
+  `${BACKUP_FOLDER}${backup}/${name}-${page}.jsonl.gz.age`;

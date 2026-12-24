@@ -52,7 +52,13 @@ describe("cleanName", () => {
 });
 
 describe("ruleFor", () => {
-  const rule = (id: string, match: RuleShape["match"], pattern: string): RuleShape => ({ id, match, pattern: normalise(pattern), payeeId: null, categoryId: null });
+  const rule = (id: string, match: RuleShape["match"], pattern: string): RuleShape => ({
+    id,
+    match,
+    pattern: normalise(pattern),
+    payeeId: null,
+    categoryId: null,
+  });
 
   it("matches the bank's text or the payee's name, ignoring case and spacing", () => {
     const rules = [rule("r1", "contains", "tim hortons")];
@@ -62,7 +68,12 @@ describe("ruleFor", () => {
   });
 
   it("chooses the most specific rule", () => {
-    const rules = [rule("c", "contains", "uber"), rule("c2", "contains", "ubereats"), rule("s", "starts_with", "uber canada"), rule("e", "exact", "uber canada/ubereats")];
+    const rules = [
+      rule("c", "contains", "uber"),
+      rule("c2", "contains", "ubereats"),
+      rule("s", "starts_with", "uber canada"),
+      rule("e", "exact", "uber canada/ubereats"),
+    ];
     expect(ruleFor(rules, { description: "UBER CANADA/UBEREATS" })?.id).toBe("e");
     expect(ruleFor(rules, { description: "UBER CANADA/UBEREATS TORONTO" })?.id).toBe("s");
     expect(ruleFor(rules, { description: "SQ *UBEREATS" })?.id).toBe("c2");

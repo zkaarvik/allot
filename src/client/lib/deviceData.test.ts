@@ -2,7 +2,12 @@ import { expect, it, vi } from "vitest";
 import { watchDataRemoved } from "./deviceData";
 import { rememberPlace } from "./lastPlace";
 
-vi.mock("idb-keyval", () => ({ clear: async () => {}, del: async () => {}, get: async () => undefined, set: async () => {} }));
+vi.mock("idb-keyval", () => ({
+  clear: async () => {},
+  del: async () => {},
+  get: async () => undefined,
+  set: async () => {},
+}));
 
 /** The browser's storage: what's saved is its own properties, as in a real one. */
 const storage = () =>

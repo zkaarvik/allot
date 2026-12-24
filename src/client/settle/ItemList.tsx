@@ -22,8 +22,10 @@ import { owedFor, percentText, type Plan, planOf, shareBps } from "./shares";
  * the same columns).
  */
 const columns = {
-  plain: "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)]",
-  withButton: "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)_56px] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)_56px]",
+  plain:
+    "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)]",
+  withButton:
+    "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)_56px] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)_56px]",
 };
 
 interface ItemListProps {
@@ -56,7 +58,8 @@ export function ItemList({ v, me, items, sharedName, tone, buttonRoom, onOpen, a
       from: sourceCategory(item, sharedName),
       owed: owedFor(item, me.id),
       // The usual split goes without saying.
-      split: shareBps(item, me.id) === usualShareOf(v.pair, me.id) ? null : `${percentText(shareBps(item, me.id))} yours`,
+      split:
+        shareBps(item, me.id) === usualShareOf(v.pair, me.id) ? null : `${percentText(shareBps(item, me.id))} yours`,
       action: action?.(item),
       onOpen: () => onOpen(item),
     };
@@ -124,7 +127,8 @@ interface RowProps {
   onOpen: () => void;
 }
 
-const opens = "cursor-default rounded-tab text-left outline-none after:absolute after:inset-0 after:rounded-tab focus-visible:after:outline-2 focus-visible:after:outline-focus";
+const opens =
+  "cursor-default rounded-tab text-left outline-none after:absolute after:inset-0 after:rounded-tab focus-visible:after:outline-2 focus-visible:after:outline-focus";
 
 /** What's missing, which is also the button that asks for it. */
 function NeedsCategory({ what, onOpen }: { what: string; onOpen: () => void }) {
@@ -162,14 +166,35 @@ function CostNotes({ item, split }: { item: SettleItem; split: string | null }) 
  * A row on a wider screen. Clicking anywhere on it opens the item; what it's called is the row's button for the
  * keyboard, and its outline goes around the row without covering the cells, which show their text when it's cut off.
  */
-function Row({ item, payer, mine, date, what, category, from, owed, split, action, onOpen, grid }: RowProps & { grid: string }) {
+function Row({
+  item,
+  payer,
+  mine,
+  date,
+  what,
+  category,
+  from,
+  owed,
+  split,
+  action,
+  onOpen,
+  grid,
+}: RowProps & { grid: string }) {
   return (
     <div onClick={onOpen} className={cx("grid min-h-7 items-center gap-x-2.5 hover:bg-raised/50", grid)}>
-      <span {...clipped()} className="tabular truncate text-slate">{date}</span>
+      <span {...clipped()} className="tabular truncate text-slate">
+        {date}
+      </span>
       <span className="min-w-0 tight:py-1">
         <span className="flex min-w-0 items-center gap-2">
-          <button type="button" aria-label={`Change ${what}, ${date}`} className={cx("min-w-0 font-medium after:pointer-events-none", opens)}>
-            <span {...clipped()} className="block truncate">{what}</span>
+          <button
+            type="button"
+            aria-label={`Change ${what}, ${date}`}
+            className={cx("min-w-0 font-medium after:pointer-events-none", opens)}
+          >
+            <span {...clipped()} className="block truncate">
+              {what}
+            </span>
           </button>
         </span>
         <span className="block text-small text-slate roomy:hidden">
@@ -178,9 +203,14 @@ function Row({ item, payer, mine, date, what, category, from, owed, split, actio
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-2 tight:hidden">
-        <span {...clipped()} className="min-w-0 flex-none max-w-full truncate">{category ?? <NeedsCategory what={what} onOpen={onOpen} />}</span>
+        <span {...clipped()} className="min-w-0 flex-none max-w-full truncate">
+          {category ?? <NeedsCategory what={what} onOpen={onOpen} />}
+        </span>
         {from && (
-          <span {...clipped(`${from} in ${mine ? "your" : `${payer.personName}'s`} plan`)} className="min-w-0 truncate text-small text-slate">
+          <span
+            {...clipped(`${from} in ${mine ? "your" : `${payer.personName}'s`} plan`)}
+            className="min-w-0 truncate text-small text-slate"
+          >
             from {from}
           </span>
         )}
@@ -189,7 +219,10 @@ function Row({ item, payer, mine, date, what, category, from, owed, split, actio
         <span
           aria-hidden="true"
           title={payer.personName}
-          className={cx("grid size-6 sm:size-5 flex-none place-items-center rounded-full font-display text-small font-extrabold", mine ? "bg-marigold text-coin-text" : "bg-sage text-ink")}
+          className={cx(
+            "grid size-6 sm:size-5 flex-none place-items-center rounded-full font-display text-small font-extrabold",
+            mine ? "bg-marigold text-coin-text" : "bg-sage text-ink",
+          )}
         >
           {payer.personName.slice(0, 1)}
         </span>
@@ -222,7 +255,12 @@ function PhoneRow({ item, payer, mine, date, what, category, from, owed, split, 
   return (
     <div className="flex min-h-[60px] items-center gap-2.5 py-2">
       <div className="min-w-0 flex-1">
-        <button type="button" onClick={onOpen} aria-label={`Change ${what}, ${date}`} className={cx("block max-w-full font-semibold", opens)}>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Change ${what}, ${date}`}
+          className={cx("block max-w-full font-semibold", opens)}
+        >
           <span className="block truncate">{what}</span>
         </button>
         {/* Without a category, the button at the end says so. */}

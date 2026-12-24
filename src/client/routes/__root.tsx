@@ -12,7 +12,11 @@ function RootLayout() {
   return (
     // Links in React Aria's components, such as the plan menu's, open without loading the page again.
     // One to the address that's already open adds nothing to the history, so Back still goes back.
-    <RouterProvider navigate={(href) => (href === router.history.location.href ? router.history.replace(href) : router.history.push(href))}>
+    <RouterProvider
+      navigate={(href) =>
+        href === router.history.location.href ? router.history.replace(href) : router.history.push(href)
+      }
+    >
       <div className="min-h-dvh">
         <Outlet />
         <Toaster />

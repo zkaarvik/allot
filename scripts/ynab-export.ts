@@ -92,7 +92,9 @@ async function exportPlan(plan: PlanSummary) {
   const counts = Object.entries(data.plan)
     .filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]))
     .map(([key, rows]) => `  ${key}: ${rows.length.toLocaleString("en-CA")}`);
-  console.log(`Saved ${path} (${(body.length / 1024 / 1024).toFixed(1)} MB, server knowledge ${data.server_knowledge}).`);
+  console.log(
+    `Saved ${path} (${(body.length / 1024 / 1024).toFixed(1)} MB, server knowledge ${data.server_knowledge}).`,
+  );
   console.log(counts.join("\n"));
 }
 

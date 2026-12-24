@@ -7,7 +7,14 @@ import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
 import { createAccount, updateAccount } from "./accounts";
 import { assign, assignMany, moveMoney } from "./assign";
-import { createCategory, createGroup, deleteCategory, deleteGroup, orderCategories, updateCategory } from "./categories";
+import {
+  createCategory,
+  createGroup,
+  deleteCategory,
+  deleteGroup,
+  orderCategories,
+  updateCategory,
+} from "./categories";
 import { setMonthNotes } from "./notes";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
 import { rebuildStatements } from "./totals";
@@ -45,8 +52,22 @@ async function setup() {
 
   const group = (await createGroup(ctx, { name: "Everyday" })).value;
   const category = async (name: string) => (await createCategory(ctx, { groupId: group.id, name })).value.id;
-  const chequing = (await createAccount(ctx, { name: "RBC chequing", kind: "chequing", startingBalance: cents(300000), date: "2026-10-01" })).value.id;
-  const visa = (await createAccount(ctx, { name: "Scotiabank Visa", kind: "credit_card", startingBalance: cents(0), date: "2026-10-01" })).value.id;
+  const chequing = (
+    await createAccount(ctx, {
+      name: "RBC chequing",
+      kind: "chequing",
+      startingBalance: cents(300000),
+      date: "2026-10-01",
+    })
+  ).value.id;
+  const visa = (
+    await createAccount(ctx, {
+      name: "Scotiabank Visa",
+      kind: "credit_card",
+      startingBalance: cents(0),
+      date: "2026-10-01",
+    })
+  ).value.id;
   const groceries = await category("Groceries");
   const dining = await category("Dining out");
   return { ctx, planId, user, chequing, visa, groceries, dining };
@@ -54,9 +75,18 @@ async function setup() {
 
 /** Available per category id, and Waiting for a job, as stored for a month. */
 async function stored(planId: string, month: string) {
-  const rows = await db.select().from(s.categoryMonths).where(and(eq(s.categoryMonths.planId, planId), eq(s.categoryMonths.month, month)));
-  const [planMonth] = await db.select().from(s.planMonths).where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, month)));
-  const [assigned] = await db.select({ total: sum(s.assignments.amount) }).from(s.assignments).where(eq(s.assignments.planId, planId));
+  const rows = await db
+    .select()
+    .from(s.categoryMonths)
+    .where(and(eq(s.categoryMonths.planId, planId), eq(s.categoryMonths.month, month)));
+  const [planMonth] = await db
+    .select()
+    .from(s.planMonths)
+    .where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, month)));
+  const [assigned] = await db
+    .select({ total: sum(s.assignments.amount) })
+    .from(s.assignments)
+    .where(eq(s.assignments.planId, planId));
   const available = (categoryId: string) => rows.find((r) => r.categoryId === categoryId)?.available ?? 0;
   return {
     available,
@@ -84,7 +114,11 @@ describe("accounts", () => {
     const { ctx, visa, groceries } = await setup();
     await updateAccount(ctx, visa, { closed: true });
     await expect(
-      createTransaction(ctx, { accountId: visa, date: "2026-12-10", lines: [{ categoryId: groceries, amount: cents(-500) }] }),
+      createTransaction(ctx, {
+        accountId: visa,
+        date: "2026-12-10",
+        lines: [{ categoryId: groceries, amount: cents(-500) }],
+      }),
     ).rejects.toThrow("Scotiabank Visa is closed");
   });
 });
@@ -94,7 +128,12 @@ describe("assigning and spending", () => {
     const { ctx, planId, chequing, groceries, dining } = await setup();
     await assign(ctx, { categoryId: groceries, month: DECEMBER, amount: cents(70000) });
     await assign(ctx, { categoryId: dining, month: DECEMBER, amount: cents(25000) });
-    await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", payee: "Save-On-Foods", lines: [{ categoryId: groceries, amount: cents(-73842) }] });
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      payee: "Save-On-Foods",
+      lines: [{ categoryId: groceries, amount: cents(-73842) }],
+    });
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(-3842);
     await moveMoney(ctx, { fromCategoryId: dining, toCategoryId: groceries, month: DECEMBER, amount: cents(3842) });
     const december = await stored(planId, DECEMBER);
@@ -106,16 +145,29 @@ describe("assigning and spending", () => {
   it("ripples a change to an earlier month forward", async () => {
     const { ctx, planId, chequing, groceries } = await setup();
     await assign(ctx, { categoryId: groceries, month: "2026-10", amount: cents(50000) });
-    const { value } = await createTransaction(ctx, { accountId: chequing, date: "2026-10-20", lines: [{ categoryId: groceries, amount: cents(-10000) }] });
+    const { value } = await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-10-20",
+      lines: [{ categoryId: groceries, amount: cents(-10000) }],
+    });
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(40000);
-    await updateTransaction(ctx, value.id, { accountId: chequing, date: "2026-10-20", lines: [{ categoryId: groceries, amount: cents(-30000) }] });
+    await updateTransaction(ctx, value.id, {
+      accountId: chequing,
+      date: "2026-10-20",
+      lines: [{ categoryId: groceries, amount: cents(-30000) }],
+    });
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(20000);
     await expectConsistent(planId);
   });
 
   it("takes what's left in Needs a category at month end from next month's Waiting for a job", async () => {
     const { ctx, planId, chequing } = await setup();
-    await createTransaction(ctx, { accountId: chequing, date: "2026-11-10", payee: "Netflix", lines: [{ categoryId: null, amount: cents(-1899) }] });
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-11-10",
+      payee: "Netflix",
+      lines: [{ categoryId: null, amount: cents(-1899) }],
+    });
     expect((await stored(planId, "2026-11")).needsCategory).toBe(-1899);
     const december = await stored(planId, DECEMBER);
     expect(december.needsCategory).toBe(0);
@@ -128,7 +180,11 @@ describe("transfers", () => {
   it("changes nothing in the plan when paying a card", async () => {
     const { ctx, planId, chequing, visa, dining } = await setup();
     await assign(ctx, { categoryId: dining, month: DECEMBER, amount: cents(25000) });
-    await createTransaction(ctx, { accountId: visa, date: "2026-12-12", lines: [{ categoryId: dining, amount: cents(-9640) }] });
+    await createTransaction(ctx, {
+      accountId: visa,
+      date: "2026-12-12",
+      lines: [{ categoryId: dining, amount: cents(-9640) }],
+    });
     await createTransfer(ctx, { fromAccountId: chequing, toAccountId: visa, amount: cents(9640), date: "2026-12-13" });
     const december = await stored(planId, DECEMBER);
     expect(december.available(dining)).toBe(15360);
@@ -138,18 +194,31 @@ describe("transfers", () => {
 
   it("needs a category for a transfer to a tracking account", async () => {
     const { ctx, planId, chequing, groceries } = await setup();
-    const tfsa = (await createAccount(ctx, { name: "Wealthsimple TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
-    await expect(createTransfer(ctx, { fromAccountId: chequing, toAccountId: tfsa, amount: cents(50000), date: "2026-12-01" })).rejects.toThrow(
-      "Wealthsimple TFSA counts in the plan, so choose a category",
-    );
-    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: tfsa, amount: cents(50000), date: "2026-12-01", categoryId: groceries });
+    const tfsa = (
+      await createAccount(ctx, { name: "Wealthsimple TFSA", kind: "investment", startingBalance: cents(0) })
+    ).value.id;
+    await expect(
+      createTransfer(ctx, { fromAccountId: chequing, toAccountId: tfsa, amount: cents(50000), date: "2026-12-01" }),
+    ).rejects.toThrow("Wealthsimple TFSA counts in the plan, so choose a category");
+    await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: tfsa,
+      amount: cents(50000),
+      date: "2026-12-01",
+      categoryId: groceries,
+    });
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(-50000);
     await expectConsistent(planId);
   });
 
   it("deletes both sides of a transfer", async () => {
     const { ctx, planId, chequing, visa } = await setup();
-    const { value } = await createTransfer(ctx, { fromAccountId: chequing, toAccountId: visa, amount: cents(10000), date: "2026-12-13" });
+    const { value } = await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: visa,
+      amount: cents(10000),
+      date: "2026-12-13",
+    });
     await deleteTransaction(ctx, value.to.id);
     const sides = await db.select().from(s.transactions).where(eq(s.transactions.planId, planId));
     expect(sides.filter((t) => t.transferTransactionId).every((t) => t.deletedAt !== null)).toBe(true);
@@ -161,7 +230,11 @@ describe("transfers", () => {
 describe("undo", () => {
   it("puts back a deleted transaction and its totals", async () => {
     const { ctx, planId, chequing, groceries } = await setup();
-    const { value } = await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(-8417) }] });
+    const { value } = await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(-8417) }],
+    });
     const deletion = await deleteTransaction(ctx, value.id);
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(0);
     await undoActivity({ db, user: ctx.user, now: NOW }, deletion.activityId);
@@ -173,8 +246,16 @@ describe("undo", () => {
 
   it("undoes an edit, replacing the new lines with the old ones", async () => {
     const { ctx, planId, chequing, groceries, dining } = await setup();
-    const { value } = await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(-8417) }] });
-    const edit = await updateTransaction(ctx, value.id, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: dining, amount: cents(-8417) }] });
+    const { value } = await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(-8417) }],
+    });
+    const edit = await updateTransaction(ctx, value.id, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: dining, amount: cents(-8417) }],
+    });
     await undoActivity({ db, user: ctx.user, now: NOW }, edit.activityId);
     const december = await stored(planId, DECEMBER);
     expect(december.available(groceries)).toBe(-8417);
@@ -184,14 +265,28 @@ describe("undo", () => {
 
   it("refuses to undo when the same transaction changed afterwards", async () => {
     const { ctx, chequing, groceries } = await setup();
-    const { value, activityId } = await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(-8417) }] });
-    await updateTransaction({ ...ctx, now: NOW + 1000 }, value.id, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(-9000) }] });
-    await expect(undoActivity({ db, user: ctx.user, now: NOW + 2000 }, activityId)).rejects.toThrow("changed afterwards");
+    const { value, activityId } = await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(-8417) }],
+    });
+    await updateTransaction({ ...ctx, now: NOW + 1000 }, value.id, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(-9000) }],
+    });
+    await expect(undoActivity({ db, user: ctx.user, now: NOW + 2000 }, activityId)).rejects.toThrow(
+      "changed afterwards",
+    );
   });
 
   it("steps back through several changes to the same thing", async () => {
     const { ctx, planId, chequing, groceries } = await setup();
-    const line = (amount: number) => ({ accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(amount) }] });
+    const line = (amount: number) => ({
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(amount) }],
+    });
     const made = await createTransaction(ctx, line(-1000));
     const edit = await updateTransaction({ ...ctx, now: NOW + 1000 }, made.value.id, line(-2000));
     const cleared = await setCleared({ ...ctx, now: NOW + 2000 }, made.value.id, true);
@@ -207,7 +302,11 @@ describe("undo", () => {
 
   it("refuses to undo the same change twice", async () => {
     const { ctx, chequing, groceries } = await setup();
-    const { activityId } = await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", lines: [{ categoryId: groceries, amount: cents(-100) }] });
+    const { activityId } = await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      lines: [{ categoryId: groceries, amount: cents(-100) }],
+    });
     await undoActivity({ db, user: ctx.user, now: NOW }, activityId);
     await expect(undoActivity({ db, user: ctx.user, now: NOW }, activityId)).rejects.toThrow("already been undone");
   });
@@ -216,20 +315,35 @@ describe("undo", () => {
 describe("safety", () => {
   it("clears one side of a transfer, and undoes it", async () => {
     const { ctx, chequing, visa } = await setup();
-    const { value } = await createTransfer(ctx, { fromAccountId: chequing, toAccountId: visa, amount: cents(5000), date: "2026-12-05" });
+    const { value } = await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: visa,
+      amount: cents(5000),
+      date: "2026-12-05",
+    });
     const result = await setCleared(ctx, value.from.id, true);
     expect(result.summary).toBe("Marked a transfer of $50.00 in RBC chequing as cleared");
     const sides = await db.select().from(s.transactions).where(eq(s.transactions.transferTransactionId, value.to.id));
     expect(sides[0]?.cleared).toBe("cleared");
-    expect((await db.query.transactions.findFirst({ where: eq(s.transactions.id, value.to.id) }))?.cleared).toBe("uncleared");
+    expect((await db.query.transactions.findFirst({ where: eq(s.transactions.id, value.to.id) }))?.cleared).toBe(
+      "uncleared",
+    );
     await undoActivity(ctx, result.activityId);
-    expect((await db.query.transactions.findFirst({ where: eq(s.transactions.id, value.from.id) }))?.cleared).toBe("uncleared");
+    expect((await db.query.transactions.findFirst({ where: eq(s.transactions.id, value.from.id) }))?.cleared).toBe(
+      "uncleared",
+    );
   });
 
   it("changes and deletes a reconciled transaction like any other", async () => {
     const { ctx, planId, chequing } = await setup();
-    const [starting] = await db.select().from(s.transactions).where(and(eq(s.transactions.planId, planId), eq(s.transactions.accountId, chequing)));
-    await db.update(s.transactions).set({ cleared: "reconciled" }).where(eq(s.transactions.id, starting?.id as string));
+    const [starting] = await db
+      .select()
+      .from(s.transactions)
+      .where(and(eq(s.transactions.planId, planId), eq(s.transactions.accountId, chequing)));
+    await db
+      .update(s.transactions)
+      .set({ cleared: "reconciled" })
+      .where(eq(s.transactions.id, starting?.id as string));
     const now = () => db.query.transactions.findFirst({ where: eq(s.transactions.id, starting?.id as string) });
     await setCleared(ctx, starting?.id as string, true);
     expect((await now())?.cleared).toBe("reconciled");
@@ -263,7 +377,10 @@ describe("safety", () => {
     const mine = await setup();
     const theirs = await setup();
     await expect(
-      assign({ ...mine.ctx, planId: theirs.planId }, { categoryId: theirs.groceries, month: DECEMBER, amount: cents(100) }),
+      assign(
+        { ...mine.ctx, planId: theirs.planId },
+        { categoryId: theirs.groceries, month: DECEMBER, amount: cents(100) },
+      ),
     ).rejects.toThrow("doesn't exist in your household");
   });
 });
@@ -273,14 +390,26 @@ describe("managing categories", () => {
     const { ctx, groceries, dining } = await setup();
     const result = await deleteCategory(ctx, dining, { moveTo: groceries, merge: true });
     expect(result.summary).toBe("Merged Dining out into Groceries");
-    await expect(deleteCategory(ctx, groceries, { merge: true })).rejects.toThrow("Choose a category to merge Groceries into");
+    await expect(deleteCategory(ctx, groceries, { merge: true })).rejects.toThrow(
+      "Choose a category to merge Groceries into",
+    );
   });
 
   it("moves scheduled transactions when merging a category that has nothing else, and undoes", async () => {
     const { ctx, chequing, groceries, dining } = await setup();
-    const { value } = await createScheduled(ctx, { accountId: chequing, date: "2026-12-20", frequency: "monthly", payee: "Earls Kitchen", lines: [{ categoryId: dining, amount: cents(-4000) }] });
+    const { value } = await createScheduled(ctx, {
+      accountId: chequing,
+      date: "2026-12-20",
+      frequency: "monthly",
+      payee: "Earls Kitchen",
+      lines: [{ categoryId: dining, amount: cents(-4000) }],
+    });
     const category = async () =>
-      (await db.query.scheduledTransactionLines.findFirst({ where: eq(s.scheduledTransactionLines.scheduledId, value.id) }))?.categoryId;
+      (
+        await db.query.scheduledTransactionLines.findFirst({
+          where: eq(s.scheduledTransactionLines.scheduledId, value.id),
+        })
+      )?.categoryId;
 
     const result = await deleteCategory(ctx, dining, { moveTo: groceries, merge: true });
     expect(await category()).toBe(groceries);
@@ -293,11 +422,27 @@ describe("managing categories", () => {
     const plan = (await db.query.plans.findFirst({ where: eq(s.plans.id, planId) }))!;
     const [food, fun] = await createSharedCategories(db, user, ["Food", "Fun"], NOW);
     await createRule(ctx, { match: "contains", pattern: "earls", categoryId: dining });
-    await setMappings(db, user, plan, { import: [{ categoryId: dining, sharedCategoryId: food!.id }], settlement: [{ sharedCategoryId: food!.id, categoryId: dining }, { sharedCategoryId: fun!.id, categoryId: dining }] }, NOW);
-    const rule = async () => (await db.query.payeeRules.findFirst({ where: eq(s.payeeRules.planId, planId) }))?.categoryId;
+    await setMappings(
+      db,
+      user,
+      plan,
+      {
+        import: [{ categoryId: dining, sharedCategoryId: food!.id }],
+        settlement: [
+          { sharedCategoryId: food!.id, categoryId: dining },
+          { sharedCategoryId: fun!.id, categoryId: dining },
+        ],
+      },
+      NOW,
+    );
+    const rule = async () =>
+      (await db.query.payeeRules.findFirst({ where: eq(s.payeeRules.planId, planId) }))?.categoryId;
     const matches = async () =>
       (await db.select().from(s.sharedCategoryMappings).where(eq(s.sharedCategoryMappings.planId, planId)))
-        .map((m) => `${m.kind} ${m.sharedCategoryId === food!.id ? "Food" : "Fun"} ${m.categoryId === groceries ? "Groceries" : "Dining out"}`)
+        .map(
+          (m) =>
+            `${m.kind} ${m.sharedCategoryId === food!.id ? "Food" : "Fun"} ${m.categoryId === groceries ? "Groceries" : "Dining out"}`,
+        )
         .sort();
 
     const result = await deleteCategory(ctx, dining, { moveTo: groceries, merge: true });
@@ -305,12 +450,20 @@ describe("managing categories", () => {
     expect(await matches()).toEqual(["import Food Groceries", "settlement Food Groceries", "settlement Fun Groceries"]);
     await undoActivity(ctx, result.activityId);
     expect(await rule()).toBe(dining);
-    expect(await matches()).toEqual(["import Food Dining out", "settlement Food Dining out", "settlement Fun Dining out"]);
+    expect(await matches()).toEqual([
+      "import Food Dining out",
+      "settlement Food Dining out",
+      "settlement Fun Dining out",
+    ]);
 
     // Groceries counts in Fun already, so it stays there. Settling up Food still needs somewhere to go.
     await setMappings(db, user, plan, { import: [{ categoryId: groceries, sharedCategoryId: fun!.id }] }, NOW);
     await deleteCategory(ctx, dining, { moveTo: groceries, merge: true });
-    expect((await matches()).filter((m) => m.endsWith("Groceries"))).toEqual(["import Fun Groceries", "settlement Food Groceries", "settlement Fun Groceries"]);
+    expect((await matches()).filter((m) => m.endsWith("Groceries"))).toEqual([
+      "import Fun Groceries",
+      "settlement Food Groceries",
+      "settlement Fun Groceries",
+    ]);
   });
 
   it("asks where the history goes, then moves spending and assigned money there, and undoes", async () => {
@@ -318,7 +471,12 @@ describe("managing categories", () => {
     await assign(ctx, { categoryId: groceries, month: DECEMBER, amount: cents(70000) });
     await assign(ctx, { categoryId: dining, month: DECEMBER, amount: cents(25000) });
     await assign(ctx, { categoryId: dining, month: "2026-11", amount: cents(10000) });
-    await createTransaction(ctx, { accountId: chequing, date: "2026-12-11", payee: "Earls Kitchen", lines: [{ categoryId: dining, amount: cents(-4000) }] });
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-11",
+      payee: "Earls Kitchen",
+      lines: [{ categoryId: dining, amount: cents(-4000) }],
+    });
     await expect(deleteCategory(ctx, dining, {})).rejects.toThrow("Choose a category to move them to");
 
     const result = await deleteCategory(ctx, dining, { moveTo: groceries });
@@ -338,18 +496,28 @@ describe("managing categories", () => {
 
   it("refuses to delete the income category", async () => {
     const { ctx, planId } = await setup();
-    const income = await db.query.categories.findFirst({ where: and(eq(s.categories.planId, planId), eq(s.categories.role, "income")) });
+    const income = await db.query.categories.findFirst({
+      where: and(eq(s.categories.planId, planId), eq(s.categories.role, "income")),
+    });
     await expect(deleteCategory(ctx, income?.id as string, {})).rejects.toThrow("managed by Allot");
   });
 
   it("keeps spending with no category in Needs a category until it gets one, without touching Waiting for a job", async () => {
     const { ctx, planId, visa, groceries } = await setup();
-    const { value } = await createTransaction(ctx, { accountId: visa, date: "2026-12-05", lines: [{ categoryId: null, amount: cents(-3899) }] });
+    const { value } = await createTransaction(ctx, {
+      accountId: visa,
+      date: "2026-12-05",
+      lines: [{ categoryId: null, amount: cents(-3899) }],
+    });
     const december = await stored(planId, DECEMBER);
     expect(december.needsCategory).toBe(-3899);
     expect(december.waiting).toBe(300000);
     await expectConsistent(planId);
-    await updateTransaction(ctx, value.id, { accountId: visa, date: "2026-12-05", lines: [{ categoryId: groceries, amount: cents(-3899) }] });
+    await updateTransaction(ctx, value.id, {
+      accountId: visa,
+      date: "2026-12-05",
+      lines: [{ categoryId: groceries, amount: cents(-3899) }],
+    });
     const categorised = await stored(planId, DECEMBER);
     expect(categorised.needsCategory).toBe(0);
     expect(categorised.available(groceries)).toBe(-3899);
@@ -358,19 +526,29 @@ describe("managing categories", () => {
 
   it("deletes a group only once it's empty, and keeps it for its deleted categories' history", async () => {
     const { ctx, planId, groceries, dining } = await setup();
-    const group = await db.query.categoryGroups.findFirst({ where: and(eq(s.categoryGroups.planId, planId), eq(s.categoryGroups.name, "Everyday")) });
+    const group = await db.query.categoryGroups.findFirst({
+      where: and(eq(s.categoryGroups.planId, planId), eq(s.categoryGroups.name, "Everyday")),
+    });
     await expect(deleteGroup(ctx, group?.id as string)).rejects.toThrow("still has categories");
     await deleteCategory(ctx, groceries, {});
     await deleteCategory(ctx, dining, {});
     await deleteGroup(ctx, group?.id as string);
-    expect((await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.id, group?.id as string) }))?.deletedAt).toBe(NOW);
+    expect(
+      (await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.id, group?.id as string) }))?.deletedAt,
+    ).toBe(NOW);
   });
 
   it("reorders a group's categories, and refuses an order that leaves one out", async () => {
     const { ctx, planId, groceries, dining } = await setup();
-    const group = await db.query.categoryGroups.findFirst({ where: and(eq(s.categoryGroups.planId, planId), eq(s.categoryGroups.name, "Everyday")) });
+    const group = await db.query.categoryGroups.findFirst({
+      where: and(eq(s.categoryGroups.planId, planId), eq(s.categoryGroups.name, "Everyday")),
+    });
     await orderCategories(ctx, group?.id as string, [dining, groceries]);
-    const sorted = await db.select().from(s.categories).where(eq(s.categories.groupId, group?.id as string)).orderBy(s.categories.sort);
+    const sorted = await db
+      .select()
+      .from(s.categories)
+      .where(eq(s.categories.groupId, group?.id as string))
+      .orderBy(s.categories.sort);
     expect(sorted.map((c) => c.id)).toEqual([dining, groceries]);
     await expect(orderCategories(ctx, group?.id as string, [dining])).rejects.toThrow("list each item once");
   });
@@ -387,13 +565,19 @@ describe("closing accounts", () => {
 describe("targets and notes", () => {
   it("names the category when the targets fill one", async () => {
     const { ctx, groceries } = await setup();
-    const result = await assignMany(ctx, { month: DECEMBER, reason: "targets", amounts: [{ categoryId: groceries, amount: cents(60000) }] });
+    const result = await assignMany(ctx, {
+      month: DECEMBER,
+      reason: "targets",
+      amounts: [{ categoryId: groceries, amount: cents(60000) }],
+    });
     expect(result.summary).toBe("Assigned $600.00 to Groceries to reach its target for December 2026");
   });
 
   it("says what changed about a category", async () => {
     const { ctx, groceries } = await setup();
-    expect((await updateCategory(ctx, groceries, { monthlyTarget: 50000 })).summary).toBe("Set a $500.00 monthly target for Groceries");
+    expect((await updateCategory(ctx, groceries, { monthlyTarget: 50000 })).summary).toBe(
+      "Set a $500.00 monthly target for Groceries",
+    );
     expect((await updateCategory(ctx, groceries, { name: "Food", monthlyTarget: null })).summary).toBe(
       "Renamed Groceries to Food and removed the monthly target for Food",
     );

@@ -9,7 +9,11 @@ import { SWIPE_DISTANCE, SwipeRow } from "./SwipeRow";
 async function setUp(disabled = false) {
   const calls = { right: vi.fn(), left: vi.fn(), press: vi.fn(), tap: vi.fn() };
   await render(
-    <SwipeRow disabled={disabled} right={{ label: "Approve", tone: "approve", onSwipe: calls.right }} left={{ label: "Details", tone: "plain", onSwipe: calls.left }}>
+    <SwipeRow
+      disabled={disabled}
+      right={{ label: "Approve", tone: "approve", onSwipe: calls.right }}
+      left={{ label: "Details", tone: "plain", onSwipe: calls.left }}
+    >
       <button type="button" onClick={calls.tap}>
         Costco
       </button>
@@ -25,7 +29,18 @@ function drag(target: Element, dx: number, dy = 0) {
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   const send = (type: string, step: number) =>
-    target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: x + dx * step, clientY: y + dy * step }));
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: x + dx * step,
+        clientY: y + dy * step,
+      }),
+    );
   // Made-up pointers can't be captured, and React Aria and the row both try.
   Element.prototype.setPointerCapture = () => {};
   send("pointerdown", 0);

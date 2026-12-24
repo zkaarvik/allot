@@ -29,7 +29,10 @@ export class SyncConnection extends WorkflowEntrypoint<Env, SyncParams> {
         const { applied, hasMore } = await step.do(`apply ${n}`, STEP, async () => {
           const result = await applySyncPage(ctx(), connectionId, fetched);
           // Only what the log needs, so the step's stored output stays small.
-          return { applied: result.applied ? { inserted: result.applied.inserted, posted: result.applied.posted } : null, hasMore: result.hasMore };
+          return {
+            applied: result.applied ? { inserted: result.applied.inserted, posted: result.applied.posted } : null,
+            hasMore: result.hasMore,
+          };
         });
         if (applied) pages++;
         if (!hasMore) break;

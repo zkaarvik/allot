@@ -47,7 +47,10 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
     <>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4">
         {/* `bulk-bar` has no style of its own: the toast sits above it when there is one (Toaster). */}
-        <section aria-label="Selected transactions" className="bulk-bar pointer-events-auto flex animate-[rise_200ms_var(--ease-settle)] flex-wrap items-center gap-2 rounded-panel border-2 border-ink bg-chalk p-2 pl-4 shadow-pop">
+        <section
+          aria-label="Selected transactions"
+          className="bulk-bar pointer-events-auto flex animate-[rise_200ms_var(--ease-settle)] flex-wrap items-center gap-2 rounded-panel border-2 border-ink bg-chalk p-2 pl-4 shadow-pop"
+        >
           <p aria-live="polite" className="mr-2">
             <span className="font-semibold">{noun}</span>
             <span className="tabular text-slate">, {money(cents(selected.reduce((sum, t) => sum + t.amount, 0)))}</span>
@@ -71,7 +74,13 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
             {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: true })}>Shared</ActionItem>}
             {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: false })}>Not shared</ActionItem>}
           </ActionMenu>
-          <Button saves size="small" className="text-negative" isDisabled={bulk.pending} onPress={() => void run({ kind: "delete" })}>
+          <Button
+            saves
+            size="small"
+            className="text-negative"
+            isDisabled={bulk.pending}
+            onPress={() => void run({ kind: "delete" })}
+          >
             Delete
           </Button>
           <Button variant="quiet" size="small" onPress={onClear}>
@@ -88,7 +97,9 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
           }}
         >
           <CategoryPicker label="Category" groups={groups} value={categoryId} onChange={setCategoryId} autoFocus />
-          <p className="text-small text-slate">Split transactions and transfers between budget accounts won't change.</p>
+          <p className="text-small text-slate">
+            Split transactions and transfers between budget accounts won't change.
+          </p>
           <div className="flex justify-end gap-2">
             <Button onPress={() => setCategorising(false)}>Cancel</Button>
             <Button saves variant="primary" type="submit" isDisabled={!categoryId}>

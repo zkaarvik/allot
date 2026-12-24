@@ -10,7 +10,9 @@ const BACKUP = "2026-12-27T1100Z";
 const NAME = "allot-2026-12-27t1100z";
 const NOON = Date.UTC(2026, 11, 28, 12);
 const DAY = 24 * 60 * 60 * 1000;
-const FILES = readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort();
+const FILES = readdirSync("migrations")
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
 
 /** Checks what rows point at on every statement, as D1 does. */
 function emptyDatabase() {
@@ -36,13 +38,19 @@ function restoredCopy(transactions = 1200) {
     INSERT INTO category_groups (id, plan_id, name) VALUES ('g', 'p', 'Everyday');
     INSERT INTO categories (id, plan_id, group_id, name, role) VALUES ('groc', 'p', 'g', 'Groceries', 'spending');`);
   for (const file of FILES) db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(file);
-  const transaction = db.prepare("INSERT INTO transactions (id, plan_id, account_id, date, amount, memo) VALUES (?, 'p', 'chq', '2026-10-05', ?, ?)");
-  const line = db.prepare("INSERT INTO transaction_lines (id, transaction_id, plan_id, category_id, amount, month) VALUES (?, ?, 'p', 'groc', ?, '2026-10')");
+  const transaction = db.prepare(
+    "INSERT INTO transactions (id, plan_id, account_id, date, amount, memo) VALUES (?, 'p', 'chq', '2026-10-05', ?, ?)",
+  );
+  const line = db.prepare(
+    "INSERT INTO transaction_lines (id, transaction_id, plan_id, category_id, amount, month) VALUES (?, ?, 'p', 'groc', ?, '2026-10')",
+  );
   for (let i = 0; i < transactions; i++) {
     transaction.run(`t${i}`, -i, i % 2 ? null : 'Two\nlines, "quoted" 🍎');
     line.run(`l${i}`, `t${i}`, -i);
   }
-  db.prepare("INSERT INTO activity_log (id, household_id, plan_id, at, action, summary, undo) VALUES ('a', 'h', 'p', 1, 'import', 'A big change', ?)").run(LONG);
+  db.prepare(
+    "INSERT INTO activity_log (id, household_id, plan_id, at, action, summary, undo) VALUES ('a', 'h', 'p', 1, 'import', 'A big change', ?)",
+  ).run(LONG);
   return db;
 }
 
@@ -62,9 +70,12 @@ function account({ live, before }: Has = {}) {
     read(args) {
       const command = args.join(" ");
       if (command === "workers list") return live ? [{ name: "allot" }] : [];
-      if (command.startsWith("workers deployments list")) return { deployments: [{ created_on: "2026-12-22", versions: [{ version_id: "v" }] }] };
-      if (command.startsWith("workers versions get v")) return { bindings: [{ type: "d1", name: "DB", database_id: live?.id }] };
-      if (command.startsWith("d1 list")) return [{ name: "allot", uuid: "live" }, ...made.map(() => ({ name: NAME, uuid: "new" }))];
+      if (command.startsWith("workers deployments list"))
+        return { deployments: [{ created_on: "2026-12-22", versions: [{ version_id: "v" }] }] };
+      if (command.startsWith("workers versions get v"))
+        return { bindings: [{ type: "d1", name: "DB", database_id: live?.id }] };
+      if (command.startsWith("d1 list"))
+        return [{ name: "allot", uuid: "live" }, ...made.map(() => ({ name: NAME, uuid: "new" }))];
       if (command === `d1 create --name ${NAME}`) {
         const db = new DatabaseSync(":memory:");
         made.push(db);
@@ -79,10 +90,12 @@ function account({ live, before }: Has = {}) {
       if (command === "d1 migrations list new") return [];
       if (args[0] === "d1" && args[1] === "query") {
         const { sql, params = [] } = JSON.parse(args.at(-1)!) as { sql: string; params?: string[] };
-        if (args[2] === "live") return [{ results: live?.imported ? [{ n: live.imported }] : [], meta: { rows_written: 0 } }];
+        if (args[2] === "live")
+          return [{ results: live?.imported ? [{ n: live.imported }] : [], meta: { rows_written: 0 } }];
         before?.(++state.requests);
         state.longest = Math.max(state.longest, Buffer.byteLength(args.at(-1)!));
-        if (sql.startsWith("SELECT")) return [{ results: made[0]!.prepare(sql).all(...params), meta: { rows_written: 0 } }];
+        if (sql.startsWith("SELECT"))
+          return [{ results: made[0]!.prepare(sql).all(...params), meta: { rows_written: 0 } }];
         const written = Number(made[0]!.prepare(sql).run(...params).changes) * 2;
         state.written += written;
         return [{ results: [], meta: { rows_written: written } }];
@@ -98,14 +111,29 @@ function account({ live, before }: Has = {}) {
   return { tools, state, said, database: () => made[0]!, made };
 }
 
-const rowsOf = (db: DatabaseSync, table: string) => db.prepare(`SELECT * FROM "${table}"`).all().map((r) => JSON.stringify(r)).sort();
+const rowsOf = (db: DatabaseSync, table: string) =>
+  db
+    .prepare(`SELECT * FROM "${table}"`)
+    .all()
+    .map((r) => JSON.stringify(r))
+    .sort();
 
 describe("uploading a backup", () => {
   it("brings every row across, long ones and tables that point at each other included", async () => {
     const copy = restoredCopy();
     const { tools, state, said, database } = account();
     expect(await upload(tools, copy, BACKUP, null)).toBe(true);
-    for (const table of ["households", "users", "plans", "accounts", "categories", "transactions", "transaction_lines", "activity_log"]) expect(rowsOf(database(), table), table).toEqual(rowsOf(copy, table));
+    for (const table of [
+      "households",
+      "users",
+      "plans",
+      "accounts",
+      "categories",
+      "transactions",
+      "transaction_lines",
+      "activity_log",
+    ])
+      expect(rowsOf(database(), table), table).toEqual(rowsOf(copy, table));
     expect(database().prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(state.longest).toBeLessThan(128 * 1024);
     expect(state.progress).toMatchObject({ checked: true });
@@ -140,10 +168,14 @@ describe("uploading a backup", () => {
   it("carries on after stopping anywhere, even without its notes on how far it was", async () => {
     const copy = restoredCopy();
     let stopAt = 0;
-    const { tools, state, database } = account({ before: (request) => { if (request === stopAt) throw new RangeError("The computer went to sleep"); } });
+    const { tools, state, database } = account({
+      before: (request) => {
+        if (request === stopAt) throw new RangeError("The computer went to sleep");
+      },
+    });
     const flaky: Tools = { ...tools, wait: async () => Promise.reject(new Stop("stopped")) };
     let runs = 0;
-    for (let done = false; !done; ) {
+    for (let done = false; !done;) {
       expect(++runs).toBeLessThan(100);
       // Gets a little further each time, and twice forgets how far it was.
       stopAt = state.requests + 2 + runs;
@@ -161,10 +193,18 @@ describe("uploading a backup", () => {
 
   it("tries again when a request fails, and waits for tomorrow when Cloudflare's limit is reached", async () => {
     const copy = restoredCopy(10);
-    const flaky = account({ before: (request) => { if (request === 2) throw new Stop("fetch failed"); } });
+    const flaky = account({
+      before: (request) => {
+        if (request === 2) throw new Stop("fetch failed");
+      },
+    });
     expect(await upload(flaky.tools, copy, BACKUP, null)).toBe(true);
 
-    const full = account({ before: (request) => { if (request >= 3) throw new Stop("D1_ERROR: You have exceeded D1's free tier daily limit"); } });
+    const full = account({
+      before: (request) => {
+        if (request >= 3) throw new Stop("D1_ERROR: You have exceeded D1's free tier daily limit");
+      },
+    });
     expect(await upload(full.tools, copy, BACKUP, null)).toBe(false);
     expect(full.state.requests).toBe(3);
   });
@@ -201,7 +241,13 @@ describe("uploading a backup", () => {
   it("gives the same steps each time, and won't load tables that can't be put in order", () => {
     const copy = restoredCopy();
     expect(stepsFor(copy)).toEqual(stepsFor(copy));
-    const table = (name: string, to: string) => ({ name, columns: ["id"], key: ["id"], indexes: 1, points: [{ column: "x", to, optional: false }] });
+    const table = (name: string, to: string) => ({
+      name,
+      columns: ["id"],
+      key: ["id"],
+      indexes: 1,
+      points: [{ column: "x", to, optional: false }],
+    });
     expect(() => inOrder([table("a", "b"), table("b", "a")])).toThrow("Can't work out an order");
   });
 });

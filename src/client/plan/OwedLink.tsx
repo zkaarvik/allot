@@ -21,9 +21,20 @@ export function OwedLink({ planId, category: { name, owed }, spare, className }:
     <Link
       to="/plans/$planId/settle"
       params={{ planId }}
-      className={cx("rounded-tab underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-focus", owed > 0 ? "text-inflow" : "text-slate", className)}
+      className={cx(
+        "rounded-tab underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-focus",
+        owed > 0 ? "text-inflow" : "text-slate",
+        className,
+      )}
     >
-      <Money amount={cents(Math.abs(owed))} /> {owed > 0 ? <>owed<span className={spare}> to you</span></> : "you owe"}
+      <Money amount={cents(Math.abs(owed))} />{" "}
+      {owed > 0 ? (
+        <>
+          owed<span className={spare}> to you</span>
+        </>
+      ) : (
+        "you owe"
+      )}
       <span className="sr-only"> for {name}. Open Settle up</span>
     </Link>
   );

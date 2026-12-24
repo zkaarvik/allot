@@ -120,7 +120,8 @@ export interface PlanData {
 }
 
 /** The months a plan's lines and assignments are in. */
-const monthsOf = (data: PlanData): Month[] => [...data.lines, ...(data.sums ?? []), ...data.assignments].map((x) => x.month);
+const monthsOf = (data: PlanData): Month[] =>
+  [...data.lines, ...(data.sums ?? []), ...data.assignments].map((x) => x.month);
 
 /** "Waiting for a job" in a month: money in to date, less everything ever assigned (product plan §4.2). */
 export function waitingForAJob(planMonth: Pick<PlanMonth, "fundsToDate">, assignedEver: Cents): Cents {
@@ -133,7 +134,10 @@ export function waitingForAJob(planMonth: Pick<PlanMonth, "fundsToDate">, assign
  */
 export function rebuild(data: PlanData, through: Month, earliest?: Month): BudgetState {
   const months = monthsOf(data);
-  const first = months.reduce((a, b) => (b < a ? b : a), earliest !== undefined && earliest < through ? earliest : through);
+  const first = months.reduce(
+    (a, b) => (b < a ? b : a),
+    earliest !== undefined && earliest < through ? earliest : through,
+  );
   const last = months.reduce(laterMonth, through);
   return compute(data, first, last, { available: new Map(), uncategorisedAvailable: 0, fundsToDate: 0 });
 }
@@ -159,7 +163,13 @@ export interface OtherCategories {
  * It can hold only the categories the change touches, with every income category: a category's months depend
  * on no other's. `others` then gives what the rest add to each month, from the month before `from`.
  */
-export function recalculateFrom(data: PlanData, from: Month, through: Month, previous: PreviousMonth, others: readonly OtherCategories[] = []): BudgetState {
+export function recalculateFrom(
+  data: PlanData,
+  from: Month,
+  through: Month,
+  previous: PreviousMonth,
+  others: readonly OtherCategories[] = [],
+): BudgetState {
   const last = monthsOf(data).reduce(laterMonth, through);
   return compute(
     data,
@@ -199,16 +209,34 @@ function add(map: Map<string, number>, key: string, amount: number) {
 /** The shortfall of a balance below $0. */
 const shortfall = (balance: number) => Math.max(-balance, 0);
 
-function compute(data: PlanData, first: Month, last: Month, opening: Opening, others: ReadonlyMap<Month, OtherCategories> = new Map()): BudgetState {
+function compute(
+  data: PlanData,
+  first: Month,
+  last: Month,
+  opening: Opening,
+  others: ReadonlyMap<Month, OtherCategories> = new Map(),
+): BudgetState {
   const accounts = new Map(data.accounts.map((a) => [a.id, a]));
   const categories = new Map(data.categories.map((c) => [c.id, c]));
   const spending = data.categories.filter((c) => c.role === "spending");
 
   const buckets = new Map<Month, MonthBucket>();
   const bucket = (month: Month): MonthBucket => {
-    if (month < first) throw new Error(`A line or assignment in ${month} is before the first month calculated, ${first}.`);
+    if (month < first)
+      throw new Error(`A line or assignment in ${month} is before the first month calculated, ${first}.`);
     let b = buckets.get(month);
-    if (!b) buckets.set(month, (b = { activity: new Map(), assigned: new Map(), income: 0, uncategorised: 0, uncategorisedIn: new Set(), uncategorisedInSums: 0 }));
+    if (!b)
+      buckets.set(
+        month,
+        (b = {
+          activity: new Map(),
+          assigned: new Map(),
+          income: 0,
+          uncategorised: 0,
+          uncategorisedIn: new Set(),
+          uncategorisedInSums: 0,
+        }),
+      );
     return b;
   };
 

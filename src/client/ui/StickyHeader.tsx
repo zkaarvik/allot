@@ -29,14 +29,20 @@ export function StickyHeader({ label, line, children }: { label: string; line: R
         className={cx(
           "sticky top-[var(--status-bar,env(safe-area-inset-top))] z-20 -my-1.5 flex min-h-12 items-center justify-between gap-x-6 border-b bg-mist transition-colors",
           // Covers the strip under a phone's own status bar, where rows would otherwise show above this one.
-          stuck ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist" : "border-transparent",
+          stuck
+            ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist"
+            : "border-transparent",
         )}
       >
         {children}
       </div>
       <div className="relative -mt-1.5 flex flex-wrap gap-x-2.5 text-small text-slate">
         {/* Where this line starts, less the offline strip or status bar that the row above stops under. */}
-        <span ref={start} aria-hidden="true" className="pointer-events-none absolute top-[calc(-1*var(--status-bar,env(safe-area-inset-top)))] h-px w-px" />
+        <span
+          ref={start}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[calc(-1*var(--status-bar,env(safe-area-inset-top)))] h-px w-px"
+        />
         {line}
       </div>
     </section>

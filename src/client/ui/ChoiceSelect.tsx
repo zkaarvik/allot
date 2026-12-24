@@ -35,12 +35,29 @@ export function ChoiceSelect({
   className?: string;
 }) {
   return (
-    <Select isDisabled={isDisabled} selectedKey={value} onSelectionChange={(key) => onChange(String(key))} className={cx("flex flex-col gap-1", className)}>
+    <Select
+      isDisabled={isDisabled}
+      selectedKey={value}
+      onSelectionChange={(key) => onChange(String(key))}
+      className={cx("flex flex-col gap-1", className)}
+    >
       <Label className={cx(slim ? "sr-only" : labelClass, labelClassName)}>{label}</Label>
-      <AriaButton className={cx(slim ? cx(slimInputClass, "border-transparent") : inputClass, "flex items-center justify-between gap-2 text-left data-disabled:opacity-50 data-focus-visible:border-ink")}>
+      <AriaButton
+        className={cx(
+          slim ? cx(slimInputClass, "border-transparent") : inputClass,
+          "flex items-center justify-between gap-2 text-left data-disabled:opacity-50 data-focus-visible:border-ink",
+        )}
+      >
         <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
         <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("flex-none", slim ? "size-3.5" : "size-4")}>
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M4 6l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </AriaButton>
       {description && <p className="text-small text-slate">{description}</p>}

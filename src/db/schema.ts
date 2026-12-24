@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { type AnySQLiteColumn, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import type { CsvMapping } from "../domain/bank/file";
 
 /**
@@ -10,8 +18,12 @@ import type { CsvMapping } from "../domain/bank/file";
  */
 
 const timestamps = {
-  createdAt: integer("created_at").notNull().default(sql`(unixepoch('subsec') * 1000)`),
-  updatedAt: integer("updated_at").notNull().default(sql`(unixepoch('subsec') * 1000)`),
+  createdAt: integer("created_at")
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`),
+  updatedAt: integer("updated_at")
+    .notNull()
+    .default(sql`(unixepoch('subsec') * 1000)`),
 };
 
 export const households = sqliteTable("households", {
@@ -727,8 +739,12 @@ export const sharedCategoryMappings = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.planId, t.kind, t.categoryId, t.sharedCategoryId] }),
-    uniqueIndex("shared_mappings_import").on(t.planId, t.categoryId).where(sql`kind = 'import'`),
-    uniqueIndex("shared_mappings_settlement").on(t.planId, t.sharedCategoryId).where(sql`kind = 'settlement'`),
+    uniqueIndex("shared_mappings_import")
+      .on(t.planId, t.categoryId)
+      .where(sql`kind = 'import'`),
+    uniqueIndex("shared_mappings_settlement")
+      .on(t.planId, t.sharedCategoryId)
+      .where(sql`kind = 'settlement'`),
   ],
 );
 
@@ -804,10 +820,7 @@ export const sharedItems = sqliteTable(
     tabId: text("tab_id").references(() => tabs.id),
     ...timestamps,
   },
-  (t) => [
-    uniqueIndex("shared_items_line").on(t.lineId),
-    index("shared_items_pair_tab").on(t.sharingPairId, t.tabId),
-  ],
+  (t) => [uniqueIndex("shared_items_line").on(t.lineId), index("shared_items_pair_tab").on(t.sharingPairId, t.tabId)],
 );
 
 export const settlementStatuses = ["done", "undone"] as const;
@@ -848,7 +861,10 @@ export const settlementLegs = sqliteTable(
       .references(() => accounts.id),
     amount: integer("amount").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.settlementId, t.planId] }), index("settlement_legs_transaction").on(t.transactionId)],
+  (t) => [
+    primaryKey({ columns: [t.settlementId, t.planId] }),
+    index("settlement_legs_transaction").on(t.transactionId),
+  ],
 );
 
 export const backupStatuses = ["running", "done", "failed"] as const;

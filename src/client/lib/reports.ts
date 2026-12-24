@@ -13,7 +13,15 @@ import type { Comparison } from "./whatChanged";
 const reportApi = planApi.reports;
 
 export type ReportKind = "spending" | "changes" | "trend" | "cashflow" | "net-worth" | "income";
-export type RangePreset = "this-month" | "last-month" | "3-months" | "12-months" | "this-year" | "last-year" | "all" | "custom";
+export type RangePreset =
+  | "this-month"
+  | "last-month"
+  | "3-months"
+  | "12-months"
+  | "this-year"
+  | "last-year"
+  | "all"
+  | "custom";
 
 export interface ReportSearch {
   report: ReportKind;
@@ -53,7 +61,11 @@ const lastDay = (month: Month) => {
 export const monthDates = (month: Month) => ({ from: `${month}-01`, to: lastDay(month) });
 
 /** The dates a range covers, from today. "Last 12 months" is this month and the 11 before it. */
-export function rangeDates(search: Pick<ReportSearch, "range" | "from" | "to">, today: string, firstDate: string | null): { from: string; to: string } {
+export function rangeDates(
+  search: Pick<ReportSearch, "range" | "from" | "to">,
+  today: string,
+  firstDate: string | null,
+): { from: string; to: string } {
   const month = monthOf(today);
   const year = today.slice(0, 4);
   switch (search.range) {
@@ -84,7 +96,11 @@ export function rangeDates(search: Pick<ReportSearch, "range" | "from" | "to">, 
  * Reports draw every month in their range, so a custom one starts no earlier than the plan's first month:
  * the address can hold any date, even one in the year 2.
  */
-export function reportDates(search: Pick<ReportSearch, "range" | "from" | "to">, today: string, firstDate: string | null): { from: string; to: string } {
+export function reportDates(
+  search: Pick<ReportSearch, "range" | "from" | "to">,
+  today: string,
+  firstDate: string | null,
+): { from: string; to: string } {
   const { from, to } = rangeDates(search, today, firstDate);
   const first = `${firstDate ? monthOf(firstDate) : addMonths(monthOf(today), -11)}-01`;
   const earliest = search.range === "custom" ? first : from;
@@ -105,7 +121,8 @@ export function fromFirstUsed(months: Month[], used: ReadonlySet<Month>): Month[
 }
 
 /** The months that dates cover from their first day to their last: the ones a monthly average can count. */
-export const fullMonths = (months: Month[], { from, to }: { from: string; to: string }): Month[] => months.filter((m) => `${m}-01` >= from && lastDay(m) <= to);
+export const fullMonths = (months: Month[], { from, to }: { from: string; to: string }): Month[] =>
+  months.filter((m) => `${m}-01` >= from && lastDay(m) <= to);
 
 /** A date some months earlier, on the same day. A month's last day stays the last day, and a shorter month stops at its own. */
 function monthsEarlier(date: string, count: number): string {
@@ -120,7 +137,11 @@ function monthsEarlier(date: string, count: number): string {
  * dates that start partway through a month with as many days just before them. Null when the plan doesn't
  * go back that far: part of a period would look low.
  */
-export function earlierDates(range: RangePreset, { from, to }: { from: string; to: string }, firstDate: string | null): { from: string; to: string } | null {
+export function earlierDates(
+  range: RangePreset,
+  { from, to }: { from: string; to: string },
+  firstDate: string | null,
+): { from: string; to: string } | null {
   if (range === "all" || !firstDate) return null;
   let earlier: { from: string; to: string };
   if (from.endsWith("-01")) {
@@ -160,23 +181,48 @@ export type ReportLookups = InferResponseType<typeof reportApi.lookups.$get, 200
 const keys = (planId: string, name: string, query: object) => ["plan", planId, "reports", name, query] as const;
 
 export const lookupsQuery = (planId: string) =>
-  queryOptions({ queryKey: ["plan", planId, "reports", "lookups"] as const, queryFn: () => call(reportApi.lookups.$get({ param: { planId } })) });
+  queryOptions({
+    queryKey: ["plan", planId, "reports", "lookups"] as const,
+    queryFn: () => call(reportApi.lookups.$get({ param: { planId } })),
+  });
 
 export const spendingQuery = (planId: string, query: RangeQuery & { mine?: "true" | undefined }) =>
-  queryOptions({ queryKey: keys(planId, "spending", query), queryFn: () => call(reportApi.spending.$get({ param: { planId }, query })), placeholderData: keepPreviousData });
+  queryOptions({
+    queryKey: keys(planId, "spending", query),
+    queryFn: () => call(reportApi.spending.$get({ param: { planId }, query })),
+    placeholderData: keepPreviousData,
+  });
 
 /** Spending by month and category, every month only as far in as the range's last day. */
 export const sameDaysQuery = (planId: string, query: RangeQuery & { mine?: "true" | undefined }) =>
-  queryOptions({ queryKey: keys(planId, "same-days", query), queryFn: () => call(reportApi["same-days"].$get({ param: { planId }, query })), placeholderData: keepPreviousData });
+  queryOptions({
+    queryKey: keys(planId, "same-days", query),
+    queryFn: () => call(reportApi["same-days"].$get({ param: { planId }, query })),
+    placeholderData: keepPreviousData,
+  });
 
 export const incomeQuery = (planId: string, query: RangeQuery) =>
-  queryOptions({ queryKey: keys(planId, "income", query), queryFn: () => call(reportApi.income.$get({ param: { planId }, query })), placeholderData: keepPreviousData });
+  queryOptions({
+    queryKey: keys(planId, "income", query),
+    queryFn: () => call(reportApi.income.$get({ param: { planId }, query })),
+    placeholderData: keepPreviousData,
+  });
 
 export const netWorthQuery = (planId: string, query: RangeQuery) =>
-  queryOptions({ queryKey: keys(planId, "net-worth", query), queryFn: () => call(reportApi["net-worth"].$get({ param: { planId }, query })), placeholderData: keepPreviousData });
+  queryOptions({
+    queryKey: keys(planId, "net-worth", query),
+    queryFn: () => call(reportApi["net-worth"].$get({ param: { planId }, query })),
+    placeholderData: keepPreviousData,
+  });
 
-export const linesQuery = (planId: string, query: RangeQuery & { categoryId?: string; payeeId?: string; only?: "spending" | "savings" }) =>
-  queryOptions({ queryKey: keys(planId, "lines", query), queryFn: () => call(reportApi.lines.$get({ param: { planId }, query })) });
+export const linesQuery = (
+  planId: string,
+  query: RangeQuery & { categoryId?: string; payeeId?: string; only?: "spending" | "savings" },
+) =>
+  queryOptions({
+    queryKey: keys(planId, "lines", query),
+    queryFn: () => call(reportApi.lines.$get({ param: { planId }, query })),
+  });
 
 /** A report's figures as a table: what Export CSV writes, and for a report by month, what's shown under its chart. */
 export interface ReportTable {
@@ -199,7 +245,10 @@ const asText = (value: string) => (/^[=+\-@\t\r]/.test(value) && !/^-[\d.]+%$/.t
 /** The table as CSV, amounts as plain decimals in the plan's minor unit ("1234.56"). */
 export function toCsv(table: Pick<ReportTable, "columns" | "rows">, minorUnits: number): string {
   const amount = (cents: number) => (minorUnits === 0 ? String(cents) : (cents / 10 ** minorUnits).toFixed(minorUnits));
-  const lines = [table.columns, ...table.rows.map((row) => row.map((cell) => (typeof cell === "number" ? amount(cell) : asText(cell))))];
+  const lines = [
+    table.columns,
+    ...table.rows.map((row) => row.map((cell) => (typeof cell === "number" ? amount(cell) : asText(cell)))),
+  ];
   return lines.map((line) => line.map((cell) => csvCell(String(cell))).join(",")).join("\r\n") + "\r\n";
 }
 

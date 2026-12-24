@@ -38,7 +38,13 @@ const SURFACE = "var(--color-chalk)";
 
 /** Short amounts for an axis: $1.2K, $34K, $1.5M. */
 export function compactMoney(amount: number, currency: CurrencyCode): string {
-  return new Intl.NumberFormat("en-CA", { style: "currency", currency, currencyDisplay: "narrowSymbol", notation: "compact", maximumFractionDigits: 1 }).format(amount / 10 ** minorUnits(currency));
+  return new Intl.NumberFormat("en-CA", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(amount / 10 ** minorUnits(currency));
 }
 
 const tick = { fill: "var(--color-slate)", fontSize: 11 };
@@ -48,7 +54,18 @@ export function Legend({ items }: { items: { name: string; color: string; kind?:
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-small text-slate" aria-label="Legend">
       {items.map((item) => (
         <li key={item.name} className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={cx("inline-block flex-none", item.kind === "line" ? "h-0.5 w-3.5 rounded-full" : item.kind === "scale" ? "h-2.5 w-7 rounded-[3px]" : "size-2.5 rounded-[3px]")} style={{ background: item.color }} />
+          <span
+            aria-hidden="true"
+            className={cx(
+              "inline-block flex-none",
+              item.kind === "line"
+                ? "h-0.5 w-3.5 rounded-full"
+                : item.kind === "scale"
+                  ? "h-2.5 w-7 rounded-[3px]"
+                  : "size-2.5 rounded-[3px]",
+            )}
+            style={{ background: item.color }}
+          />
           {item.name}
         </li>
       ))}
@@ -75,7 +92,10 @@ export function SeriesLegend({ series, onPick }: { series: Series[]; onPick: (id
               setKept(next);
               onPick(next);
             }}
-            className={cx("flex cursor-default items-center gap-1.5 rounded-tab px-1.5 py-0.5 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus", kept === s.id && "bg-raised font-semibold text-ink")}
+            className={cx(
+              "flex cursor-default items-center gap-1.5 rounded-tab px-1.5 py-0.5 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus",
+              kept === s.id && "bg-raised font-semibold text-ink",
+            )}
           >
             <span aria-hidden="true" className="size-2.5 flex-none rounded-[3px]" style={{ background: s.color }} />
             {s.name}
@@ -100,9 +120,13 @@ function TipBox({ title, rows, currency }: { title: ReactNode; rows: TipRow[]; c
       <p className="mb-1 font-semibold">{title}</p>
       {rows.map((row) => (
         <div key={row.name} className={cx("flex items-center gap-2", row.strong && "font-semibold")}>
-          {row.color && <span aria-hidden="true" className="size-2 flex-none rounded-[2px]" style={{ background: row.color }} />}
+          {row.color && (
+            <span aria-hidden="true" className="size-2 flex-none rounded-[2px]" style={{ background: row.color }} />
+          )}
           <span className="min-w-0 flex-1 truncate">{row.name}</span>
-          <span className="tabular">{formatMoney(cents(row.value), currency, row.signed ? { sign: "always" } : {})}</span>
+          <span className="tabular">
+            {formatMoney(cents(row.value), currency, row.signed ? { sign: "always" } : {})}
+          </span>
         </div>
       ))}
     </div>
@@ -129,8 +153,21 @@ function ChartBox({ children }: { children: ReactElement }) {
   );
 }
 
-const yAxisProps = (currency: CurrencyCode) => ({ tick, tickFormatter: (v: number) => compactMoney(v, currency), axisLine: false, tickLine: false, width: 56 });
-const xAxisProps = (monthLabel: (m: string) => string) => ({ dataKey: "month", tick, tickFormatter: monthLabel, axisLine: false, tickLine: false, minTickGap: 12 });
+const yAxisProps = (currency: CurrencyCode) => ({
+  tick,
+  tickFormatter: (v: number) => compactMoney(v, currency),
+  axisLine: false,
+  tickLine: false,
+  width: 56,
+});
+const xAxisProps = (monthLabel: (m: string) => string) => ({
+  dataKey: "month",
+  tick,
+  tickFormatter: monthLabel,
+  axisLine: false,
+  tickLine: false,
+  minTickGap: 12,
+});
 const margin = { top: 8, right: 8, bottom: 0, left: 0 };
 
 /**
@@ -138,19 +175,53 @@ const margin = { top: 8, right: 8, bottom: 0, left: 0 };
  * better than a hundred thin columns. Hovering a month lists every series and the total.
  * With one `picked` in the legend, the rest fade. `average` is a dashed line across the months.
  */
-export function StackedByMonth({ data, series, picked, average, monthLabel, fullMonth, currency, label }: { data: MonthRow[]; series: Series[]; picked: string | null; average?: number | undefined; monthLabel: (m: string) => string; fullMonth: (m: string) => string; currency: CurrencyCode; label: string }) {
+export function StackedByMonth({
+  data,
+  series,
+  picked,
+  average,
+  monthLabel,
+  fullMonth,
+  currency,
+  label,
+}: {
+  data: MonthRow[];
+  series: Series[];
+  picked: string | null;
+  average?: number | undefined;
+  monthLabel: (m: string) => string;
+  fullMonth: (m: string) => string;
+  currency: CurrencyCode;
+  label: string;
+}) {
   const faded = (id: string) => picked !== null && picked !== id && series.some((s) => s.id === picked);
   const room = average === undefined ? margin : { ...margin, right: 60 };
-  const averageLine = average !== undefined && <ReferenceLine y={average} stroke={INK} strokeDasharray="5 4" label={{ value: "Average", position: "right", fill: "var(--color-slate)", fontSize: 11 }} />;
+  const averageLine = average !== undefined && (
+    <ReferenceLine
+      y={average}
+      stroke={INK}
+      strokeDasharray="5 4"
+      label={{ value: "Average", position: "right", fill: "var(--color-slate)", fontSize: 11 }}
+    />
+  );
   const tooltip = (
     <Tooltip
       cursor={{ fill: INK, fillOpacity: 0.05, stroke: AXIS }}
       content={({ active, label: month }) => {
         const row = data.find((d) => d.month === month);
         if (!active || !row) return null;
-        const rows = [...series].reverse().filter((s) => Number(row[s.id]) !== 0).map((s) => ({ name: s.name, value: Number(row[s.id]), color: s.color }));
+        const rows = [...series]
+          .reverse()
+          .filter((s) => Number(row[s.id]) !== 0)
+          .map((s) => ({ name: s.name, value: Number(row[s.id]), color: s.color }));
         const total = series.reduce((t, s) => t + Number(row[s.id]), 0);
-        return <TipBox title={fullMonth(String(month))} rows={[...rows, ...(series.length > 1 ? [{ name: "Total", value: total, strong: true }] : [])]} currency={currency} />;
+        return (
+          <TipBox
+            title={fullMonth(String(month))}
+            rows={[...rows, ...(series.length > 1 ? [{ name: "Total", value: total, strong: true }] : [])]}
+            currency={currency}
+          />
+        );
       }}
     />
   );
@@ -164,7 +235,19 @@ export function StackedByMonth({ data, series, picked, average, monthLabel, full
           <ReferenceLine y={0} stroke={AXIS} />
           {tooltip}
           {series.map((s) => (
-            <Area key={s.id} dataKey={s.id} name={s.name} stackId="all" type="monotone" stroke={s.color} strokeWidth={1.5} strokeOpacity={faded(s.id) ? 0.2 : 1} fill={s.color} fillOpacity={faded(s.id) ? 0.15 : 0.85} isAnimationActive={false} />
+            <Area
+              key={s.id}
+              dataKey={s.id}
+              name={s.name}
+              stackId="all"
+              type="monotone"
+              stroke={s.color}
+              strokeWidth={1.5}
+              strokeOpacity={faded(s.id) ? 0.2 : 1}
+              fill={s.color}
+              fillOpacity={faded(s.id) ? 0.15 : 0.85}
+              isAnimationActive={false}
+            />
           ))}
           {averageLine}
         </AreaChart>
@@ -176,7 +259,19 @@ export function StackedByMonth({ data, series, picked, average, monthLabel, full
           <ReferenceLine y={0} stroke={AXIS} />
           {tooltip}
           {series.map((s, i) => (
-            <Bar key={s.id} dataKey={s.id} name={s.name} stackId="all" fill={s.color} fillOpacity={faded(s.id) ? 0.2 : 1} stroke={SURFACE} strokeWidth={1.5} maxBarSize={48} radius={i === series.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
+            <Bar
+              key={s.id}
+              dataKey={s.id}
+              name={s.name}
+              stackId="all"
+              fill={s.color}
+              fillOpacity={faded(s.id) ? 0.2 : 1}
+              stroke={SURFACE}
+              strokeWidth={1.5}
+              maxBarSize={48}
+              radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
+              isAnimationActive={false}
+            />
           ))}
           {averageLine}
         </BarChart>
@@ -186,7 +281,19 @@ export function StackedByMonth({ data, series, picked, average, monthLabel, full
 }
 
 /** Income and spending side by side each month, with the net as a line on the same axis. */
-export function IncomeSpending({ data, monthLabel, fullMonth, currency, label }: { data: { month: string; income: number; spending: number; net: number }[]; monthLabel: (m: string) => string; fullMonth: (m: string) => string; currency: CurrencyCode; label: string }) {
+export function IncomeSpending({
+  data,
+  monthLabel,
+  fullMonth,
+  currency,
+  label,
+}: {
+  data: { month: string; income: number; spending: number; net: number }[];
+  monthLabel: (m: string) => string;
+  fullMonth: (m: string) => string;
+  currency: CurrencyCode;
+  label: string;
+}) {
   return (
     <ChartBox>
       <ComposedChart data={data} margin={margin} barGap={2} barCategoryGap="24%" accessibilityLayer title={label}>
@@ -212,9 +319,31 @@ export function IncomeSpending({ data, monthLabel, fullMonth, currency, label }:
             );
           }}
         />
-        <Bar dataKey="income" name="Income" fill={INCOME} radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
-        <Bar dataKey="spending" name="Spending" fill={SPENDING} radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
-        <Line dataKey="net" name="Net" stroke={INK} strokeWidth={2} dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+        <Bar
+          dataKey="income"
+          name="Income"
+          fill={INCOME}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={32}
+          isAnimationActive={false}
+        />
+        <Bar
+          dataKey="spending"
+          name="Spending"
+          fill={SPENDING}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={32}
+          isAnimationActive={false}
+        />
+        <Line
+          dataKey="net"
+          name="Net"
+          stroke={INK}
+          strokeWidth={2}
+          dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }}
+          activeDot={{ r: 5 }}
+          isAnimationActive={false}
+        />
       </ComposedChart>
     </ChartBox>
   );
@@ -250,13 +379,32 @@ function AmountGradient({ id, color, peak }: { id: string; color: string; peak: 
  * pair, with net worth as the line across them. The more of either, the stronger its colour; each has its
  * own scale, so debts much smaller than the assets still show theirs. `endOf` names the day a month's figures are from.
  */
-export function NetWorth({ data, monthLabel, endOf, currency, label }: { data: { month: string; assets: number; debts: number; net: number }[]; monthLabel: (m: string) => string; endOf: (m: string) => string; currency: CurrencyCode; label: string }) {
+export function NetWorth({
+  data,
+  monthLabel,
+  endOf,
+  currency,
+  label,
+}: {
+  data: { month: string; assets: number; debts: number; net: number }[];
+  monthLabel: (m: string) => string;
+  endOf: (m: string) => string;
+  currency: CurrencyCode;
+  label: string;
+}) {
   const id = useId();
   const assetsFill = `${id}-assets`;
   const debtsFill = `${id}-debts`;
   return (
     <ChartBox>
-      <ComposedChart data={data} margin={margin} stackOffset="sign" barCategoryGap="28%" accessibilityLayer title={label}>
+      <ComposedChart
+        data={data}
+        margin={margin}
+        stackOffset="sign"
+        barCategoryGap="28%"
+        accessibilityLayer
+        title={label}
+      >
         <AmountGradient id={assetsFill} color={SERIES[0]!} peak={Math.max(0, ...data.map((d) => d.assets))} />
         <AmountGradient id={debtsFill} color={SERIES[7]!} peak={Math.min(0, ...data.map((d) => d.debts))} />
         <CartesianGrid vertical={false} stroke={GRID} />
@@ -281,9 +429,34 @@ export function NetWorth({ data, monthLabel, endOf, currency, label }: { data: {
             );
           }}
         />
-        <Bar dataKey="assets" name="Assets" stackId="worth" fill={`url(#${assetsFill})`} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
-        <Bar dataKey="debts" name="Debts" stackId="worth" fill={`url(#${debtsFill})`} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
-        <Line dataKey="net" name="Net worth" type="linear" stroke={INK} strokeWidth={2} dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} activeDot={{ r: 5, fill: INK, stroke: SURFACE, strokeWidth: 2 }} isAnimationActive={false} />
+        <Bar
+          dataKey="assets"
+          name="Assets"
+          stackId="worth"
+          fill={`url(#${assetsFill})`}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={48}
+          isAnimationActive={false}
+        />
+        <Bar
+          dataKey="debts"
+          name="Debts"
+          stackId="worth"
+          fill={`url(#${debtsFill})`}
+          radius={[4, 4, 0, 0]}
+          maxBarSize={48}
+          isAnimationActive={false}
+        />
+        <Line
+          dataKey="net"
+          name="Net worth"
+          type="linear"
+          stroke={INK}
+          strokeWidth={2}
+          dot={{ r: 3.5, fill: INK, stroke: SURFACE, strokeWidth: 2 }}
+          activeDot={{ r: 5, fill: INK, stroke: SURFACE, strokeWidth: 2 }}
+          isAnimationActive={false}
+        />
       </ComposedChart>
     </ChartBox>
   );

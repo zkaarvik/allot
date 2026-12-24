@@ -17,7 +17,13 @@ beforeEach(() => page.viewport(1000, 800));
 
 const category = (id: string, name: string) => ({ id, name, role: null, hidden: false });
 const groups = [
-  { id: "g-bills", name: "Bills", system: null, hidden: false, categories: [category("rent", "Rent"), category("phone", "Phone and internet")] },
+  {
+    id: "g-bills",
+    name: "Bills",
+    system: null,
+    hidden: false,
+    categories: [category("rent", "Rent"), category("phone", "Phone and internet")],
+  },
   {
     id: "g-everyday",
     name: "Everyday",
@@ -28,7 +34,11 @@ const groups = [
 ] as unknown as CategoryGroup[];
 const names = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name])));
 
-const available = new Map([["groceries", 21_450], ["coffee", -1_250], ["climbing", 0]]);
+const available = new Map([
+  ["groceries", 21_450],
+  ["coffee", -1_250],
+  ["climbing", 0],
+]);
 
 /** The picker, starting on Rent, with a field after it to Tab to and a button to click away to. */
 function Harness({ autoFocus, amounts = available }: { autoFocus?: boolean; amounts?: ReadonlyMap<string, number> }) {
@@ -39,7 +49,14 @@ function Harness({ autoFocus, amounts = available }: { autoFocus?: boolean; amou
     <PlanSettingsContext.Provider value={{ currency: "CAD", timeZone: "America/Vancouver" }}>
       <div className="flex items-start gap-8 p-4">
         <div className="flex w-64 flex-col gap-4">
-          <TypedPicker groups={groups} available={amounts} value={value} onChange={setValue} label="Category" autoFocus={autoFocus} />
+          <TypedPicker
+            groups={groups}
+            available={amounts}
+            value={value}
+            onChange={setValue}
+            label="Category"
+            autoFocus={autoFocus}
+          />
           <input aria-label="Amount" />
         </div>
         <div className="flex flex-col gap-4">
@@ -120,7 +137,11 @@ describe("category picker", () => {
   test("Escape closes only a list that was opened or used, then goes to the row around the field", async () => {
     const onKeyDown = vi.fn();
     await render(
-      <div onKeyDown={(e) => { if (e.key === "Escape") onKeyDown(); }}>
+      <div
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onKeyDown();
+        }}
+      >
         <Harness autoFocus />
       </div>,
     );

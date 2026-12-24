@@ -31,7 +31,11 @@ function FindTransactions({ planId }: { planId: string }) {
   return (
     <search aria-label="Transactions">
       <form onSubmit={search} className="relative">
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-slate">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-slate"
+        >
           <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
           <path d="m10.5 10.5 3.2 3.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>

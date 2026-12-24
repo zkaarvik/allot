@@ -18,7 +18,10 @@ test("the header names the open plan, and its menu opens another on the same scr
   }
 });
 
-test("each section returns to where it was left, after a reload too, and its open tab goes to its start", async ({ page, allot }) => {
+test("each section returns to where it was left, after a reload too, and its open tab goes to its start", async ({
+  page,
+  allot,
+}) => {
   const robin = await allot.newPlan("Robin");
   const jamie = await allot.newPlan("Jamie");
   const at = (path: string) => new RegExp(`/plans/${robin.id}${path}$`);
@@ -28,7 +31,10 @@ test("each section returns to where it was left, after a reload too, and its ope
   await page.goto(`/plans/${robin.id}/2026-01`);
   await expect(page.getByRole("region", { name: "Waiting for a job" })).toBeVisible();
   await open("Accounts");
-  await page.getByRole("navigation", { name: "Accounts" }).getByRole("link", { name: /^Chequing/ }).click();
+  await page
+    .getByRole("navigation", { name: "Accounts" })
+    .getByRole("link", { name: /^Chequing/ })
+    .click();
   await expect(page).toHaveURL(at(`/accounts/${robin.accountId}`));
   await open("Reports");
   await page.getByRole("button", { name: "Net worth" }).click();

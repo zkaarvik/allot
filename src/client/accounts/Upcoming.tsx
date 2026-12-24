@@ -46,7 +46,8 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
   if (!first) return null;
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "another account";
-  const categoryName = (id: string) => groups.flatMap((g) => g.categories).find((c) => c.id === id)?.name ?? "A deleted category";
+  const categoryName = (id: string) =>
+    groups.flatMap((g) => g.categories).find((c) => c.id === id)?.name ?? "A deleted category";
   /** The amount as this register sees it: a transfer is seen from the account that's open. */
   const amountHere = (t: ScheduledItem) => cents(accountId && t.accountId !== accountId ? -t.amount : t.amount);
   const name = (t: ScheduledItem) => {
@@ -79,8 +80,19 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
           onPress={toggle}
           className="flex min-h-10 sm:min-h-8 w-full cursor-default items-center gap-2 rounded-tab text-left outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus"
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 flex-none transition-transform", open && "rotate-90")}>
-            <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className={cx("size-4 flex-none transition-transform", open && "rotate-90")}
+          >
+            <path
+              d="M6 3l5 5-5 5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
           <span className="flex-none font-display text-subtitle font-bold">{items.length} upcoming</span>
           {!open && (
@@ -94,12 +106,19 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
         <ul>
           {items.map((t) => {
             const date = dayLabel(t.nextDate, today);
-            const detail = [accountId ? null : accountName(t.accountId), category(t), repeatNames[t.frequency], t.memo].filter(Boolean).join(", ");
+            const detail = [accountId ? null : accountName(t.accountId), category(t), repeatNames[t.frequency], t.memo]
+              .filter(Boolean)
+              .join(", ");
             return (
-              <li key={t.id} className={cx("flex min-h-[52px] items-center gap-2.5 py-1 sm:min-h-8 sm:py-0", rowRule())}>
+              <li
+                key={t.id}
+                className={cx("flex min-h-[52px] items-center gap-2.5 py-1 sm:min-h-8 sm:py-0", rowRule())}
+              >
                 <span className="tabular w-[92px] flex-none text-slate max-sm:hidden">{date}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span {...clipped()} className={cx("truncate font-medium", t.transferAccountId && "text-slate")}>{name(t)}</span>
+                  <span {...clipped()} className={cx("truncate font-medium", t.transferAccountId && "text-slate")}>
+                    {name(t)}
+                  </span>
                   <span {...clipped()} className="truncate text-small text-slate">
                     <span className="sm:hidden">{date}, </span>
                     {detail}
@@ -124,7 +143,9 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
                 >
                   <ActionItem onAction={() => onOpen({ draft: draftFromScheduled(t, currency) })}>Edit</ActionItem>
                   <ActionItem onAction={() => run(writes.enter.run(t.id))}>Enter now</ActionItem>
-                  {t.frequency !== "never" && <ActionItem onAction={() => run(writes.skip.run(t.id))}>Skip {date}</ActionItem>}
+                  {t.frequency !== "never" && (
+                    <ActionItem onAction={() => run(writes.skip.run(t.id))}>Skip {date}</ActionItem>
+                  )}
                   <ActionItem tone="danger" onAction={() => run(writes.remove.run(t.id))}>
                     Delete
                   </ActionItem>

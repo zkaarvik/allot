@@ -27,7 +27,14 @@ export function NameDialog({ name, onClose, ...props }: NameDialogProps) {
   );
 }
 
-function NameForm({ initial, isNew = false, label, action, onSave, onClose }: Omit<NameDialogProps, "name" | "title"> & { initial: string }) {
+function NameForm({
+  initial,
+  isNew = false,
+  label,
+  action,
+  onSave,
+  onClose,
+}: Omit<NameDialogProps, "name" | "title"> & { initial: string }) {
   const [name, setName] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

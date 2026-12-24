@@ -17,7 +17,8 @@ export const checked = (column: SQLiteColumn, value: string): SQL => sql`+${colu
 export const waitsForApproval: SQL = sql`${s.transactions.needsReview} = 1`;
 
 /** Whether a column is one of these, however many there are: they go as one bound value. */
-export const among = (column: SQLiteColumn | SQL, values: readonly string[]): SQL => sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
+export const among = (column: SQLiteColumn | SQL, values: readonly string[]): SQL =>
+  sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
 
 /** Values per `IN (…)` list, within D1's 100 bound values per statement (technical design §19.1). */
 export const IN_CHUNK = 90;

@@ -15,7 +15,8 @@ export function quickAssignOptions(category: MonthCategory): QuickAssign[] {
     { id: "last-spent", label: "Spent last month", amount: cents(category.lastSpent) },
     { id: "average-spent", label: "3-month average", amount: cents(category.averageSpent) },
   ];
-  if (category.monthlyTarget !== null) options.push({ id: "target", label: "Monthly target", amount: cents(category.monthlyTarget) });
+  if (category.monthlyTarget !== null)
+    options.push({ id: "target", label: "Monthly target", amount: cents(category.monthlyTarget) });
   // Enough to bring Available to $0.00: more for an overspent category, less for one with money left.
   const toZero = category.assigned - category.available;
   if (category.available !== 0 && toZero >= 0) {

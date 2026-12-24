@@ -14,14 +14,24 @@ export function MonthNav({ planId, month }: { planId: string; month: Month }) {
   return (
     <div className="relative flex flex-none flex-col items-center max-sm:min-w-0 max-sm:flex-1">
       <div className="flex items-center gap-1 max-sm:w-full">
-        <Link to="/plans/$planId/$month" params={{ planId, month: addMonths(month, -1) }} aria-label={monthLabel(addMonths(month, -1))} className={step}>
+        <Link
+          to="/plans/$planId/$month"
+          params={{ planId, month: addMonths(month, -1) }}
+          aria-label={monthLabel(addMonths(month, -1))}
+          className={step}
+        >
           <Chevron direction="left" />
         </Link>
         {/* As wide as "September 2026" on a wider screen, in smaller type where the plan is narrow. */}
         <h1 className="min-w-0 flex-1 text-center font-display text-[1.25rem] leading-none font-bold whitespace-nowrap max-[350px]:text-[0.875rem] sm:w-[150px] sm:flex-none sm:text-hero sm:@max-[440px]/plan:w-[118px] sm:@max-[440px]/plan:text-[1rem]">
           {monthName(month, today)}
         </h1>
-        <Link to="/plans/$planId/$month" params={{ planId, month: addMonths(month, 1) }} aria-label={monthLabel(addMonths(month, 1))} className={step}>
+        <Link
+          to="/plans/$planId/$month"
+          params={{ planId, month: addMonths(month, 1) }}
+          aria-label={monthLabel(addMonths(month, 1))}
+          className={step}
+        >
           <Chevron direction="right" />
         </Link>
       </div>
@@ -41,7 +51,14 @@ export function MonthNav({ planId, month }: { planId: string; month: Month }) {
 function Chevron({ direction }: { direction: "left" | "right" }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-      <path d={direction === "left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={direction === "left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

@@ -44,7 +44,10 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 export function writeContext(c: Context<AppEnv>): WriteContext {
   const key = c.req.header("Idempotency-Key");
   if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
-    throw invalid("idempotency_key_invalid", "The Idempotency-Key header must be 8 to 100 letters, digits, hyphens or underscores.");
+    throw invalid(
+      "idempotency_key_invalid",
+      "The Idempotency-Key header must be 8 to 100 letters, digits, hyphens or underscores.",
+    );
   }
   return { db: c.var.db, user: c.var.user, planId: c.var.plan.id, idempotencyKey: key };
 }

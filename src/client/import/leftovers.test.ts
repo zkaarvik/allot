@@ -9,13 +9,19 @@ vi.mock("idb-keyval", () => ({
   del: async (key: string) => void store.delete(key),
   keys: async () => [...store.keys()],
 }));
-vi.mock("../lib/api", async () => ({ ApiError: (await import("../lib/apiError")).ApiError, call: (request: unknown) => request }));
-vi.mock("../lib/plan", () => ({ planApi: { import: { ynab: { $get: ({ param }: { param: { planId: string } }) => status(param.planId) } } } }));
+vi.mock("../lib/api", async () => ({
+  ApiError: (await import("../lib/apiError")).ApiError,
+  call: (request: unknown) => request,
+}));
+vi.mock("../lib/plan", () => ({
+  planApi: { import: { ynab: { $get: ({ param }: { param: { planId: string } }) => status(param.planId) } } },
+}));
 
 const { forgetLeftoverImports } = await import("./leftovers");
 const HOUR = 60 * 60 * 1000;
 const now = 100 * HOUR;
-const keep = (planId: string, uploadId: string, keptAt?: number) => store.set(`allot-ynab-import-${planId}`, { uploadId, keptAt });
+const keep = (planId: string, uploadId: string, keptAt?: number) =>
+  store.set(`allot-ynab-import-${planId}`, { uploadId, keptAt });
 
 describe("forgetLeftoverImports", () => {
   beforeEach(() => {
@@ -23,13 +29,18 @@ describe("forgetLeftoverImports", () => {
     status.mockReset();
     store.set("allot-saved-data", "other data");
   });
-  const left = () => [...store.keys()].filter((k) => k.startsWith("allot-ynab-import-")).map((k) => k.slice("allot-ynab-import-".length));
+  const left = () =>
+    [...store.keys()]
+      .filter((k) => k.startsWith("allot-ynab-import-"))
+      .map((k) => k.slice("allot-ynab-import-".length));
 
   it("deletes imports that ended or were started over elsewhere, and keeps one that can carry on", async () => {
     keep("ended", "u1", now - 2 * HOUR);
     keep("replaced", "u2");
     keep("waiting", "u3", now - 48 * HOUR);
-    status.mockImplementation(async (planId) => ({ upload: planId === "ended" ? null : { uploadId: planId === "waiting" ? "u3" : "another" } }));
+    status.mockImplementation(async (planId) => ({
+      upload: planId === "ended" ? null : { uploadId: planId === "waiting" ? "u3" : "another" },
+    }));
     await forgetLeftoverImports(now);
     expect(left()).toEqual(["waiting"]);
     expect(store.has("allot-saved-data")).toBe(true);

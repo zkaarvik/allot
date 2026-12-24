@@ -20,7 +20,12 @@ function Harness() {
         setSaved(value);
       }}
     >
-      <PayeeInput payees={payees} value={value} onChange={setValue} onKnown={(p) => setKnown((all) => [...all, p.name])} />
+      <PayeeInput
+        payees={payees}
+        value={value}
+        onChange={setValue}
+        onKnown={(p) => setKnown((all) => [...all, p.name])}
+      />
       <input aria-label="Amount" />
       <button type="submit">Save the form</button>
       <p data-testid="known">{known.join("|")}</p>
@@ -85,9 +90,7 @@ describe("payee field", () => {
 
   test("the list stays in its box when there's little room, and scrolls", async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, name: `New payee ${i}` }));
-    await render(
-      <PayeeInput payees={many} value="new" onChange={() => {}} />,
-    );
+    await render(<PayeeInput payees={many} value="new" onChange={() => {}} />);
     await userEvent.click(field());
     await userEvent.keyboard("{ArrowDown}");
     const list = page.getByRole("listbox");

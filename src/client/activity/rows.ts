@@ -24,7 +24,10 @@ export interface ActivityDay<E> {
 
 const UNDOS = new Set(["undo", "settlement.undo"]);
 
-export function activityDays<E extends EntryLike>(entries: readonly E[], dayOf: (at: number) => string): ActivityDay<E>[] {
+export function activityDays<E extends EntryLike>(
+  entries: readonly E[],
+  dayOf: (at: number) => string,
+): ActivityDay<E>[] {
   // An undo from the same day is told by the row it undid. A later one keeps its row, as that day's change.
   const undidAt = new Map(entries.flatMap((e) => (e.undoneBy ? [[e.undoneBy, e.at] as const] : [])));
   const days: ActivityDay<E>[] = [];
@@ -42,4 +45,5 @@ export function activityDays<E extends EntryLike>(entries: readonly E[], dayOf: 
 }
 
 /** Whether both changed the same thing, by the same person, and still count. */
-const repeats = (a: EntryLike, b: EntryLike) => Boolean(a.subject) && a.subject === b.subject && a.actor === b.actor && !a.undoneBy && !b.undoneBy;
+const repeats = (a: EntryLike, b: EntryLike) =>
+  Boolean(a.subject) && a.subject === b.subject && a.actor === b.actor && !a.undoneBy && !b.undoneBy;

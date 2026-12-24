@@ -14,7 +14,11 @@ import { type Cents, type CurrencyCode, amountText, fromDecimal } from "./money"
 export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
   // "2 3" is a typo, not 23.
   if (/[\d.]\s+[\d.]/.test(text)) return null;
-  const source = text.replace(/[\s,\p{Sc}]/gu, "").replace(/[−–]/g, "-").replace(/×/g, "*").replace(/÷/g, "/");
+  const source = text
+    .replace(/[\s,\p{Sc}]/gu, "")
+    .replace(/[−–]/g, "-")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/");
   if (source === "") return null;
 
   // A leading +, * or / changes the current amount. A leading "-" takes off the current amount too,

@@ -39,7 +39,9 @@ export async function removeDeviceData() {
     sessionStorage.clear();
   } catch {
     stopSavingData(false);
-    throw new Error("This browser wouldn't remove the data. Clear the data for Allot's address in the browser's own settings.");
+    throw new Error(
+      "This browser wouldn't remove the data. Clear the data for Allot's address in the browser's own settings.",
+    );
   }
   otherTabs?.postMessage("removed");
   show();

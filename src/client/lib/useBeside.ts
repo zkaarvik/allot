@@ -25,7 +25,8 @@ export type DetailsPlace = "side" | "open" | "over" | "sheet";
 
 export const placeFor = (room: number): DetailsPlace => (room >= 940 ? "side" : room >= 700 ? "open" : "over");
 
-export const useDetailsPlace = () => useSyncExternalStore(subscribe, (): DetailsPlace => (wide() ? placeFor(roomBeside()) : "sheet"));
+export const useDetailsPlace = () =>
+  useSyncExternalStore(subscribe, (): DetailsPlace => (wide() ? placeFor(roomBeside()) : "sheet"));
 
 /** From this much room the tables show all their columns, such as a transaction's memo. */
 const ROOMY = 1000;

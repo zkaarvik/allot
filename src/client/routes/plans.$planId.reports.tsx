@@ -4,12 +4,18 @@ import type { ReportSearch } from "../lib/reports";
 import { ReportsScreen } from "../reports/ReportsScreen";
 
 const ids = z.array(z.string()).optional().catch(undefined);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined);
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional()
+  .catch(undefined);
 
 // The filters live in the address, so a report can be shared as a link. Anything unexpected falls back.
 const searchSchema = z.object({
   report: z.enum(["spending", "changes", "trend", "cashflow", "net-worth", "income"]).catch("spending"),
-  range: z.enum(["this-month", "last-month", "3-months", "12-months", "this-year", "last-year", "all", "custom"]).catch("12-months"),
+  range: z
+    .enum(["this-month", "last-month", "3-months", "12-months", "this-year", "last-year", "all", "custom"])
+    .catch("12-months"),
   from: day,
   to: day,
   accounts: ids,
@@ -29,7 +35,9 @@ export const Route = createFileRoute("/plans/$planId/reports")({
       <ReportsScreen
         planId={planId}
         search={search}
-        setSearch={(change) => void navigate({ search: (prev: ReportSearch) => ({ ...prev, ...change }), replace: true })}
+        setSearch={(change) =>
+          void navigate({ search: (prev: ReportSearch) => ({ ...prev, ...change }), replace: true })
+        }
       />
     );
   },

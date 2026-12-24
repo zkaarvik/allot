@@ -34,7 +34,13 @@ describe("suggestedCategories", () => {
 });
 
 describe("transferPairs", () => {
-  const t = (id: string, accountId: string, date: string, amount: number, toApprove = true): PairCandidate => ({ id, accountId, date, amount, toApprove });
+  const t = (id: string, accountId: string, date: string, amount: number, toApprove = true): PairCandidate => ({
+    id,
+    accountId,
+    date,
+    amount,
+    toApprove,
+  });
 
   it("pairs money out of one account with the same amount into another", () => {
     const pairs = transferPairs([t("scotia", "chequing", "2026-12-03", -50000), t("bmo", "card", "2026-12-05", 50000)]);

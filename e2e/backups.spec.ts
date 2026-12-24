@@ -18,7 +18,13 @@ test("back up now from Settings, and see it done", async ({ page, allot }) => {
 
 test("a failed backup shows on every screen but Settings, until another one starts", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
-  let status = { setUp: true, running: false, problem: "failed" as string | null, last: null, nextAt: Date.now() + 86_400_000 };
+  let status = {
+    setUp: true,
+    running: false,
+    problem: "failed" as string | null,
+    last: null,
+    nextAt: Date.now() + 86_400_000,
+  };
   await page.route("**/api/backups", async (route) => {
     if (route.request().method() === "POST") status = { ...status, running: true, problem: null };
     await route.fulfill({ json: route.request().method() === "POST" ? { backup: "2026-12-27T1100Z" } : status });

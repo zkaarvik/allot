@@ -16,8 +16,15 @@ export const meRoutes = new Hono<AppEnv>()
         where: eq(households.id, user.householdId),
       }),
       c.var.db
-        .select({ id: plans.id, name: plans.name, personName: plans.personName, currency: plans.currency, importing: sql<number>`${ynabUploads.planId} IS NOT NULL`,
-          followingSince: sql<number | null>`CASE WHEN ${ynabImports.acceptedAt} IS NULL AND ${ynabImports.ynabPlanId} IS NOT NULL THEN coalesce(${ynabImports.lastUpdateAt}, ${ynabImports.importedAt}) END`,
+        .select({
+          id: plans.id,
+          name: plans.name,
+          personName: plans.personName,
+          currency: plans.currency,
+          importing: sql<number>`${ynabUploads.planId} IS NOT NULL`,
+          followingSince: sql<
+            number | null
+          >`CASE WHEN ${ynabImports.acceptedAt} IS NULL AND ${ynabImports.ynabPlanId} IS NOT NULL THEN coalesce(${ynabImports.lastUpdateAt}, ${ynabImports.importedAt}) END`,
         })
         .from(plans)
         // Until a YNAB import finishes, the plan holds only part of the data, so its screens wait.
@@ -30,12 +37,32 @@ export const meRoutes = new Hono<AppEnv>()
       user: { id: user.id, name: user.name, email: user.email },
       household: household ?? { name: "", bankCountry: "CA", timeZone: "America/Vancouver", importDailyLimit: true },
       // `ynabUpdatedAt`: when a plan that follows YNAB last caught up with it. Null for the others.
-      plans: householdPlans.map(({ followingSince, ...p }) => ({ ...p, importing: Boolean(p.importing), ynabUpdatedAt: followingSince })),
+      plans: householdPlans.map(({ followingSince, ...p }) => ({
+        ...p,
+        importing: Boolean(p.importing),
+        ynabUpdatedAt: followingSince,
+      })),
       defaultPlanId: user.defaultPlanId,
     });
   })
   // The household's bank country (for linking banks) and time zone (where "today" is), and whether imports pause at the free daily limit.
-  .put("/household", valid("json", z.object({ bankCountry: z.string().length(2).optional(), timeZone: z.string().min(1).max(100).optional(), importDailyLimit: z.boolean().optional() })), async (c) => {
-    const household = await updateHousehold(c.var.db, c.var.user, c.req.valid("json"));
-    return c.json({ name: household.name, bankCountry: household.bankCountry, timeZone: household.timeZone, importDailyLimit: household.importDailyLimit });
-  });
+  .put(
+    "/household",
+    valid(
+      "json",
+      z.object({
+        bankCountry: z.string().length(2).optional(),
+        timeZone: z.string().min(1).max(100).optional(),
+        importDailyLimit: z.boolean().optional(),
+      }),
+    ),
+    async (c) => {
+      const household = await updateHousehold(c.var.db, c.var.user, c.req.valid("json"));
+      return c.json({
+        name: household.name,
+        bankCountry: household.bankCountry,
+        timeZone: household.timeZone,
+        importDailyLimit: household.importDailyLimit,
+      });
+    },
+  );

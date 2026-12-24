@@ -22,7 +22,15 @@ import { isDevelopment } from "../identity";
 import { fakeProvider } from "../providers/fake";
 import { plaidProvider } from "../providers/plaid";
 import { plaidSettings } from "../providers/plaid/client";
-import { ProviderError, type LinkResult, type LinkSession, type ProviderConnection, type ProviderContext, type PullProvider, type SyncPage } from "../providers/types";
+import {
+  ProviderError,
+  type LinkResult,
+  type LinkSession,
+  type ProviderConnection,
+  type ProviderContext,
+  type PullProvider,
+  type SyncPage,
+} from "../providers/types";
 import { type SyncParams, type SyncReason, workflowStarter } from "../workflows/start";
 import { type ApplyResult, applyBankPage } from "./bankSync";
 import { conflict, invalid, notFound } from "./errors";
@@ -59,7 +67,10 @@ async function providerContext(ctx: Omit<ConnectionContext, "plan">, planId: str
 export function pullProvider(env: Env, name: string): PullProvider {
   if (name === "fake" && isDevelopment(env)) return fakeProvider;
   if (name === "plaid" && plaidSettings(env)) return plaidProvider;
-  throw invalid("provider_unavailable", "Bank syncing isn't set up. You can still enter transactions or import a file from your bank.");
+  throw invalid(
+    "provider_unavailable",
+    "Bank syncing isn't set up. You can still enter transactions or import a file from your bank.",
+  );
 }
 
 /** Which providers can link here, for the Link a bank dialog. */
@@ -84,10 +95,16 @@ function log(ctx: ConnectionContext, action: string, summary: string): BatchItem
 /** YNAB already brings in what a bank would (technical design §10.6). */
 const BANK_WAITS = "its transactions come from there and not from a bank";
 
-export async function startLink(ctx: ConnectionContext, providerName: string): Promise<LinkSession & { provider: PullProviderName }> {
+export async function startLink(
+  ctx: ConnectionContext,
+  providerName: string,
+): Promise<LinkSession & { provider: PullProviderName }> {
   const provider = pullProvider(ctx.env, providerName);
   await refuseWhileFollowing(ctx.db, ctx.plan, BANK_WAITS);
-  return { ...(await provider.createLinkSession(await providerContext(ctx, ctx.plan.id), { mode: "new" })), provider: provider.name };
+  return {
+    ...(await provider.createLinkSession(await providerContext(ctx, ctx.plan.id), { mode: "new" })),
+    provider: provider.name,
+  };
 }
 
 async function connectionInPlan(ctx: ConnectionContext, connectionId: string) {
@@ -99,7 +116,8 @@ async function connectionInPlan(ctx: ConnectionContext, connectionId: string) {
 }
 
 async function providerConnection(env: Env, connection: s.Connection): Promise<ProviderConnection> {
-  if (!connection.accessTokenEnc) throw conflict("connection_stopped", `${connection.institutionName} has no stored login.`);
+  if (!connection.accessTokenEnc)
+    throw conflict("connection_stopped", `${connection.institutionName} has no stored login.`);
   return {
     id: connection.id,
     providerItemId: connection.providerItemId,
@@ -112,16 +130,21 @@ async function providerConnection(env: Env, connection: s.Connection): Promise<P
  * Signing in again, or adding the accounts the bank has added (Plaid's update mode, §9.4): a link
  * session for the existing login. It never makes a new connection.
  */
-export async function startUpdateLink(ctx: ConnectionContext, connectionId: string, newAccounts: boolean): Promise<LinkSession & { provider: PullProviderName }> {
+export async function startUpdateLink(
+  ctx: ConnectionContext,
+  connectionId: string,
+  newAccounts: boolean,
+): Promise<LinkSession & { provider: PullProviderName }> {
   const connection = await connectionInPlan(ctx, connectionId);
   if (connection.status === "removed" || connection.status === "revoked") {
     throw conflict("connection_stopped", `${connection.institutionName} has to be linked again as a new link.`);
   }
   const provider = pullProvider(ctx.env, connection.provider);
-  const session = await provider.createLinkSession(
-    await providerContext(ctx, ctx.plan.id),
-    { mode: "update", connection: await providerConnection(ctx.env, connection), newAccounts },
-  );
+  const session = await provider.createLinkSession(await providerContext(ctx, ctx.plan.id), {
+    mode: "update",
+    connection: await providerConnection(ctx.env, connection),
+    newAccounts,
+  });
   return { ...session, provider: provider.name };
 }
 
@@ -129,7 +152,11 @@ export async function startUpdateLink(ctx: ConnectionContext, connectionId: stri
  * After update mode succeeds: the login works again, so the status goes back to ok (a paused link
  * stays paused), the bank's accounts are read again (new ones appear, feeding nothing), and it syncs.
  */
-export async function finishUpdateLink(ctx: ConnectionContext, connectionId: string, workflow: Workflow<SyncParams> | null = null): Promise<SyncRequest | null> {
+export async function finishUpdateLink(
+  ctx: ConnectionContext,
+  connectionId: string,
+  workflow: Workflow<SyncParams> | null = null,
+): Promise<SyncRequest | null> {
   const connection = await connectionInPlan(ctx, connectionId);
   if (connection.status === "removed" || connection.status === "revoked") {
     throw conflict("connection_stopped", `${connection.institutionName} has to be linked again as a new link.`);
@@ -142,7 +169,11 @@ export async function finishUpdateLink(ctx: ConnectionContext, connectionId: str
   await ctx.db.batch([
     ctx.db
       .update(s.connections)
-      .set({ ...(paused ? {} : { status: "ok" as const, statusDetail: null }), newAccountsAt: null, updatedAt: ctx.now })
+      .set({
+        ...(paused ? {} : { status: "ok" as const, statusDetail: null }),
+        newAccountsAt: null,
+        updatedAt: ctx.now,
+      })
       .where(eq(s.connections.id, connection.id)),
     log(ctx, "connection.relink", `Signed in to ${connection.institutionName} again`),
   ]);
@@ -174,7 +205,14 @@ export async function completeLink(
   await refuseDuplicateLink(ctx, provider.name, result);
   const providerCtx = await providerContext(ctx, ctx.plan.id);
   const { connection, accounts } = await provider.completeLink(providerCtx, result);
-  if (result.linkSessionId) console.log(JSON.stringify({ link: provider.name, link_session_id: result.linkSessionId, item_id: connection.providerItemId }));
+  if (result.linkSessionId)
+    console.log(
+      JSON.stringify({
+        link: provider.name,
+        link_session_id: result.linkSessionId,
+        item_id: connection.providerItemId,
+      }),
+    );
   const existing = await ctx.db.query.connections.findFirst({
     where: and(eq(s.connections.provider, provider.name), eq(s.connections.providerItemId, connection.providerItemId)),
   });
@@ -182,7 +220,12 @@ export async function completeLink(
 
   const connectionId = ulid(ctx.now);
   // Balances now, so a new Allot account can start from the bank's balance.
-  const current = await provider.accounts(providerCtx, { id: connectionId, providerItemId: connection.providerItemId, accessToken: connection.accessToken, cursor: null });
+  const current = await provider.accounts(providerCtx, {
+    id: connectionId,
+    providerItemId: connection.providerItemId,
+    accessToken: connection.accessToken,
+    cursor: null,
+  });
   const balanceOf = new Map(current.balances.map((b) => [b.providerAccountId, b]));
   const rows = accounts.map((a) => accountRow(connectionId, a, balanceOf.get(a.providerAccountId) ?? null, ctx.now));
   await ctx.db.batch([
@@ -247,7 +290,12 @@ async function refuseDuplicateLink(ctx: ConnectionContext, providerName: PullPro
   }
 }
 
-function accountRow(connectionId: string, a: ProviderAccount, balance: ProviderBalance | null, now: number): typeof s.connectionAccounts.$inferInsert & { id: string; mask: string | null; type: string | null } {
+function accountRow(
+  connectionId: string,
+  a: ProviderAccount,
+  balance: ProviderBalance | null,
+  now: number,
+): typeof s.connectionAccounts.$inferInsert & { id: string; mask: string | null; type: string | null } {
   return {
     id: ulid(now),
     connectionId,
@@ -280,11 +328,16 @@ async function connectionAccountInPlan(db: Db, planId: string, connectionAccount
  * on that date, and so does anything this bank account fed: one source per account, one account per
  * source (§9.1). Answers the date it starts from.
  */
-export async function linkAccount(ctx: ConnectionContext, connectionAccountId: string, input: { accountId: string; activeFrom: string }) {
+export async function linkAccount(
+  ctx: ConnectionContext,
+  connectionAccountId: string,
+  input: { accountId: string; activeFrom: string },
+) {
   await refuseWhileFollowing(ctx.db, ctx.plan, BANK_WAITS);
   const { account: bankAccount, connection } = await connectionAccountInPlan(ctx.db, ctx.plan.id, connectionAccountId);
   const account = await accountInPlan(ctx.db, ctx.plan.id, input.accountId);
-  if (account.closed) throw invalid("account_closed", `${account.name} is closed. Reopen it to link a bank account to it.`);
+  if (account.closed)
+    throw invalid("account_closed", `${account.name} is closed. Reopen it to link a bank account to it.`);
   const foreign = otherCurrency(bankAccount.currency, ctx.plan.currency);
   if (foreign) {
     throw invalid(
@@ -295,7 +348,8 @@ export async function linkAccount(ctx: ConnectionContext, connectionAccountId: s
   const current = await ctx.db.query.accountSources.findFirst({
     where: and(eq(s.accountSources.accountId, account.id), isNull(s.accountSources.activeTo)),
   });
-  if (current?.connectionAccountId === connectionAccountId) return { accountSourceId: current.id, activeFrom: current.activeFrom };
+  if (current?.connectionAccountId === connectionAccountId)
+    return { accountSourceId: current.id, activeFrom: current.activeFrom };
   // The first bank of an account from YNAB takes over where YNAB's data ends, however late it's linked (§9.7).
   const [ynab] = await ctx.db.select({ from: takesOverFrom }).from(s.accounts).where(eq(s.accounts.id, account.id));
   const activeFrom = ynab?.from ?? input.activeFrom;
@@ -311,11 +365,24 @@ export async function linkAccount(ctx: ConnectionContext, connectionAccountId: s
       .update(s.accountSources)
       .set({ activeTo: activeFrom, updatedAt: ctx.now })
       .where(and(eq(s.accountSources.connectionAccountId, connectionAccountId), isNull(s.accountSources.activeTo))),
-    ctx.db.insert(s.accountSources).values({ id, accountId: account.id, connectionAccountId, activeFrom, createdAt: ctx.now, updatedAt: ctx.now }),
-    log(ctx, "connection.account", `Transactions from ${connection.institutionName} ${bankAccount.name} now go to ${account.name}, starting ${dayLabel(activeFrom, today)}`),
+    ctx.db
+      .insert(s.accountSources)
+      .values({ id, accountId: account.id, connectionAccountId, activeFrom, createdAt: ctx.now, updatedAt: ctx.now }),
+    log(
+      ctx,
+      "connection.account",
+      `Transactions from ${connection.institutionName} ${bankAccount.name} now go to ${account.name}, starting ${dayLabel(activeFrom, today)}`,
+    ),
     // A link that has synced already passed over what this account needs, so it reads again from the start:
     // what it sent before is known by its IDs.
-    ...(ynab?.from && connection.cursor !== null ? [ctx.db.update(s.connections).set({ cursor: null, updatedAt: ctx.now }).where(eq(s.connections.id, connection.id))] : []),
+    ...(ynab?.from && connection.cursor !== null
+      ? [
+          ctx.db
+            .update(s.connections)
+            .set({ cursor: null, updatedAt: ctx.now })
+            .where(eq(s.connections.id, connection.id)),
+        ]
+      : []),
   ]);
   return { accountSourceId: id, activeFrom };
 }
@@ -328,7 +395,11 @@ export async function unlinkAccount(ctx: ConnectionContext, connectionAccountId:
       .update(s.accountSources)
       .set({ activeTo, updatedAt: ctx.now })
       .where(and(eq(s.accountSources.connectionAccountId, connectionAccountId), isNull(s.accountSources.activeTo))),
-    log(ctx, "connection.account", `Stopped bringing in transactions from ${connection.institutionName} ${bankAccount.name}`),
+    log(
+      ctx,
+      "connection.account",
+      `Stopped bringing in transactions from ${connection.institutionName} ${bankAccount.name}`,
+    ),
   ]);
 }
 
@@ -357,12 +428,21 @@ const STOPPED: ReadonlySet<s.ConnectionStatus> = new Set(["paused", "removed", "
 async function syncable(ctx: SyncContext, connectionId: string) {
   const connection = await ctx.db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) });
   if (!connection) throw notFound("connection_not_found", "This bank link doesn't exist.");
-  if (STOPPED.has(connection.status)) throw conflict("connection_stopped", `${connection.institutionName} isn't syncing.`);
-  return { connection, provider: pullProvider(ctx.env, connection.provider), providerCtx: await providerContext(ctx, connection.planId) };
+  if (STOPPED.has(connection.status))
+    throw conflict("connection_stopped", `${connection.institutionName} isn't syncing.`);
+  return {
+    connection,
+    provider: pullProvider(ctx.env, connection.provider),
+    providerCtx: await providerContext(ctx, connection.planId),
+  };
 }
 
 /** Records why a sync stopped, as the connection's status (§9.3). */
-async function recordFailure(ctx: SyncContext, connectionId: string, err: ProviderError | { kind: ProviderError["kind"]; message: string; detail: string | null }) {
+async function recordFailure(
+  ctx: SyncContext,
+  connectionId: string,
+  err: ProviderError | { kind: ProviderError["kind"]; message: string; detail: string | null },
+) {
   const status = STATUS_FOR[err.kind];
   await ctx.db
     .update(s.connections)
@@ -398,14 +478,24 @@ export async function fetchSyncPage(ctx: SyncContext, connectionId: string): Pro
  * applies nothing and the caller fetches again from the saved cursor. So a step stopped for CPU and
  * retried can't apply a page twice.
  */
-export async function applySyncPage(ctx: SyncContext, connectionId: string, fetched: { fromCursor: string | null; page: SyncPage }): Promise<{ applied: ApplyResult | null; hasMore: boolean }> {
+export async function applySyncPage(
+  ctx: SyncContext,
+  connectionId: string,
+  fetched: { fromCursor: string | null; page: SyncPage },
+): Promise<{ applied: ApplyResult | null; hasMore: boolean }> {
   const connection = await ctx.db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) });
   if (!connection || STOPPED.has(connection.status)) return { applied: null, hasMore: false };
   if (connection.cursor !== fetched.fromCursor) return { applied: null, hasMore: true };
-  const plan = await ctx.db.query.plans.findFirst({ columns: { currency: true }, where: eq(s.plans.id, connection.planId) });
+  const plan = await ctx.db.query.plans.findFirst({
+    columns: { currency: true },
+    where: eq(s.plans.id, connection.planId),
+  });
   const { page, left } = withoutOtherCurrencies(fetched.page, plan?.currency ?? "CAD");
   const applied = await applyBankPage({ db: ctx.db, connectionId, now: ctx.now, userId: ctx.userId }, page);
-  return { applied: applied && left > 0 ? { ...applied, ignored: applied.ignored + left } : applied, hasMore: fetched.page.hasMore };
+  return {
+    applied: applied && left > 0 ? { ...applied, ignored: applied.ignored + left } : applied,
+    hasMore: fetched.page.hasMore,
+  };
 }
 
 /**
@@ -422,7 +512,10 @@ export function withoutOtherCurrencies(page: SyncPage, planCurrency: string): { 
 }
 
 /** The last step: the bank's accounts and balances, and the connection back to ok. */
-export async function finishSync(ctx: SyncContext, connectionId: string): Promise<{ status: s.ConnectionStatus; error: { kind: ProviderError["kind"]; message: string } | null }> {
+export async function finishSync(
+  ctx: SyncContext,
+  connectionId: string,
+): Promise<{ status: s.ConnectionStatus; error: { kind: ProviderError["kind"]; message: string } | null }> {
   const { connection, provider, providerCtx } = await syncable(ctx, connectionId);
   try {
     const { accounts, balances } = await provider.accounts(providerCtx, await providerConnection(ctx.env, connection));
@@ -432,7 +525,10 @@ export async function finishSync(ctx: SyncContext, connectionId: string): Promis
     const status = await recordFailure(ctx, connectionId, err);
     return { status, error: { kind: err.kind, message: err.message } };
   }
-  await ctx.db.update(s.connections).set({ status: "ok", statusDetail: null, lastAttemptAt: ctx.now, updatedAt: ctx.now }).where(eq(s.connections.id, connection.id));
+  await ctx.db
+    .update(s.connections)
+    .set({ status: "ok", statusDetail: null, lastAttemptAt: ctx.now, updatedAt: ctx.now })
+    .where(eq(s.connections.id, connection.id));
   return { status: "ok", error: null };
 }
 
@@ -441,7 +537,19 @@ export async function failSync(ctx: SyncContext, connectionId: string, message: 
   return recordFailure(ctx, connectionId, { kind: "unavailable", message, detail: message.slice(0, 200) });
 }
 
-const emptyTotals = () => ({ inserted: 0, posted: 0, matched: 0, modified: 0, removed: 0, unmatched: 0, flagged: 0, skipped: 0, duplicates: 0, beforeStart: 0, ignored: 0 });
+const emptyTotals = () => ({
+  inserted: 0,
+  posted: 0,
+  matched: 0,
+  modified: 0,
+  removed: 0,
+  unmatched: 0,
+  flagged: 0,
+  skipped: 0,
+  duplicates: 0,
+  beforeStart: 0,
+  ignored: 0,
+});
 
 /**
  * Syncs a connection within one request: the same steps as the `SyncConnection` Workflow, in a loop.
@@ -456,7 +564,8 @@ export async function syncConnection(ctx: SyncContext, connectionId: string): Pr
   try {
     for (let attempts = 0; attempts < MAX_PAGES; attempts++) {
       const fetched = await fetchSyncPage(ctx, connectionId);
-      if (fetched.kind === "stopped") return { status: fetched.status, pages, totals, vanishedPending, error: fetched.error };
+      if (fetched.kind === "stopped")
+        return { status: fetched.status, pages, totals, vanishedPending, error: fetched.error };
       const { applied, hasMore } = await applySyncPage(ctx, connectionId, fetched);
       if (applied) {
         pages++;
@@ -475,7 +584,9 @@ export async function syncConnection(ctx: SyncContext, connectionId: string): Pr
 }
 
 /** What asking for a sync gives: the result when it ran within the request, or that it started in the background. */
-export type SyncRequest = ({ background: false } & SyncResult) | { background: true; started: "started" | "already_started" };
+export type SyncRequest =
+  | ({ background: false } & SyncResult)
+  | { background: true; started: "started" | "already_started" };
 
 /**
  * Asks for a sync (§9.3). The Fake bank, and anywhere without the Workflow (tests), sync within the
@@ -483,9 +594,15 @@ export type SyncRequest = ({ background: false } & SyncResult) | { background: t
  * asks the bank for new data (Plaid's /transactions/refresh), whose webhook later brings anything
  * that wasn't ready yet.
  */
-export async function requestSync(ctx: SyncContext, connectionId: string, workflow: Workflow<SyncParams> | null, reason: SyncReason): Promise<SyncRequest> {
+export async function requestSync(
+  ctx: SyncContext,
+  connectionId: string,
+  workflow: Workflow<SyncParams> | null,
+  reason: SyncReason,
+): Promise<SyncRequest> {
   const { connection, provider, providerCtx } = await syncable(ctx, connectionId);
-  if (!workflow || connection.provider === "fake") return { background: false, ...(await syncConnection(ctx, connectionId)) };
+  if (!workflow || connection.provider === "fake")
+    return { background: false, ...(await syncConnection(ctx, connectionId)) };
   if (reason === "sync_now") {
     try {
       await provider.refresh(providerCtx, await providerConnection(ctx.env, connection));
@@ -494,7 +611,14 @@ export async function requestSync(ctx: SyncContext, connectionId: string, workfl
       if (!(err instanceof ProviderError)) throw err;
       if (err.kind === "login_required" || err.kind === "revoked") {
         const status = await recordFailure(ctx, connectionId, err);
-        return { background: false, status, pages: 0, totals: emptyTotals(), vanishedPending: [], error: { kind: err.kind, message: err.message } };
+        return {
+          background: false,
+          status,
+          pages: 0,
+          totals: emptyTotals(),
+          vanishedPending: [],
+          error: { kind: err.kind, message: err.message },
+        };
       }
     }
   }
@@ -502,35 +626,45 @@ export async function requestSync(ctx: SyncContext, connectionId: string, workfl
 }
 
 /** "Sync now", for one of the plan's own bank links. */
-export async function syncNow(ctx: ConnectionContext, connectionId: string, workflow: Workflow<SyncParams> | null): Promise<SyncRequest> {
+export async function syncNow(
+  ctx: ConnectionContext,
+  connectionId: string,
+  workflow: Workflow<SyncParams> | null,
+): Promise<SyncRequest> {
   const connection = await connectionInPlan(ctx, connectionId);
   return requestSync(ctx, connection.id, workflow, "sync_now");
 }
 
 /** Keeps the bank's accounts current: names, masks and balances, and any it has added. */
-async function saveAccounts(db: Db, connectionId: string, accounts: ProviderAccount[], balances: ProviderBalance[], now: number) {
+async function saveAccounts(
+  db: Db,
+  connectionId: string,
+  accounts: ProviderAccount[],
+  balances: ProviderBalance[],
+  now: number,
+) {
   if (accounts.length === 0) return;
   const balanceOf = new Map(balances.map((b) => [b.providerAccountId, b]));
   const statements: BatchItem<"sqlite">[] = accounts.map((a) => {
-      const row = accountRow(connectionId, a, balanceOf.get(a.providerAccountId) ?? null, now);
-      return db
-        .insert(s.connectionAccounts)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [s.connectionAccounts.connectionId, s.connectionAccounts.providerAccountId],
-          set: {
-            name: row.name,
-            mask: row.mask,
-            type: row.type,
-            subtype: row.subtype,
-            currency: row.currency,
-            balanceCurrent: row.balanceCurrent,
-            balanceAvailable: row.balanceAvailable,
-            balanceAt: row.balanceAt,
-            updatedAt: now,
-          },
-        });
-    });
+    const row = accountRow(connectionId, a, balanceOf.get(a.providerAccountId) ?? null, now);
+    return db
+      .insert(s.connectionAccounts)
+      .values(row)
+      .onConflictDoUpdate({
+        target: [s.connectionAccounts.connectionId, s.connectionAccounts.providerAccountId],
+        set: {
+          name: row.name,
+          mask: row.mask,
+          type: row.type,
+          subtype: row.subtype,
+          currency: row.currency,
+          balanceCurrent: row.balanceCurrent,
+          balanceAvailable: row.balanceAvailable,
+          balanceAt: row.balanceAt,
+          updatedAt: now,
+        },
+      });
+  });
   await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 }
 
@@ -544,20 +678,32 @@ async function saveAccounts(db: Db, connectionId: string, accounts: ProviderAcco
  */
 export async function pauseConnection(ctx: ConnectionContext, connectionId: string) {
   const connection = await connectionInPlan(ctx, connectionId);
-  if (connection.status === "removed") throw conflict("connection_stopped", `${connection.institutionName} was removed.`);
+  if (connection.status === "removed")
+    throw conflict("connection_stopped", `${connection.institutionName} was removed.`);
   if (connection.status === "paused") return;
   await ctx.db.batch([
-    ctx.db.update(s.connections).set({ status: "paused", updatedAt: ctx.now }).where(eq(s.connections.id, connection.id)),
+    ctx.db
+      .update(s.connections)
+      .set({ status: "paused", updatedAt: ctx.now })
+      .where(eq(s.connections.id, connection.id)),
     log(ctx, "connection.pause", `Paused syncing ${connection.institutionName}`),
   ]);
 }
 
 /** "Resume": back to ok and a sync from the saved cursor. If the login lapsed meanwhile, the sync says so. */
-export async function resumeConnection(ctx: ConnectionContext, connectionId: string, workflow: Workflow<SyncParams> | null): Promise<SyncRequest> {
+export async function resumeConnection(
+  ctx: ConnectionContext,
+  connectionId: string,
+  workflow: Workflow<SyncParams> | null,
+): Promise<SyncRequest> {
   const connection = await connectionInPlan(ctx, connectionId);
-  if (connection.status !== "paused") throw conflict("connection_not_paused", `${connection.institutionName} isn't paused.`);
+  if (connection.status !== "paused")
+    throw conflict("connection_not_paused", `${connection.institutionName} isn't paused.`);
   await ctx.db.batch([
-    ctx.db.update(s.connections).set({ status: "ok", statusDetail: null, updatedAt: ctx.now }).where(eq(s.connections.id, connection.id)),
+    ctx.db
+      .update(s.connections)
+      .set({ status: "ok", statusDetail: null, updatedAt: ctx.now })
+      .where(eq(s.connections.id, connection.id)),
     log(ctx, "connection.resume", `Resumed syncing ${connection.institutionName}`),
   ]);
   return requestSync(ctx, connection.id, workflow, "sync_now");
@@ -580,19 +726,37 @@ export async function removeConnection(ctx: ConnectionContext, connectionId: str
       if (!(err instanceof ProviderError && err.kind === "revoked")) throw err;
     }
   }
-  const bankAccounts = await ctx.db.query.connectionAccounts.findMany({ columns: { id: true }, where: eq(s.connectionAccounts.connectionId, connection.id) });
+  const bankAccounts = await ctx.db.query.connectionAccounts.findMany({
+    columns: { id: true },
+    where: eq(s.connectionAccounts.connectionId, connection.id),
+  });
   const today = todayIn((await planBankSettings(ctx.db, ctx.plan.id)).timeZone, ctx.now);
   await ctx.db.batch([
     ctx.db
       .update(s.connections)
-      .set({ status: "removed", statusDetail: null, accessTokenEnc: null, newAccountsAt: null, removedAt: ctx.now, updatedAt: ctx.now })
+      .set({
+        status: "removed",
+        statusDetail: null,
+        accessTokenEnc: null,
+        newAccountsAt: null,
+        removedAt: ctx.now,
+        updatedAt: ctx.now,
+      })
       .where(eq(s.connections.id, connection.id)),
     ...(bankAccounts.length > 0
       ? [
           ctx.db
             .update(s.accountSources)
             .set({ activeTo: today, updatedAt: ctx.now })
-            .where(and(inArray(s.accountSources.connectionAccountId, bankAccounts.map((a) => a.id)), isNull(s.accountSources.activeTo))),
+            .where(
+              and(
+                inArray(
+                  s.accountSources.connectionAccountId,
+                  bankAccounts.map((a) => a.id),
+                ),
+                isNull(s.accountSources.activeTo),
+              ),
+            ),
         ]
       : []),
     log(ctx, "connection.remove", `Removed the link to ${connection.institutionName}`),
@@ -617,14 +781,25 @@ export async function listConnections(db: Db, plan: Pick<s.Plan, "id" | "currenc
   const planId = plan.id;
   // A file import's connection isn't a bank link.
   const connections = await db.query.connections.findMany({
-    where: and(eq(s.connections.planId, planId), ne(s.connections.status, "removed"), ne(s.connections.provider, "file")),
+    where: and(
+      eq(s.connections.planId, planId),
+      ne(s.connections.status, "removed"),
+      ne(s.connections.provider, "file"),
+    ),
   });
   if (connections.length === 0) return [];
   const rows = await db
-    .select({ bank: s.connectionAccounts, accountId: s.accountSources.accountId, activeFrom: s.accountSources.activeFrom })
+    .select({
+      bank: s.connectionAccounts,
+      accountId: s.accountSources.accountId,
+      activeFrom: s.accountSources.activeFrom,
+    })
     .from(s.connectionAccounts)
     .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
-    .leftJoin(s.accountSources, and(eq(s.accountSources.connectionAccountId, s.connectionAccounts.id), isNull(s.accountSources.activeTo)))
+    .leftJoin(
+      s.accountSources,
+      and(eq(s.accountSources.connectionAccountId, s.connectionAccounts.id), isNull(s.accountSources.activeTo)),
+    )
     .where(eq(s.connections.planId, planId));
   return connections.map((c) => ({
     id: c.id,

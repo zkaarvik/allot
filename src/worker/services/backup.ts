@@ -8,7 +8,14 @@ import * as schema from "../../db/schema";
 import { type BackupManifest, type BackupTable, manifestKey, pageKey, secretsKey } from "../../domain/backup";
 
 /** Totals, which a restore works out again, and rows that only matter for a while or change during a backup. Every other table is backed up. */
-export const NOT_BACKED_UP = ["account_totals", "category_months", "plan_months", "idempotency_keys", "import_usage", "backups"];
+export const NOT_BACKED_UP = [
+  "account_totals",
+  "category_months",
+  "plan_months",
+  "idempotency_keys",
+  "import_usage",
+  "backups",
+];
 
 /** The most a page holds, whichever comes first. One row is always taken, however long. */
 export const PAGE_ROWS = 250;
@@ -52,7 +59,8 @@ export const backupsSetUp = (env: Env) => Boolean(env.BACKUPS);
 function backupSettings(env: Env) {
   const { BACKUPS: bucket, BACKUP_PUBLIC_KEY: publicKey } = env;
   // "none" is what `npm run deploy` sets when backups are turned down.
-  if (!bucket || !publicKey || publicKey === "none") throw new Error("Backups aren't set up: there's no bucket or no public key.");
+  if (!bucket || !publicKey || publicKey === "none")
+    throw new Error("Backups aren't set up: there's no bucket or no public key.");
   return { bucket, publicKey };
 }
 
@@ -84,7 +92,13 @@ export async function saveNextPage(env: Env, backup: string, progress: BackupPro
   }
 
   const tables = [...earlier, { ...soFar, rows: soFar.rows + page.rows, pages: soFar.pages + (page.rows > 0 ? 1 : 0) }];
-  return { ...progress, tables, bytes: progress.bytes + bytes, after: page.last, done: page.last === null && tables.length === TABLES.length };
+  return {
+    ...progress,
+    tables,
+    bytes: progress.bytes + bytes,
+    after: page.last,
+    done: page.last === null && tables.length === TABLES.length,
+  };
 }
 
 /** The rows after a primary key as JSON Lines, and the key to carry on from, or null when these are the last. */
@@ -111,7 +125,12 @@ async function readPage(db: D1Database, { name, columns, key }: TableToSave, aft
  * Writes the manifest, which makes the backup complete. When something changed while it was being made,
  * it's only written if `keepChanged`, and marked. Answers whether the backup was kept.
  */
-export async function finishBackup(env: Env, backup: string, progress: BackupProgress, options: { now: number; keepChanged: boolean }) {
+export async function finishBackup(
+  env: Env,
+  backup: string,
+  progress: BackupProgress,
+  options: { now: number; keepChanged: boolean },
+) {
   const { bucket, publicKey } = backupSettings(env);
   const counts = TABLES.map((t) => `(SELECT count(*) FROM "${t.name}")`).join(", ");
   const [revisions, counted, migrations] = await env.DB.batch<Record<string, unknown>>([
@@ -120,7 +139,8 @@ export async function finishBackup(env: Env, backup: string, progress: BackupPro
     env.DB.prepare("SELECT name FROM d1_migrations ORDER BY id"),
   ]);
   const rows = JSON.parse(counted!.results[0]!["counts"] as string) as number[];
-  const clean = revisions!.results[0]!["revisions"] === progress.revisions && progress.tables.every((t, i) => t.rows === rows[i]);
+  const clean =
+    revisions!.results[0]!["revisions"] === progress.revisions && progress.tables.every((t, i) => t.rows === rows[i]);
   if (!clean && !options.keepChanged) return { kept: false, clean };
   const manifest: BackupManifest = {
     format: 1,
@@ -133,13 +153,20 @@ export async function finishBackup(env: Env, backup: string, progress: BackupPro
     notBackedUp: NOT_BACKED_UP,
   };
   // Bank links are encrypted with this key, which nobody has seen: the deploy makes it and Cloudflare never shows it again.
-  await bucket.put(secretsKey(backup), await encrypt(new TextEncoder().encode(JSON.stringify({ TOKEN_ENC_KEY: env.TOKEN_ENC_KEY })), publicKey));
-  await bucket.put(manifestKey(backup), JSON.stringify(manifest, null, 2), { httpMetadata: { contentType: "application/json" } });
+  await bucket.put(
+    secretsKey(backup),
+    await encrypt(new TextEncoder().encode(JSON.stringify({ TOKEN_ENC_KEY: env.TOKEN_ENC_KEY })), publicKey),
+  );
+  await bucket.put(manifestKey(backup), JSON.stringify(manifest, null, 2), {
+    httpMetadata: { contentType: "application/json" },
+  });
   return { kept: true, clean };
 }
 
 async function gzip(text: string) {
-  return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  return new Uint8Array(
+    await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),
+  );
 }
 
 async function encrypt(data: Uint8Array, publicKey: string) {

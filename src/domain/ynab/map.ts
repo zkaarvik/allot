@@ -235,7 +235,11 @@ export function suggestedKind(account: Pick<YnabAccount, "type" | "on_budget">):
 export function kindIsUnsure(account: Pick<YnabAccount, "type" | "on_budget" | "closed">): boolean {
   if (account.on_budget && ["mortgage", "loan"].includes(suggestedKind(account))) return true;
   if (account.closed) return false;
-  return account.type === "otherAsset" || account.type === "otherLiability" || (account.type === "lineOfCredit" && account.on_budget);
+  return (
+    account.type === "otherAsset" ||
+    account.type === "otherLiability" ||
+    (account.type === "lineOfCredit" && account.on_budget)
+  );
 }
 
 class Issues {
@@ -269,7 +273,11 @@ function amountReader(currency: CurrencyCode, errors: Issues) {
   return {
     toCents: (milliunits: number, example: string): Cents => {
       if (milliunits % divisor !== 0) {
-        errors.add("amount_not_cents", `Some amounts have fractions of ${smallest}, so they can't be imported exactly. Change them in YNAB.`, example);
+        errors.add(
+          "amount_not_cents",
+          `Some amounts have fractions of ${smallest}, so they can't be imported exactly. Change them in YNAB.`,
+          example,
+        );
         return cents(Math.round(milliunits / divisor) * multiplier);
       }
       return cents((milliunits / divisor) * multiplier);
@@ -305,27 +313,40 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     const trimmed = name.trim();
     if (!trimmed) errors.add("name_blank", "Some things have no name in YNAB. Give each one a name there.", what);
     if (trimmed.length > IMPORT_LIMITS.name) {
-      errors.add("name_long", `Some names are longer than ${IMPORT_LIMITS.name} characters. Shorten them in YNAB.`, `${what}, ${trimmed.slice(0, 40)}…`);
+      errors.add(
+        "name_long",
+        `Some names are longer than ${IMPORT_LIMITS.name} characters. Shorten them in YNAB.`,
+        `${what}, ${trimmed.slice(0, 40)}…`,
+      );
     }
     return trimmed;
   };
   const memoText = (memo: string | null, example: string): string | null => {
     const trimmed = memo?.trim() || null;
     if (trimmed && trimmed.length > IMPORT_LIMITS.memo) {
-      errors.add("memo_long", `Some memos are longer than ${IMPORT_LIMITS.memo} characters. Shorten them in YNAB.`, example);
+      errors.add(
+        "memo_long",
+        `Some memos are longer than ${IMPORT_LIMITS.memo} characters. Shorten them in YNAB.`,
+        example,
+      );
     }
     return trimmed;
   };
   const checkLineCount = (lines: number, example: string) => {
     if (lines > IMPORT_LIMITS.lines) {
-      errors.add("split_lines", `Some splits have more than ${IMPORT_LIMITS.lines} lines, the most Allot can keep. Divide them into smaller transactions in YNAB.`, example);
+      errors.add(
+        "split_lines",
+        `Some splits have more than ${IMPORT_LIMITS.lines} lines, the most Allot can keep. Divide them into smaller transactions in YNAB.`,
+        example,
+      );
     }
   };
   checkName(ynab.name, "The plan");
 
   const live = <T extends { deleted: boolean }>(rows: T[], what: string): T[] => {
     const kept = rows.filter((r) => !r.deleted);
-    for (let i = kept.length; i < rows.length; i++) warnings.add(`deleted_${what}`, `Deleted ${what} in the file are left out.`);
+    for (let i = kept.length; i < rows.length; i++)
+      warnings.add(`deleted_${what}`, `Deleted ${what} in the file are left out.`);
     return kept;
   };
 
@@ -337,10 +358,18 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
   for (const a of ynabAccounts) {
     const kind = options.kinds?.[a.id] ?? suggestedKind(a);
     if (a.on_budget && ["mortgage", "loan"].includes(kind)) {
-      errors.add("budget_debt", "Allot can't import loans and mortgages that are budget accounts in YNAB. Choose another type for these accounts.", a.name);
+      errors.add(
+        "budget_debt",
+        "Allot can't import loans and mortgages that are budget accounts in YNAB. Choose another type for these accounts.",
+        a.name,
+      );
     }
     if (kind === "credit_card" && !a.on_budget) {
-      errors.add("card_tracking", "A credit card must be a budget account in Allot. Choose another type for these tracking accounts.", a.name);
+      errors.add(
+        "card_tracking",
+        "A credit card must be a budget account in Allot. Choose another type for these tracking accounts.",
+        a.name,
+      );
     }
     const account: ImportAccount = {
       id: id("account", a.id),
@@ -381,7 +410,13 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     groups.push(group);
     groupIdFor.set(g.id, group.id);
   });
-  const incomeGroup: ImportGroup = { id: id("group", "income"), name: "Income", sort: 1_000_000, hidden: false, system: "income" };
+  const incomeGroup: ImportGroup = {
+    id: id("group", "income"),
+    name: "Income",
+    sort: 1_000_000,
+    hidden: false,
+    system: "income",
+  };
   groups.push(incomeGroup);
   const income: ImportCategory = {
     id: id("category", "income"),
@@ -422,7 +457,11 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     }
     const groupId = groupIdFor.get(c.category_group_id);
     if (!groupId) {
-      errors.add("category_group", "Some categories are in a group that isn't in the file. Get the plan from YNAB again.", c.name);
+      errors.add(
+        "category_group",
+        "Some categories are in a group that isn't in the file. Get the plan from YNAB again.",
+        c.name,
+      );
       continue;
     }
     const sort = sortInGroup.get(groupId) ?? 0;
@@ -440,9 +479,14 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     categoryByYnabId.set(c.id, category);
     lineCategory.set(c.id, category.id);
     if (c.goal_type && !category.hidden) {
-      warnings.add("targets", "Targets aren't imported. You can give categories a monthly target in Allot afterwards.", category.name);
+      warnings.add(
+        "targets",
+        "Targets aren't imported. You can give categories a monthly target in Allot afterwards.",
+        category.name,
+      );
     }
-    if (c.note) warnings.add("category_notes", "Category notes aren't kept: Allot categories don't have notes.", c.name);
+    if (c.note)
+      warnings.add("category_notes", "Category notes aren't kept: Allot categories don't have notes.", c.name);
   }
 
   // ——— Payees: one per name, since Allot payee names are unique in a plan ———
@@ -480,9 +524,17 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     const mapped = lineCategory.get(ynabCategoryId);
     if (mapped !== undefined) return mapped;
     if (unsupported.has(ynabCategoryId)) {
-      errors.add("internal_category", "Some transactions use a YNAB category Allot doesn't have, such as Deferred Income. Choose another category for them in YNAB.", example);
+      errors.add(
+        "internal_category",
+        "Some transactions use a YNAB category Allot doesn't have, such as Deferred Income. Choose another category for them in YNAB.",
+        example,
+      );
     } else {
-      errors.add("unknown_category", "Some transactions use a category that isn't in the file. Get the plan from YNAB again.", example);
+      errors.add(
+        "unknown_category",
+        "Some transactions use a category that isn't in the file. Get the plan from YNAB again.",
+        example,
+      );
     }
     return null;
   };
@@ -495,7 +547,11 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     const account = accountById.get(t.account_id);
     const example = describe(t, accountName(t.account_id));
     if (!account) {
-      errors.add("unknown_account", "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.", example);
+      errors.add(
+        "unknown_account",
+        "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.",
+        example,
+      );
       continue;
     }
     const amount = toCents(t.amount, example);
@@ -505,11 +561,25 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     let transferTransactionId: string | null = null;
     if (t.transfer_account_id) {
       const other = t.transfer_transaction_id ? ynabTransactionById.get(t.transfer_transaction_id) : undefined;
-      if (!other || other.transfer_transaction_id !== t.id || other.amount !== -t.amount || other.account_id !== t.transfer_account_id) {
-        errors.add("transfer_unpaired", "Some transfers don't have a matching other side. Delete them in YNAB and enter them again.", example);
+      if (
+        !other ||
+        other.transfer_transaction_id !== t.id ||
+        other.amount !== -t.amount ||
+        other.account_id !== t.transfer_account_id
+      ) {
+        errors.add(
+          "transfer_unpaired",
+          "Some transfers don't have a matching other side. Delete them in YNAB and enter them again.",
+          example,
+        );
       } else {
         transferTransactionId = transactionIdFor(other.id, other.date);
-        if (other.date !== t.date) warnings.add("transfer_dates", "Some transfers have different dates on each side. Allot keeps both dates.", example);
+        if (other.date !== t.date)
+          warnings.add(
+            "transfer_dates",
+            "Some transfers have different dates on each side. Allot keeps both dates.",
+            example,
+          );
       }
       transfers++;
     }
@@ -524,13 +594,25 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       // transaction there. Between budget accounts a transfer has no category, so a split means nothing.
       const other = t.transfer_account_id ? accountById.get(t.transfer_account_id) : undefined;
       if (transferTransactionId && (!account.onBudget || other?.onBudget)) {
-        errors.add("split_transfer", "Some transfers between budget accounts are split, which Allot can't import. Delete them in YNAB and enter them again without the split.", example);
+        errors.add(
+          "split_transfer",
+          "Some transfers between budget accounts are split, which Allot can't import. Delete them in YNAB and enter them again without the split.",
+          example,
+        );
       }
       if (subs.some((s) => s.transfer_account_id)) {
-        errors.add("split_with_transfer", "Some splits have a transfer in one of their lines, which Allot can't import. Take the transfer out of the split in YNAB, and enter it as its own transaction.", example);
+        errors.add(
+          "split_with_transfer",
+          "Some splits have a transfer in one of their lines, which Allot can't import. Take the transfer out of the split in YNAB, and enter it as its own transaction.",
+          example,
+        );
       }
       if (subs.some((s) => s.payee_id)) {
-        warnings.add("split_line_payees", "Payees on split lines aren't kept: in Allot the payee belongs to the whole transaction.", example);
+        warnings.add(
+          "split_line_payees",
+          "Payees on split lines aren't kept: in Allot the payee belongs to the whole transaction.",
+          example,
+        );
       }
       lineInputs = subs.map((s) => ({
         categoryId: resolveCategory(s.category_id, example),
@@ -538,7 +620,11 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
         memo: memoText(s.memo, example),
       }));
       if (subs.reduce((sum, s) => sum + s.amount, 0) !== t.amount) {
-        errors.add("split_total", "Some splits have lines that don't add up to the transaction. Correct the amounts in YNAB.", example);
+        errors.add(
+          "split_total",
+          "Some splits have lines that don't add up to the transaction. Correct the amounts in YNAB.",
+          example,
+        );
       }
     } else {
       lineInputs = [{ categoryId: resolveCategory(t.category_id, example), amount, memo: null }];
@@ -555,10 +641,23 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       for (const l of lineInputs) l.categoryId = null;
     }
     const otherAccount = t.transfer_account_id ? accountById.get(t.transfer_account_id) : undefined;
-    if (transferTransactionId && account.onBudget && otherAccount?.onBudget && lineInputs.some((l) => l.categoryId !== null)) {
-      errors.add("transfer_category", "Some transfers between budget accounts have a category, which Allot doesn't keep. Delete them in YNAB and enter them again.", example);
+    if (
+      transferTransactionId &&
+      account.onBudget &&
+      otherAccount?.onBudget &&
+      lineInputs.some((l) => l.categoryId !== null)
+    ) {
+      errors.add(
+        "transfer_category",
+        "Some transfers between budget accounts have a category, which Allot doesn't keep. Delete them in YNAB and enter them again.",
+        example,
+      );
     }
-    if (account.onBudget && !transferTransactionId && lineYnabCategories.some((c) => c !== null && paymentCategories.has(c))) {
+    if (
+      account.onBudget &&
+      !transferTransactionId &&
+      lineYnabCategories.some((c) => c !== null && paymentCategories.has(c))
+    ) {
       warnings.add(
         "payment_category_line",
         "Some transactions use a card payment category in YNAB. Allot has no payment categories, so they come in needing a category.",
@@ -566,7 +665,8 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       );
     }
 
-    if (!t.approved) warnings.add("to_approve", "Transactions not yet approved in YNAB come in waiting for approval.", example);
+    if (!t.approved)
+      warnings.add("to_approve", "Transactions not yet approved in YNAB come in waiting for approval.", example);
     if (account.onBudget && !transferTransactionId && lineInputs.some((l) => l.categoryId === null)) {
       warnings.add("uncategorised", "Some transactions have no category. They come in needing one.", example);
     }
@@ -578,7 +678,11 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       amount,
       payeeId: transferTransactionId || !t.payee_id ? null : (payeeIdFor.get(t.payee_id) ?? null),
       // The bank's own text can't be changed in YNAB, so a very long one is cut rather than refused.
-      payeeRaw: (t.import_payee_name_original?.trim() || t.import_payee_name?.trim() || null)?.slice(0, IMPORT_LIMITS.payeeRaw) ?? null,
+      payeeRaw:
+        (t.import_payee_name_original?.trim() || t.import_payee_name?.trim() || null)?.slice(
+          0,
+          IMPORT_LIMITS.payeeRaw,
+        ) ?? null,
       memo: memoText(t.memo, example),
       cleared: t.cleared,
       needsReview: !t.approved,
@@ -603,24 +707,44 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
     const account = accountById.get(s.account_id);
     const example = `${s.date_next}, ${formatAmount(s.amount)}${account ? ` in ${account.name}` : ""}`;
     if (!account) {
-      errors.add("unknown_account", "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.", example);
+      errors.add(
+        "unknown_account",
+        "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.",
+        example,
+      );
       continue;
     }
     const subs = scheduledSubs.get(s.id);
     const transferAccount = s.transfer_account_id ? accountById.get(s.transfer_account_id) : undefined;
     if (s.transfer_account_id && !transferAccount) {
-      errors.add("unknown_account", "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.", example);
+      errors.add(
+        "unknown_account",
+        "Some transactions are in an account that isn't in the file. Get the plan from YNAB again.",
+        example,
+      );
     }
     if (transferAccount && transferAccount === account) {
-      errors.add("scheduled_transfer", "Some scheduled transfers are to their own account. Change them in YNAB.", example);
+      errors.add(
+        "scheduled_transfer",
+        "Some scheduled transfers are to their own account. Change them in YNAB.",
+        example,
+      );
     }
     if (s.date_first > s.date_next) {
-      errors.add("scheduled_dates", "Some scheduled transactions start after their next date. Change the date in YNAB.", example);
+      errors.add(
+        "scheduled_dates",
+        "Some scheduled transactions start after their next date. Change the date in YNAB.",
+        example,
+      );
     }
     if (subs && subs.length > 0) {
       checkLineCount(subs.length, example);
       if (subs.reduce((sum, x) => sum + x.amount, 0) !== s.amount) {
-        errors.add("split_total", "Some splits have lines that don't add up to the transaction. Correct the amounts in YNAB.", example);
+        errors.add(
+          "split_total",
+          "Some splits have lines that don't add up to the transaction. Correct the amounts in YNAB.",
+          example,
+        );
       }
     }
     scheduled.push({
@@ -636,21 +760,44 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       memo: memoText(s.memo, example),
       lines:
         subs && subs.length > 0
-          ? subs.map((x, index) => ({ id: id("scheduled-line", `${s.id}#${index}`), categoryId: resolveCategory(x.category_id, example), amount: toCents(x.amount, example), memo: memoText(x.memo, example) }))
-          : [{ id: id("scheduled-line", `${s.id}#0`), categoryId: account.onBudget ? resolveCategory(s.category_id, example) : null, amount: toCents(s.amount, example), memo: null }],
+          ? subs.map((x, index) => ({
+              id: id("scheduled-line", `${s.id}#${index}`),
+              categoryId: resolveCategory(x.category_id, example),
+              amount: toCents(x.amount, example),
+              memo: memoText(x.memo, example),
+            }))
+          : [
+              {
+                id: id("scheduled-line", `${s.id}#0`),
+                categoryId: account.onBudget ? resolveCategory(s.category_id, example) : null,
+                amount: toCents(s.amount, example),
+                memo: null,
+              },
+            ],
     });
   }
 
   // ——— Monthly plan history ———
   const assignments: ImportAssignment[] = [];
   const monthNotes: ImportMonthNote[] = [];
-  const figures: YnabFigures = { accounts: [], categoryMonths: [], paymentCategoryMonths: [], uncategorisedMonths: [], months: [] };
+  const figures: YnabFigures = {
+    accounts: [],
+    categoryMonths: [],
+    paymentCategoryMonths: [],
+    uncategorisedMonths: [],
+    months: [],
+  };
   const months = live(ynab.months, "months").sort((a, b) => a.month.localeCompare(b.month));
   for (const m of months) {
     const month = ynabMonth(m.month);
     const note = m.note?.trim();
     if (note) {
-      if (note.length > NOTES_MAX) errors.add("note_long", `Some month notes are longer than ${NOTES_MAX.toLocaleString("en-CA")} characters. Shorten them in YNAB.`, month);
+      if (note.length > NOTES_MAX)
+        errors.add(
+          "note_long",
+          `Some month notes are longer than ${NOTES_MAX.toLocaleString("en-CA")} characters. Shorten them in YNAB.`,
+          month,
+        );
       monthNotes.push({ month, notes: note });
     }
     figures.months.push({
@@ -667,7 +814,11 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       if (payment !== undefined) {
         const assigned = toCents(c.budgeted, example);
         if (assigned !== 0) {
-          warnings.add("payment_assigned", "Money assigned to YNAB's card payment categories isn't imported: Allot has none.", example);
+          warnings.add(
+            "payment_assigned",
+            "Money assigned to YNAB's card payment categories isn't imported: Allot has none.",
+            example,
+          );
         }
         figures.paymentCategoryMonths.push({
           month,
@@ -680,10 +831,19 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
       }
       const category = categoryByYnabId.get(c.id);
       if (lineCategory.get(c.id) === null) {
-        figures.uncategorisedMonths.push({ month, activity: toCents(c.activity, example), available: toCents(c.balance, example) });
+        figures.uncategorisedMonths.push({
+          month,
+          activity: toCents(c.activity, example),
+          available: toCents(c.balance, example),
+        });
       }
       if (!category || category.role === "income") {
-        if (c.budgeted !== 0) errors.add("assigned_internal", "Some money is assigned to one of YNAB's own categories. Move it to another category in YNAB.", example);
+        if (c.budgeted !== 0)
+          errors.add(
+            "assigned_internal",
+            "Some money is assigned to one of YNAB's own categories. Move it to another category in YNAB.",
+            example,
+          );
         continue;
       }
       const assigned = toCents(c.budgeted, example);
@@ -709,8 +869,18 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
 
   // Stable IDs must all differ. A clash is astronomically unlikely, but it would lose a row silently.
   const seen = new Set<string>();
-  for (const row of [...accounts, ...groups, ...categories, ...payees, ...transactions, ...lines, ...scheduled, ...scheduled.flatMap((s) => s.lines)]) {
-    if (seen.has(row.id)) errors.add("id_clash", "Two rows were given the same ID. Report this: the import can't go ahead.", row.id);
+  for (const row of [
+    ...accounts,
+    ...groups,
+    ...categories,
+    ...payees,
+    ...transactions,
+    ...lines,
+    ...scheduled,
+    ...scheduled.flatMap((s) => s.lines),
+  ]) {
+    if (seen.has(row.id))
+      errors.add("id_clash", "Two rows were given the same ID. Report this: the import can't go ahead.", row.id);
     seen.add(row.id);
   }
 

@@ -44,7 +44,9 @@ export async function savedUpload(planId: string): Promise<SavedUpload | null> {
 /** The plans whose import this browser holds. */
 export async function plansWithSavedUpload(): Promise<string[]> {
   try {
-    return (await keys()).flatMap((k) => (typeof k === "string" && k.startsWith(PREFIX) ? [k.slice(PREFIX.length)] : []));
+    return (await keys()).flatMap((k) =>
+      typeof k === "string" && k.startsWith(PREFIX) ? [k.slice(PREFIX.length)] : [],
+    );
   } catch {
     return [];
   }

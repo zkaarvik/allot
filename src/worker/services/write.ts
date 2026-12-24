@@ -80,7 +80,8 @@ export async function planRevision(db: Db, planId: string): Promise<number> {
     })
     .from(s.planRevisions)
     .where(eq(s.planRevisions.planId, planId));
-  if (current?.importing) throw conflict("import_unfinished", "The import from YNAB isn't finished, so the plan can't be changed yet.");
+  if (current?.importing)
+    throw conflict("import_unfinished", "The import from YNAB isn't finished, so the plan can't be changed yet.");
   return current?.revision ?? 0;
 }
 
@@ -119,7 +120,9 @@ const ATTEMPTS = 3;
 const KEY_LIFETIME = 24 * 60 * 60 * 1000;
 
 /** The saved result of a write already made with this idempotency key, if any. */
-export async function replay<T>(ctx: Pick<WriteContext, "db" | "user" | "idempotencyKey">): Promise<WriteResult<T> | null> {
+export async function replay<T>(
+  ctx: Pick<WriteContext, "db" | "user" | "idempotencyKey">,
+): Promise<WriteResult<T> | null> {
   if (!ctx.idempotencyKey) return null;
   const found = await ctx.db.query.idempotencyKeys.findFirst({
     where: and(eq(s.idempotencyKeys.userId, ctx.user.id), eq(s.idempotencyKeys.key, ctx.idempotencyKey)),
@@ -152,7 +155,9 @@ export async function runWrite<T>(
     const planned = await build({ db, plan, user, now, today, activityId });
     const statements: BatchItem<"sqlite">[] = [
       db.insert(s.planRevisions).values({ planId, revision: revision + 1, createdAt: now }),
-      db.delete(s.planRevisions).where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, revision))),
+      db
+        .delete(s.planRevisions)
+        .where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, revision))),
       ...statementsFor(db, planned.changes),
       ...(await totalsStatements(db, planId, planned.changes, monthOf(today))),
       db.insert(s.activityLog).values({
@@ -163,17 +168,34 @@ export async function runWrite<T>(
         at: now,
         action: planned.action,
         summary: planned.summary,
-        undo: { changes: planned.changes, ...(planned.other ? { other: { planId: planned.other.plan.id, changes: planned.other.changes } } : {}), ...(planned.locked ? { locked: planned.locked } : {}) } satisfies UndoRecipe,
+        undo: {
+          changes: planned.changes,
+          ...(planned.other ? { other: { planId: planned.other.plan.id, changes: planned.other.changes } } : {}),
+          ...(planned.locked ? { locked: planned.locked } : {}),
+        } satisfies UndoRecipe,
         undoable: planned.undoable ?? true,
       }),
-      ...(planned.other ? await otherPlanStatements(db, planned.other, user, now, monthOf(today), activityId, planned.action) : []),
+      ...(planned.other
+        ? await otherPlanStatements(db, planned.other, user, now, monthOf(today), activityId, planned.action)
+        : []),
       ...(planned.extra ?? []),
     ];
-    const result: WriteResult<T> = { value: planned.value, activityId, summary: planned.summary, action: planned.action, undoable: planned.undoable ?? true, register: planned.registerUnknown ? null : registerTouch(planned.changes) };
+    const result: WriteResult<T> = {
+      value: planned.value,
+      activityId,
+      summary: planned.summary,
+      action: planned.action,
+      undoable: planned.undoable ?? true,
+      register: planned.registerUnknown ? null : registerTouch(planned.changes),
+    };
     if (ctx.idempotencyKey) {
       statements.push(
-        db.delete(s.idempotencyKeys).where(and(eq(s.idempotencyKeys.userId, user.id), lt(s.idempotencyKeys.createdAt, now - KEY_LIFETIME))),
-        db.insert(s.idempotencyKeys).values({ userId: user.id, key: ctx.idempotencyKey, response: JSON.stringify(result), createdAt: now }),
+        db
+          .delete(s.idempotencyKeys)
+          .where(and(eq(s.idempotencyKeys.userId, user.id), lt(s.idempotencyKeys.createdAt, now - KEY_LIFETIME))),
+        db
+          .insert(s.idempotencyKeys)
+          .values({ userId: user.id, key: ctx.idempotencyKey, response: JSON.stringify(result), createdAt: now }),
       );
     }
 
@@ -194,11 +216,21 @@ export async function runWrite<T>(
   throw new Error("unreachable");
 }
 
-async function otherPlanStatements(db: Db, other: OtherPlan, user: s.User, now: number, month: ReturnType<typeof monthOf>, activityId: string, action: string): Promise<BatchItem<"sqlite">[]> {
+async function otherPlanStatements(
+  db: Db,
+  other: OtherPlan,
+  user: s.User,
+  now: number,
+  month: ReturnType<typeof monthOf>,
+  activityId: string,
+  action: string,
+): Promise<BatchItem<"sqlite">[]> {
   const planId = other.plan.id;
   return [
     db.insert(s.planRevisions).values({ planId, revision: other.revision + 1, createdAt: now }),
-    db.delete(s.planRevisions).where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, other.revision))),
+    db
+      .delete(s.planRevisions)
+      .where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, other.revision))),
     ...statementsFor(db, other.changes),
     ...(await totalsStatements(db, planId, other.changes, month)),
     db.insert(s.activityLog).values({

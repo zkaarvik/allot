@@ -26,20 +26,29 @@ export interface SourcePlan {
 export function SavedFileHelp({ className }: { className?: string }) {
   return (
     <p className={cx("text-slate", className)}>
-      This is the <code>.json</code> file Allot's export script saves in its <code>private</code> folder: run <code>npm run ynab:export</code> where Allot is installed. The export in YNAB's own menu makes a different kind of file, which Allot can't read.
+      This is the <code>.json</code> file Allot's export script saves in its <code>private</code> folder: run{" "}
+      <code>npm run ynab:export</code> where Allot is installed. The export in YNAB's own menu makes a different kind of
+      file, which Allot can't read.
     </p>
   );
 }
 
 const read = (text: string, name: string): SourcePlan => ({ key: crypto.randomUUID(), plan: readYnabPlan(text, name) });
 
-export function SourceStep({ source, onSource }: { source: SourcePlan | null; onSource: (source: SourcePlan | null) => void }) {
+export function SourceStep({
+  source,
+  onSource,
+}: {
+  source: SourcePlan | null;
+  onSource: (source: SourcePlan | null) => void;
+}) {
   const ynab = useYnabToken();
   const today = useToday();
   const { timeZone } = usePlanSettings();
 
   const load = useMutation({
-    mutationFn: async (from: { id: string; name: string } | File) => read(from instanceof File ? await from.text() : await ynabPlanText(ynab.token, from.id), from.name),
+    mutationFn: async (from: { id: string; name: string } | File) =>
+      read(from instanceof File ? await from.text() : await ynabPlanText(ynab.token, from.id), from.name),
     onMutate: () => onSource(null),
     onSuccess: onSource,
     onError: ynab.failed,
@@ -82,31 +91,54 @@ export function SourceStep({ source, onSource }: { source: SourcePlan | null; on
       <h2 id="source-step" className="font-display text-title font-bold">
         Connect to YNAB
       </h2>
-      <TokenForm ynab={ynab} busy={busy} action={plans.isPending ? "Finding your plans…" : "Find my YNAB plans"} primary={!plans.data} onSubmit={connect} />
+      <TokenForm
+        ynab={ynab}
+        busy={busy}
+        action={plans.isPending ? "Finding your plans…" : "Find my YNAB plans"}
+        primary={!plans.data}
+        onSubmit={connect}
+      />
 
       {plans.data?.length === 0 && <p>YNAB has no plans for that token.</p>}
       {plans.data && plans.data.length > 0 && (
         <section aria-labelledby="which-plan">
-        <h3 id="which-plan" className="font-display text-subtitle font-bold">
-          Which YNAB plan?
-        </h3>
-        <ul aria-label="Your YNAB plans">
-          {plans.data.map((p) => (
-            <li key={p.id} className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2", rowRule())}>
-              <span>
-                <span className="font-semibold">{p.name}</span>
-                {p.lastModified && <span className="ml-2 text-small text-slate">Last changed {dayLabel(todayIn(timeZone, Date.parse(p.lastModified)), today)}</span>}
-              </span>
-              <Button size="small" variant="outline" isDisabled={busy} aria-label={`Choose ${p.name}`} onPress={() => load.mutate(p)}>
-                Choose this plan
-              </Button>
-            </li>
-          ))}
-        </ul>
+          <h3 id="which-plan" className="font-display text-subtitle font-bold">
+            Which YNAB plan?
+          </h3>
+          <ul aria-label="Your YNAB plans">
+            {plans.data.map((p) => (
+              <li
+                key={p.id}
+                className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2", rowRule())}
+              >
+                <span>
+                  <span className="font-semibold">{p.name}</span>
+                  {p.lastModified && (
+                    <span className="ml-2 text-small text-slate">
+                      Last changed {dayLabel(todayIn(timeZone, Date.parse(p.lastModified)), today)}
+                    </span>
+                  )}
+                </span>
+                <Button
+                  size="small"
+                  variant="outline"
+                  isDisabled={busy}
+                  aria-label={`Choose ${p.name}`}
+                  onPress={() => load.mutate(p)}
+                >
+                  Choose this plan
+                </Button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      <div role="status" className="empty:hidden">{load.isPending && <p>Reading {load.variables.name}. A long history can take a minute. Nothing is imported until you say so.</p>}</div>
+      <div role="status" className="empty:hidden">
+        {load.isPending && (
+          <p>Reading {load.variables.name}. A long history can take a minute. Nothing is imported until you say so.</p>
+        )}
+      </div>
       <Problem message={plans.isError ? errorMessage(plans.error) : null} />
       {load.isError && (
         <div role="alert" className="text-negative">
@@ -121,31 +153,31 @@ export function SourceStep({ source, onSource }: { source: SourcePlan | null; on
         </div>
       )}
 
-        <details>
-          <summary className="cursor-default font-semibold">Use a saved file instead</summary>
-          <SavedFileHelp className="mt-2" />
-          <DropZone
-            isDisabled={busy}
-            getDropOperation={(types) => (types.has("application/json") ? "copy" : "cancel")}
-            onDrop={(event) => {
-              const item = event.items.find((i) => i.kind === "file");
-              if (item?.kind === "file") void item.getFile().then(chooseFile);
-            }}
-            className={cx(
-              "mt-2 flex flex-col items-start gap-3 rounded-control border-2 border-dashed border-edge px-4 py-4 outline-none sm:flex-row sm:items-center",
-              "data-drop-target:border-ink data-drop-target:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus",
-            )}
-          >
-            <FileTrigger acceptedFileTypes={["application/json", ".json"]} onSelect={(files) => chooseFile(files?.[0])}>
-              <Button className="flex-none" isDisabled={busy}>
-                Choose a YNAB file
-              </Button>
-            </FileTrigger>
-            <Text slot="label" className="text-small text-slate">
-              Or drop the file here.
-            </Text>
-          </DropZone>
-        </details>
+      <details>
+        <summary className="cursor-default font-semibold">Use a saved file instead</summary>
+        <SavedFileHelp className="mt-2" />
+        <DropZone
+          isDisabled={busy}
+          getDropOperation={(types) => (types.has("application/json") ? "copy" : "cancel")}
+          onDrop={(event) => {
+            const item = event.items.find((i) => i.kind === "file");
+            if (item?.kind === "file") void item.getFile().then(chooseFile);
+          }}
+          className={cx(
+            "mt-2 flex flex-col items-start gap-3 rounded-control border-2 border-dashed border-edge px-4 py-4 outline-none sm:flex-row sm:items-center",
+            "data-drop-target:border-ink data-drop-target:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus",
+          )}
+        >
+          <FileTrigger acceptedFileTypes={["application/json", ".json"]} onSelect={(files) => chooseFile(files?.[0])}>
+            <Button className="flex-none" isDisabled={busy}>
+              Choose a YNAB file
+            </Button>
+          </FileTrigger>
+          <Text slot="label" className="text-small text-slate">
+            Or drop the file here.
+          </Text>
+        </DropZone>
+      </details>
     </Panel>
   );
 }

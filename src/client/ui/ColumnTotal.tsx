@@ -8,7 +8,11 @@ export function ColumnTotal({ label, amount, className }: { label: string; amoun
   return (
     <div className={cx("text-right leading-tight", className)}>
       <span className="block text-small text-slate">{label}</span>
-      {amount === null ? <Blank className="w-16" /> : <CountedMoney amount={amount} tone="balance" className="font-semibold" />}
+      {amount === null ? (
+        <Blank className="w-16" />
+      ) : (
+        <CountedMoney amount={amount} tone="balance" className="font-semibold" />
+      )}
     </div>
   );
 }

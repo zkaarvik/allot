@@ -10,7 +10,8 @@ async function swipe(page: Page, target: Locator, dx: number) {
   const y = box.y + box.height / 2;
   const touch = await page.context().newCDPSession(page);
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let step = 1; step <= 8; step++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * step) / 8, y }] });
+  for (let step = 1; step <= 8; step++)
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * step) / 8, y }] });
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
@@ -46,7 +47,9 @@ test("the daily approving on a phone: swipe to approve, and choose a category", 
   await approve.tap();
   await expect(waiting).toBeHidden();
 
-  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+  const { transactions } = await parseResponse(
+    allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }),
+  );
   expect(transactions.filter((t) => t.needsReview)).toEqual([]);
   expect(transactions.map((t) => t.memo)).toContain("For the weekend");
 
@@ -102,7 +105,9 @@ test("a transaction is marked cleared from its row: with the tick, or a swipe ri
   const row = page.getByRole("region", { name: "Transactions" }).getByRole("listitem").filter({ hasText: "Costco" });
   const cleared = row.getByRole("button", { name: /^Cleared: Costco/ });
   const stored = async () => {
-    const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+    const { transactions } = await parseResponse(
+      allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }),
+    );
     return transactions.find((t) => t.payee === "Costco")!.cleared;
   };
   await expect(cleared).toHaveAttribute("aria-pressed", "false");
@@ -127,7 +132,12 @@ test("a transaction is marked cleared from its row: with the tick, or a swipe ri
 
 test("add a transaction at the till: the amount first, in the account used last", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
-  await parseResponse(allot.planApi.accounts.$post({ param: { planId: plan.id }, json: { name: "Visa", kind: "credit_card", startingBalance: 0, date: today } }));
+  await parseResponse(
+    allot.planApi.accounts.$post({
+      param: { planId: plan.id },
+      json: { name: "Visa", kind: "credit_card", startingBalance: 0, date: today },
+    }),
+  );
   await page.goto(`/plans/${plan.id}/accounts`);
 
   await page.getByRole("button", { name: "Add a transaction" }).tap();
@@ -156,7 +166,10 @@ test("a transaction is shared with a tick, as it's added or later", async ({ pag
   await expect(shared).toBeChecked();
   await sheet.getByRole("button", { name: "Add", exact: true }).tap();
   await expect(sheet).toBeHidden();
-  const row = page.getByRole("region", { name: "Transactions" }).getByRole("listitem").filter({ hasText: "Earls Kitchen" });
+  const row = page
+    .getByRole("region", { name: "Transactions" })
+    .getByRole("listitem")
+    .filter({ hasText: "Earls Kitchen" });
   await expect(row).toContainText("Shared");
 
   await row.getByRole("button", { name: /^Earls Kitchen/ }).tap();
@@ -187,7 +200,10 @@ test("a transaction can be added from any screen, with its category from a sheet
   // Covering it, from its details.
   await page.getByRole("button", { name: "Groceries", exact: true }).tap();
   await page.getByRole("dialog").getByRole("button", { name: "Cover", exact: true }).tap();
-  await page.getByRole("dialog", { name: "Cover Groceries" }).getByRole("option", { name: /^Waiting for a job/ }).tap();
+  await page
+    .getByRole("dialog", { name: "Cover Groceries" })
+    .getByRole("option", { name: /^Waiting for a job/ })
+    .tap();
   await page.getByRole("button", { name: "Close the details" }).tap();
   await expect(page.getByRole("button", { name: /^Groceries: \$0\.00 available/ })).toBeVisible();
 });
@@ -226,12 +242,28 @@ test("a search from the list of accounts looks in all of them", async ({ page, a
 test("every screen fits a phone's width", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
-  for (const path of ["", "/accounts", "/accounts?view=all", `/accounts/${plan.accountId}`, "/settle", "/reports", "/activity", "/connections", "/settings", "/settings/plan", "/settings/shared-expenses", "/settings/household", "/settings/backups"]) {
+  for (const path of [
+    "",
+    "/accounts",
+    "/accounts?view=all",
+    `/accounts/${plan.accountId}`,
+    "/settle",
+    "/reports",
+    "/activity",
+    "/connections",
+    "/settings",
+    "/settings/plan",
+    "/settings/shared-expenses",
+    "/settings/household",
+    "/settings/backups",
+  ]) {
     await page.goto(`/plans/${plan.id}${path}`);
     await expect(page.getByRole("heading").first()).toBeVisible();
     // What loads after the heading can be wider.
     await page.waitForLoadState("networkidle");
-    const [content, screen] = await page.evaluate<[number, number]>("[document.documentElement.scrollWidth, document.documentElement.clientWidth]");
+    const [content, screen] = await page.evaluate<[number, number]>(
+      "[document.documentElement.scrollWidth, document.documentElement.clientWidth]",
+    );
     expect(content, `the width of ${path || "the plan"}`).toBeLessThanOrEqual(screen);
   }
 });
@@ -264,7 +296,9 @@ test("every report can be chosen on a phone, for any dates", async ({ page, allo
     await page.getByRole("option", { name, exact: true }).tap();
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
     await page.waitForLoadState("networkidle");
-    const [content, screen] = await page.evaluate<[number, number]>("[document.documentElement.scrollWidth, document.documentElement.clientWidth]");
+    const [content, screen] = await page.evaluate<[number, number]>(
+      "[document.documentElement.scrollWidth, document.documentElement.clientWidth]",
+    );
     expect(content, `the width of ${name}`).toBeLessThanOrEqual(screen);
   }
   await expect(page.getByRole("region", { name: "Net worth: by month" })).toBeVisible();

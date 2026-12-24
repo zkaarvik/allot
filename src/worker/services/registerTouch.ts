@@ -36,10 +36,15 @@ export function registerTouch(changes: readonly RowChange[]): RegisterTouch | nu
         const { before, after } = change;
         // A transfer's other side shows this side's account and category, and can have another date.
         const seenFromOtherSide =
-          !before || !after || withLines.has(after.id) || before.accountId !== after.accountId || before.transferTransactionId !== after.transferTransactionId;
+          !before ||
+          !after ||
+          withLines.has(after.id) ||
+          before.accountId !== after.accountId ||
+          before.transferTransactionId !== after.transferTransactionId;
         for (const row of [before, after]) {
           if (!row) continue;
-          if (seenFromOtherSide && row.transferTransactionId && !transactions.has(row.transferTransactionId)) return null;
+          if (seenFromOtherSide && row.transferTransactionId && !transactions.has(row.transferTransactionId))
+            return null;
           dates.add(row.date);
         }
         break;

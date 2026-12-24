@@ -24,7 +24,23 @@ function sourceFiles(folder: string): string[] {
 type Text = { file: string; line: number; text: string; jsx: boolean };
 
 /** Attributes whose values are code, not words. */
-const codeAttributes = new Set(["className", "d", "viewBox", "id", "key", "to", "role", "type", "inputMode", "autoComplete", "slot", "placement", "variant", "size", "tone"]);
+const codeAttributes = new Set([
+  "className",
+  "d",
+  "viewBox",
+  "id",
+  "key",
+  "to",
+  "role",
+  "type",
+  "inputMode",
+  "autoComplete",
+  "slot",
+  "placement",
+  "variant",
+  "size",
+  "tone",
+]);
 
 /** TypeScript, in a process of its own until the text is read. */
 using typescript = new API();
@@ -35,7 +51,12 @@ function textIn(file: string): Text[] {
   const source = parsed.sourceFile;
   const found: Text[] = [];
   const add = (node: ts.Node, text: string, jsx: boolean) =>
-    found.push({ file: relative(root, file), line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text, jsx });
+    found.push({
+      file: relative(root, file),
+      line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+      text,
+      jsx,
+    });
 
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;

@@ -30,11 +30,18 @@ describe("isSaved for registers", () => {
 
 describe("trimmed", () => {
   const client = (data: unknown) =>
-    ({ timestamp: 0, buster: "", clientState: { mutations: [], queries: [{ queryKey: ["plan"], queryHash: "h", state: { data } }] } }) as unknown as PersistedClient;
+    ({
+      timestamp: 0,
+      buster: "",
+      clientState: { mutations: [], queries: [{ queryKey: ["plan"], queryHash: "h", state: { data } }] },
+    }) as unknown as PersistedClient;
   const dataOf = (c: PersistedClient) => c.clientState.queries[0]?.state.data;
 
   it("saves only the newest pages of a register", () => {
-    expect(dataOf(trimmed(client({ pages: ["a", "b", "c"], pageParams: [null, "x", "y"] })))).toEqual({ pages: ["a", "b"], pageParams: [null, "x"] });
+    expect(dataOf(trimmed(client({ pages: ["a", "b", "c"], pageParams: [null, "x", "y"] })))).toEqual({
+      pages: ["a", "b"],
+      pageParams: [null, "x"],
+    });
   });
 
   it("leaves other data as it is", () => {

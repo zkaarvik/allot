@@ -90,7 +90,13 @@ export function forgetLinkSession() {
 }
 
 export type PlaidLinkOutcome =
-  | { kind: "success"; publicToken: string; institutionId: string | null; accountMasks: string[]; linkSessionId: string | null }
+  | {
+      kind: "success";
+      publicToken: string;
+      institutionId: string | null;
+      accountMasks: string[];
+      linkSessionId: string | null;
+    }
   /** Closed without finishing; `message` when Plaid said why. */
   | { kind: "exit"; message: string | null };
 
@@ -121,7 +127,12 @@ export async function openPlaidLink(token: string, receivedRedirectUri?: string)
         // What Plaid support asks for (its launch checklist): the session, and the error if there was one.
         if (error)
           console.warn(
-            JSON.stringify({ plaidLinkExit: error.error_code, link_session_id: metadata.link_session_id ?? null, request_id: metadata.request_id ?? null, status: metadata.status ?? null }),
+            JSON.stringify({
+              plaidLinkExit: error.error_code,
+              link_session_id: metadata.link_session_id ?? null,
+              request_id: metadata.request_id ?? null,
+              status: metadata.status ?? null,
+            }),
           );
         resolve({ kind: "exit", message: error ? (error.display_message ?? error.error_message) : null });
       },

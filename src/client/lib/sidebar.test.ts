@@ -25,7 +25,8 @@ describe("the sidebar's width", () => {
   });
 
   it("is the usual one when what was saved isn't a sidebar", () => {
-    for (const saved of [null, "", "7", "{}", '{"width":"300","collapsed":false}', '{"width":300}']) expect(parseSidebar(saved)).toEqual(USUAL);
+    for (const saved of [null, "", "7", "{}", '{"width":"300","collapsed":false}', '{"width":300}'])
+      expect(parseSidebar(saved)).toEqual(USUAL);
     expect(parseSidebar('{"width":9000,"collapsed":true}')).toEqual({ width: WIDEST, collapsed: true });
   });
 });

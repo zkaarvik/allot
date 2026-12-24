@@ -11,7 +11,10 @@ const settings: PlaidSettings = { clientId: "client", secret: "secret", environm
 type Handler = (body: Record<string, unknown>) => { status?: number; json: unknown };
 
 /** A Plaid stand-in: a handler per path, and every call recorded. */
-function fakePlaid(handlers: Record<string, Handler | Handler[]>, environment: PlaidSettings["environment"] = "sandbox") {
+function fakePlaid(
+  handlers: Record<string, Handler | Handler[]>,
+  environment: PlaidSettings["environment"] = "sandbox",
+) {
   const calls: { path: string; body: Record<string, unknown> }[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(input as string).pathname;
@@ -24,13 +27,19 @@ function fakePlaid(handlers: Record<string, Handler | Handler[]>, environment: P
     return new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   const provider = createPlaidProvider({
-    client: () => createPlaidClient({ ...settings, environment }, { fetch: fetchImpl, sleep: async () => {}, log: () => {} }),
+    client: () =>
+      createPlaidClient({ ...settings, environment }, { fetch: fetchImpl, sleep: async () => {}, log: () => {} }),
   });
   return { provider, calls };
 }
 
 const ctx = { env, db: null as never, now: Date.UTC(2026, 11, 17, 18), userId: "user-1", origin: "https://allot.test" };
-const connection = (cursor: string | null = null): ProviderConnection => ({ id: "c1", providerItemId: "item-1", accessToken: "access-1", cursor });
+const connection = (cursor: string | null = null): ProviderConnection => ({
+  id: "c1",
+  providerItemId: "item-1",
+  accessToken: "access-1",
+  cursor,
+});
 
 function txn(over: Record<string, unknown> = {}) {
   return {
@@ -49,7 +58,10 @@ function txn(over: Record<string, unknown> = {}) {
   };
 }
 
-const plaidError = (type: string, code: string, status = 400) => ({ status, json: { error_type: type, error_code: code, error_message: "x", request_id: "req-9" } });
+const plaidError = (type: string, code: string, status = 400) => ({
+  status,
+  json: { error_type: type, error_code: code, error_message: "x", request_id: "req-9" },
+});
 
 describe("mapping", () => {
   it("flips Plaid's sign into cents and keeps what the pipeline reads", () => {
@@ -81,14 +93,47 @@ describe("mapping", () => {
     // Plaid's unofficial codes: three letters stay, anything else never passes for a real currency.
     expect(toBankTxn(txn({ iso_currency_code: null, unofficial_currency_code: "btc" })).currency).toBe("BTC");
     expect(toBankTxn(txn({ iso_currency_code: null, unofficial_currency_code: "DOGE" })).currency).toBe("XXX");
-    const account = { account_id: "a", name: "Scotiabank U.S. Savings", type: "depository", subtype: "savings", mask: "6612", balances: { current: 500, iso_currency_code: "USD" } };
-    expect(toProviderAccount(account)).toEqual({ providerAccountId: "a", name: "Scotiabank U.S. Savings", mask: "6612", type: "depository", subtype: "savings", currency: "USD" });
+    const account = {
+      account_id: "a",
+      name: "Scotiabank U.S. Savings",
+      type: "depository",
+      subtype: "savings",
+      mask: "6612",
+      balances: { current: 500, iso_currency_code: "USD" },
+    };
+    expect(toProviderAccount(account)).toEqual({
+      providerAccountId: "a",
+      name: "Scotiabank U.S. Savings",
+      mask: "6612",
+      type: "depository",
+      subtype: "savings",
+      currency: "USD",
+    });
     expect(toProviderAccount({ ...account, balances: { current: 500 } }).currency).toBeUndefined();
   });
 
   it("keeps currencies in Production, and leaves Sandbox's U.S. dollars out", async () => {
-    const page = () => ({ json: { added: [txn({ iso_currency_code: "USD" })], modified: [], removed: [], next_cursor: "n", has_more: false } });
-    const accounts = () => ({ json: { accounts: [{ account_id: "a1", name: "Checking", type: "depository", balances: { current: 1, iso_currency_code: "USD" } }] } });
+    const page = () => ({
+      json: {
+        added: [txn({ iso_currency_code: "USD" })],
+        modified: [],
+        removed: [],
+        next_cursor: "n",
+        has_more: false,
+      },
+    });
+    const accounts = () => ({
+      json: {
+        accounts: [
+          {
+            account_id: "a1",
+            name: "Checking",
+            type: "depository",
+            balances: { current: 1, iso_currency_code: "USD" },
+          },
+        ],
+      },
+    });
     const production = fakePlaid({ "/transactions/sync": page, "/accounts/get": accounts }, "production").provider;
     const sandbox = fakePlaid({ "/transactions/sync": page, "/accounts/get": accounts }).provider;
     expect((await production.syncPage(ctx, connection())).added[0]!.currency).toBe("USD");
@@ -101,24 +146,60 @@ describe("mapping", () => {
     expect(toBankTxn(txn({ amount: 1234, iso_currency_code: "JPY" })).amount).toBe(-1234);
     expect(toBankTxn(txn({ amount: 1234, iso_currency_code: null }), "JPY").amount).toBe(-1234);
     expect(toBankTxn(txn({ amount: 12.34, iso_currency_code: null }), "USD").amount).toBe(-1234);
-    expect(toProviderBalance({ account_id: "a", name: "Futsu", type: "depository", balances: { current: 50000, available: 49000, iso_currency_code: "JPY" } }, 1)).toMatchObject({ current: 50000, available: 49000 });
+    expect(
+      toProviderBalance(
+        {
+          account_id: "a",
+          name: "Futsu",
+          type: "depository",
+          balances: { current: 50000, available: 49000, iso_currency_code: "JPY" },
+        },
+        1,
+      ),
+    ).toMatchObject({ current: 50000, available: 49000 });
     // Sandbox's U.S. dollars are taken as the plan's currency, amounts included.
-    const page = () => ({ json: { added: [txn({ amount: 1234, iso_currency_code: "USD" })], modified: [], removed: [], next_cursor: "n", has_more: false } });
+    const page = () => ({
+      json: {
+        added: [txn({ amount: 1234, iso_currency_code: "USD" })],
+        modified: [],
+        removed: [],
+        next_cursor: "n",
+        has_more: false,
+      },
+    });
     const sandbox = fakePlaid({ "/transactions/sync": page }).provider;
-    expect((await sandbox.syncPage({ ...ctx, currency: "JPY" }, connection())).added[0]).toMatchObject({ amount: -1234 });
+    expect((await sandbox.syncPage({ ...ctx, currency: "JPY" }, connection())).added[0]).toMatchObject({
+      amount: -1234,
+    });
   });
 
   it("treats a card's balance as owed and drops its available credit", () => {
-    const card = { account_id: "a", name: "BMO Mastercard", type: "credit", subtype: "credit card", mask: "1001", balances: { current: 410.5, available: 9589.5 } };
+    const card = {
+      account_id: "a",
+      name: "BMO Mastercard",
+      type: "credit",
+      subtype: "credit card",
+      mask: "1001",
+      balances: { current: 410.5, available: 9589.5 },
+    };
     expect(toProviderBalance(card, 1)).toEqual({ providerAccountId: "a", current: -41050, available: null, asOf: 1 });
     const chequing = { ...card, type: "depository", balances: { current: 100, available: 90 } };
-    expect(toProviderBalance(chequing, 1)).toEqual({ providerAccountId: "a", current: 10000, available: 9000, asOf: 1 });
+    expect(toProviderBalance(chequing, 1)).toEqual({
+      providerAccountId: "a",
+      current: 10000,
+      available: 9000,
+      asOf: 1,
+    });
   });
 });
 
 describe("linking", () => {
   it("asks for Transactions in Canada with the webhook, and update mode with the token", async () => {
-    const { provider, calls } = fakePlaid({ "/link/token/create": () => ({ json: { link_token: "link-1", expiration: "2026-12-17T22:00:00Z", request_id: "r" } }) });
+    const { provider, calls } = fakePlaid({
+      "/link/token/create": () => ({
+        json: { link_token: "link-1", expiration: "2026-12-17T22:00:00Z", request_id: "r" },
+      }),
+    });
     const session = await provider.createLinkSession(ctx, { mode: "new" });
     expect(session).toEqual({ token: "link-1", expiresAt: Date.parse("2026-12-17T22:00:00Z") });
     expect(calls[0]!.body).toMatchObject({
@@ -148,12 +229,34 @@ describe("linking", () => {
   it("exchanges the public token and names the bank", async () => {
     const { provider } = fakePlaid({
       "/item/public_token/exchange": () => ({ json: { access_token: "access-9", item_id: "item-9", request_id: "r" } }),
-      "/item/get": () => ({ json: { item: { item_id: "item-9", institution_id: "ins_1", institution_name: "Tartan Bank" } } }),
-      "/accounts/get": () => ({ json: { accounts: [{ account_id: "a1", name: "Chequing", mask: "0000", type: "depository", subtype: "checking", balances: { current: 1 } }] } }),
+      "/item/get": () => ({
+        json: { item: { item_id: "item-9", institution_id: "ins_1", institution_name: "Tartan Bank" } },
+      }),
+      "/accounts/get": () => ({
+        json: {
+          accounts: [
+            {
+              account_id: "a1",
+              name: "Chequing",
+              mask: "0000",
+              type: "depository",
+              subtype: "checking",
+              balances: { current: 1 },
+            },
+          ],
+        },
+      }),
     });
     const linked = await provider.completeLink(ctx, { publicToken: "public-1" });
-    expect(linked.connection).toEqual({ providerItemId: "item-9", accessToken: "access-9", institutionId: "ins_1", institutionName: "Tartan Bank" });
-    expect(linked.accounts).toEqual([{ providerAccountId: "a1", name: "Chequing", mask: "0000", type: "depository", subtype: "checking" }]);
+    expect(linked.connection).toEqual({
+      providerItemId: "item-9",
+      accessToken: "access-9",
+      institutionId: "ins_1",
+      institutionName: "Tartan Bank",
+    });
+    expect(linked.accounts).toEqual([
+      { providerAccountId: "a1", name: "Chequing", mask: "0000", type: "depository", subtype: "checking" },
+    ]);
   });
 });
 
@@ -162,7 +265,15 @@ describe("syncing", () => {
     const { provider, calls } = fakePlaid({
       "/transactions/sync": [
         () => ({ json: { added: [txn()], modified: [], removed: [], next_cursor: "c1", has_more: true } }),
-        () => ({ json: { added: [], modified: [txn({ amount: 15 })], removed: [{ transaction_id: "t0", account_id: "a1" }], next_cursor: "c2", has_more: false } }),
+        () => ({
+          json: {
+            added: [],
+            modified: [txn({ amount: 15 })],
+            removed: [{ transaction_id: "t0", account_id: "a1" }],
+            next_cursor: "c2",
+            has_more: false,
+          },
+        }),
       ],
     });
     const first = await provider.syncPage(ctx, connection());
@@ -191,7 +302,11 @@ describe("syncing", () => {
   });
 
   it("keeps the cursor while Plaid isn't ready", async () => {
-    const { provider } = fakePlaid({ "/transactions/sync": () => ({ json: { added: [], modified: [], removed: [], next_cursor: "", has_more: false } }) });
+    const { provider } = fakePlaid({
+      "/transactions/sync": () => ({
+        json: { added: [], modified: [], removed: [], next_cursor: "", has_more: false },
+      }),
+    });
     const page = await provider.syncPage(ctx, connection());
     expect(readCursor(page.nextCursor)).toEqual({ start: null, next: null });
   });
@@ -218,7 +333,10 @@ describe("syncing", () => {
 
   it("recovers from one rate limit within the call", async () => {
     const { provider } = fakePlaid({
-      "/transactions/sync": [() => plaidError("RATE_LIMIT_EXCEEDED", "TRANSACTIONS_SYNC_LIMIT", 429), () => ({ json: { added: [], modified: [], removed: [], next_cursor: "c", has_more: false } })],
+      "/transactions/sync": [
+        () => plaidError("RATE_LIMIT_EXCEEDED", "TRANSACTIONS_SYNC_LIMIT", 429),
+        () => ({ json: { added: [], modified: [], removed: [], next_cursor: "c", has_more: false } }),
+      ],
     });
     await expect(provider.syncPage(ctx, connection())).resolves.toMatchObject({ hasMore: false });
   });
@@ -230,24 +348,46 @@ describe("webhooks", () => {
   async function signed(body: string, opts: { iat?: number; hashOf?: string; kid?: string } = {}) {
     const { privateKey, publicKey } = await generateKeyPair("ES256", { extractable: true });
     const jwk = await exportJWK(publicKey);
-    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(opts.hashOf ?? body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const hash = [
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(opts.hashOf ?? body))),
+    ]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
     const token = await new SignJWT({ request_body_sha256: hash })
       .setProtectedHeader({ alg: "ES256", kid: opts.kid ?? "kid-1", typ: "JWT" })
       .setIssuedAt(opts.iat ?? Math.floor(ctx.now / 1000))
       .sign(privateKey);
     const { provider, calls } = fakePlaid({
-      "/webhook_verification_key/get": () => ({ json: { key: { ...jwk, alg: "ES256", kid: opts.kid ?? "kid-1", use: "sig", created_at: 1, expired_at: null }, request_id: "r" } }),
+      "/webhook_verification_key/get": () => ({
+        json: {
+          key: { ...jwk, alg: "ES256", kid: opts.kid ?? "kid-1", use: "sig", created_at: 1, expired_at: null },
+          request_id: "r",
+        },
+      }),
     });
-    const request = new Request("https://allot.test/api/webhooks/plaid", { method: "POST", headers: { "Plaid-Verification": token }, body });
+    const request = new Request("https://allot.test/api/webhooks/plaid", {
+      method: "POST",
+      headers: { "Plaid-Verification": token },
+      body,
+    });
     return { provider, calls, request };
   }
 
-  const syncBody = JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: "item-1", initial_update_complete: true });
+  const syncBody = JSON.stringify({
+    webhook_type: "TRANSACTIONS",
+    webhook_code: "SYNC_UPDATES_AVAILABLE",
+    item_id: "item-1",
+    initial_update_complete: true,
+  });
 
   it("accepts a signed, fresh webhook and puts it in Allot's terms", async () => {
     const { provider, calls, request } = await signed(syncBody);
     const event = await provider.parseWebhook(ctx, request);
-    expect(event).toMatchObject({ providerItemId: "item-1", code: "TRANSACTIONS.SYNC_UPDATES_AVAILABLE", action: { kind: "sync" } });
+    expect(event).toMatchObject({
+      providerItemId: "item-1",
+      code: "TRANSACTIONS.SYNC_UPDATES_AVAILABLE",
+      action: { kind: "sync" },
+    });
     expect(event!.bodyHash).toMatch(/^[0-9a-f]{64}$/);
     expect(calls[0]!.body).toMatchObject({ key_id: "kid-1" });
   });
@@ -267,9 +407,18 @@ describe("webhooks", () => {
 
   it("knows the item webhooks", async () => {
     const cases: [Record<string, unknown>, unknown][] = [
-      [{ webhook_type: "ITEM", webhook_code: "ERROR", error: { error_code: "ITEM_LOGIN_REQUIRED" } }, { kind: "status", status: "login_required", detail: "ITEM_LOGIN_REQUIRED" }],
-      [{ webhook_type: "ITEM", webhook_code: "PENDING_DISCONNECT", reason: "INSTITUTION_TOKEN_EXPIRATION" }, { kind: "status", status: "pending_disconnect", detail: "PENDING_DISCONNECT" }],
-      [{ webhook_type: "ITEM", webhook_code: "USER_PERMISSION_REVOKED" }, { kind: "status", status: "revoked", detail: "USER_PERMISSION_REVOKED" }],
+      [
+        { webhook_type: "ITEM", webhook_code: "ERROR", error: { error_code: "ITEM_LOGIN_REQUIRED" } },
+        { kind: "status", status: "login_required", detail: "ITEM_LOGIN_REQUIRED" },
+      ],
+      [
+        { webhook_type: "ITEM", webhook_code: "PENDING_DISCONNECT", reason: "INSTITUTION_TOKEN_EXPIRATION" },
+        { kind: "status", status: "pending_disconnect", detail: "PENDING_DISCONNECT" },
+      ],
+      [
+        { webhook_type: "ITEM", webhook_code: "USER_PERMISSION_REVOKED" },
+        { kind: "status", status: "revoked", detail: "USER_PERMISSION_REVOKED" },
+      ],
       [{ webhook_type: "ITEM", webhook_code: "NEW_ACCOUNTS_AVAILABLE", error: null }, { kind: "new_accounts" }],
       [{ webhook_type: "ITEM", webhook_code: "LOGIN_REPAIRED" }, { kind: "sync" }],
       [{ webhook_type: "ITEM", webhook_code: "WEBHOOK_UPDATE_ACKNOWLEDGED" }, { kind: "ignore" }],
@@ -285,7 +434,7 @@ describe("webhooks", () => {
 });
 
 describe("settings", () => {
-  it("treats empty and \"none\" keys as Plaid not set up", () => {
+  it('treats empty and "none" keys as Plaid not set up', () => {
     const with_ = (id: string, secret: string) => plaidSettings({ ...env, PLAID_CLIENT_ID: id, PLAID_SECRET: secret });
     expect(with_("", "")).toBeNull();
     expect(with_("none", "none")).toBeNull();

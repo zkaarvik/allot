@@ -13,7 +13,17 @@ import { Panel } from "../ui/Panel";
 import { SECTION_TITLES, type SectionId } from "./sections";
 
 /** One page of Settings: its header, then what's in it. Narrow, so what each setting is set to stays near its name. */
-export function Section({ id, about, action, children }: { id: SectionId; about?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Section({
+  id,
+  about,
+  action,
+  children,
+}: {
+  id: SectionId;
+  about?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex w-full max-w-[640px] flex-col gap-4">
       <SettingsHeader title={SECTION_TITLES[id]} about={about} action={action} />
@@ -23,7 +33,19 @@ export function Section({ id, about, action, children }: { id: SectionId; about?
 }
 
 /** A part of a page with a name of its own. An address ending in #`id` opens the page there. */
-export function Part({ id, title, about, action, children }: { id: string; title: string; about?: string; action?: ReactNode; children: ReactNode }) {
+export function Part({
+  id,
+  title,
+  about,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  about?: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const part = useRef<HTMLElement>(null);
   // Once it has its content: what's above it has loaded by then too.
   useEffect(() => {
@@ -78,7 +100,14 @@ export function SettingRow({ label, value, todo = false, note, edit }: SettingRo
       display={
         <>
           <span className="font-semibold">{label}</span>
-          <span className={cx("min-w-0 break-words sm:ml-auto sm:text-right", todo ? "font-semibold text-negative" : edit ? "text-ink" : "text-slate")}>{value}</span>
+          <span
+            className={cx(
+              "min-w-0 break-words sm:ml-auto sm:text-right",
+              todo ? "font-semibold text-negative" : edit ? "text-ink" : "text-slate",
+            )}
+          >
+            {value}
+          </span>
         </>
       }
     />
@@ -86,7 +115,23 @@ export function SettingRow({ label, value, todo = false, note, edit }: SettingRo
 }
 
 /** A row's form with one choice from a list. */
-export function ChoiceForm({ title, initial, options, description, action, onSave, close }: { title: string; initial: string; options: Choice[]; description?: string; action?: string; onSave: (id: string) => Promise<void>; close: () => void }) {
+export function ChoiceForm({
+  title,
+  initial,
+  options,
+  description,
+  action,
+  onSave,
+  close,
+}: {
+  title: string;
+  initial: string;
+  options: Choice[];
+  description?: string;
+  action?: string;
+  onSave: (id: string) => Promise<void>;
+  close: () => void;
+}) {
   const [id, setId] = useState(initial);
   return (
     <RowForm title={title} changed={id !== initial} action={action} onSave={() => onSave(id)} close={close}>

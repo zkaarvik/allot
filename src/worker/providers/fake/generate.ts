@@ -41,27 +41,95 @@ export const FAKE_INSTITUTIONS = {
   rbc: {
     name: "RBC",
     accounts: [
-      { key: "chq", name: "RBC Chequing", mask: "4021", type: "depository", subtype: "checking", opening: 425_000, profile: "chequing" },
-      { key: "sav", name: "RBC Savings", mask: "7710", type: "depository", subtype: "savings", opening: 1_200_000, profile: "savings" },
+      {
+        key: "chq",
+        name: "RBC Chequing",
+        mask: "4021",
+        type: "depository",
+        subtype: "checking",
+        opening: 425_000,
+        profile: "chequing",
+      },
+      {
+        key: "sav",
+        name: "RBC Savings",
+        mask: "7710",
+        type: "depository",
+        subtype: "savings",
+        opening: 1_200_000,
+        profile: "savings",
+      },
     ],
   },
   scotia: {
     name: "Scotiabank",
     accounts: [
-      { key: "chq", name: "Scotiabank Chequing", mask: "3388", type: "depository", subtype: "checking", opening: 91_250, profile: "small_chequing" },
-      { key: "usd", name: "Scotiabank U.S. Savings", mask: "6612", type: "depository", subtype: "savings", opening: 50_000, profile: "savings", later: true, currency: "USD" },
+      {
+        key: "chq",
+        name: "Scotiabank Chequing",
+        mask: "3388",
+        type: "depository",
+        subtype: "checking",
+        opening: 91_250,
+        profile: "small_chequing",
+      },
+      {
+        key: "usd",
+        name: "Scotiabank U.S. Savings",
+        mask: "6612",
+        type: "depository",
+        subtype: "savings",
+        opening: 50_000,
+        profile: "savings",
+        later: true,
+        currency: "USD",
+      },
     ],
   },
   bmo: {
     name: "BMO",
-    accounts: [{ key: "card", name: "BMO Mastercard", mask: "1009", type: "credit", subtype: "credit card", opening: -85_000, profile: "card" }],
+    accounts: [
+      {
+        key: "card",
+        name: "BMO Mastercard",
+        mask: "1009",
+        type: "credit",
+        subtype: "credit card",
+        opening: -85_000,
+        profile: "card",
+      },
+    ],
   },
   wealthsimple: {
     name: "Wealthsimple",
     accounts: [
-      { key: "cash", name: "Wealthsimple Cash", mask: "0042", type: "depository", subtype: "cash management", opening: 300_000, profile: "cash" },
-      { key: "tfsa", name: "Wealthsimple TFSA", mask: "0043", type: "investment", subtype: "tfsa", opening: 2_150_000, profile: "investment" },
-      { key: "rrsp", name: "Wealthsimple RRSP", mask: "0044", type: "investment", subtype: "rrsp", opening: 3_870_000, profile: "investment" },
+      {
+        key: "cash",
+        name: "Wealthsimple Cash",
+        mask: "0042",
+        type: "depository",
+        subtype: "cash management",
+        opening: 300_000,
+        profile: "cash",
+      },
+      {
+        key: "tfsa",
+        name: "Wealthsimple TFSA",
+        mask: "0043",
+        type: "investment",
+        subtype: "tfsa",
+        opening: 2_150_000,
+        profile: "investment",
+      },
+      {
+        key: "rrsp",
+        name: "Wealthsimple RRSP",
+        mask: "0044",
+        type: "investment",
+        subtype: "rrsp",
+        opening: 3_870_000,
+        profile: "investment",
+      },
     ],
   },
 } as const satisfies Record<string, { name: string; accounts: readonly FakeAccountSpec[] }>;
@@ -161,18 +229,42 @@ function happenings(seed: string, account: FakeAccount, date: string): Happening
   switch (account.profile) {
     case "chequing": {
       if (weekday === 5 && daysBetween("2026-01-02", date) % 14 === 0)
-        out.push({ description: "ACME LOGISTICS PAYROLL", merchantName: "Acme Logistics", amount: 284_615, pendingDays: 0 });
+        out.push({
+          description: "ACME LOGISTICS PAYROLL",
+          merchantName: "Acme Logistics",
+          amount: 284_615,
+          pendingDays: 0,
+        });
       if (day === 1) out.push({ description: "E-TRANSFER SENT RENT", amount: -195_000, pendingDays: 0 });
-      if (day === 18 && month % 2 === 1) out.push({ description: "BC HYDRO PAYMENT", merchantName: "BC Hydro", amount: -r.dollars(80, 140), pendingDays: 0 });
-      if (day === 20) out.push({ description: "BMO MASTERCARD PAYMENT", merchantName: "BMO", amount: -80_000, pendingDays: 1 });
-      if (day === 3 || day === 17) out.push({ description: "INTERAC E-TRANSFER RECEIVED", amount: r.dollars(20, 120), pendingDays: 0 });
-      if (weekday === 1) out.push({ description: "COMPASS ACCOUNT VANCOUVER", merchantName: "Compass Card", amount: -5_000, pendingDays: 1 });
+      if (day === 18 && month % 2 === 1)
+        out.push({
+          description: "BC HYDRO PAYMENT",
+          merchantName: "BC Hydro",
+          amount: -r.dollars(80, 140),
+          pendingDays: 0,
+        });
+      if (day === 20)
+        out.push({ description: "BMO MASTERCARD PAYMENT", merchantName: "BMO", amount: -80_000, pendingDays: 1 });
+      if (day === 3 || day === 17)
+        out.push({ description: "INTERAC E-TRANSFER RECEIVED", amount: r.dollars(20, 120), pendingDays: 0 });
+      if (weekday === 1)
+        out.push({
+          description: "COMPASS ACCOUNT VANCOUVER",
+          merchantName: "Compass Card",
+          amount: -5_000,
+          pendingDays: 1,
+        });
       if (weekday === 3 || weekday === 6) {
         const grocer = r.pick(GROCERS);
         out.push({ ...grocer, amount: -r.dollars(40, 160), pendingDays: 1 });
       }
       if (r.chance(0.4)) {
-        const coffee = { description: "TIM HORTONS #2241", merchantName: "Tim Hortons", amount: -r.dollars(2, 9), pendingDays: 1 };
+        const coffee = {
+          description: "TIM HORTONS #2241",
+          merchantName: "Tim Hortons",
+          amount: -r.dollars(2, 9),
+          pendingDays: 1,
+        };
         out.push(coffee);
         // Two identical purchases in one day: they must stay two transactions.
         if (r.chance(0.25)) out.push({ ...coffee });
@@ -180,15 +272,36 @@ function happenings(seed: string, account: FakeAccount, date: string): Happening
       if (weekday === 5) {
         // Pending without the tip; posts two days later with it.
         const bill = r.dollars(30, 70);
-        out.push({ description: "EARLS KITCHEN + BAR", merchantName: "Earls", amount: -Math.round(bill * 1.18), pendingAmount: -bill, pendingDays: 2 });
+        out.push({
+          description: "EARLS KITCHEN + BAR",
+          merchantName: "Earls",
+          amount: -Math.round(bill * 1.18),
+          pendingAmount: -bill,
+          pendingDays: 2,
+        });
       }
-      if (weekday === 0) out.push({ description: "PETRO-CANADA 4410", merchantName: "Petro-Canada", amount: -r.dollars(45, 80), pendingAmount: -100, preAuthorised: true, pendingDays: 2 });
+      if (weekday === 0)
+        out.push({
+          description: "PETRO-CANADA 4410",
+          merchantName: "Petro-Canada",
+          amount: -r.dollars(45, 80),
+          pendingAmount: -100,
+          preAuthorised: true,
+          pendingDays: 2,
+        });
       if (lastDayOfMonth(date)) out.push({ description: "MONTHLY ACCOUNT FEE", amount: -495, pendingDays: 0 });
       break;
     }
     case "small_chequing": {
-      if (day === 5) out.push({ description: "INTERAC E-TRANSFER RECEIVED", amount: r.dollars(50, 200), pendingDays: 0 });
-      if (r.chance(0.15)) out.push({ description: "SHOPPERS DRUG MART #2208", merchantName: "Shoppers Drug Mart", amount: -r.dollars(6, 45), pendingDays: 1 });
+      if (day === 5)
+        out.push({ description: "INTERAC E-TRANSFER RECEIVED", amount: r.dollars(50, 200), pendingDays: 0 });
+      if (r.chance(0.15))
+        out.push({
+          description: "SHOPPERS DRUG MART #2208",
+          merchantName: "Shoppers Drug Mart",
+          amount: -r.dollars(6, 45),
+          pendingDays: 1,
+        });
       if (lastDayOfMonth(date)) out.push({ description: "MONTHLY PLAN FEE", amount: -1_695, pendingDays: 0 });
       break;
     }
@@ -199,15 +312,32 @@ function happenings(seed: string, account: FakeAccount, date: string): Happening
       const count = Math.floor(r.next() * 3);
       for (let i = 0; i < count; i++) {
         const shop = r.pick(CARD_SHOPS);
-        out.push({ description: shop.description, merchantName: shop.merchantName, amount: -r.dollars(shop.min, shop.max), pendingDays: 1 + Math.floor(r.next() * 2) });
+        out.push({
+          description: shop.description,
+          merchantName: shop.merchantName,
+          amount: -r.dollars(shop.min, shop.max),
+          pendingDays: 1 + Math.floor(r.next() * 2),
+        });
       }
       if (r.chance(0.05)) {
         // Charged in US dollars; the bank shows the converted amount.
         const usd = r.dollars(10, 60);
-        out.push({ description: `AMAZON.COM*US SEATTLE WA USD ${(usd / 100).toFixed(2)} @ 1.3912`, merchantName: "Amazon", amount: -Math.round(usd * 1.3912), pendingDays: 2 });
+        out.push({
+          description: `AMAZON.COM*US SEATTLE WA USD ${(usd / 100).toFixed(2)} @ 1.3912`,
+          merchantName: "Amazon",
+          amount: -Math.round(usd * 1.3912),
+          pendingDays: 2,
+        });
       }
-      if (r.chance(0.03)) out.push({ description: "BEST WESTERN HOLD KELOWNA", amount: -20_000, pendingDays: 3, vanishes: true });
-      if (day === 25 && month % 2 === 0) out.push({ description: "AMAZON.CA REFUND", merchantName: "Amazon", amount: r.dollars(15, 60), pendingDays: 0 });
+      if (r.chance(0.03))
+        out.push({ description: "BEST WESTERN HOLD KELOWNA", amount: -20_000, pendingDays: 3, vanishes: true });
+      if (day === 25 && month % 2 === 0)
+        out.push({
+          description: "AMAZON.CA REFUND",
+          merchantName: "Amazon",
+          amount: r.dollars(15, 60),
+          pendingDays: 0,
+        });
       if (day === 21) out.push({ description: "PAYMENT RECEIVED - THANK YOU", amount: 80_000, pendingDays: 0 });
       if (day === 2) out.push({ description: "ANNUAL FEE INSTALMENT", amount: -1_000, pendingDays: 0 });
       break;
@@ -217,7 +347,8 @@ function happenings(seed: string, account: FakeAccount, date: string): Happening
       if (lastDayOfMonth(date)) out.push({ description: "INTEREST", amount: r.dollars(8, 14), pendingDays: 0 });
       break;
     case "investment":
-      if (day === 5 && account.key === "tfsa") out.push({ description: "CONTRIBUTION", amount: 50_000, pendingDays: 0 });
+      if (day === 5 && account.key === "tfsa")
+        out.push({ description: "CONTRIBUTION", amount: 50_000, pendingDays: 0 });
       break;
   }
   return out;
@@ -238,17 +369,33 @@ function shownOn(seed: string, account: FakeAccount, date: string, today: string
     if (h.pendingDays === 0) {
       out.push({ ...base, providerTxnId: id, date, amount: h.amount, pending: false });
     } else if (age < h.pendingDays) {
-      const amount = h.preAuthorised ? (age === 0 ? (h.pendingAmount ?? h.amount) : h.amount) : (h.pendingAmount ?? h.amount);
+      const amount = h.preAuthorised
+        ? age === 0
+          ? (h.pendingAmount ?? h.amount)
+          : h.amount
+        : (h.pendingAmount ?? h.amount);
       out.push({ ...base, providerTxnId: `${id}p`, date, amount, pending: true });
     } else if (!h.vanishes) {
-      out.push({ ...base, providerTxnId: id, date: addDays(date, h.pendingDays), amount: h.amount, pending: false, pendingProviderTxnId: `${id}p` });
+      out.push({
+        ...base,
+        providerTxnId: id,
+        date: addDays(date, h.pendingDays),
+        amount: h.amount,
+        pending: false,
+        pendingProviderTxnId: `${id}p`,
+      });
     }
   });
   return out;
 }
 
 /** Everything the bank shows on `today` that happened on or after `from`, by ID. */
-export function snapshot(seed: string, accounts: readonly FakeAccount[], from: string, today: string): Map<string, FakeTxn> {
+export function snapshot(
+  seed: string,
+  accounts: readonly FakeAccount[],
+  from: string,
+  today: string,
+): Map<string, FakeTxn> {
   const out = new Map<string, FakeTxn>();
   const start = from < FAKE_EPOCH ? FAKE_EPOCH : from;
   for (let date = start; date <= today; date = addDays(date, 1)) {
@@ -280,7 +427,12 @@ export function changesBetween(
 }
 
 /** Balances on `today`: everything posted since the epoch; available also counts pending. */
-export function balancesOn(seed: string, accounts: readonly FakeAccount[], today: string, asOf: number): ProviderBalance[] {
+export function balancesOn(
+  seed: string,
+  accounts: readonly FakeAccount[],
+  today: string,
+  asOf: number,
+): ProviderBalance[] {
   const all = snapshot(seed, accounts, addDays(FAKE_EPOCH, -MAX_PENDING_DAYS), today);
   return accounts.map((a) => {
     let posted = a.opening;

@@ -18,7 +18,9 @@ const fromMenu = { toastErrors: true };
 
 export function useAccountWrites(planId: string) {
   return {
-    create: usePlanWrite(planId, (json: NewAccount, key) => call(planApi.accounts.$post({ param: { planId }, json }, keyHeader(key)))),
+    create: usePlanWrite(planId, (json: NewAccount, key) =>
+      call(planApi.accounts.$post({ param: { planId }, json }, keyHeader(key))),
+    ),
     update: usePlanWrite(
       planId,
       ({ accountId, ...json }: AccountChange & { accountId: string }, key) =>
@@ -30,7 +32,8 @@ export function useAccountWrites(planId: string) {
     ),
     order: usePlanWrite(
       planId,
-      (accountIds: string[], key) => call(planApi["account-order"].$put({ param: { planId }, json: { accountIds } }, keyHeader(key))),
+      (accountIds: string[], key) =>
+        call(planApi["account-order"].$put({ param: { planId }, json: { accountIds } }, keyHeader(key))),
       fromMenu,
     ),
   };
@@ -53,18 +56,22 @@ export function useCategoryWrites(planId: string) {
     ),
     deleteGroup: usePlanWrite(
       planId,
-      (groupId: string, key) => call(planApi.groups[":groupId"].$delete({ param: { planId, groupId } }, keyHeader(key))),
+      (groupId: string, key) =>
+        call(planApi.groups[":groupId"].$delete({ param: { planId, groupId } }, keyHeader(key))),
       fromMenu,
     ),
     orderGroups: usePlanWrite(
       planId,
-      (groupIds: string[], key) => call(planApi["group-order"].$put({ param: { planId }, json: { groupIds } }, keyHeader(key))),
+      (groupIds: string[], key) =>
+        call(planApi["group-order"].$put({ param: { planId }, json: { groupIds } }, keyHeader(key))),
       fromMenu,
     ),
     orderCategories: usePlanWrite(
       planId,
       ({ groupId, categoryIds }: { groupId: string; categoryIds: string[] }, key) =>
-        call(planApi.groups[":groupId"].order.$put({ param: { planId, groupId }, json: { categoryIds } }, keyHeader(key))),
+        call(
+          planApi.groups[":groupId"].order.$put({ param: { planId, groupId }, json: { categoryIds } }, keyHeader(key)),
+        ),
       fromMenu,
     ),
     /** From the menu: hiding, showing and the like. */
@@ -78,8 +85,18 @@ export function useCategoryWrites(planId: string) {
     changeCategory: usePlanWrite(planId, ({ categoryId, ...json }: CategoryChange & { categoryId: string }, key) =>
       call(planApi.categories[":categoryId"].$patch({ param: { planId, categoryId }, json }, keyHeader(key))),
     ),
-    deleteCategory: usePlanWrite(planId, ({ categoryId, moveTo, merge }: { categoryId: string; moveTo?: string; merge?: boolean }, key) =>
-      call(planApi.categories[":categoryId"].$delete({ param: { planId, categoryId }, query: { ...(moveTo && { moveTo }), ...(merge && { merge: "true" as const }) } }, keyHeader(key))),
+    deleteCategory: usePlanWrite(
+      planId,
+      ({ categoryId, moveTo, merge }: { categoryId: string; moveTo?: string; merge?: boolean }, key) =>
+        call(
+          planApi.categories[":categoryId"].$delete(
+            {
+              param: { planId, categoryId },
+              query: { ...(moveTo && { moveTo }), ...(merge && { merge: "true" as const }) },
+            },
+            keyHeader(key),
+          ),
+        ),
     ),
   };
 }
@@ -88,7 +105,12 @@ export function useAssignMany(planId: string, month: Month) {
   return usePlanWrite(
     planId,
     ({ amounts, reason }: { amounts: { categoryId: string; amount: Cents }[]; reason?: "targets" }, key) =>
-      call(planApi.months[":month"].assigned.$post({ param: { planId, month }, json: { amounts, reason } }, keyHeader(key))),
+      call(
+        planApi.months[":month"].assigned.$post(
+          { param: { planId, month }, json: { amounts, reason } },
+          keyHeader(key),
+        ),
+      ),
     fromMenu,
   );
 }
@@ -96,7 +118,8 @@ export function useAssignMany(planId: string, month: Month) {
 export function useMonthNotes(planId: string, month: Month) {
   return usePlanWrite(
     planId,
-    (notes: string, key) => call(planApi.months[":month"].notes.$put({ param: { planId, month }, json: { notes } }, keyHeader(key))),
+    (notes: string, key) =>
+      call(planApi.months[":month"].notes.$put({ param: { planId, month }, json: { notes } }, keyHeader(key))),
     fromMenu,
   );
 }

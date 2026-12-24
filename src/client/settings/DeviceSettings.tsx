@@ -31,7 +31,10 @@ export function DeviceSettings() {
   };
 
   return (
-    <Section id="device" about="What Allot keeps in this browser. It isn't encrypted, so anyone who can use this browser can read it.">
+    <Section
+      id="device"
+      about="What Allot keeps in this browser. It isn't encrypted, so anyone who can use this browser can read it."
+    >
       <Panel className="flex flex-col items-start gap-3 py-4">
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>Recent parts of your plans, to read without a connection. Allot stops using them after a week.</li>
@@ -41,10 +44,18 @@ export function DeviceSettings() {
         </ul>
         <Button onPress={() => void ask()}>Remove data from this device</Button>
       </Panel>
-      <AppDialog isOpen={asking !== null} onClose={() => !removing && setAsking(null)} title="Remove Allot's data from this device?">
+      <AppDialog
+        isOpen={asking !== null}
+        onClose={() => !removing && setAsking(null)}
+        title="Remove Allot's data from this device?"
+      >
         <div className="flex flex-col gap-3">
           <p>Your plans stay in Allot, and other devices aren't changed. Allot closes in every tab of this browser.</p>
-          {asking?.importing && <p className="font-semibold text-negative">This browser holds the data of a YNAB import. If that import isn't finished, it has to start over.</p>}
+          {asking?.importing && (
+            <p className="font-semibold text-negative">
+              This browser holds the data of a YNAB import. If that import isn't finished, it has to start over.
+            </p>
+          )}
           <Problem message={problem} />
         </div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">

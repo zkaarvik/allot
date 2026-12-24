@@ -39,7 +39,14 @@ const sizes = {
  * Allot's button, on React Aria's Button for keyboard, press and focus behaviour.
  * Labels say what the button does, to what: "Approve 2 transactions", never "OK" (product plan §3.2).
  */
-export function Button({ variant = "secondary", size = "medium", saves = false, className, isDisabled, ...props }: ButtonProps) {
+export function Button({
+  variant = "secondary",
+  size = "medium",
+  saves = false,
+  className,
+  isDisabled,
+  ...props
+}: ButtonProps) {
   const readOnly = useReadOnly();
   return (
     <AriaButton

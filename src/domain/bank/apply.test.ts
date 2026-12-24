@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { type ExistingTxn, type Feed, type IdentifiedTxn, coverageGaps, linesForAmount, planPage, sameTransactions, similarDescriptions } from "./apply";
+import {
+  type ExistingTxn,
+  type Feed,
+  type IdentifiedTxn,
+  coverageGaps,
+  linesForAmount,
+  planPage,
+  sameTransactions,
+  similarDescriptions,
+} from "./apply";
 
 const feed: Feed = {
   providerAccountId: "scotia-chq",
@@ -58,13 +67,19 @@ const kinds = (actions: ReturnType<typeof planPage>) =>
 
 describe("planPage: added transactions", () => {
   it("inserts a new transaction", () => {
-    expect(kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "x" })], existing: [] }))).toEqual(["insert x"]);
+    expect(kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "x" })], existing: [] }))).toEqual([
+      "insert x",
+    ]);
   });
 
   it("skips accounts that feed nothing and dates before the start", () => {
     const actions = planPage({
       feeds: [feed],
-      added: [bank({ providerAccountId: "td-visa" }), bank({ date: "2026-11-30" }), bank({ date: "2026-12-01", providerTxnId: "first" })],
+      added: [
+        bank({ providerAccountId: "td-visa" }),
+        bank({ date: "2026-11-30" }),
+        bank({ date: "2026-12-01", providerTxnId: "first" }),
+      ],
       existing: [],
     });
     expect(kinds(actions)).toEqual(["skip no_account", "skip before_start", "insert first"]);
@@ -73,7 +88,12 @@ describe("planPage: added transactions", () => {
   it("skips what this source already sent, even if it was deleted, and repeats within the page", () => {
     const actions = planPage({
       feeds: [feed],
-      added: [bank({ providerTxnId: "a" }), bank({ providerTxnId: "d" }), bank({ providerTxnId: "n", amount: -1 }), bank({ providerTxnId: "n", amount: -1 })],
+      added: [
+        bank({ providerTxnId: "a" }),
+        bank({ providerTxnId: "d" }),
+        bank({ providerTxnId: "n", amount: -1 }),
+        bank({ providerTxnId: "n", amount: -1 }),
+      ],
       existing: [fromBank("a"), fromBank("d", { deleted: true })],
     });
     expect(kinds(actions)).toEqual(["skip duplicate", "skip duplicate", "insert n", "skip duplicate"]);
@@ -113,11 +133,17 @@ describe("planPage: added transactions", () => {
     it("inserts the posted one when the pending one came in the same page", () => {
       const actions = planPage({
         feeds: [feed],
-        added: [bank({ providerTxnId: "p1", pending: true }), bank({ providerTxnId: "posted1", pendingProviderTxnId: "p1", amount: -1500 })],
+        added: [
+          bank({ providerTxnId: "p1", pending: true }),
+          bank({ providerTxnId: "posted1", pendingProviderTxnId: "p1", amount: -1500 }),
+        ],
         existing: [],
       });
       expect(actions).toHaveLength(1);
-      expect(actions[0]).toMatchObject({ kind: "insert", txn: { providerTxnId: "posted1", amount: -1500, pending: false } });
+      expect(actions[0]).toMatchObject({
+        kind: "insert",
+        txn: { providerTxnId: "posted1", amount: -1500, pending: false },
+      });
     });
 
     it("inserts the posted one when the pending one was deleted", () => {
@@ -141,25 +167,44 @@ describe("planPage: added transactions", () => {
 
     it("matches each entered transaction once", () => {
       const entered = row();
-      const actions = planPage({ feeds: [feed], added: [bank({ providerTxnId: "a" }), bank({ providerTxnId: "b" })], existing: [entered] });
+      const actions = planPage({
+        feeds: [feed],
+        added: [bank({ providerTxnId: "a" }), bank({ providerTxnId: "b" })],
+        existing: [entered],
+      });
       expect(kinds(actions)).toEqual([`match ${entered.id}`, "insert b"]);
     });
 
     it("prefers a similar payee over a closer date, whichever the bank sends first", () => {
       const nandos = row({ date: "2026-12-12", amount: -2000, description: "Nandos" });
       const gas = bank({ providerTxnId: "gas", date: "2026-12-11", amount: -2000, description: "SHELL C01234" });
-      const lunch = bank({ providerTxnId: "lunch", date: "2026-12-13", amount: -2000, description: "NANDOS VANCOUVER" });
-      expect(kinds(planPage({ feeds: [feed], added: [gas, lunch], existing: [nandos] }))).toEqual(["insert gas", `match ${nandos.id}`]);
-      expect(kinds(planPage({ feeds: [feed], added: [lunch, gas], existing: [nandos] }))).toEqual([`match ${nandos.id}`, "insert gas"]);
+      const lunch = bank({
+        providerTxnId: "lunch",
+        date: "2026-12-13",
+        amount: -2000,
+        description: "NANDOS VANCOUVER",
+      });
+      expect(kinds(planPage({ feeds: [feed], added: [gas, lunch], existing: [nandos] }))).toEqual([
+        "insert gas",
+        `match ${nandos.id}`,
+      ]);
+      expect(kinds(planPage({ feeds: [feed], added: [lunch, gas], existing: [nandos] }))).toEqual([
+        `match ${nandos.id}`,
+        "insert gas",
+      ]);
       const costco = row({ date: "2026-12-13", amount: -2000, description: "Costco" });
-      expect(kinds(planPage({ feeds: [feed], added: [lunch], existing: [costco, nandos] }))).toEqual([`match ${nandos.id}`]);
+      expect(kinds(planPage({ feeds: [feed], added: [lunch], existing: [costco, nandos] }))).toEqual([
+        `match ${nandos.id}`,
+      ]);
     });
 
     it("leaves an entry named something else for the person, unless a rule gives its payee", () => {
       const lunch = row({ description: "Lunch", payeeId: "p-lunch" });
       const added = [bank({ providerTxnId: "a" })];
       expect(kinds(planPage({ feeds: [feed], added, existing: [lunch] }))).toEqual(["insert a"]);
-      expect(kinds(planPage({ feeds: [feed], added, existing: [lunch], rulePayees: new Map([["a", "p-lunch"]]) }))).toEqual([`match ${lunch.id}`]);
+      expect(
+        kinds(planPage({ feeds: [feed], added, existing: [lunch], rulePayees: new Map([["a", "p-lunch"]]) })),
+      ).toEqual([`match ${lunch.id}`]);
       const unnamed = row({ date: "2026-12-12" });
       expect(kinds(planPage({ feeds: [feed], added, existing: [lunch, unnamed] }))).toEqual([`match ${unnamed.id}`]);
     });
@@ -167,7 +212,9 @@ describe("planPage: added transactions", () => {
     it("matches a settlement, a schedule's or a transfer whatever it's called", () => {
       for (const over of [{ source: "settlement" }, { scheduled: true }, { isTransfer: true }] as const) {
         const expected = row({ description: "Riley", ...over });
-        expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [expected] }))).toEqual([`match ${expected.id}`]);
+        expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [expected] }))).toEqual([
+          `match ${expected.id}`,
+        ]);
       }
     });
 
@@ -176,7 +223,11 @@ describe("planPage: added transactions", () => {
       const pending = fromBank("p1", { status: "pending" });
       const actions = planPage({
         feeds: [feed],
-        added: [bank({ providerTxnId: "a" }), bank({ providerTxnId: "posted1", pendingProviderTxnId: "p1" }), bank({ providerTxnId: "new" })],
+        added: [
+          bank({ providerTxnId: "a" }),
+          bank({ providerTxnId: "posted1", pendingProviderTxnId: "p1" }),
+          bank({ providerTxnId: "new" }),
+        ],
         existing: [entered, fromBank("a"), pending],
       });
       expect(kinds(actions)).toEqual(["skip duplicate", `post_pending ${pending.id}`, `match ${entered.id}`]);
@@ -210,8 +261,10 @@ describe("planPage: added transactions", () => {
 
   describe("a file after an earlier file", () => {
     const file: Feed = { ...feed, connectionAccountId: "ca-file", file: true };
-    const earlier = (externalId: string, over: Partial<ExistingTxn> = {}) => row({ source: "file", externalId, connectionAccountId: "ca-file", description: "Tim Hortons", ...over });
-    const plan = (id: string, date: string, existing: ExistingTxn[]) => kinds(planPage({ feeds: [file], added: [bank({ providerTxnId: id, date })], existing }));
+    const earlier = (externalId: string, over: Partial<ExistingTxn> = {}) =>
+      row({ source: "file", externalId, connectionAccountId: "ca-file", description: "Tim Hortons", ...over });
+    const plan = (id: string, date: string, existing: ExistingTxn[]) =>
+      kinds(planPage({ feeds: [file], added: [bank({ providerTxnId: id, date })], existing }));
 
     it("adds the same purchase on another day", () => {
       expect(plan("derived:b", "2026-12-11", [earlier("derived:a")])).toEqual(["insert derived:b"]);
@@ -226,8 +279,12 @@ describe("planPage: added transactions", () => {
     it("says which transaction a row from another day was taken for, and adds it anyway when asked", () => {
       const sent = fromBank("a", { date: "2026-12-04", description: "Tim Hortons" });
       const added = [bank({ providerTxnId: "ofx:b", date: "2026-12-07" })];
-      expect(planPage({ feeds: [file], added, existing: [sent] })).toMatchObject([{ kind: "skip", reason: "duplicate", sameAs: sent.id }]);
-      expect(kinds(planPage({ feeds: [{ ...file, anyway: true }], added, existing: [sent] }))).toEqual(["insert ofx:b"]);
+      expect(planPage({ feeds: [file], added, existing: [sent] })).toMatchObject([
+        { kind: "skip", reason: "duplicate", sameAs: sent.id },
+      ]);
+      expect(kinds(planPage({ feeds: [{ ...file, anyway: true }], added, existing: [sent] }))).toEqual([
+        "insert ofx:b",
+      ]);
       const sameDay = planPage({ feeds: [file], added: [bank({ date: "2026-12-04" })], existing: [sent] });
       expect(sameDay).toMatchObject([{ kind: "skip", reason: "duplicate" }]);
       expect(sameDay[0]).not.toHaveProperty("sameAs");
@@ -235,7 +292,10 @@ describe("planPage: added transactions", () => {
 
     it("leaves a transaction for the row that has its own day", () => {
       const sent = fromBank("a", { date: "2026-12-07", description: "Tim Hortons" });
-      const added = [bank({ providerTxnId: "ofx:c", date: "2026-12-08" }), bank({ providerTxnId: "ofx:b", date: "2026-12-07" })];
+      const added = [
+        bank({ providerTxnId: "ofx:c", date: "2026-12-08" }),
+        bank({ providerTxnId: "ofx:b", date: "2026-12-07" }),
+      ];
       expect(kinds(planPage({ feeds: [file], added, existing: [sent] }))).toEqual(["insert ofx:c", "skip duplicate"]);
     });
 
@@ -255,7 +315,12 @@ describe("planPage: added transactions", () => {
     });
 
     it("matches another bank source's transactions", () => {
-      const plaid = row({ source: "bank", externalId: "old", connectionAccountId: "ca-plaid", description: "TIM HORTONS 1234" });
+      const plaid = row({
+        source: "bank",
+        externalId: "old",
+        connectionAccountId: "ca-plaid",
+        description: "TIM HORTONS 1234",
+      });
       const actions = planPage({ feeds: [switched], added: [bank()], existing: [plaid] });
       expect(kinds(actions)).toEqual([`match ${plaid.id} (previous source)`]);
     });
@@ -263,7 +328,9 @@ describe("planPage: added transactions", () => {
     it("matches YNAB's at any date, by the bank text YNAB kept, a transfer whatever it says, and a reconciled one", () => {
       const one = (over: Partial<ExistingTxn>) => {
         const ynab = row({ source: "ynab", description: "Subway", date: "2027-03-10", ...over });
-        return kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "a", date: "2027-03-10" })], existing: [ynab] }))[0]!.replace(ynab.id, "it");
+        return kinds(
+          planPage({ feeds: [feed], added: [bank({ providerTxnId: "a", date: "2027-03-10" })], existing: [ynab] }),
+        )[0]!.replace(ynab.id, "it");
       };
       expect(one({})).toBe("insert a");
       expect(one({ description: "Tim Hortons" })).toBe("match it (previous source)");
@@ -275,7 +342,12 @@ describe("planPage: added transactions", () => {
 
     it("posts a pending transaction matched to a reconciled one in place", () => {
       const held = row({ source: "ynab", cleared: "reconciled", connectionAccountId: "ca-td", externalId: "p1" });
-      const actions = planPage({ feeds: [feed], added: [bank({ pendingProviderTxnId: "p1" })], removed: [{ providerTxnId: "p1" }], existing: [held] });
+      const actions = planPage({
+        feeds: [feed],
+        added: [bank({ pendingProviderTxnId: "p1" })],
+        removed: [{ providerTxnId: "p1" }],
+        existing: [held],
+      });
       expect(kinds(actions)).toEqual([`post_pending ${held.id}`]);
     });
 
@@ -283,15 +355,25 @@ describe("planPage: added transactions", () => {
       const old = { source: "bank", connectionAccountId: "ca-plaid", externalId: "old" } as const;
       const ynab = row({ ...old, description: "Subway", date: "2026-12-10" });
       const later = row({ ...old, description: "Tim Hortons", date: "2026-12-15" });
-      expect(kinds(planPage({ feeds: [switched], added: [bank({ providerTxnId: "a" })], existing: [ynab] }))).toEqual(["insert a"]);
-      expect(kinds(planPage({ feeds: [switched], added: [bank({ providerTxnId: "b", date: "2026-12-15" })], existing: [later] }))).toEqual(["insert b"]);
-      expect(kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "c" })], existing: [later] }))).toEqual(["insert c"]);
+      expect(kinds(planPage({ feeds: [switched], added: [bank({ providerTxnId: "a" })], existing: [ynab] }))).toEqual([
+        "insert a",
+      ]);
+      expect(
+        kinds(
+          planPage({ feeds: [switched], added: [bank({ providerTxnId: "b", date: "2026-12-15" })], existing: [later] }),
+        ),
+      ).toEqual(["insert b"]);
+      expect(kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "c" })], existing: [later] }))).toEqual([
+        "insert c",
+      ]);
     });
 
     it("prefers what a person entered", () => {
       const entered = row({ date: "2026-12-12" });
       const ynab = row({ source: "ynab", description: "Tim Hortons" });
-      expect(kinds(planPage({ feeds: [switched], added: [bank()], existing: [ynab, entered] }))).toEqual([`match ${entered.id}`]);
+      expect(kinds(planPage({ feeds: [switched], added: [bank()], existing: [ynab, entered] }))).toEqual([
+        `match ${entered.id}`,
+      ]);
     });
   });
 });
@@ -301,7 +383,13 @@ describe("sameTransactions", () => {
   it("offers the closest of the same amount and account within 4 days, each once", () => {
     const same = sameTransactions(
       [at("b1", "2026-12-10"), at("b2", "2026-12-11"), at("b3", "2026-12-20")],
-      [at("y1", "2026-12-11"), at("y2", "2026-12-08"), at("y3", "2026-12-10", { amount: -501 }), at("y4", "2026-12-10", { accountId: "b" }), at("y5", "2026-12-25")],
+      [
+        at("y1", "2026-12-11"),
+        at("y2", "2026-12-08"),
+        at("y3", "2026-12-10", { amount: -501 }),
+        at("y4", "2026-12-10", { accountId: "b" }),
+        at("y5", "2026-12-25"),
+      ],
     );
     expect(Object.fromEntries(same)).toEqual({ b2: "y1", b1: "y2" });
   });
@@ -321,12 +409,22 @@ describe("planPage: modified and removed", () => {
 
   it("modifies a reconciled transaction too", () => {
     const existing = fromBank("a", { cleared: "reconciled" });
-    const actions = planPage({ feeds: [feed], added: [], modified: [bank({ providerTxnId: "a", amount: -1 })], existing: [existing] });
+    const actions = planPage({
+      feeds: [feed],
+      added: [],
+      modified: [bank({ providerTxnId: "a", amount: -1 })],
+      existing: [existing],
+    });
     expect(kinds(actions)).toEqual([`modify ${existing.id}`]);
   });
 
   it("changes an insert planned earlier in the page", () => {
-    const actions = planPage({ feeds: [feed], added: [bank({ providerTxnId: "a" })], modified: [bank({ providerTxnId: "a", amount: -99 })], existing: [] });
+    const actions = planPage({
+      feeds: [feed],
+      added: [bank({ providerTxnId: "a" })],
+      modified: [bank({ providerTxnId: "a", amount: -99 })],
+      existing: [],
+    });
     expect(actions).toMatchObject([{ kind: "insert", txn: { amount: -99 } }]);
   });
 
@@ -372,7 +470,10 @@ describe("coverageGaps", () => {
 
 describe("linesForAmount", () => {
   it("gives one line the new amount", () => {
-    expect(linesForAmount([{ id: "l", amount: -1000 }], -1200)).toEqual({ lines: [{ id: "l", amount: -1200 }], needsReview: false });
+    expect(linesForAmount([{ id: "l", amount: -1000 }], -1200)).toEqual({
+      lines: [{ id: "l", amount: -1200 }],
+      needsReview: false,
+    });
   });
 
   it("puts a split's difference on its largest line and asks for a review", () => {
@@ -394,7 +495,15 @@ describe("linesForAmount", () => {
   });
 
   it("changes nothing when the lines already add up", () => {
-    expect(linesForAmount([{ id: "a", amount: -5 }, { id: "b", amount: -5 }], -10).needsReview).toBe(false);
+    expect(
+      linesForAmount(
+        [
+          { id: "a", amount: -5 },
+          { id: "b", amount: -5 },
+        ],
+        -10,
+      ).needsReview,
+    ).toBe(false);
   });
 });
 

@@ -4,7 +4,15 @@
  */
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { HISTORY_DAYS, needsCategory, type PairCandidate, type PayeeHistory, suggestedCategories, TRANSFER_PAIR_DAYS, transferPairs } from "../../domain/approvals";
+import {
+  HISTORY_DAYS,
+  needsCategory,
+  type PairCandidate,
+  type PayeeHistory,
+  suggestedCategories,
+  TRANSFER_PAIR_DAYS,
+  transferPairs,
+} from "../../domain/approvals";
 import { MATCH_DAYS, sameTransactions } from "../../domain/bank/apply";
 import { addDays } from "../../domain/dates";
 import { ruleFor } from "../../domain/payeeRules";
@@ -46,7 +54,9 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       fromBank: sql<number>`${s.transactions.connectionAccountId} is not null`,
       transferAccountId: other.accountId,
       transferTransactionId: s.transactions.transferTransactionId,
-      transferCategoryId: sql<string | null>`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
+      transferCategoryId: sql<
+        string | null
+      >`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
     })
     .from(s.transactions)
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
@@ -55,7 +65,10 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
     .orderBy(desc(s.transactions.date), desc(s.transactions.id))
     .limit(APPROVALS_LIMIT);
 
-  const lines = await linesOf(db, rows.map((r) => r.id));
+  const lines = await linesOf(
+    db,
+    rows.map((r) => r.id),
+  );
   const accounts = await db
     .select({ id: s.accounts.id, onBudget: s.accounts.onBudget, closed: s.accounts.closed })
     .from(s.accounts)
@@ -77,8 +90,12 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
   const ruleOf = new Map(items.map((i) => [i.id, ruleFor(rules, { description: i.payeeRaw, name: i.payee })]));
 
   // A suggested category for spending that still needs one, from the payee's history.
-  const payeeIds = [...new Set(items.filter((i) => i.needsCategory && i.payeeId && i.lines.length === 1).map((i) => i.payeeId!))];
-  const suggestions = suggestedCategories(await payeeHistory(db, planId, payeeIds, addDays(options.today, -HISTORY_DAYS)));
+  const payeeIds = [
+    ...new Set(items.filter((i) => i.needsCategory && i.payeeId && i.lines.length === 1).map((i) => i.payeeId!)),
+  ];
+  const suggestions = suggestedCategories(
+    await payeeHistory(db, planId, payeeIds, addDays(options.today, -HISTORY_DAYS)),
+  );
 
   // The one already in the account that each new bank transaction may be, such as YNAB's under another name.
   const same = await possiblySame(
@@ -88,7 +105,13 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
   );
 
   // A suggested transfer for recent ones that aren't transfers or splits.
-  const pairable = items.filter((i) => !i.transferTransactionId && i.lines.length === 1 && i.amount !== 0 && i.date >= addDays(options.today, -PAIR_RECENT_DAYS));
+  const pairable = items.filter(
+    (i) =>
+      !i.transferTransactionId &&
+      i.lines.length === 1 &&
+      i.amount !== 0 &&
+      i.date >= addDays(options.today, -PAIR_RECENT_DAYS),
+  );
   const partners = await transferPartners(
     db,
     planId,
@@ -102,7 +125,9 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       ...i,
       ruleId: ruleOf.get(i.id)?.id ?? null,
       suggestedCategoryId:
-        i.needsCategory && i.lines.length === 1 ? (ruleOf.get(i.id)?.categoryId ?? (payeeId ? suggestions.get(payeeId) : undefined) ?? null) : null,
+        i.needsCategory && i.lines.length === 1
+          ? (ruleOf.get(i.id)?.categoryId ?? (payeeId ? suggestions.get(payeeId) : undefined) ?? null)
+          : null,
       suggestedSame: same.get(i.id) ?? null,
       suggestedTransfer: same.has(i.id) ? null : (partners.get(i.id) ?? null),
     })),
@@ -117,7 +142,11 @@ interface SameAs {
 }
 
 /** For each of `items`, a transaction in its account that no bank has matched, with the same amount and around the same date. */
-async function possiblySame(db: Db, planId: string, items: { id: string; accountId: string; date: string; amount: number }[]): Promise<Map<string, SameAs>> {
+async function possiblySame(
+  db: Db,
+  planId: string,
+  items: { id: string; accountId: string; date: string; amount: number }[],
+): Promise<Map<string, SameAs>> {
   if (items.length === 0) return new Map();
   const dates = items.map((i) => i.date).sort();
   const from = addDays(dates[0]!, -MATCH_DAYS);
@@ -133,7 +162,9 @@ async function possiblySame(db: Db, planId: string, items: { id: string; account
           accountId: s.transactions.accountId,
           date: s.transactions.date,
           amount: s.transactions.amount,
-          payee: sql<string | null>`coalesce(${s.payees.name}, 'Transfer: ' || ${otherAccount.name}, ${s.transactions.payeeRaw})`,
+          payee: sql<
+            string | null
+          >`coalesce(${s.payees.name}, 'Transfer: ' || ${otherAccount.name}, ${s.transactions.payeeRaw})`,
         })
         .from(s.transactions)
         .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
@@ -163,7 +194,20 @@ async function possiblySame(db: Db, planId: string, items: { id: string; account
 }
 
 async function linesOf(db: Db, transactionIds: string[]) {
-  const byTransaction = new Map<string, ReturnType<typeof withShared<{ id: string; transactionId: string; categoryId: string | null; amount: number; memo: string | null } & Parameters<typeof withShared>[0]>>[]>();
+  const byTransaction = new Map<
+    string,
+    ReturnType<
+      typeof withShared<
+        {
+          id: string;
+          transactionId: string;
+          categoryId: string | null;
+          amount: number;
+          memo: string | null;
+        } & Parameters<typeof withShared>[0]
+      >
+    >[]
+  >();
   for (const part of chunks(transactionIds)) {
     const found = await db
       .select({
@@ -178,7 +222,8 @@ async function linesOf(db: Db, transactionIds: string[]) {
       .leftJoin(s.sharedItems, eq(s.sharedItems.lineId, s.transactionLines.id))
       .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
       .where(inArray(s.transactionLines.transactionId, part));
-    for (const line of found) byTransaction.set(line.transactionId, [...(byTransaction.get(line.transactionId) ?? []), withShared(line)]);
+    for (const line of found)
+      byTransaction.set(line.transactionId, [...(byTransaction.get(line.transactionId) ?? []), withShared(line)]);
   }
   return byTransaction;
 }
@@ -278,7 +323,14 @@ async function transferPartners(
   const result = new Map<string, PartnerOf>();
   for (const item of items) {
     const partner = candidates.get(pairs.get(item.id) ?? "");
-    if (partner) result.set(item.id, { id: partner.id, accountId: partner.accountId, date: partner.date, amount: partner.amount, waiting: partner.toApprove });
+    if (partner)
+      result.set(item.id, {
+        id: partner.id,
+        accountId: partner.accountId,
+        date: partner.date,
+        amount: partner.amount,
+        waiting: partner.toApprove,
+      });
   }
   return result;
 }

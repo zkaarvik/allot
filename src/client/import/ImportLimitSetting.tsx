@@ -13,7 +13,12 @@ export function ImportLimitSetting({ planId }: { planId: string }) {
   if (!household) return null;
   return (
     <Panel aria-label="Daily limit" className="flex flex-col gap-3 py-4">
-      <Checkbox isSelected={household.importDailyLimit} isDisabled={limit.isPending} onChange={(on) => limit.mutate(on)} description={`Applies to imports into every plan. ${IMPORT_LIMIT_ABOUT}`}>
+      <Checkbox
+        isSelected={household.importDailyLimit}
+        isDisabled={limit.isPending}
+        onChange={(on) => limit.mutate(on)}
+        description={`Applies to imports into every plan. ${IMPORT_LIMIT_ABOUT}`}
+      >
         {IMPORT_LIMIT_LABEL}
       </Checkbox>
       <Problem message={limit.isError ? errorMessage(limit.error) : null} />

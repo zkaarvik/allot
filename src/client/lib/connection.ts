@@ -39,8 +39,10 @@ export const useConnection = () => useSyncExternalStore(subscribeConnection, con
 export const useReadOnly = () => useConnection() !== "online";
 
 const refusals: Record<Exclude<Connection, "online">, () => ApiError> = {
-  offline: () => new ApiError(0, "offline", "You're offline, so Allot can't save changes. Try again once you're connected."),
-  signed_out: () => new ApiError(0, "signed_out", "Your sign-in has expired, so Allot can't save changes. Sign in again first."),
+  offline: () =>
+    new ApiError(0, "offline", "You're offline, so Allot can't save changes. Try again once you're connected."),
+  signed_out: () =>
+    new ApiError(0, "signed_out", "Your sign-in has expired, so Allot can't save changes. Sign in again first."),
 };
 
 /**
@@ -53,7 +55,8 @@ const inDoubt = new Map<string, { key: string; since: number }>();
 const IN_DOUBT_MS = 10 * 60_000;
 
 const KEY = "Idempotency-Key";
-const MAY_BE_SAVED = "The connection dropped, so this may already be saved. Once you're connected, trying the same again won't save it twice.";
+const MAY_BE_SAVED =
+  "The connection dropped, so this may already be saved. Once you're connected, trying the same again won't save it twice.";
 
 function doubtAbout(request: string) {
   const found = inDoubt.get(request);
@@ -74,7 +77,10 @@ export async function connectedFetch(input: RequestInfo | URL, init?: RequestIni
   const method = (init?.method ?? "GET").toUpperCase();
   const headers = new Headers(init?.headers);
   // Only a change with a key can be sent twice safely.
-  const change = method !== "GET" && headers.has(KEY) ? `${method} ${input instanceof Request ? input.url : input} ${typeof init?.body === "string" ? init.body : ""}` : null;
+  const change =
+    method !== "GET" && headers.has(KEY)
+      ? `${method} ${input instanceof Request ? input.url : input} ${typeof init?.body === "string" ? init.body : ""}`
+      : null;
   const doubt = change === null ? undefined : doubtAbout(change);
   if (method !== "GET" && current !== "online") {
     const refusal = refusals[current]();

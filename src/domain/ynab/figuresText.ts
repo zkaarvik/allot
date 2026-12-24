@@ -27,7 +27,11 @@ export function readFigures(text: string): { revision: number; ynab: YnabFigures
     revision,
     ynab: unpack(ynab),
     allot: {
-      accounts: allot.accounts.map(([accountId, balance, cleared]) => ({ accountId, balance: c(balance), cleared: c(cleared) })),
+      accounts: allot.accounts.map(([accountId, balance, cleared]) => ({
+        accountId,
+        balance: c(balance),
+        cleared: c(cleared),
+      })),
       categoryMonths: allot.categoryMonths.map(([month, categoryId, assigned, activity, available]) => ({
         month,
         categoryId,
@@ -41,7 +45,12 @@ export function readFigures(text: string): { revision: number; ynab: YnabFigures
         fundsToDate: c(fundsToDate),
         uncategorisedAvailable: c(uncategorisedAvailable),
       })),
-      cardMonths: allot.cardMonths.map(([accountId, month, change, uncategorised]) => ({ accountId, month, change: c(change), uncategorised: c(uncategorised) })),
+      cardMonths: allot.cardMonths.map(([accountId, month, change, uncategorised]) => ({
+        accountId,
+        month,
+        change: c(change),
+        uncategorised: c(uncategorised),
+      })),
     },
   };
 }

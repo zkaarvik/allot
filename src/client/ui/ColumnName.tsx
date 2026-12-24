@@ -1,5 +1,14 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
-import { LAYOUTS, layoutNow, partnerOf, resetWidths, resized, saveWidths, showWidths, type TableName } from "../lib/columnWidths";
+import {
+  LAYOUTS,
+  layoutNow,
+  partnerOf,
+  resetWidths,
+  resized,
+  saveWidths,
+  showWidths,
+  type TableName,
+} from "../lib/columnWidths";
 import { clipped } from "./clipped";
 import { cx } from "./cx";
 
@@ -9,7 +18,10 @@ const STEP = 16;
 /** The row of names above a table's columns, in the table's grid. `ColumnName` measures the columns from it. */
 export function ColumnNames({ className, children }: { className: string; children: ReactNode }) {
   return (
-    <div data-column-names className={cx("group/names hidden h-7 items-center gap-x-2.5 text-small text-slate sm:grid", className)}>
+    <div
+      data-column-names
+      className={cx("group/names hidden h-7 items-center gap-x-2.5 text-small text-slate sm:grid", className)}
+    >
       {children}
     </div>
   );
@@ -44,7 +56,9 @@ function measure(edge: HTMLElement, table: TableName) {
   const cells = [...(edge.closest("[data-column-names]")?.children ?? [])].filter((c) => c.getClientRects().length > 0);
   const index = cells.findIndex((c) => c.contains(edge));
   const widths = cells.slice(0, tracks.length).map((c) => c.getBoundingClientRect().width);
-  return index < 0 || widths.length < tracks.length || partnerOf(tracks, index) < 0 ? null : { layout, tracks, index, widths };
+  return index < 0 || widths.length < tracks.length || partnerOf(tracks, index) < 0
+    ? null
+    : { layout, tracks, index, widths };
 }
 
 function ColumnEdge({ table, name }: { table: TableName; name: string }) {

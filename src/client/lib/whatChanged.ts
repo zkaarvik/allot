@@ -21,10 +21,19 @@ export const FEWEST_MONTHS = 3;
  * that reaches that far. Neither has a month from before the plan's first full one, which can't say what's
  * usual. `compared` is empty when there are too few.
  */
-export function comparedMonths(comparison: Comparison, month: Month, firstDate: string | null): { compared: Month[]; shown: Month[] } {
+export function comparedMonths(
+  comparison: Comparison,
+  month: Month,
+  firstDate: string | null,
+): { compared: Month[]; shown: Month[] } {
   const full = (m: Month) => firstDate !== null && `${m}-01` >= firstDate;
   const shown = monthRange(addMonths(month, comparison === "6-months" ? -6 : -12), addMonths(month, -1)).filter(full);
-  const compared = comparison === "last-year" ? shown.filter((m) => m === addMonths(month, -12)) : shown.length >= FEWEST_MONTHS ? shown : [];
+  const compared =
+    comparison === "last-year"
+      ? shown.filter((m) => m === addMonths(month, -12))
+      : shown.length >= FEWEST_MONTHS
+        ? shown
+        : [];
   return { compared, shown };
 }
 
@@ -81,7 +90,11 @@ export function median(values: readonly number[]): number {
  * earliest first. A month without a row is one with nothing spent. Against one month alone, nothing is
  * irregular: a category without spending in it changed by all that was spent.
  */
-export function whatChanged(rows: readonly SpentRow[], { compared, shown }: { compared: readonly Month[]; shown: readonly Month[] }, month: Month): Changes {
+export function whatChanged(
+  rows: readonly SpentRow[],
+  { compared, shown }: { compared: readonly Month[]; shown: readonly Month[] },
+  month: Month,
+): Changes {
   const byCategory = new Map<string, Map<Month, SpentRow>>();
   for (const row of rows) {
     const of = byCategory.get(row.categoryId) ?? new Map<Month, SpentRow>();
@@ -107,14 +120,26 @@ export function whatChanged(rows: readonly SpentRow[], { compared, shown }: { co
   const saved = [...byCategory].map(([categoryId, of]): Change => {
     const now = savedIn(of, month);
     const usual = median(compared.map((m) => savedIn(of, m)));
-    return { categoryId, now, usual, change: now - usual, purchases: 0, usualPurchases: 0, settled: 0, history: [...shown.map((m) => savedIn(of, m)), now] };
+    return {
+      categoryId,
+      now,
+      usual,
+      change: now - usual,
+      purchases: 0,
+      usualPurchases: 0,
+      settled: 0,
+      history: [...shown.map((m) => savedIn(of, m)), now],
+    };
   });
-  const largestFirst = (a: Change, b: Change) => Math.abs(b.change) - Math.abs(a.change) || (a.categoryId < b.categoryId ? -1 : 1);
+  const largestFirst = (a: Change, b: Change) =>
+    Math.abs(b.change) - Math.abs(a.change) || (a.categoryId < b.categoryId ? -1 : 1);
   const hasUsual = (c: Change) => c.usual !== 0 || compared.length === 1;
   const regular = all.filter((c) => hasUsual(c) && c.change !== 0).sort(largestFirst);
   const usualTotal = all.reduce((t, c) => t + Math.abs(c.usual), 0);
   // A tenth of its own usual, and a hundredth of everything's, so neither a steady large bill nor a small category's few dollars stands out.
-  const standOut = regular.filter((c) => Math.abs(c.change) * 10 >= Math.abs(c.usual) && Math.abs(c.change) * 100 >= usualTotal).slice(0, MOST_SHOWN);
+  const standOut = regular
+    .filter((c) => Math.abs(c.change) * 10 >= Math.abs(c.usual) && Math.abs(c.change) * 100 >= usualTotal)
+    .slice(0, MOST_SHOWN);
   const standing = new Set(standOut);
   return {
     standOut,
@@ -136,9 +161,13 @@ export function mainCauses({ standOut, total }: Pick<Changes, "standOut" | "tota
 }
 
 /** How a category's purchases compare: "7 purchases, usually 4." or "7 purchases, 4 last year." */
-export function purchasesText({ purchases, usualPurchases }: Pick<Change, "purchases" | "usualPurchases">, comparison: Comparison): string {
+export function purchasesText(
+  { purchases, usualPurchases }: Pick<Change, "purchases" | "usualPurchases">,
+  comparison: Comparison,
+): string {
   const now = purchases === 0 ? "No purchases" : `${purchases} ${purchases === 1 ? "purchase" : "purchases"}`;
-  if (comparison === "last-year") return purchases === usualPurchases ? `${now}, the same as last year.` : `${now}, ${usualPurchases} last year.`;
+  if (comparison === "last-year")
+    return purchases === usualPurchases ? `${now}, the same as last year.` : `${now}, ${usualPurchases} last year.`;
   return purchases === usualPurchases ? `${now}, as usual.` : `${now}, usually ${usualPurchases}.`;
 }
 
@@ -146,18 +175,29 @@ export function purchasesText({ purchases, usualPurchases }: Pick<Change, "purch
  * What a category's row doesn't say about its change: how many purchases there were, and money that came
  * in, such as a refund, which makes spending negative. `money` writes an amount.
  */
-export function changeText(c: Pick<Change, "now" | "usual" | "purchases" | "usualPurchases">, comparison: Comparison, money: (amount: number) => string): string {
-  const cameIn = (amount: number, purchases: number) => `${money(-amount)} ${purchases > 0 ? "more came in than was spent" : "came in"}.`;
+export function changeText(
+  c: Pick<Change, "now" | "usual" | "purchases" | "usualPurchases">,
+  comparison: Comparison,
+  money: (amount: number) => string,
+): string {
+  const cameIn = (amount: number, purchases: number) =>
+    `${money(-amount)} ${purchases > 0 ? "more came in than was spent" : "came in"}.`;
   const parts: string[] = [];
   if (c.purchases > 0 || c.usualPurchases > 0) parts.push(purchasesText(c, comparison));
   else if (c.now === 0) parts.push("Nothing spent.");
   if (c.now < 0) parts.push(cameIn(c.now, c.purchases));
-  if (c.usual < 0) parts.push(`${comparison === "last-year" ? "Last year" : "Usually"}, ${cameIn(c.usual, c.usualPurchases)}`);
+  if (c.usual < 0)
+    parts.push(`${comparison === "last-year" ? "Last year" : "Usually"}, ${cameIn(c.usual, c.usualPurchases)}`);
   return parts.join(" ");
 }
 
 /** A row of savings: "Nothing saved, $5,000.00 withdrawn last year" or "$500.00 saved, usually $400.00 saved". */
-export function savedText({ now, usual }: Pick<Change, "now" | "usual">, comparison: Comparison, money: (amount: number) => string): string {
-  const moved = (amount: number) => (amount === 0 ? "nothing" : `${money(Math.abs(amount))} ${amount > 0 ? "saved" : "withdrawn"}`);
+export function savedText(
+  { now, usual }: Pick<Change, "now" | "usual">,
+  comparison: Comparison,
+  money: (amount: number) => string,
+): string {
+  const moved = (amount: number) =>
+    amount === 0 ? "nothing" : `${money(Math.abs(amount))} ${amount > 0 ? "saved" : "withdrawn"}`;
   return `${now === 0 ? "Nothing saved" : moved(now)}, ${comparison === "last-year" ? `${moved(usual)} last year` : `usually ${moved(usual)}`}`;
 }

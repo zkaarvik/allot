@@ -18,7 +18,13 @@ const name = z.string().trim().min(1).max(100);
 export const settleRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
     const pair = await pairOfPlan(c.var.db, c.var.plan.id);
-    if (!pair) return apiError(c, 404, "not_sharing", `${c.var.plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
+    if (!pair)
+      return apiError(
+        c,
+        404,
+        "not_sharing",
+        `${c.var.plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`,
+      );
     return c.json(await settleView(c.var.db, pair));
   })
   // The count beside Settle up in the navigation; zero when the plan doesn't share.
@@ -29,15 +35,24 @@ export const settleRoutes = new Hono<AppEnv>()
   .post("/move", valid("json", z.object({ itemIds: z.array(id).min(1).max(200), tabId: id.nullable() })), async (c) =>
     c.json(await moveItems(writeContext(c), c.req.valid("json"))),
   )
-  .post("/add-all", valid("json", z.object({ name: name.optional() })), async (c) => c.json(await addAllToDefault(writeContext(c), c.req.valid("json").name)))
-  .post("/tabs", valid("json", z.object({ name })), async (c) => c.json(await createTab(writeContext(c), c.req.valid("json").name), 201))
-  .patch("/tabs/:tabId", valid("json", z.object({ name: name.optional(), remove: z.boolean().optional() })), async (c) =>
-    c.json(await updateTab(writeContext(c), c.req.param("tabId"), c.req.valid("json"))),
+  .post("/add-all", valid("json", z.object({ name: name.optional() })), async (c) =>
+    c.json(await addAllToDefault(writeContext(c), c.req.valid("json").name)),
+  )
+  .post("/tabs", valid("json", z.object({ name })), async (c) =>
+    c.json(await createTab(writeContext(c), c.req.valid("json").name), 201),
+  )
+  .patch(
+    "/tabs/:tabId",
+    valid("json", z.object({ name: name.optional(), remove: z.boolean().optional() })),
+    async (c) => c.json(await updateTab(writeContext(c), c.req.param("tabId"), c.req.valid("json"))),
   )
   .get("/tabs/:tabId/preview", async (c) => c.json(await settlementPreview(c.var.db, c.var.plan, c.req.param("tabId"))))
   .post("/tabs/:tabId/settle", valid("json", z.object({ netA: z.number().int() })), async (c) =>
     c.json(await settleTab(writeContext(c), c.req.param("tabId"), c.req.valid("json")), 201),
   )
-  .get("/settlements/:settlementId", async (c) => c.json(await settlementDetails(c.var.db, c.var.plan, c.req.param("settlementId"))))
-  .post("/settlements/:settlementId/undo", async (c) => c.json(await undoSettlement(writeContext(c), c.req.param("settlementId"))));
-
+  .get("/settlements/:settlementId", async (c) =>
+    c.json(await settlementDetails(c.var.db, c.var.plan, c.req.param("settlementId"))),
+  )
+  .post("/settlements/:settlementId/undo", async (c) =>
+    c.json(await undoSettlement(writeContext(c), c.req.param("settlementId"))),
+  );

@@ -25,7 +25,11 @@ export function FakeBankPanel({ planId }: { planId: string }) {
   const queryClient = useQueryClient();
   const today = useToday();
   const fake = useQuery(fakeBankQuery);
-  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: fakeBankQuery.queryKey }), queryClient.invalidateQueries({ queryKey: planKeys.all(planId) })]);
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: fakeBankQuery.queryKey }),
+      queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
+    ]);
 
   const clock = useMutation({
     mutationFn: moveFakeClock,
@@ -41,7 +45,8 @@ export function FakeBankPanel({ planId }: { planId: string }) {
     onSettled: refresh,
   });
   const toggle = useMutation({
-    mutationFn: ({ connectionId, name, on }: { connectionId: string; name: SwitchName; on: boolean }) => setFakeSwitch(connectionId, name, on),
+    mutationFn: ({ connectionId, name, on }: { connectionId: string; name: SwitchName; on: boolean }) =>
+      setFakeSwitch(connectionId, name, on),
     onError: (error) => showToast({ message: error.message, tone: "error" }),
     onSettled: refresh,
   });
@@ -50,7 +55,10 @@ export function FakeBankPanel({ planId }: { planId: string }) {
   const links = fake.data.links.filter((l) => l.planId === planId);
   const busy = clock.isPending || toggle.isPending;
   return (
-    <section aria-label="Fake bank" className="mt-4 flex flex-col gap-2 rounded-control border-2 border-dashed border-rule p-3">
+    <section
+      aria-label="Fake bank"
+      className="mt-4 flex flex-col gap-2 rounded-control border-2 border-dashed border-rule p-3"
+    >
       <h2 className="text-small font-semibold text-slate">Fake bank (development only)</h2>
       <p className="text-small">
         Its clock is at <span className="font-semibold">{dayLabel(fake.data.today, today)}</span>
@@ -76,7 +84,13 @@ export function FakeBankPanel({ planId }: { planId: string }) {
             {SWITCHES.map((s) => {
               const on = link.switches.includes(s.name);
               return (
-                <Button key={s.name} size="small" variant="quiet" isDisabled={busy} onPress={() => toggle.mutate({ connectionId: link.connectionId, name: s.name, on: !on })}>
+                <Button
+                  key={s.name}
+                  size="small"
+                  variant="quiet"
+                  isDisabled={busy}
+                  onPress={() => toggle.mutate({ connectionId: link.connectionId, name: s.name, on: !on })}
+                >
                   {on ? s.off : s.on}
                 </Button>
               );

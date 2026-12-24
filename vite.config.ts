@@ -10,12 +10,15 @@ import { HEADERS_FILE } from "./scripts/securityHeaders.ts";
 
 export default defineConfig(async ({ mode }): Promise<UserConfig> => {
   // Read by cloudflare.config.ts. A deployed Worker has its own key, as a secret.
-  if (mode === "development" || mode === "test") process.env.ALLOT_DEV_BACKUP_PUBLIC_KEY = await publicKeyOf(DEV_KEY_FILE);
+  if (mode === "development" || mode === "test")
+    process.env.ALLOT_DEV_BACKUP_PUBLIC_KEY = await publicKeyOf(DEV_KEY_FILE);
   return {
     // A dev server on another state folder keeps its own dependency cache, so it can't reload the first.
     ...(process.env.ALLOT_STATE ? { cacheDir: `node_modules/.vite-${basename(process.env.ALLOT_STATE)}` } : {}),
     // The end-to-end tests' log has only the browser's errors: a warning repeats on every render (e2e/fixtures.ts).
-    ...(mode === "test" ? { server: { forwardConsole: { unhandledErrors: true, logLevels: ["error" as const] } } } : {}),
+    ...(mode === "test"
+      ? { server: { forwardConsole: { unhandledErrors: true, logLevels: ["error" as const] } } }
+      : {}),
     define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
     plugins: [
       tanstackRouter({

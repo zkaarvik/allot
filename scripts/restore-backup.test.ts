@@ -19,7 +19,10 @@ beforeAll(async () => {
 
 function emptyDatabase() {
   const db = new DatabaseSync(":memory:");
-  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(join("migrations", file), "utf8"));
+  for (const file of readdirSync("migrations")
+    .filter((f) => f.endsWith(".sql"))
+    .sort())
+    db.exec(readFileSync(join("migrations", file), "utf8"));
   return db;
 }
 
@@ -43,7 +46,9 @@ lines');
 /** The files a backup of this database has, a row a page. */
 async function filesOf(db: DatabaseSync) {
   const files = new Map<string, Uint8Array>();
-  const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+  const names = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+    (t) => t.name,
+  );
   const tables: BackupManifest["tables"] = [];
   for (const name of names.filter((n) => !TOTALS.includes(n))) {
     const rows = db.prepare(`SELECT * FROM "${name}"`).all();
@@ -52,10 +57,21 @@ async function filesOf(db: DatabaseSync) {
       encrypter.addRecipient(publicKey);
       files.set(pageKey(BACKUP, name, i + 1), await encrypter.encrypt(gzipSync(JSON.stringify(Object.values(row)))));
     }
-    const columns = (db.prepare("SELECT name FROM pragma_table_info(?)").all(name) as { name: string }[]).map((c) => c.name);
+    const columns = (db.prepare("SELECT name FROM pragma_table_info(?)").all(name) as { name: string }[]).map(
+      (c) => c.name,
+    );
     tables.push({ name, columns, rows: rows.length, pages: rows.length });
   }
-  const manifest: BackupManifest = { format: 1, backup: BACKUP, startedAt: 0, finishedAt: 1, clean: true, migrations: [], tables, notBackedUp: TOTALS };
+  const manifest: BackupManifest = {
+    format: 1,
+    backup: BACKUP,
+    startedAt: 0,
+    finishedAt: 1,
+    clean: true,
+    migrations: [],
+    tables,
+    notBackedUp: TOTALS,
+  };
   files.set(manifestKey(BACKUP), new TextEncoder().encode(JSON.stringify(manifest)));
   const read = async (key: string) => files.get(key) ?? Promise.reject(new Error(`No ${key}`));
   return { files, manifest, read };
@@ -70,20 +86,35 @@ describe("restoring a backup", () => {
     await loadBackup(restored, manifest, read, privateKey);
     for (const { name } of manifest.tables) {
       // Files load side by side, so rows can go in in any order.
-      const rows = (db: DatabaseSync) => db.prepare(`SELECT * FROM "${name}"`).all().map((r) => JSON.stringify(r)).sort();
+      const rows = (db: DatabaseSync) =>
+        db
+          .prepare(`SELECT * FROM "${name}"`)
+          .all()
+          .map((r) => JSON.stringify(r))
+          .sort();
       expect(rows(restored), name).toEqual(rows(original));
     }
 
     await rebuildTotals(restored);
-    expect(restored.prepare("SELECT balance FROM account_totals WHERE account_id = 'chq'").get()).toEqual({ balance: 95783 });
-    expect(restored.prepare("SELECT assigned, activity, available FROM category_months WHERE category_id = 'groc' AND month = '2026-10'").get()).toEqual({ assigned: 20000, activity: -4217, available: 15783 });
+    expect(restored.prepare("SELECT balance FROM account_totals WHERE account_id = 'chq'").get()).toEqual({
+      balance: 95783,
+    });
+    expect(
+      restored
+        .prepare(
+          "SELECT assigned, activity, available FROM category_months WHERE category_id = 'groc' AND month = '2026-10'",
+        )
+        .get(),
+    ).toEqual({ assigned: 20000, activity: -4217, available: 15783 });
   });
 
   it("refuses a backup that's short of rows, and leaves nothing behind", async () => {
     const { manifest, read } = await filesOf(household());
     manifest.tables.find((t) => t.name === "transactions")!.rows = 3;
     const db = emptyDatabase();
-    await expect(loadBackup(db, manifest, read, privateKey)).rejects.toThrow("transactions should have 3 rows, but 2 came back.");
+    await expect(loadBackup(db, manifest, read, privateKey)).rejects.toThrow(
+      "transactions should have 3 rows, but 2 came back.",
+    );
     expect(db.prepare("SELECT count(*) AS n FROM transactions").get()).toEqual({ n: 0 });
   });
 
@@ -97,12 +128,16 @@ describe("restoring a backup", () => {
   it("refuses a backup that says nothing about a table", async () => {
     const { manifest, read } = await filesOf(household());
     manifest.tables = manifest.tables.filter((t) => t.name !== "payees");
-    await expect(loadBackup(emptyDatabase(), manifest, read, privateKey)).rejects.toThrow("doesn't say anything about: payees");
+    await expect(loadBackup(emptyDatabase(), manifest, read, privateKey)).rejects.toThrow(
+      "doesn't say anything about: payees",
+    );
   });
 
   it("says when the key is wrong, or the backup never finished", async () => {
     const { files, manifest, read } = await filesOf(household());
-    await expect(loadBackup(emptyDatabase(), manifest, read, await age.generateIdentity())).rejects.toThrow("wrong private key");
+    await expect(loadBackup(emptyDatabase(), manifest, read, await age.generateIdentity())).rejects.toThrow(
+      "wrong private key",
+    );
     files.delete(manifestKey(BACKUP));
     await expect(readManifest(read, BACKUP)).rejects.toThrow("never finished");
   });

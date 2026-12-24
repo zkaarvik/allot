@@ -45,27 +45,39 @@ const sort = z.number().int().min(-1_000_000).max(1_000_000);
 /** Groups and month notes come with the first batch of categories and assigned amounts. */
 const LIMITS = { ...BATCH_SIZES, groups: 500, monthNotes: 500 } as const;
 
-const account = z.object({ id, ynabId: id, name, kind: z.enum(s.accountKinds), onBudget: z.boolean(), closed: z.boolean(), sort });
+const account = z.object({
+  id,
+  ynabId: id,
+  name,
+  kind: z.enum(s.accountKinds),
+  onBudget: z.boolean(),
+  closed: z.boolean(),
+  sort,
+});
 export const importAccountsInput = z.object({
-  accounts: z
-    .array(account)
-    .min(1)
-    .max(LIMITS.accounts),
+  accounts: z.array(account).min(1).max(LIMITS.accounts),
 });
 
 const group = z.object({ id, name, sort, hidden: z.boolean(), system: z.enum(["income"]).nullable() });
-const category = z.object({ id, ynabId: id.nullable(), groupId: id, name, role: z.enum(s.categoryRoles), sort, hidden: z.boolean() });
+const category = z.object({
+  id,
+  ynabId: id.nullable(),
+  groupId: id,
+  name,
+  role: z.enum(s.categoryRoles),
+  sort,
+  hidden: z.boolean(),
+});
 export const importCategoriesInput = z.object({
-  groups: z
-    .array(group)
-    .max(LIMITS.groups),
-  categories: z
-    .array(category)
-    .max(LIMITS.categories),
+  groups: z.array(group).max(LIMITS.groups),
+  categories: z.array(category).max(LIMITS.categories),
 });
 
 export const importPayeesInput = z.object({
-  payees: z.array(z.object({ id, ynabId: id, name })).min(1).max(LIMITS.payees),
+  payees: z
+    .array(z.object({ id, ynabId: id, name }))
+    .min(1)
+    .max(LIMITS.payees),
 });
 
 const line = z.object({ id, categoryId: id.nullable(), amount: cents, memo });
@@ -84,10 +96,7 @@ const transaction = z.object({
   lines: z.array(line.extend({ month })).min(1).max(IMPORT_LIMITS.lines),
 });
 export const importTransactionsInput = z.object({
-  transactions: z
-    .array(transaction)
-    .min(1)
-    .max(LIMITS.transactions),
+  transactions: z.array(transaction).min(1).max(LIMITS.transactions),
 });
 
 const scheduledTransaction = z.object({
@@ -104,10 +113,7 @@ const scheduledTransaction = z.object({
   lines: z.array(line).min(1).max(IMPORT_LIMITS.lines),
 });
 export const importScheduledInput = z.object({
-  scheduled: z
-    .array(scheduledTransaction)
-    .min(1)
-    .max(LIMITS.scheduled),
+  scheduled: z.array(scheduledTransaction).min(1).max(LIMITS.scheduled),
 });
 
 const assignment = z.object({ month, categoryId: id, amount: cents });
@@ -115,10 +121,7 @@ const monthNote = z.object({ month, notes: z.string().trim().min(1).max(NOTES_MA
 export const importAssignmentsInput = z.object({
   assignments: z.array(assignment).max(LIMITS.assignments),
   /** YNAB's month notes. Few, so they come with the first batch of assignments. */
-  monthNotes: z
-    .array(monthNote)
-    .max(LIMITS.monthNotes)
-    .optional(),
+  monthNotes: z.array(monthNote).max(LIMITS.monthNotes).optional(),
 });
 
 const countsShape = {
@@ -144,18 +147,33 @@ export const importStartInput = z.object({
   /** How many requests there are before `finish`. 0 clears the plan and ends the import. */
   total: z.number().int().min(0).max(100_000),
   replaceOwnData: z.boolean().optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
 
-const planMonth = z.object({ month, income: cents, uncategorised: cents, uncategorisedAvailable: cents, uncategorisedCount: z.number().int().min(0), assigned: cents, overspentIn: cents, fundsToDate: cents });
-const categoryMonth = z.object({ month, categoryId: id, assigned: cents, activity: cents, available: cents, overspent: cents });
+const planMonth = z.object({
+  month,
+  income: cents,
+  uncategorised: cents,
+  uncategorisedAvailable: cents,
+  uncategorisedCount: z.number().int().min(0),
+  assigned: cents,
+  overspentIn: cents,
+  fundsToDate: cents,
+});
+const categoryMonth = z.object({
+  month,
+  categoryId: id,
+  assigned: cents,
+  activity: cents,
+  available: cents,
+  overspent: cents,
+});
 export const importTotalsInput = z.object({
-  planMonths: z
-    .array(planMonth)
-    .max(LIMITS.totals),
-  categoryMonths: z
-    .array(categoryMonth)
-    .max(LIMITS.totals),
+  planMonths: z.array(planMonth).max(LIMITS.totals),
+  categoryMonths: z.array(categoryMonth).max(LIMITS.totals),
 });
 
 const importFigures = z.string().startsWith('{"v":1,').max(1_900_000);
@@ -167,7 +185,20 @@ export const importFinishInput = z.object({
 });
 
 /** The shapes an update sends too (`followYnab.ts`). */
-export const importShapes = { id, month, account, group, category, transaction, scheduledTransaction, assignment, monthNote, planMonth, categoryMonth, figures: importFigures };
+export const importShapes = {
+  id,
+  month,
+  account,
+  group,
+  category,
+  transaction,
+  scheduledTransaction,
+  assignment,
+  monthNote,
+  planMonth,
+  categoryMonth,
+  figures: importFigures,
+};
 
 export type ImportedCounts = ExpectedCounts;
 
@@ -192,7 +223,8 @@ export interface StepResult {
 const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /** The day's limit in the household's settings: null when it's turned off. The rows are counted either way. */
-const limitOf = (row: { importDailyLimit: boolean | null } | undefined) => (row?.importDailyLimit === false ? null : IMPORT_ROWS_PER_DAY);
+const limitOf = (row: { importDailyLimit: boolean | null } | undefined) =>
+  row?.importDailyLimit === false ? null : IMPORT_ROWS_PER_DAY;
 
 /** The rows imports have written today, how many they may (null: no limit), and when the count starts again. */
 export async function importAllowance(db: Db, householdId: string, now = Date.now()) {
@@ -221,7 +253,11 @@ async function currentUpload(ctx: ImportContext, uploadId: string) {
 
 export function refuseWhenUsedUp({ used, limit }: { used: number; limit: number | null }, now: number) {
   if (limit === null || used < limit) return;
-  throw conflict("import_paused", "Allot has saved as much from YNAB as Cloudflare's free plan allows today. Try again tomorrow, or turn off the import limit in Settings.", { resumesAt: nextUtcDay(now) });
+  throw conflict(
+    "import_paused",
+    "Allot has saved as much from YNAB as Cloudflare's free plan allows today. Try again tomorrow, or turn off the import limit in Settings.",
+    { resumesAt: nextUtcDay(now) },
+  );
 }
 
 interface Stamp {
@@ -233,19 +269,28 @@ interface Stamp {
  * Stores one request: its rows, and the upload's place, in one batch. A request that's already stored
  * (sent again after its answer was lost) writes nothing.
  */
-async function storeStep(ctx: ImportContext, step: ImportStep, build: (stamp: Stamp) => Promise<BatchItem<"sqlite">[]>): Promise<StepResult> {
+async function storeStep(
+  ctx: ImportContext,
+  step: ImportStep,
+  build: (stamp: Stamp) => Promise<BatchItem<"sqlite">[]>,
+): Promise<StepResult> {
   const { db } = ctx;
   const now = ctx.now ?? Date.now();
   const upload = await currentUpload(ctx, step.upload);
   if (upload.position > step.position) return { position: upload.position, rowsWritten: 0 };
   if (upload.position < step.position || step.position > upload.total) {
-    throw conflict("import_out_of_order", `The import is at step ${upload.position}, not ${step.position}.`, { position: upload.position });
+    throw conflict("import_out_of_order", `The import is at step ${upload.position}, not ${step.position}.`, {
+      position: upload.position,
+    });
   }
   refuseWhenUsedUp(upload.allowance, now);
   const rowsWritten = await runBatch(db, [
     // Every row has the import's own time, so a later update can tell which were changed in Allot since (§10.6).
     ...(await build({ createdAt: upload.startedAt, updatedAt: upload.startedAt })),
-    db.update(s.ynabUploads).set({ position: step.position + 1 }).where(and(eq(s.ynabUploads.planId, ctx.plan.id), eq(s.ynabUploads.uploadId, step.upload))),
+    db
+      .update(s.ynabUploads)
+      .set({ position: step.position + 1 })
+      .where(and(eq(s.ynabUploads.planId, ctx.plan.id), eq(s.ynabUploads.uploadId, step.upload))),
   ]);
   await countRows(db, rowsWritten, now);
   return { position: step.position + 1, rowsWritten };
@@ -255,14 +300,20 @@ export async function countRows(db: Db, rowsWritten: number, now: number) {
   await db
     .insert(s.importUsage)
     .values({ day: utcDay(now), rowsWritten })
-    .onConflictDoUpdate({ target: s.importUsage.day, set: { rowsWritten: sql`${s.importUsage.rowsWritten} + ${rowsWritten}` } });
+    .onConflictDoUpdate({
+      target: s.importUsage.day,
+      set: { rowsWritten: sql`${s.importUsage.rowsWritten} + ${rowsWritten}` },
+    });
 }
 
 // ——— Start ———
 
 /** Rows in the plan that didn't come from YNAB. An import would remove them. */
 export async function ownData(db: Db, planId: string) {
-  const [accounts] = await db.select({ n: count() }).from(s.accounts).where(and(eq(s.accounts.planId, planId), isNull(s.accounts.ynabId)));
+  const [accounts] = await db
+    .select({ n: count() })
+    .from(s.accounts)
+    .where(and(eq(s.accounts.planId, planId), isNull(s.accounts.ynabId)));
   const [categories] = await db
     .select({ n: count() })
     .from(s.categories)
@@ -272,7 +323,10 @@ export async function ownData(db: Db, planId: string) {
     .select({ n: count() })
     .from(s.transactions)
     .where(and(eq(s.transactions.planId, planId), ne(s.transactions.source, "ynab")));
-  const [payees] = await db.select({ n: count() }).from(s.payees).where(and(eq(s.payees.planId, planId), isNull(s.payees.ynabId)));
+  const [payees] = await db
+    .select({ n: count() })
+    .from(s.payees)
+    .where(and(eq(s.payees.planId, planId), isNull(s.payees.ynabId)));
   const [scheduled] = await db
     .select({ n: count() })
     .from(s.scheduledTransactions)
@@ -297,7 +351,10 @@ export async function startImport(ctx: ImportContext, input: z.infer<typeof impo
   const now = ctx.now ?? Date.now();
   // The browser maps the plan in this one's currency; a plan changed meanwhile would read every amount wrongly.
   if (input.currency !== undefined && input.currency !== plan.currency) {
-    throw conflict("import_currency", `${plan.name} is in ${currencyName(plan.currency)}, not ${currencyName(input.currency)}. Choose the YNAB plan again.`);
+    throw conflict(
+      "import_currency",
+      `${plan.name} is in ${currencyName(plan.currency)}, not ${currencyName(input.currency)}. Choose the YNAB plan again.`,
+    );
   }
   const unfinished = await db.query.ynabUploads.findFirst({ where: eq(s.ynabUploads.planId, planId) });
   if (unfinished?.uploadId === input.uploadId) return { position: unfinished.position, rowsWritten: 0 };
@@ -316,12 +373,26 @@ export async function startImport(ctx: ImportContext, input: z.infer<typeof impo
     await refuseWhenShared(db, plan);
   }
 
-  const upload = { uploadId: input.uploadId, ynabPlanName: input.ynabPlanName, ynabPlanId: input.ynabPlanId ?? null, position: 0, total: input.total, startedAt: now, startedBy: user.id };
+  const upload = {
+    uploadId: input.uploadId,
+    ynabPlanName: input.ynabPlanName,
+    ynabPlanId: input.ynabPlanId ?? null,
+    position: 0,
+    total: input.total,
+    startedAt: now,
+    startedBy: user.id,
+  };
   const rowsWritten = await runBatch(db, [
     ...(await claimRevision(db, planId, now)),
-    db.update(s.activityLog).set({ undoable: false }).where(and(eq(s.activityLog.planId, planId), eq(s.activityLog.undoable, true))),
+    db
+      .update(s.activityLog)
+      .set({ undoable: false })
+      .where(and(eq(s.activityLog.planId, planId), eq(s.activityLog.undoable, true))),
     db.delete(s.ynabImports).where(eq(s.ynabImports.planId, planId)),
-    db.insert(s.ynabUploads).values({ planId, ...upload }).onConflictDoUpdate({ target: s.ynabUploads.planId, set: upload }),
+    db
+      .insert(s.ynabUploads)
+      .values({ planId, ...upload })
+      .onConflictDoUpdate({ target: s.ynabUploads.planId, set: upload }),
   ]);
   await countRows(db, rowsWritten, now);
   return { position: 0, rowsWritten };
@@ -337,7 +408,10 @@ async function refuseWhenShared(db: Db, plan: s.Plan) {
     .from(s.plans)
     .where(eq(s.plans.id, plan.id));
   if (found?.items || found?.legs) {
-    throw conflict("plan_has_shared", `${plan.name} has shared expenses, which an import would remove for both people. Import into a new plan instead.`);
+    throw conflict(
+      "plan_has_shared",
+      `${plan.name} has shared expenses, which an import would remove for both people. Import into a new plan instead.`,
+    );
   }
 }
 
@@ -353,7 +427,10 @@ export async function clearForImport(ctx: ImportContext, uploadId: string): Prom
   if (upload.position > 0) return { position: upload.position, rowsWritten: 0 };
   refuseWhenUsedUp(upload.allowance, now);
 
-  const some = await db.query.transactions.findFirst({ columns: { id: true }, where: eq(s.transactions.planId, planId) });
+  const some = await db.query.transactions.findFirst({
+    columns: { id: true },
+    where: eq(s.transactions.planId, planId),
+  });
   if (some) {
     const next = sql`(SELECT id FROM transactions WHERE plan_id = ${planId} ORDER BY date, id LIMIT ${CLEAR_TRANSACTIONS})`;
     const rowsWritten = await runBatch(db, [
@@ -391,174 +468,231 @@ export async function clearForImport(ctx: ImportContext, uploadId: string): Prom
 
 // ——— Batches ———
 
-export const importAccounts = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importAccountsInput>) => storeStep(ctx, step, async (stamp) => {
-  const planId = ctx.plan.id;
-  unique(input.accounts.map((a) => a.id));
-  const rows = input.accounts.map((a): typeof s.accounts.$inferInsert => ({
-    id: a.id,
-    planId,
-    name: a.name,
-    kind: a.kind,
-    onBudget: a.onBudget,
-    closed: a.closed,
-    sort: a.sort,
-    ynabId: a.ynabId,
-    ...stamp,
-  }));
-  return inserts(ctx.db, s.accounts, rows);
-});
-
-export const importCategories = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importCategoriesInput>) => storeStep(ctx, step, async (stamp) => {
-  const { db, plan } = ctx;
-  const planId = plan.id;
-  if (input.groups.length + input.categories.length === 0) throw invalid("import_empty", "Send at least one group or category.");
-  unique([...input.groups.map((g) => g.id), ...input.categories.map((c) => c.id)]);
-
-  const storedGroups = await db
-    .select({ id: s.categoryGroups.id, system: s.categoryGroups.system })
-    .from(s.categoryGroups)
-    .where(eq(s.categoryGroups.planId, planId));
-  const groupIds = new Set([...storedGroups.map((g) => g.id), ...input.groups.map((g) => g.id)]);
-  const missing = input.categories.find((c) => !groupIds.has(c.groupId));
-  if (missing) throw invalid("import_unknown_group", `The category ${missing.name} is in a group that isn't in the plan. Send its group first.`);
-
-  const incomeGroups = new Set([...storedGroups, ...input.groups].filter((g) => g.system === "income").map((g) => g.id));
-  if (incomeGroups.size > 1) throw invalid("import_income_twice", "A plan has one Income group.");
-  const storedIncome = await db
-    .select({ id: s.categories.id })
-    .from(s.categories)
-    .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "income")));
-  const income = new Set([...storedIncome.map((c) => c.id), ...input.categories.filter((c) => c.role === "income").map((c) => c.id)]);
-  if (income.size > 1) throw invalid("import_income_twice", "A plan has one Income category.");
-
-  const groups = input.groups.map((g): typeof s.categoryGroups.$inferInsert => ({ ...g, planId, ...stamp }));
-  const categories = input.categories.map((c): typeof s.categories.$inferInsert => ({ ...c, planId, ...stamp }));
-  return [...inserts(db, s.categoryGroups, groups), ...inserts(db, s.categories, categories)];
-});
-
-export const importPayees = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importPayeesInput>) => storeStep(ctx, step, async (stamp) => {
-  const planId = ctx.plan.id;
-  unique(input.payees.map((p) => p.id));
-  const names = input.payees.map((p) => p.name);
-  if (new Set(names).size !== names.length) throw invalid("import_payee_twice", "Two payees in the batch have the same name.");
-  const rows = input.payees.map((p): typeof s.payees.$inferInsert => ({ ...p, planId, ...stamp }));
-  return inserts(ctx.db, s.payees, rows);
-});
-
-export const importTransactions = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importTransactionsInput>) => storeStep(ctx, step, async (stamp) => {
-  const { db, plan, user } = ctx;
-  const planId = plan.id;
-  unique([...input.transactions.map((t) => t.id), ...input.transactions.flatMap((t) => t.lines.map((l) => l.id))]);
-  const refs = await references(db, planId, {
-    accountIds: input.transactions.map((t) => t.accountId),
-    payeeIds: input.transactions.flatMap((t) => (t.payeeId ? [t.payeeId] : [])),
-    categoryIds: input.transactions.flatMap((t) => t.lines.flatMap((l) => (l.categoryId ? [l.categoryId] : []))),
+export const importAccounts = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importAccountsInput>) =>
+  storeStep(ctx, step, async (stamp) => {
+    const planId = ctx.plan.id;
+    unique(input.accounts.map((a) => a.id));
+    const rows = input.accounts.map((a): typeof s.accounts.$inferInsert => ({
+      id: a.id,
+      planId,
+      name: a.name,
+      kind: a.kind,
+      onBudget: a.onBudget,
+      closed: a.closed,
+      sort: a.sort,
+      ynabId: a.ynabId,
+      ...stamp,
+    }));
+    return inserts(ctx.db, s.accounts, rows);
   });
 
-  const transactions: (typeof s.transactions.$inferInsert)[] = [];
-  const lines: (typeof s.transactionLines.$inferInsert)[] = [];
-  for (const t of input.transactions) {
-    const where = `${t.date}, ${t.amount} cents`;
-    refs.account(t.accountId, where);
-    if (t.payeeId) refs.payee(t.payeeId, where);
-    if (t.transferTransactionId === t.id) throw invalid("import_transfer_to_itself", `A transfer on ${where} points at itself.`);
-    checkLines(t.amount, t.lines, where);
-    for (const l of t.lines) {
-      if (l.categoryId) refs.category(l.categoryId, where);
-      if (l.month !== monthOf(t.date)) throw invalid("import_line_month", `A line on ${where} has the month ${l.month}.`);
-      lines.push({ id: l.id, transactionId: t.id, planId, categoryId: l.categoryId, amount: l.amount, memo: l.memo, month: l.month, ...stamp });
-    }
-    transactions.push({
-      id: t.id,
-      planId,
-      accountId: t.accountId,
-      date: t.date,
-      amount: t.amount,
-      payeeId: t.payeeId,
-      payeeRaw: t.payeeRaw,
-      memo: t.memo,
-      status: "posted",
-      cleared: t.cleared,
-      needsReview: t.needsReview,
-      transferTransactionId: t.transferTransactionId,
-      source: "ynab",
-      createdBy: user.id,
-      ...stamp,
-    });
-  }
-  return [...inserts(db, s.transactions, transactions), ...inserts(db, s.transactionLines, lines)];
-});
+export const importCategories = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importCategoriesInput>) =>
+  storeStep(ctx, step, async (stamp) => {
+    const { db, plan } = ctx;
+    const planId = plan.id;
+    if (input.groups.length + input.categories.length === 0)
+      throw invalid("import_empty", "Send at least one group or category.");
+    unique([...input.groups.map((g) => g.id), ...input.categories.map((c) => c.id)]);
 
-export const importScheduled = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importScheduledInput>) => storeStep(ctx, step, async (stamp) => {
-  const { db, plan, user } = ctx;
-  const planId = plan.id;
-  unique([...input.scheduled.map((t) => t.id), ...input.scheduled.flatMap((t) => t.lines.map((l) => l.id))]);
-  const refs = await references(db, planId, {
-    accountIds: input.scheduled.flatMap((t) => [t.accountId, ...(t.transferAccountId ? [t.transferAccountId] : [])]),
-    payeeIds: input.scheduled.flatMap((t) => (t.payeeId ? [t.payeeId] : [])),
-    categoryIds: input.scheduled.flatMap((t) => t.lines.flatMap((l) => (l.categoryId ? [l.categoryId] : []))),
+    const storedGroups = await db
+      .select({ id: s.categoryGroups.id, system: s.categoryGroups.system })
+      .from(s.categoryGroups)
+      .where(eq(s.categoryGroups.planId, planId));
+    const groupIds = new Set([...storedGroups.map((g) => g.id), ...input.groups.map((g) => g.id)]);
+    const missing = input.categories.find((c) => !groupIds.has(c.groupId));
+    if (missing)
+      throw invalid(
+        "import_unknown_group",
+        `The category ${missing.name} is in a group that isn't in the plan. Send its group first.`,
+      );
+
+    const incomeGroups = new Set(
+      [...storedGroups, ...input.groups].filter((g) => g.system === "income").map((g) => g.id),
+    );
+    if (incomeGroups.size > 1) throw invalid("import_income_twice", "A plan has one Income group.");
+    const storedIncome = await db
+      .select({ id: s.categories.id })
+      .from(s.categories)
+      .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "income")));
+    const income = new Set([
+      ...storedIncome.map((c) => c.id),
+      ...input.categories.filter((c) => c.role === "income").map((c) => c.id),
+    ]);
+    if (income.size > 1) throw invalid("import_income_twice", "A plan has one Income category.");
+
+    const groups = input.groups.map((g): typeof s.categoryGroups.$inferInsert => ({ ...g, planId, ...stamp }));
+    const categories = input.categories.map((c): typeof s.categories.$inferInsert => ({ ...c, planId, ...stamp }));
+    return [...inserts(db, s.categoryGroups, groups), ...inserts(db, s.categories, categories)];
   });
 
-  const scheduled: (typeof s.scheduledTransactions.$inferInsert)[] = [];
-  const lines: (typeof s.scheduledTransactionLines.$inferInsert)[] = [];
-  for (const t of input.scheduled) {
-    const where = `${t.nextDate}, ${t.amount} cents`;
-    refs.account(t.accountId, where);
-    if (t.transferAccountId) {
-      refs.account(t.transferAccountId, where);
-      if (t.transferAccountId === t.accountId) throw invalid("import_transfer_to_itself", `A scheduled transfer on ${where} is to its own account.`);
-    }
-    if (t.payeeId) refs.payee(t.payeeId, where);
-    if (t.firstDate > t.nextDate) throw invalid("import_schedule_dates", `A scheduled transaction on ${where} starts after its next date.`);
-    checkLines(t.amount, t.lines, where);
-    for (const l of t.lines) {
-      if (l.categoryId) refs.category(l.categoryId, where);
-      lines.push({ id: l.id, scheduledId: t.id, planId, categoryId: l.categoryId, amount: l.amount, memo: l.memo, ...stamp });
-    }
-    scheduled.push({
-      id: t.id,
-      planId,
-      accountId: t.accountId,
-      transferAccountId: t.transferAccountId,
-      frequency: t.frequency,
-      firstDate: t.firstDate,
-      nextDate: t.nextDate,
-      amount: t.amount,
-      payeeId: t.payeeId,
-      memo: t.memo,
-      ynabId: t.ynabId,
-      createdBy: user.id,
-      ...stamp,
-    });
-  }
-  return [...inserts(db, s.scheduledTransactions, scheduled), ...inserts(db, s.scheduledTransactionLines, lines)];
-});
+export const importPayees = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importPayeesInput>) =>
+  storeStep(ctx, step, async (stamp) => {
+    const planId = ctx.plan.id;
+    unique(input.payees.map((p) => p.id));
+    const names = input.payees.map((p) => p.name);
+    if (new Set(names).size !== names.length)
+      throw invalid("import_payee_twice", "Two payees in the batch have the same name.");
+    const rows = input.payees.map((p): typeof s.payees.$inferInsert => ({ ...p, planId, ...stamp }));
+    return inserts(ctx.db, s.payees, rows);
+  });
 
-export const importAssignments = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importAssignmentsInput>) => storeStep(ctx, step, async (stamp) => {
-  const { db, plan } = ctx;
-  const planId = plan.id;
-  const notes = input.monthNotes ?? [];
-  if (input.assignments.length + notes.length === 0) throw invalid("import_empty", "Send at least one assigned amount or month note.");
-  unique(input.assignments.map((a) => `${a.month}|${a.categoryId}`));
-  unique(notes.map((n) => n.month));
-  const refs = await references(db, planId, { categoryIds: input.assignments.map((a) => a.categoryId) });
-  for (const a of input.assignments) refs.category(a.categoryId, `${a.month}`);
-  const rows = input.assignments.map((a): typeof s.assignments.$inferInsert => ({ ...a, planId, ...stamp }));
-  const noteRows = notes.map((n): typeof s.monthNotes.$inferInsert => ({ ...n, planId, ...stamp }));
-  return [...inserts(db, s.assignments, rows), ...inserts(db, s.monthNotes, noteRows)];
-});
+export const importTransactions = (
+  ctx: ImportContext,
+  step: ImportStep,
+  input: z.infer<typeof importTransactionsInput>,
+) =>
+  storeStep(ctx, step, async (stamp) => {
+    const { db, plan, user } = ctx;
+    const planId = plan.id;
+    unique([...input.transactions.map((t) => t.id), ...input.transactions.flatMap((t) => t.lines.map((l) => l.id))]);
+    const refs = await references(db, planId, {
+      accountIds: input.transactions.map((t) => t.accountId),
+      payeeIds: input.transactions.flatMap((t) => (t.payeeId ? [t.payeeId] : [])),
+      categoryIds: input.transactions.flatMap((t) => t.lines.flatMap((l) => (l.categoryId ? [l.categoryId] : []))),
+    });
+
+    const transactions: (typeof s.transactions.$inferInsert)[] = [];
+    const lines: (typeof s.transactionLines.$inferInsert)[] = [];
+    for (const t of input.transactions) {
+      const where = `${t.date}, ${t.amount} cents`;
+      refs.account(t.accountId, where);
+      if (t.payeeId) refs.payee(t.payeeId, where);
+      if (t.transferTransactionId === t.id)
+        throw invalid("import_transfer_to_itself", `A transfer on ${where} points at itself.`);
+      checkLines(t.amount, t.lines, where);
+      for (const l of t.lines) {
+        if (l.categoryId) refs.category(l.categoryId, where);
+        if (l.month !== monthOf(t.date))
+          throw invalid("import_line_month", `A line on ${where} has the month ${l.month}.`);
+        lines.push({
+          id: l.id,
+          transactionId: t.id,
+          planId,
+          categoryId: l.categoryId,
+          amount: l.amount,
+          memo: l.memo,
+          month: l.month,
+          ...stamp,
+        });
+      }
+      transactions.push({
+        id: t.id,
+        planId,
+        accountId: t.accountId,
+        date: t.date,
+        amount: t.amount,
+        payeeId: t.payeeId,
+        payeeRaw: t.payeeRaw,
+        memo: t.memo,
+        status: "posted",
+        cleared: t.cleared,
+        needsReview: t.needsReview,
+        transferTransactionId: t.transferTransactionId,
+        source: "ynab",
+        createdBy: user.id,
+        ...stamp,
+      });
+    }
+    return [...inserts(db, s.transactions, transactions), ...inserts(db, s.transactionLines, lines)];
+  });
+
+export const importScheduled = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importScheduledInput>) =>
+  storeStep(ctx, step, async (stamp) => {
+    const { db, plan, user } = ctx;
+    const planId = plan.id;
+    unique([...input.scheduled.map((t) => t.id), ...input.scheduled.flatMap((t) => t.lines.map((l) => l.id))]);
+    const refs = await references(db, planId, {
+      accountIds: input.scheduled.flatMap((t) => [t.accountId, ...(t.transferAccountId ? [t.transferAccountId] : [])]),
+      payeeIds: input.scheduled.flatMap((t) => (t.payeeId ? [t.payeeId] : [])),
+      categoryIds: input.scheduled.flatMap((t) => t.lines.flatMap((l) => (l.categoryId ? [l.categoryId] : []))),
+    });
+
+    const scheduled: (typeof s.scheduledTransactions.$inferInsert)[] = [];
+    const lines: (typeof s.scheduledTransactionLines.$inferInsert)[] = [];
+    for (const t of input.scheduled) {
+      const where = `${t.nextDate}, ${t.amount} cents`;
+      refs.account(t.accountId, where);
+      if (t.transferAccountId) {
+        refs.account(t.transferAccountId, where);
+        if (t.transferAccountId === t.accountId)
+          throw invalid("import_transfer_to_itself", `A scheduled transfer on ${where} is to its own account.`);
+      }
+      if (t.payeeId) refs.payee(t.payeeId, where);
+      if (t.firstDate > t.nextDate)
+        throw invalid("import_schedule_dates", `A scheduled transaction on ${where} starts after its next date.`);
+      checkLines(t.amount, t.lines, where);
+      for (const l of t.lines) {
+        if (l.categoryId) refs.category(l.categoryId, where);
+        lines.push({
+          id: l.id,
+          scheduledId: t.id,
+          planId,
+          categoryId: l.categoryId,
+          amount: l.amount,
+          memo: l.memo,
+          ...stamp,
+        });
+      }
+      scheduled.push({
+        id: t.id,
+        planId,
+        accountId: t.accountId,
+        transferAccountId: t.transferAccountId,
+        frequency: t.frequency,
+        firstDate: t.firstDate,
+        nextDate: t.nextDate,
+        amount: t.amount,
+        payeeId: t.payeeId,
+        memo: t.memo,
+        ynabId: t.ynabId,
+        createdBy: user.id,
+        ...stamp,
+      });
+    }
+    return [...inserts(db, s.scheduledTransactions, scheduled), ...inserts(db, s.scheduledTransactionLines, lines)];
+  });
+
+export const importAssignments = (
+  ctx: ImportContext,
+  step: ImportStep,
+  input: z.infer<typeof importAssignmentsInput>,
+) =>
+  storeStep(ctx, step, async (stamp) => {
+    const { db, plan } = ctx;
+    const planId = plan.id;
+    const notes = input.monthNotes ?? [];
+    if (input.assignments.length + notes.length === 0)
+      throw invalid("import_empty", "Send at least one assigned amount or month note.");
+    unique(input.assignments.map((a) => `${a.month}|${a.categoryId}`));
+    unique(notes.map((n) => n.month));
+    const refs = await references(db, planId, { categoryIds: input.assignments.map((a) => a.categoryId) });
+    for (const a of input.assignments) refs.category(a.categoryId, `${a.month}`);
+    const rows = input.assignments.map((a): typeof s.assignments.$inferInsert => ({ ...a, planId, ...stamp }));
+    const noteRows = notes.map((n): typeof s.monthNotes.$inferInsert => ({ ...n, planId, ...stamp }));
+    return [...inserts(db, s.assignments, rows), ...inserts(db, s.monthNotes, noteRows)];
+  });
 
 /** The stored monthly totals, worked out in the browser with the same engine (`uploadRequests`). `finish` checks them. */
-export const importTotals = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importTotalsInput>) => storeStep(ctx, step, async () => {
-  const { db, plan } = ctx;
-  if (input.planMonths.length + input.categoryMonths.length === 0) throw invalid("import_empty", "Send at least one month's totals.");
-  const refs = await references(db, plan.id, { categoryIds: input.categoryMonths.map((r) => r.categoryId) });
-  for (const row of input.categoryMonths) refs.category(row.categoryId, row.month);
-  return [
-    ...inserts(db, s.planMonths, input.planMonths.map((r) => ({ ...r, planId: plan.id }))),
-    ...inserts(db, s.categoryMonths, input.categoryMonths.map((r) => ({ ...r, planId: plan.id }))),
-  ];
-});
+export const importTotals = (ctx: ImportContext, step: ImportStep, input: z.infer<typeof importTotalsInput>) =>
+  storeStep(ctx, step, async () => {
+    const { db, plan } = ctx;
+    if (input.planMonths.length + input.categoryMonths.length === 0)
+      throw invalid("import_empty", "Send at least one month's totals.");
+    const refs = await references(db, plan.id, { categoryIds: input.categoryMonths.map((r) => r.categoryId) });
+    for (const row of input.categoryMonths) refs.category(row.categoryId, row.month);
+    return [
+      ...inserts(
+        db,
+        s.planMonths,
+        input.planMonths.map((r) => ({ ...r, planId: plan.id })),
+      ),
+      ...inserts(
+        db,
+        s.categoryMonths,
+        input.categoryMonths.map((r) => ({ ...r, planId: plan.id })),
+      ),
+    ];
+  });
 
 // ——— Finish ———
 
@@ -577,7 +711,9 @@ export async function finishImport(
   const now = ctx.now ?? Date.now();
   const upload = await currentUpload(ctx, step.upload);
   if (upload.position !== step.position || step.position !== upload.total + 1) {
-    throw conflict("import_out_of_order", `The import is at step ${upload.position}, not ${step.position}.`, { position: upload.position });
+    throw conflict("import_out_of_order", `The import is at step ${upload.position}, not ${step.position}.`, {
+      position: upload.position,
+    });
   }
 
   const counts = await planCounts(db, planId);
@@ -592,7 +728,12 @@ export async function finishImport(
 
   const other = db
     .$with("other")
-    .as(db.select({ id: s.transactions.id, pair: s.transactions.transferTransactionId }).from(s.transactions).where(eq(s.transactions.planId, planId)));
+    .as(
+      db
+        .select({ id: s.transactions.id, pair: s.transactions.transferTransactionId })
+        .from(s.transactions)
+        .where(eq(s.transactions.planId, planId)),
+    );
   const [unpaired] = await db
     .with(other)
     .select({ n: count() })
@@ -606,7 +747,10 @@ export async function finishImport(
       ),
     );
   if ((unpaired?.n ?? 0) > 0) {
-    throw invalid("import_transfer_unpaired", `${unpaired?.n} transfers are missing their other side. Upload the import again.`);
+    throw invalid(
+      "import_transfer_unpaired",
+      `${unpaired?.n} transfers are missing their other side. Upload the import again.`,
+    );
   }
 
   if ((await totalsThatDiffer(db, planId)) > 0) {
@@ -642,7 +786,10 @@ export async function finishImport(
       undo: { changes: [] },
       undoable: false,
     }),
-    db.insert(s.ynabImports).values({ planId, ...kept }).onConflictDoUpdate({ target: s.ynabImports.planId, set: kept }),
+    db
+      .insert(s.ynabImports)
+      .values({ planId, ...kept })
+      .onConflictDoUpdate({ target: s.ynabImports.planId, set: kept }),
     db.delete(s.ynabUploads).where(eq(s.ynabUploads.planId, planId)),
   ]);
   await countRows(db, rowsWritten, now);
@@ -693,7 +840,12 @@ export function totalsQueries(planId: string): SQL[] {
  * first one's columns; the table's other columns get their defaults. A row that's already there is left
  * as it is, or with `update` gets the sent values for those columns, if it's in the same plan.
  */
-export function inserts<T extends SQLiteTable>(db: Db, table: T, rows: T["$inferInsert"][], update?: { target: SQLiteColumn[]; columns: string[] }): BatchItem<"sqlite">[] {
+export function inserts<T extends SQLiteTable>(
+  db: Db,
+  table: T,
+  rows: T["$inferInsert"][],
+  update?: { target: SQLiteColumn[]; columns: string[] },
+): BatchItem<"sqlite">[] {
   const first = rows[0];
   if (!first) return [];
   const columns = Object.entries(getTableColumns(table) as Record<string, SQLiteColumn>);
@@ -716,7 +868,13 @@ export function inserts<T extends SQLiteTable>(db: Db, table: T, rows: T["$infer
   if (!update) return [insert.onConflictDoNothing()];
   const all = getTableColumns(table) as Record<string, SQLiteColumn>;
   const set = Object.fromEntries(update.columns.map((key) => [key, sql.raw(`excluded."${all[key]!.name}"`)]));
-  return [insert.onConflictDoUpdate({ target: update.target, set: set as never, setWhere: sql`${all.planId} = excluded.plan_id` })];
+  return [
+    insert.onConflictDoUpdate({
+      target: update.target,
+      set: set as never,
+      setWhere: sql`${all.planId} = excluded.plan_id`,
+    }),
+  ];
 }
 
 /** Runs the statements as one batch and answers D1's rows written. */
@@ -752,7 +910,9 @@ async function claimRevision(db: Db, planId: string, now: number): Promise<Batch
   const revision = current?.revision ?? 0;
   return [
     db.insert(s.planRevisions).values({ planId, revision: revision + 1, createdAt: now }),
-    db.delete(s.planRevisions).where(and(eq(s.planRevisions.planId, planId), sql`${s.planRevisions.revision} <= ${revision}`)),
+    db
+      .delete(s.planRevisions)
+      .where(and(eq(s.planRevisions.planId, planId), sql`${s.planRevisions.revision} <= ${revision}`)),
   ];
 }
 
@@ -766,11 +926,16 @@ export function unique(ids: string[]) {
 
 export function checkLines(amount: number, lines: { amount: number }[], where: string) {
   const total = lines.reduce((sum, l) => sum + l.amount, 0);
-  if (total !== amount) throw invalid("import_lines_total", `The lines of the transaction on ${where} add up to ${total} cents.`);
+  if (total !== amount)
+    throw invalid("import_lines_total", `The lines of the transaction on ${where} add up to ${total} cents.`);
 }
 
 /** The plan's accounts, payees and categories among `ids`, to check each row points inside the plan. */
-export async function references(db: Db, planId: string, ids: { accountIds?: string[]; payeeIds?: string[]; categoryIds?: string[] }) {
+export async function references(
+  db: Db,
+  planId: string,
+  ids: { accountIds?: string[]; payeeIds?: string[]; categoryIds?: string[] },
+) {
   const found = async (table: typeof s.accounts | typeof s.payees | typeof s.categories, wanted: string[] = []) => {
     const set = new Set<string>();
     if (wanted.length === 0) return set;
@@ -786,9 +951,14 @@ export async function references(db: Db, planId: string, ids: { accountIds?: str
   const payees = await found(s.payees, ids.payeeIds);
   const categories = await found(s.categories, ids.categoryIds);
   const check = (set: Set<string>, what: string) => (id: string, where: string) => {
-    if (!set.has(id)) throw invalid("import_missing_row", `The ${what} of the row on ${where} isn't in the plan. Send it first.`);
+    if (!set.has(id))
+      throw invalid("import_missing_row", `The ${what} of the row on ${where} isn't in the plan. Send it first.`);
   };
-  return { account: check(accounts, "account"), payee: check(payees, "payee"), category: check(categories, "category") };
+  return {
+    account: check(accounts, "account"),
+    payee: check(payees, "payee"),
+    category: check(categories, "category"),
+  };
 }
 
 /** How many of each kind of row the plan holds. */

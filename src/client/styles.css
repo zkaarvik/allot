@@ -84,7 +84,6 @@
   --color-wheat: light-dark(#d9c27a, #c9b26a); /* the "Shared" marker */
   --color-focus: light-dark(#1f2a2e, #e8a33d); /* focus rings */
 
-
   /* Type */
   --font-display: "Gabarito Variable", ui-rounded, system-ui, sans-serif; /* headings and large amounts */
   --font-sans: "Figtree Variable", system-ui, sans-serif; /* everything else */
@@ -114,7 +113,8 @@
   --shadow-well: inset 0 2px 3px light-dark(rgb(31 42 46 / 0.18), rgb(0 0 0 / 0.55));
   /* An opening in the page, with light on its front edge. */
   --shadow-opening: inset 0 3px 5px rgb(0 0 0 / 0.6), 0 1.5px 0 light-dark(#ffffff, #4a555a);
-  --shadow-pop: 0 12px 32px -12px light-dark(rgb(31 42 46 / 0.35), rgb(0 0 0 / 0.7)), 0 0 0 1px light-dark(#e0e4e4, #465157);
+  --shadow-pop:
+    0 12px 32px -12px light-dark(rgb(31 42 46 / 0.35), rgb(0 0 0 / 0.7)), 0 0 0 1px light-dark(#e0e4e4, #465157);
 
   /* Motion: short, never blocking (technical design §14) */
   --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -166,7 +166,6 @@
   --color-chart-grid: light-dark(#e0e4e4, #2a3337);
   --color-chart-axis: light-dark(#b6bfc1, #4a555a);
 }
-
 
 @layer base {
   /* A quick second tap is another tap, such as approving the next row, never a zoom. Pinching still zooms. */

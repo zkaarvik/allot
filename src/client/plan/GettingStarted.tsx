@@ -37,7 +37,11 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
   const needed = !accounts.isPending && !(hasCategories && (count > 0 || accounts.isError));
   const begun = count > 0 || hasCategories;
   const importButton = (variant: "primary" | "quiet") => (
-    <Button variant={variant} size="small" onPress={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}>
+    <Button
+      variant={variant}
+      size="small"
+      onPress={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}
+    >
       Import from YNAB
     </Button>
   );
@@ -49,7 +53,10 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
             Get this plan started
           </h2>
           {!begun && (
-            <section aria-labelledby="from-ynab" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-control bg-nav px-4 py-3">
+            <section
+              aria-labelledby="from-ynab"
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-control bg-nav px-4 py-3"
+            >
               <div className="min-w-0 flex-1 basis-[260px]">
                 <h3 id="from-ynab" className="font-display text-subtitle font-bold">
                   Moving from YNAB?
@@ -61,7 +68,18 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
           )}
           {!begun && <h3 className="font-display text-subtitle font-bold">Or start fresh</h3>}
           <ol className="flex flex-col gap-5">
-            <Step number={1} title="Accounts" done={count > 0} about={count > 0 ? (count === 1 ? "1 account added." : `${count} accounts added.`) : "Add the accounts your money is in, with their balances."}>
+            <Step
+              number={1}
+              title="Accounts"
+              done={count > 0}
+              about={
+                count > 0
+                  ? count === 1
+                    ? "1 account added."
+                    : `${count} accounts added.`
+                  : "Add the accounts your money is in, with their balances."
+              }
+            >
               <Button saves size="small" onPress={() => setOpen("account")}>
                 {count > 0 ? "Add another account" : "Add an account"}
               </Button>
@@ -71,10 +89,20 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
                 </Button>
               )}
             </Step>
-            <Step number={2} title="Categories" done={hasCategories} about={hasCategories ? null : "Choose what your money is for, from a list or by name."}>
+            <Step
+              number={2}
+              title="Categories"
+              done={hasCategories}
+              about={hasCategories ? null : "Choose what your money is for, from a list or by name."}
+            >
               {!hasCategories && (
                 <>
-                  <Button saves variant={count > 0 ? "primary" : "secondary"} size="small" onPress={() => setOpen("categories")}>
+                  <Button
+                    saves
+                    variant={count > 0 ? "primary" : "secondary"}
+                    size="small"
+                    onPress={() => setOpen("categories")}
+                  >
                     Choose categories
                   </Button>
                   {addGroup}
@@ -84,7 +112,9 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
           </ol>
           {begun && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule pt-4">
-              <p className="text-slate">Moving from YNAB? You can still import your plan, which replaces what's here.</p>
+              <p className="text-slate">
+                Moving from YNAB? You can still import your plan, which replaces what's here.
+              </p>
               {importButton("quiet")}
             </div>
           )}
@@ -99,13 +129,37 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
   );
 }
 
-function Step({ number, title, about, done, children }: { number: number; title: string; about: string | null; done: boolean; children: ReactNode }) {
+function Step({
+  number,
+  title,
+  about,
+  done,
+  children,
+}: {
+  number: number;
+  title: string;
+  about: string | null;
+  done: boolean;
+  children: ReactNode;
+}) {
   return (
     <li className="flex items-start gap-3">
-      <span className={cx("grid size-7 flex-none place-items-center rounded-full font-display font-bold", done ? "bg-sage-deep text-ink" : "bg-nav text-ink")}>
+      <span
+        className={cx(
+          "grid size-7 flex-none place-items-center rounded-full font-display font-bold",
+          done ? "bg-sage-deep text-ink" : "bg-nav text-ink",
+        )}
+      >
         {done ? (
           <svg role="img" aria-label="Added" viewBox="0 0 16 16" className="size-4">
-            <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M3.5 8.5l3 3 6-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         ) : (
           number
@@ -131,11 +185,16 @@ function StarterCategories({ planId, onClose }: { planId: string; onClose: () =>
   const count = chosen.reduce((n, g) => n + g.categories.length, 0);
 
   const change = (at: number, index: number, to: Partial<{ name: string; ticked: boolean }>) =>
-    setGroups((all) => all.map((g, i) => (i === at ? { ...g, categories: g.categories.map((c, j) => (j === index ? { ...c, ...to } : c)) } : g)));
+    setGroups((all) =>
+      all.map((g, i) =>
+        i === at ? { ...g, categories: g.categories.map((c, j) => (j === index ? { ...c, ...to } : c)) } : g,
+      ),
+    );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (chosen.some((g) => g.categories.includes(""))) return setProblem("Give every ticked category a name, or untick it.");
+    if (chosen.some((g) => g.categories.includes("")))
+      return setProblem("Give every ticked category a name, or untick it.");
     setProblem(null);
     try {
       await writes.addMany.run(chosen);
@@ -155,7 +214,11 @@ function StarterCategories({ planId, onClose }: { planId: string; onClose: () =>
             <ul className="flex flex-col gap-1">
               {group.categories.map((category, index) => (
                 <li key={index} className="flex items-center gap-2">
-                  <Checkbox isSelected={category.ticked} onChange={(ticked) => change(at, index, { ticked })} className="flex-none gap-0!">
+                  <Checkbox
+                    isSelected={category.ticked}
+                    onChange={(ticked) => change(at, index, { ticked })}
+                    className="flex-none gap-0!"
+                  >
                     <span className="sr-only">Add {category.name}</span>
                   </Checkbox>
                   <input

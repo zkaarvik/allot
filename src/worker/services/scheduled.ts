@@ -19,7 +19,15 @@ import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid, notFound, ServiceError } from "./errors";
 import { payeeNamed, stamp } from "./lookups";
-import { checkLines, type LineInput, lineRows, newTransaction, requireDate, transferSides, usableAccount } from "./transactions";
+import {
+  checkLines,
+  type LineInput,
+  lineRows,
+  newTransaction,
+  requireDate,
+  transferSides,
+  usableAccount,
+} from "./transactions";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
 /** The most transactions entered in one write; anything left is entered by the next. */
@@ -43,7 +51,11 @@ const enterable = (planId: string) =>
 async function withLines(db: Db, schedules: s.ScheduledTransaction[]): Promise<Scheduled[]> {
   const lines = new Map<string, s.ScheduledTransactionLine[]>();
   for (const part of chunks(schedules.map((t) => t.id))) {
-    for (const line of await db.select().from(s.scheduledTransactionLines).where(inArray(s.scheduledTransactionLines.scheduledId, part)).orderBy(asc(s.scheduledTransactionLines.id))) {
+    for (const line of await db
+      .select()
+      .from(s.scheduledTransactionLines)
+      .where(inArray(s.scheduledTransactionLines.scheduledId, part))
+      .orderBy(asc(s.scheduledTransactionLines.id))) {
       lines.set(line.scheduledId, [...(lines.get(line.scheduledId) ?? []), line]);
     }
   }
@@ -51,7 +63,14 @@ async function withLines(db: Db, schedules: s.ScheduledTransaction[]): Promise<S
 }
 
 const dueSchedules = async (db: Db, planId: string, today: string) =>
-  withLines(db, await db.select().from(s.scheduledTransactions).where(and(enterable(planId), lte(s.scheduledTransactions.nextDate, today))).orderBy(asc(s.scheduledTransactions.nextDate), asc(s.scheduledTransactions.id)));
+  withLines(
+    db,
+    await db
+      .select()
+      .from(s.scheduledTransactions)
+      .where(and(enterable(planId), lte(s.scheduledTransactions.nextDate, today)))
+      .orderBy(asc(s.scheduledTransactions.nextDate), asc(s.scheduledTransactions.id)),
+  );
 
 /** Schedules for an account a bank feeds, for pairing with what arrives (`bankSync.ts`). */
 export async function schedulesFor(db: Db, planId: string, accountIds: readonly string[]): Promise<Scheduled[]> {
@@ -119,8 +138,15 @@ async function check(scope: WriteScope, input: ScheduleInput) {
     return { account, amount };
   }
   if (input.lines.length !== 1) throw invalid("is_split", "A scheduled transfer has one amount.");
-  const [from, to] = amount < 0 ? [input.accountId, input.transferAccountId] : [input.transferAccountId, input.accountId];
-  await transferSides(db, plan, { fromAccountId: from, toAccountId: to, amount: cents(Math.abs(amount)), date: input.date, categoryId: input.lines[0]!.categoryId });
+  const [from, to] =
+    amount < 0 ? [input.accountId, input.transferAccountId] : [input.transferAccountId, input.accountId];
+  await transferSides(db, plan, {
+    fromAccountId: from,
+    toAccountId: to,
+    amount: cents(Math.abs(amount)),
+    date: input.date,
+    categoryId: input.lines[0]!.categoryId,
+  });
   return { account, amount };
 }
 
@@ -128,8 +154,20 @@ function refusePast(date: string, today: string) {
   if (date < today) throw invalid("schedule_in_past", "Choose today or a later date for the next one.");
 }
 
-const scheduleLines = (scope: WriteScope, scheduledId: string, lines: readonly LineInput[]): s.ScheduledTransactionLine[] =>
-  lines.map((l) => ({ id: newId(scope.now), scheduledId, planId: scope.plan.id, categoryId: l.categoryId, amount: l.amount, memo: l.memo?.trim() || null, ...stamp(scope.now) }));
+const scheduleLines = (
+  scope: WriteScope,
+  scheduledId: string,
+  lines: readonly LineInput[],
+): s.ScheduledTransactionLine[] =>
+  lines.map((l) => ({
+    id: newId(scope.now),
+    scheduledId,
+    planId: scope.plan.id,
+    categoryId: l.categoryId,
+    amount: l.amount,
+    memo: l.memo?.trim() || null,
+    ...stamp(scope.now),
+  }));
 
 /** "−$1,800.00 at Hollyburn Properties in Chequing": what a schedule is, for the activity list. */
 const named = (amount: Cents, payee: string | null | undefined, account: s.Account, currency: string) =>
@@ -140,7 +178,9 @@ export function createScheduled(ctx: WriteContext, input: ScheduleInput) {
     const { db, plan, now, today, user } = scope;
     const { account, amount } = await check(scope, input);
     refusePast(input.date, today);
-    const payee = input.transferAccountId ? { payeeId: null, changes: [] } : await payeeNamed(db, plan.id, input.payee, now);
+    const payee = input.transferAccountId
+      ? { payeeId: null, changes: [] }
+      : await payeeNamed(db, plan.id, input.payee, now);
     const scheduled: s.ScheduledTransaction = {
       id: newId(now),
       planId: plan.id,
@@ -159,7 +199,11 @@ export function createScheduled(ctx: WriteContext, input: ScheduleInput) {
     };
     return {
       value: { id: scheduled.id },
-      changes: [...payee.changes, created("scheduled_transactions", scheduled), ...scheduleLines(scope, scheduled.id, input.lines).map((l) => created("scheduled_transaction_lines", l))],
+      changes: [
+        ...payee.changes,
+        created("scheduled_transactions", scheduled),
+        ...scheduleLines(scope, scheduled.id, input.lines).map((l) => created("scheduled_transaction_lines", l)),
+      ],
       action: "scheduled.create",
       summary: `Scheduled ${named(amount, input.payee, account, plan.currency)} for ${dayLabel(input.date, today)}`,
     };
@@ -168,7 +212,11 @@ export function createScheduled(ctx: WriteContext, input: ScheduleInput) {
 
 async function scheduledInPlan(db: Db, planId: string, id: string): Promise<Scheduled> {
   const found = await db.query.scheduledTransactions.findFirst({
-    where: and(eq(s.scheduledTransactions.id, id), eq(s.scheduledTransactions.planId, planId), isNull(s.scheduledTransactions.deletedAt)),
+    where: and(
+      eq(s.scheduledTransactions.id, id),
+      eq(s.scheduledTransactions.planId, planId),
+      isNull(s.scheduledTransactions.deletedAt),
+    ),
   });
   if (!found) throw notFound("scheduled_not_found", "This scheduled transaction isn't in the plan any more.");
   return (await withLines(db, [found]))[0]!;
@@ -181,7 +229,9 @@ export function updateScheduled(ctx: WriteContext, id: string, input: ScheduleIn
     const { account, amount } = await check(scope, input);
     const sameRhythm = input.date === before.nextDate && input.frequency === before.frequency;
     if (input.date !== before.nextDate) refusePast(input.date, today);
-    const payee = input.transferAccountId ? { payeeId: null, changes: [] } : await payeeNamed(db, plan.id, input.payee, now);
+    const payee = input.transferAccountId
+      ? { payeeId: null, changes: [] }
+      : await payeeNamed(db, plan.id, input.payee, now);
     const after: s.ScheduledTransaction = {
       ...before,
       accountId: account.id,
@@ -213,7 +263,11 @@ export function updateScheduled(ctx: WriteContext, id: string, input: ScheduleIn
 export function advanced(schedule: Scheduled, now: number, through = schedule.nextDate): RowChange {
   const { lines: _lines, ...before } = schedule;
   const next = nextScheduledDate(before.frequency, before.firstDate, through);
-  return updated("scheduled_transactions", before, next ? { ...before, nextDate: next, updatedAt: now } : { ...before, deletedAt: now, updatedAt: now });
+  return updated(
+    "scheduled_transactions",
+    before,
+    next ? { ...before, nextDate: next, updatedAt: now } : { ...before, deletedAt: now, updatedAt: now },
+  );
 }
 
 /**
@@ -229,11 +283,25 @@ export function occurrence(
 ): { transaction: s.Transaction; lines: s.TransactionLine[] }[] {
   const scope = { now, plan, user: schedule.createdBy ? { id: schedule.createdBy } : null };
   const fields = { date, memo: schedule.memo, scheduledId: schedule.id };
-  const lines: LineInput[] = schedule.lines.map((l) => ({ categoryId: l.categoryId && context.categories.has(l.categoryId) ? l.categoryId : null, amount: cents(l.amount), memo: l.memo }));
-  const here = newTransaction(scope, { ...fields, accountId: schedule.accountId, amount: schedule.amount, payeeId: schedule.payeeId });
+  const lines: LineInput[] = schedule.lines.map((l) => ({
+    categoryId: l.categoryId && context.categories.has(l.categoryId) ? l.categoryId : null,
+    amount: cents(l.amount),
+    memo: l.memo,
+  }));
+  const here = newTransaction(scope, {
+    ...fields,
+    accountId: schedule.accountId,
+    amount: schedule.amount,
+    payeeId: schedule.payeeId,
+  });
   const hereOnBudget = context.onBudget.get(schedule.accountId) ?? true;
   if (!schedule.transferAccountId) {
-    return [{ transaction: here, lines: lineRows(scope, here, hereOnBudget ? lines : lines.map((l) => ({ ...l, categoryId: null }))) }];
+    return [
+      {
+        transaction: here,
+        lines: lineRows(scope, here, hereOnBudget ? lines : lines.map((l) => ({ ...l, categoryId: null }))),
+      },
+    ];
   }
   const there = newTransaction(scope, { ...fields, accountId: schedule.transferAccountId, amount: -schedule.amount });
   here.transferTransactionId = there.id;
@@ -243,23 +311,44 @@ export function occurrence(
   const crosses = hereOnBudget !== thereOnBudget;
   return [
     { transaction: here, lines: lineRows(scope, here, crosses && hereOnBudget ? lines : plain(schedule.amount)) },
-    { transaction: there, lines: lineRows(scope, there, crosses && thereOnBudget ? lines.map((l) => ({ ...l, amount: negate(l.amount) })) : plain(-schedule.amount)) },
+    {
+      transaction: there,
+      lines: lineRows(
+        scope,
+        there,
+        crosses && thereOnBudget ? lines.map((l) => ({ ...l, amount: negate(l.amount) })) : plain(-schedule.amount),
+      ),
+    },
   ];
 }
 
 /** What `occurrence` needs to know about the plan: its accounts, and the categories still in use. */
 export async function occurrenceContext(db: Db, planId: string) {
-  const accounts = await db.select({ id: s.accounts.id, onBudget: s.accounts.onBudget }).from(s.accounts).where(eq(s.accounts.planId, planId));
-  const categories = await db.select({ id: s.categories.id }).from(s.categories).where(and(eq(s.categories.planId, planId), isNull(s.categories.deletedAt)));
-  return { onBudget: new Map(accounts.map((a) => [a.id, a.onBudget])), categories: new Set(categories.map((c) => c.id)) };
+  const accounts = await db
+    .select({ id: s.accounts.id, onBudget: s.accounts.onBudget })
+    .from(s.accounts)
+    .where(eq(s.accounts.planId, planId));
+  const categories = await db
+    .select({ id: s.categories.id })
+    .from(s.categories)
+    .where(and(eq(s.categories.planId, planId), isNull(s.categories.deletedAt)));
+  return {
+    onBudget: new Map(accounts.map((a) => [a.id, a.onBudget])),
+    categories: new Set(categories.map((c) => c.id)),
+  };
 }
 
 const rowsCreated = (made: ReturnType<typeof occurrence>): RowChange[] =>
-  made.flatMap(({ transaction, lines }) => [created("transactions", transaction), ...lines.map((l) => created("transaction_lines", l))]);
+  made.flatMap(({ transaction, lines }) => [
+    created("transactions", transaction),
+    ...lines.map((l) => created("transaction_lines", l)),
+  ]);
 
 async function nameOf(db: Db, schedule: s.ScheduledTransaction, currency: string) {
   const account = (await db.query.accounts.findFirst({ where: eq(s.accounts.id, schedule.accountId) }))!;
-  const payee = schedule.payeeId ? (await db.query.payees.findFirst({ where: eq(s.payees.id, schedule.payeeId) }))?.name : null;
+  const payee = schedule.payeeId
+    ? (await db.query.payees.findFirst({ where: eq(s.payees.id, schedule.payeeId) }))?.name
+    : null;
   return named(cents(schedule.amount), payee, account, currency);
 }
 
@@ -296,7 +385,10 @@ export async function enterDue(ctx: WriteContext) {
         changes,
         undoable: false,
         action: "scheduled.enter",
-        summary: entered === 1 ? `Entered the scheduled ${await nameOf(db, first, plan.currency)}` : `Entered ${entered} scheduled transactions`,
+        summary:
+          entered === 1
+            ? `Entered the scheduled ${await nameOf(db, first, plan.currency)}`
+            : `Entered ${entered} scheduled transactions`,
       };
     });
   } catch (error) {
@@ -313,7 +405,10 @@ export function enterNow(ctx: WriteContext, id: string) {
     if (schedule.transferAccountId) await usableAccount(db, plan.id, schedule.transferAccountId);
     return {
       value: { id },
-      changes: [...rowsCreated(occurrence(plan, schedule, today, now, await occurrenceContext(db, plan.id))), advanced(schedule, now)],
+      changes: [
+        ...rowsCreated(occurrence(plan, schedule, today, now, await occurrenceContext(db, plan.id))),
+        advanced(schedule, now),
+      ],
       action: "scheduled.enter_now",
       summary: `Entered the scheduled ${await nameOf(db, schedule, plan.currency)} today`,
     };
@@ -335,7 +430,12 @@ export function skipScheduled(ctx: WriteContext, id: string) {
 export function deleteScheduled(ctx: WriteContext, id: string) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const { lines: _lines, ...before } = await scheduledInPlan(db, plan.id, id);
-    return { value: { id }, changes: [updated("scheduled_transactions", before, { ...before, deletedAt: now, updatedAt: now })], action: "scheduled.delete", summary: `Deleted the scheduled ${await nameOf(db, before, plan.currency)}` };
+    return {
+      value: { id },
+      changes: [updated("scheduled_transactions", before, { ...before, deletedAt: now, updatedAt: now })],
+      action: "scheduled.delete",
+      summary: `Deleted the scheduled ${await nameOf(db, before, plan.currency)}`,
+    };
   });
 }
 

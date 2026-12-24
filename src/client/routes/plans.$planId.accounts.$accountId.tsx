@@ -15,7 +15,9 @@ export const Route = createFileRoute("/plans/$planId/accounts/$accountId")({
         planId={planId}
         accountId={accountId}
         filters={filters}
-        setFilters={(change) => void navigate({ search: (prev: RegisterFilters) => ({ ...prev, ...change }), replace: true })}
+        setFilters={(change) =>
+          void navigate({ search: (prev: RegisterFilters) => ({ ...prev, ...change }), replace: true })
+        }
       />
     );
   },

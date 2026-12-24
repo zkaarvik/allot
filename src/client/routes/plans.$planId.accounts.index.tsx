@@ -18,7 +18,9 @@ export const Route = createFileRoute("/plans/$planId/accounts/")({
         planId={planId}
         filters={filters}
         // With view=all, a filtered link opens on a phone too, and clearing the filters there stays here.
-        setFilters={(change) => void navigate({ search: (prev: Search) => ({ ...prev, ...change, view: "all" as const }), replace: true })}
+        setFilters={(change) =>
+          void navigate({ search: (prev: Search) => ({ ...prev, ...change, view: "all" as const }), replace: true })
+        }
       />
     );
   },

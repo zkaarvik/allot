@@ -9,7 +9,10 @@ export type Report = Awaited<ReturnType<typeof loadReport>>;
 
 export async function loadReport(planId: string) {
   const param = { planId };
-  const [about, text] = await Promise.all([call(ynab.report.$get({ param })), call(ynab.report.figures.$get({ param }))]);
+  const [about, text] = await Promise.all([
+    call(ynab.report.$get({ param })),
+    call(ynab.report.figures.$get({ param })),
+  ]);
   const { revision, ynab: theirs, allot } = readFigures(text);
   const report = verifyImport(theirs, about.accounts, allot);
   return {

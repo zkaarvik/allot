@@ -15,14 +15,34 @@ export interface Plan {
 
 function Initial({ plan, current }: { plan: Plan; current: boolean }) {
   return (
-    <span aria-hidden="true" className={cx("grid size-7 flex-none sm:size-5 sm:text-small place-items-center rounded-full font-display font-extrabold", current ? "bg-marigold text-coin-text" : "bg-sage text-ink")}>
+    <span
+      aria-hidden="true"
+      className={cx(
+        "grid size-7 flex-none sm:size-5 sm:text-small place-items-center rounded-full font-display font-extrabold",
+        current ? "bg-marigold text-coin-text" : "bg-sage text-ink",
+      )}
+    >
       {plan.personName.slice(0, 1)}
     </span>
   );
 }
 
 /** `children` are more menu items, under the plans. `short` leaves the plan's name to screen readers. */
-export function PlanMenu({ planId, plans, label, className, short = false, children }: { planId: string; plans: Plan[]; label: string; className?: string; short?: boolean; children?: ReactNode }) {
+export function PlanMenu({
+  planId,
+  plans,
+  label,
+  className,
+  short = false,
+  children,
+}: {
+  planId: string;
+  plans: Plan[];
+  label: string;
+  className?: string;
+  short?: boolean;
+  children?: ReactNode;
+}) {
   const location = useLocation();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -52,7 +72,14 @@ export function PlanMenu({ planId, plans, label, className, short = false, child
           <Initial plan={current} current />
           <span className={short ? "sr-only" : "truncate"}>{current.name}</span>
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M4 6l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         </AriaButton>
       }

@@ -40,7 +40,13 @@ export function createAccount(ctx: WriteContext, input: CreateAccountInput) {
       onBudget,
       closed: false,
       // After the plan's other accounts, so the list keeps the order they were added in.
-      sort: ((await db.select({ last: max(s.accounts.sort) }).from(s.accounts).where(eq(s.accounts.planId, plan.id)))[0]?.last ?? -1) + 1,
+      sort:
+        ((
+          await db
+            .select({ last: max(s.accounts.sort) })
+            .from(s.accounts)
+            .where(eq(s.accounts.planId, plan.id))
+        )[0]?.last ?? -1) + 1,
       lastReconciledAt: null,
       lastReconciledBalance: null,
       ynabId: null,
@@ -134,11 +140,30 @@ export function updateAccount(ctx: WriteContext, accountId: string, input: Updat
       const [upcoming] = await db
         .select({ id: s.scheduledTransactions.id })
         .from(s.scheduledTransactions)
-        .where(and(eq(s.scheduledTransactions.planId, plan.id), isNull(s.scheduledTransactions.deletedAt), or(eq(s.scheduledTransactions.accountId, before.id), eq(s.scheduledTransactions.transferAccountId, before.id))))
+        .where(
+          and(
+            eq(s.scheduledTransactions.planId, plan.id),
+            isNull(s.scheduledTransactions.deletedAt),
+            or(
+              eq(s.scheduledTransactions.accountId, before.id),
+              eq(s.scheduledTransactions.transferAccountId, before.id),
+            ),
+          ),
+        )
         .limit(1);
-      if (upcoming) throw invalid("has_scheduled", `${before.name} still has scheduled transactions. Delete them or move them to another account, then close ${before.name}.`);
+      if (upcoming)
+        throw invalid(
+          "has_scheduled",
+          `${before.name} still has scheduled transactions. Delete them or move them to another account, then close ${before.name}.`,
+        );
     }
-    const after: s.Account = { ...before, name, sort: input.sort ?? before.sort, closed: input.closed ?? before.closed, updatedAt: now };
+    const after: s.Account = {
+      ...before,
+      name,
+      sort: input.sort ?? before.sort,
+      closed: input.closed ?? before.closed,
+      updatedAt: now,
+    };
     const summary =
       after.closed !== before.closed
         ? `${after.closed ? "Closed" : "Reopened"} ${name}`

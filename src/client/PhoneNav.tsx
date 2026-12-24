@@ -44,7 +44,14 @@ export function PhoneHeader({ planId, plans, place }: { planId: string; plans: P
           className="-ml-1.5 flex min-h-11 items-center gap-1 rounded-tab pr-3 pl-1 text-[1.0625rem] font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus active:bg-nav"
         >
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5">
-            <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M10 3 5 8l5 5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
           {place.back === "accounts" ? "Accounts" : "Settings"}
         </Link>
@@ -59,10 +66,22 @@ export function PhoneHeader({ planId, plans, place }: { planId: string; plans: P
           </span>
         </span>
       )}
-      <PlanMenu planId={planId} plans={plans} label="Plans and more" short={"month" in place} className={cx("max-w-[55%]", "name" in place ? "min-w-0" : "flex-none")}>
-        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/activity", params: { planId } })}>Activity</ActionItem>
-        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>Bank links</ActionItem>
-        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/settings", params: { planId } })}>Settings</ActionItem>
+      <PlanMenu
+        planId={planId}
+        plans={plans}
+        label="Plans and more"
+        short={"month" in place}
+        className={cx("max-w-[55%]", "name" in place ? "min-w-0" : "flex-none")}
+      >
+        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/activity", params: { planId } })}>
+          Activity
+        </ActionItem>
+        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>
+          Bank links
+        </ActionItem>
+        <ActionItem onAction={() => void navigate({ to: "/plans/$planId/settings", params: { planId } })}>
+          Settings
+        </ActionItem>
       </PlanMenu>
     </header>
   );
@@ -98,13 +117,24 @@ function Tabs({ planId, on, accountId, canAdd, toApprove, toShare }: PhoneTabsPr
     className: cx(tabClass, on === id ? "text-ink" : "text-slate"),
   });
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex [body:has(.amount-keys)_&]:hidden border-t border-rule bg-chalk pb-[env(safe-area-inset-bottom)]">
-      <Link {...(on === "accounts" ? { to: "/plans/$planId/accounts", params: { planId } } : lastAccountsLink(planId, queryClient))} {...tab("accounts")}>
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-30 flex [body:has(.amount-keys)_&]:hidden border-t border-rule bg-chalk pb-[env(safe-area-inset-bottom)]"
+    >
+      <Link
+        {...(on === "accounts"
+          ? { to: "/plans/$planId/accounts", params: { planId } }
+          : lastAccountsLink(planId, queryClient))}
+        {...tab("accounts")}
+      >
         <Icon name="accounts" on={on === "accounts"} />
         Accounts
         <Count count={toApprove} noun={["transaction to approve", "transactions to approve"]} />
       </Link>
-      <Link {...(on === "plan" ? { to: "/plans/$planId", params: { planId } } : lastMonthLink(planId))} {...tab("plan")}>
+      <Link
+        {...(on === "plan" ? { to: "/plans/$planId", params: { planId } } : lastMonthLink(planId))}
+        {...tab("plan")}
+      >
         <Icon name="plan" on={on === "plan"} />
         Plan
       </Link>
@@ -123,7 +153,12 @@ function Tabs({ planId, on, accountId, canAdd, toApprove, toShare }: PhoneTabsPr
           <Count count={toShare} noun={["transaction to add to a tab", "transactions to add to a tab"]} />
         </Link>
       )}
-      <Link {...(on === "reports" ? { to: "/plans/$planId/reports", params: { planId }, search: REPORTS_START } : lastReportLink(planId, REPORTS_START))} {...tab("reports")}>
+      <Link
+        {...(on === "reports"
+          ? { to: "/plans/$planId/reports", params: { planId }, search: REPORTS_START }
+          : lastReportLink(planId, REPORTS_START))}
+        {...tab("reports")}
+      >
         <Icon name="reports" on={on === "reports"} />
         Reports
       </Link>
@@ -157,20 +192,38 @@ function AddTab({ planId, accountId, canAdd }: Pick<PhoneTabsProps, "planId" | "
           <span className="absolute inset-x-0 -top-1 bottom-1 overflow-hidden rounded-b-[6px]">
             <span className="absolute top-1 left-1/2 grid size-[46px] -translate-x-1/2 place-items-center rounded-full border-[3px] border-coin-edge bg-marigold text-coin-text transition-transform group-data-pressed:translate-y-2.5">
               <svg viewBox="0 0 16 16" className="size-5">
-                <path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                <path
+                  d="M8 2.5v11M2.5 8h11"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
               </svg>
             </span>
           </span>
         </span>
         Add
       </AriaButton>
-      <TransactionDialog planId={planId} draft={draft} accounts={accounts} groups={groups} onClose={() => setDraft(null)} />
+      <TransactionDialog
+        planId={planId}
+        draft={draft}
+        accounts={accounts}
+        groups={groups}
+        onClose={() => setDraft(null)}
+      />
     </>
   );
 }
 
 function Count({ count, noun }: { count: number; noun: [string, string] }) {
-  return <CountBadge count={count} noun={noun} className="absolute top-0.5 left-[calc(50%+10px)] h-5 min-w-5 px-1 text-[0.6875rem]" />;
+  return (
+    <CountBadge
+      count={count}
+      noun={noun}
+      className="absolute top-0.5 left-[calc(50%+10px)] h-5 min-w-5 px-1 text-[0.6875rem]"
+    />
+  );
 }
 
 /** The open section's icon sits in a pill, so colour isn't the only sign of it. */

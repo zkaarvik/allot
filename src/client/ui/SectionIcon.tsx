@@ -35,7 +35,16 @@ const shapes: Record<SectionIconName, ReactNode> = {
 /** A section's sign, on a phone's tabs and the collapsed sidebar. It always has the section's name with it. */
 export function SectionIcon({ name, strong }: { name: SectionIconName; strong: boolean }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[22px]" fill="none" stroke="currentColor" strokeWidth={strong ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="size-[22px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strong ? 2.4 : 2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       {shapes[name]}
     </svg>
   );

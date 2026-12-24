@@ -9,7 +9,9 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
 
   await page.getByRole("button", { name: "Change account" }).click();
   await page.getByRole("menuitem", { name: "Import a bank file" }).click();
-  await page.locator("input[type=file]").setInputFiles({ name: "chequing.ofx", mimeType: "application/x-ofx", buffer: Buffer.from(statement) });
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "chequing.ofx", mimeType: "application/x-ofx", buffer: Buffer.from(statement) });
   await page.getByRole("button", { name: "Import 3 transactions" }).click();
 
   const waiting = page.getByRole("region", { name: "To approve" });
@@ -46,10 +48,14 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
 async function topUpFromBank(allot: Allot, plan: TestPlan) {
   const planId = plan.id;
   const { connections } = allot.planApi;
-  const { connectionId, accounts } = await parseResponse(connections.$post({ param: { planId }, json: { provider: "fake", publicToken: "fake-public-rbc" } }));
+  const { connectionId, accounts } = await parseResponse(
+    connections.$post({ param: { planId }, json: { provider: "fake", publicToken: "fake-public-rbc" } }),
+  );
   const { connectionAccountId } = accounts[0]!;
   const feed = { accountId: plan.accountId, activeFrom: addDays(today, -20) };
-  await parseResponse(connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId }, json: feed }));
+  await parseResponse(
+    connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId }, json: feed }),
+  );
   await parseResponse(connections[":connectionId"].sync.$post({ param: { planId, connectionId } }));
   const { transactions } = await parseResponse(allot.planApi.approvals.$get({ param: { planId }, query: {} }));
   return transactions.filter((t) => t.payee === "Compass Card").at(-1)!;
@@ -62,7 +68,9 @@ test("a row left out for being like the bank's from another day can be imported 
   await page.getByRole("button", { name: "Change account" }).click();
   await page.getByRole("menuitem", { name: "Import a bank file" }).click();
   const csv = `Date,Description,Amount\n${addDays(topUp.date, 2)},COMPASS ACCOUNT VANCOUVER,-50.00\n${today},LIBRARY FINE,-1.25\n`;
-  await page.locator("input[type=file]").setInputFiles({ name: "chequing.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "chequing.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Import 2 transactions" }).click();
 
   const leftOut = page.getByRole("region", { name: "Left out" });
@@ -73,7 +81,12 @@ test("a row left out for being like the bank's from another day can be imported 
   await expect(leftOut.getByText("Imported", { exact: true })).toBeVisible();
   await leftOut.getByRole("button", { name: "Close" }).click();
   // Its name comes from the file's text, where the bank says Compass Card.
-  await expect(page.getByRole("region", { name: "To approve" }).getByRole("listitem").filter({ hasText: /Compass Account/ })).toHaveCount(1);
+  await expect(
+    page
+      .getByRole("region", { name: "To approve" })
+      .getByRole("listitem")
+      .filter({ hasText: /Compass Account/ }),
+  ).toHaveCount(1);
 });
 
 test("approve with the keyboard, one key at a time", async ({ page, allot }) => {
@@ -82,7 +95,8 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   const waiting = page.getByRole("region", { name: "To approve" });
   const rows = waiting.getByRole("listitem");
-  const heading = (count: string) => expect(waiting.getByRole("heading", { name: `${count} to approve` })).toBeVisible();
+  const heading = (count: string) =>
+    expect(waiting.getByRole("heading", { name: `${count} to approve` })).toBeVisible();
   await heading("3 transactions");
 
   // The keys are listed when asked for.
@@ -149,10 +163,17 @@ test("the keyboard makes a suggested transfer", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
   const param = { planId: plan.id };
-  const other = await parseResponse(allot.planApi.accounts.$post({ param, json: { name: "Savings", kind: "savings", startingBalance: 0, date: today } }));
+  const other = await parseResponse(
+    allot.planApi.accounts.$post({
+      param,
+      json: { name: "Savings", kind: "savings", startingBalance: 0, date: today },
+    }),
+  );
   const [account] = parseOfx(statement, "CAD");
   const deposit = { ...account!.file.transactions[0]!, amount: 42_17 };
-  await parseResponse(allot.planApi.import.file.$post({ param, json: { accountId: other.value.id, transactions: [deposit] } }));
+  await parseResponse(
+    allot.planApi.import.file.$post({ param, json: { accountId: other.value.id, transactions: [deposit] } }),
+  );
   await page.goto(`/plans/${plan.id}/accounts/${other.value.id}`);
 
   await expect(page.getByText(/^Looks like a transfer from Chequing/)).toBeVisible();
@@ -169,7 +190,10 @@ test("the keyboard goes on from what waits to be approved into the register, and
   await importStatement(allot, plan);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   const waiting = page.getByRole("region", { name: "To approve" });
-  const lastWaiting = waiting.locator("[data-approve]").nth(2).getByRole("button", { name: /^Change / });
+  const lastWaiting = waiting
+    .locator("[data-approve]")
+    .nth(2)
+    .getByRole("button", { name: /^Change / });
   const register = page.getByRole("region", { name: "Transactions" });
   const row = (index: number) => register.locator(`[data-index="${index}"]`).getByRole("button", { name: /^Change / });
   await expect(row(0)).toBeVisible();
@@ -207,7 +231,10 @@ test("the keyboard goes on from what waits to be approved into the register, and
 
   // All the way back up, what waits isn't left under the account's balances either.
   for (let n = 0; n < 16; n++) await page.keyboard.press("k");
-  const secondWaiting = waiting.locator("[data-approve]").nth(1).getByRole("button", { name: /^Change / });
+  const secondWaiting = waiting
+    .locator("[data-approve]")
+    .nth(1)
+    .getByRole("button", { name: /^Change / });
   await expect(secondWaiting).toBeFocused();
   await secondWaiting.click({ trial: true });
 

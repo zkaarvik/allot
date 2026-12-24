@@ -20,7 +20,12 @@ export function useCounted(amount: Cents, still = false): Cents {
 
   // Compared while rendering, so an amount that doesn't count never shows its old value first.
   if (run.scope !== scope || run.to !== amount || (still && shown !== amount)) {
-    const jumps = still || scope === null || run.scope !== scope || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const jumps =
+      still ||
+      scope === null ||
+      run.scope !== scope ||
+      document.hidden ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
     setRun({ scope, from: jumps ? amount : shown, to: amount });
     if (jumps) setShown(amount);
   }
@@ -41,6 +46,10 @@ export function useCounted(amount: Cents, still = false): Cents {
 }
 
 /** An amount that counts to its new value when money moves. */
-export function CountedMoney({ amount, still, ...props }: ComponentProps<typeof Money> & { still?: boolean | undefined }) {
+export function CountedMoney({
+  amount,
+  still,
+  ...props
+}: ComponentProps<typeof Money> & { still?: boolean | undefined }) {
   return <Money amount={useCounted(amount, still)} {...props} />;
 }

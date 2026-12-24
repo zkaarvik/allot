@@ -67,10 +67,16 @@ test("choose which categories belong in a shared one, and where settling up goes
 
   const { mappings } = await parseResponse(allot.api.sharing.$get());
   const saved = mappings.filter((m) => m.planId === mine.id).map((m) => `${m.kind} ${m.categoryId}`);
-  expect(saved.sort()).toEqual([`import ${mine.groceries}`, `import ${mine.diningOut}`, `settlement ${mine.diningOut}`].sort());
+  expect(saved.sort()).toEqual(
+    [`import ${mine.groceries}`, `import ${mine.diningOut}`, `settlement ${mine.diningOut}`].sort(),
+  );
 });
 
-test("removing Allot's data from the device empties the browser's storage, and no tab saves it again", async ({ page, context, allot }) => {
+test("removing Allot's data from the device empties the browser's storage, and no tab saves it again", async ({
+  page,
+  context,
+  allot,
+}) => {
   const plan = await allot.newPlan("Robin");
   // As text, since it runs in the browser: these tests are typed for Node.
   const stored = () =>

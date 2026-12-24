@@ -34,7 +34,10 @@ export function ReceiptImage({ receipt }: { receipt: Receipt }) {
   useEffect(() => {
     let current = true;
     const r = JSON.parse(drawn) as Receipt;
-    const name = r.tabName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+    const name = r.tabName
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "");
     drawReceipt(canvas.current!, r).then(
       (blob) => current && setFile(new File([blob], `allot-${name || "receipt"}.png`, { type: "image/png" })),
       (error: unknown) => current && setProblem(errorMessage(error)),

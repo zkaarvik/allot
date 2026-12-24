@@ -30,7 +30,10 @@ export interface SetupInput {
 async function householdToJoin(db: Db): Promise<s.Household | null> {
   const found = await db.select().from(s.households).limit(2);
   if (found.length > 1) {
-    throw conflict("household_unclear", "There's more than one household here, so Allot can't tell which one you're joining.");
+    throw conflict(
+      "household_unclear",
+      "There's more than one household here, so Allot can't tell which one you're joining.",
+    );
   }
   return found[0] ?? null;
 }
@@ -51,9 +54,17 @@ export async function setupView(db: Db, email: string) {
   const household = await householdToJoin(db);
   if (!household) return { email, joining: null };
   const [people, plans, first] = await Promise.all([
-    db.select({ name: s.users.name }).from(s.users).where(eq(s.users.householdId, household.id)).orderBy(asc(s.users.name)),
+    db
+      .select({ name: s.users.name })
+      .from(s.users)
+      .where(eq(s.users.householdId, household.id))
+      .orderBy(asc(s.users.name)),
     plansWithoutSomeone(db, household.id),
-    db.query.plans.findFirst({ columns: { currency: true }, where: eq(s.plans.householdId, household.id), orderBy: asc(s.plans.createdAt) }),
+    db.query.plans.findFirst({
+      columns: { currency: true },
+      where: eq(s.plans.householdId, household.id),
+      orderBy: asc(s.plans.createdAt),
+    }),
   ]);
   // Plans can only share expenses in the same currency, so a new one starts with the household's.
   return { email, joining: { people: people.map((p) => p.name), plans, currency: first?.currency ?? null } };
@@ -67,25 +78,48 @@ async function refuseIfSetUp(db: Db, email: string) {
 /** Adds the person, their plan and, for the first person, the household: all of it or none. */
 export async function setUp(db: Db, email: string, input: SetupInput, now = Date.now()): Promise<{ planId: string }> {
   if (!isBankCountry(input.household.bankCountry)) {
-    throw invalid("bank_country_unknown", `Allot can't link banks in ${input.household.bankCountry}. Choose one of the countries Plaid serves.`);
+    throw invalid(
+      "bank_country_unknown",
+      `Allot can't link banks in ${input.household.bankCountry}. Choose one of the countries Plaid serves.`,
+    );
   }
   if (!isTimeZone(input.household.timeZone)) {
-    throw invalid("time_zone_unknown", `${input.household.timeZone} isn't a time zone. Use one like America/Vancouver.`);
+    throw invalid(
+      "time_zone_unknown",
+      `${input.household.timeZone} isn't a time zone. Use one like America/Vancouver.`,
+    );
   }
   for (let attempt = 1; ; attempt++) {
     await refuseIfSetUp(db, email);
     const existing = await householdToJoin(db);
     const householdId = existing?.id ?? FIRST_HOUSEHOLD_ID;
-    const user: s.User = { id: ulid(now), householdId, email, name: input.name, defaultPlanId: null, createdAt: now, updatedAt: now };
+    const user: s.User = {
+      id: ulid(now),
+      householdId,
+      email,
+      name: input.name,
+      defaultPlanId: null,
+      createdAt: now,
+      updatedAt: now,
+    };
     const addHousehold = existing
       ? []
-      : [db.insert(s.households).values({ id: householdId, name: `${input.name}'s household`, ...input.household, createdAt: now, updatedAt: now })];
+      : [
+          db.insert(s.households).values({
+            id: householdId,
+            name: `${input.name}'s household`,
+            ...input.household,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        ];
 
     try {
       if ("id" in input.plan) {
         const planId = input.plan.id;
         const free = existing ? await plansWithoutSomeone(db, householdId) : [];
-        if (!free.some((p) => p.id === planId)) throw conflict("plan_taken", "That plan is someone else's now. Reload the page, then choose another.");
+        if (!free.some((p) => p.id === planId))
+          throw conflict("plan_taken", "That plan is someone else's now. Reload the page, then choose another.");
         await db.insert(s.users).values({ ...user, defaultPlanId: planId });
         return { planId };
       }

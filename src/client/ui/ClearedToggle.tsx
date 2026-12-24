@@ -44,8 +44,19 @@ export function ClearedToggle({ cleared, onChange, description, className }: Cle
               : "border-2 border-slate text-transparent group-data-hovered:text-slate",
           )}
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" className={isSelected ? "size-4 sm:size-3" : "size-3 sm:size-2.5"}>
-            <path d={reconciled ? "M1 8.5 4 11.5 9.5 5M7.5 11.5 8 12 14.5 5" : "M3 8.5 6.5 12 13 4.5"} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className={isSelected ? "size-4 sm:size-3" : "size-3 sm:size-2.5"}
+          >
+            <path
+              d={reconciled ? "M1 8.5 4 11.5 9.5 5M7.5 11.5 8 12 14.5 5" : "M3 8.5 6.5 12 13 4.5"}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         </span>
       )}

@@ -109,7 +109,21 @@ export interface PageInput {
 
 /** Lowercase words of three or more letters or digits, without the ones every bank adds. */
 function words(text: string): Set<string> {
-  const noise = new Set(["the", "and", "pos", "purchase", "payment", "interac", "debit", "credit", "card", "www", "com", "inc", "ltd"]);
+  const noise = new Set([
+    "the",
+    "and",
+    "pos",
+    "purchase",
+    "payment",
+    "interac",
+    "debit",
+    "credit",
+    "card",
+    "www",
+    "com",
+    "inc",
+    "ltd",
+  ]);
   return new Set(
     text
       .toLowerCase()
@@ -139,7 +153,9 @@ function alike(txn: IdentifiedTxn, e: ExistingTxn): boolean {
   if (e.isTransfer) return true;
   const theirs = [e.description, e.bankText].filter((t) => t?.trim());
   if (theirs.length === 0) return true;
-  return [txn.description, txn.merchantName].some((text, i) => (i === 0 || text?.trim()) && theirs.some((t) => similarDescriptions(text ?? null, t ?? null)));
+  return [txn.description, txn.merchantName].some(
+    (text, i) => (i === 0 || text?.trim()) && theirs.some((t) => similarDescriptions(text ?? null, t ?? null)),
+  );
 }
 
 /**
@@ -206,7 +222,10 @@ export interface SameCandidate {
  * For bank transactions waiting to be approved, the one already in the same account that each may be: the
  * same amount within `MATCH_DAYS`, whatever it's called. Each is offered once, the closest dates first.
  */
-export function sameTransactions(waiting: readonly SameCandidate[], unmatched: readonly SameCandidate[]): Map<string, string> {
+export function sameTransactions(
+  waiting: readonly SameCandidate[],
+  unmatched: readonly SameCandidate[],
+): Map<string, string> {
   const options = waiting.flatMap((w) =>
     unmatched
       .filter((u) => u.accountId === w.accountId && u.amount === w.amount)
@@ -247,22 +266,35 @@ export function planPage(input: PageInput): PageAction[] {
 
   const closest = (txn: IdentifiedTxn, candidates: ExistingTxn[]): ExistingTxn | undefined =>
     candidates
-      .filter((e) => !claimed.has(e.id) && e.amount === txn.amount && Math.abs(daysBetween(e.date, txn.date)) <= MATCH_DAYS)
-      .sort((a, b) => Math.abs(daysBetween(a.date, txn.date)) - Math.abs(daysBetween(b.date, txn.date)) || (a.id < b.id ? -1 : 1))[0];
+      .filter(
+        (e) => !claimed.has(e.id) && e.amount === txn.amount && Math.abs(daysBetween(e.date, txn.date)) <= MATCH_DAYS,
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(daysBetween(a.date, txn.date)) - Math.abs(daysBetween(b.date, txn.date)) || (a.id < b.id ? -1 : 1),
+      )[0];
 
   /** The pending transaction already in Allot that `txn` is the posted version of (step 3). */
   const pendingOf = (txn: IdentifiedTxn, feed: Feed): ExistingTxn | undefined => {
     if (txn.pending || !txn.pendingProviderTxnId) return undefined;
     const pending = bySourceId.get(`${feed.connectionAccountId}|${txn.pendingProviderTxnId}`);
     // A reconciled one linked while banks left those alone may say it's posted already.
-    return pending && !pending.deleted && (pending.status === "pending" || pending.cleared === "reconciled") ? pending : undefined;
+    return pending && !pending.deleted && (pending.status === "pending" || pending.cleared === "reconciled")
+      ? pending
+      : undefined;
   };
 
   // Only what steps 1 to 3 leave can be something a person entered.
   const entered = matchEntered(
     input.added.flatMap((txn) => {
       const feed = feedsByProvider.get(txn.providerAccountId);
-      if (!feed || txn.date < feed.startDate || bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) || pendingOf(txn, feed)) return [];
+      if (
+        !feed ||
+        txn.date < feed.startDate ||
+        bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ||
+        pendingOf(txn, feed)
+      )
+        return [];
       return [{ txn, accountId: feed.accountId }];
     }),
     input.existing,
@@ -277,7 +309,10 @@ export function planPage(input: PageInput): PageAction[] {
     fileRows.set(at, [...(fileRows.get(at) ?? []), txn]);
   }
   const hasOwnRow = (e: ExistingTxn, txn: IdentifiedTxn) =>
-    e.date !== txn.date && (fileRows.get(`${e.date}|${e.amount}`) ?? []).some((other) => similarDescriptions(other.description, e.description));
+    e.date !== txn.date &&
+    (fileRows.get(`${e.date}|${e.amount}`) ?? []).some((other) =>
+      similarDescriptions(other.description, e.description),
+    );
 
   for (const txn of input.added) {
     const feed = feedsByProvider.get(txn.providerAccountId);
@@ -327,7 +362,14 @@ export function planPage(input: PageInput): PageAction[] {
     // 5. YNAB's.
     const fromYnab = closest(
       txn,
-      input.existing.filter((e) => e.accountId === feed.accountId && !e.deleted && e.source === "ynab" && e.connectionAccountId === null && alike(txn, e)),
+      input.existing.filter(
+        (e) =>
+          e.accountId === feed.accountId &&
+          !e.deleted &&
+          e.source === "ynab" &&
+          e.connectionAccountId === null &&
+          alike(txn, e),
+      ),
     );
     if (fromYnab) {
       claimed.add(fromYnab.id);
@@ -340,12 +382,23 @@ export function planPage(input: PageInput): PageAction[] {
       const same = closest(
         txn,
         inAccount
-          .filter((e) => e.source !== "manual" && e.source !== "settlement" && e.source !== "adjustment" && mayRepeat(feed, txn, e))
+          .filter(
+            (e) =>
+              e.source !== "manual" &&
+              e.source !== "settlement" &&
+              e.source !== "adjustment" &&
+              mayRepeat(feed, txn, e),
+          )
           .filter((e) => similarDescriptions(txn.description, e.description) && !hasOwnRow(e, txn)),
       );
       if (same) {
         claimed.add(same.id);
-        actions.push({ kind: "skip", reason: "duplicate", txn, ...(same.date !== txn.date ? { sameAs: same.id } : {}) });
+        actions.push({
+          kind: "skip",
+          reason: "duplicate",
+          txn,
+          ...(same.date !== txn.date ? { sameAs: same.id } : {}),
+        });
         continue;
       }
     }
@@ -354,7 +407,9 @@ export function planPage(input: PageInput): PageAction[] {
     if (!feed.file) {
       const fromFile = closest(
         txn,
-        inAccount.filter((e) => e.source === "file" && e.connectionAccountId !== feed.connectionAccountId).filter((e) => similarDescriptions(txn.description, e.description)),
+        inAccount
+          .filter((e) => e.source === "file" && e.connectionAccountId !== feed.connectionAccountId)
+          .filter((e) => similarDescriptions(txn.description, e.description)),
       );
       if (fromFile) {
         claimed.add(fromFile.id);
@@ -367,7 +422,9 @@ export function planPage(input: PageInput): PageAction[] {
     if (feed.hasPreviousSource && txn.date < addDays(feed.startDate, OVERLAP_DAYS)) {
       const earlier = closest(
         txn,
-        inAccount.filter((e) => e.connectionAccountId !== null && e.connectionAccountId !== feed.connectionAccountId).filter((e) => similarDescriptions(txn.description, e.description)),
+        inAccount
+          .filter((e) => e.connectionAccountId !== null && e.connectionAccountId !== feed.connectionAccountId)
+          .filter((e) => similarDescriptions(txn.description, e.description)),
       );
       if (earlier) {
         claimed.add(earlier.id);
@@ -443,7 +500,8 @@ export function coverageGaps(
     if (!feed) continue;
     for (const e of existing) {
       if (e.connectionAccountId !== feed.connectionAccountId || !e.externalId || e.deleted) continue;
-      if (e.date < range.from || e.date > range.to || sentIds.has(`${range.providerAccountId}|${e.externalId}`)) continue;
+      if (e.date < range.from || e.date > range.to || sentIds.has(`${range.providerAccountId}|${e.externalId}`))
+        continue;
       if (e.status === "pending") removed.push({ providerTxnId: e.externalId });
       else flagged.push(e.id);
     }

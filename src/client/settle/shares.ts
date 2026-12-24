@@ -25,9 +25,14 @@ export function shareBps(item: Pick<SettleItem, "payerPlanId" | "payerShareBps">
  * What an item does to what the other plan owes this one: up by their share of what this plan paid, down by
  * this plan's share of what they paid. Each is rounded by itself, so a tab's can be a cent off what's owed.
  */
-export function owedFor(item: Pick<SettleItem, "payerPlanId" | "payerShareBps" | "sharedAmount">, planId: string): Cents {
+export function owedFor(
+  item: Pick<SettleItem, "payerPlanId" | "payerShareBps" | "sharedAmount">,
+  planId: string,
+): Cents {
   const mine = shareBps(item, planId);
-  return item.payerPlanId === planId ? partOf(item.sharedAmount, FULL_BPS - mine) : negate(partOf(item.sharedAmount, mine));
+  return item.payerPlanId === planId
+    ? partOf(item.sharedAmount, FULL_BPS - mine)
+    : negate(partOf(item.sharedAmount, mine));
 }
 
 /** "50%", or "33.33%". */
@@ -48,7 +53,10 @@ export interface TabTotals extends CategoryTotals {
 }
 
 /** A settlement's figures from one side. */
-export function totalsFor(result: Pick<SettlementResult, "paidA" | "paidB" | "netA" | "categories">, side: Side): TabTotals {
+export function totalsFor(
+  result: Pick<SettlementResult, "paidA" | "paidB" | "netA" | "categories">,
+  side: Side,
+): TabTotals {
   const from = (paidA: number, paidB: number, balanceA: number) => {
     const [paid, otherPaid, owed] = side === "A" ? [paidA, paidB, balanceA] : [paidB, paidA, -balanceA || 0];
     return { paid: cents(paid), otherPaid: cents(otherPaid), share: cents(paid - owed), owedToMe: cents(owed) };
@@ -66,14 +74,23 @@ export function tabTotals(v: SettleView, items: readonly SettleItem[], planId: s
   const result = computeSettlement(
     items
       .filter((i) => i.sharedCategoryId !== null)
-      .map((i) => ({ payer: sideOf(v, i.payerPlanId), categoryId: i.sharedCategoryId!, sharedAmount: cents(i.sharedAmount), payerShareBps: i.payerShareBps })),
+      .map((i) => ({
+        payer: sideOf(v, i.payerPlanId),
+        categoryId: i.sharedCategoryId!,
+        sharedAmount: cents(i.sharedAmount),
+        payerShareBps: i.payerShareBps,
+      })),
   );
   return totalsFor(result, sideOf(v, planId));
 }
 
 /** What the other plan would owe this one for all these items, also the ones that still need a category. */
 export function owedWith(v: SettleView, items: readonly SettleItem[], planId: string): Cents {
-  return tabTotals(v, items.map((i) => ({ ...i, sharedCategoryId: i.sharedCategoryId ?? "none" })), planId).owedToMe;
+  return tabTotals(
+    v,
+    items.map((i) => ({ ...i, sharedCategoryId: i.sharedCategoryId ?? "none" })),
+    planId,
+  ).owedToMe;
 }
 
 /** "Riley owes you $3.38", "You owe Riley $3.38", or that nothing is owed. */

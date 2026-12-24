@@ -11,7 +11,13 @@ const MARIGOLD = "#e8a33d";
 const out = fileURLToPath(new URL("../public", import.meta.url));
 
 /** `scale` is the drawing's share of the icon; `corner` rounds the background (phones cut their own shape). */
-const svg = ({ scale, corner }: { scale: number; corner: number }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+const svg = ({
+  scale,
+  corner,
+}: {
+  scale: number;
+  corner: number;
+}) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="${corner}" fill="${INK}"/>
   <g transform="translate(256 256) scale(${(512 * scale) / 34}) translate(-17 -18)">
     <rect x="2" y="20" width="30" height="10" rx="5" fill="${CHALK}"/>

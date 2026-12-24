@@ -20,7 +20,9 @@ export function rememberChange(planId: string, activityIds: string[]) {
 
 /** Forgets a change that has been undone, here or from its message or the activity list, or that can't be any more. */
 export function forgetChange(planId: string, activityId: string) {
-  const left = (changes.get(planId) ?? []).map((ids) => ids.filter((id) => id !== activityId)).filter((ids) => ids.length > 0);
+  const left = (changes.get(planId) ?? [])
+    .map((ids) => ids.filter((id) => id !== activityId))
+    .filter((ids) => ids.length > 0);
   changes.set(planId, left);
 }
 
@@ -53,7 +55,9 @@ export function announceChange(planId: string, made: ChangeMade, undo: (activity
 let typedIn: EventTarget | null = null;
 
 const isField = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || target.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"])'));
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"])'));
 
 export function useUndoKey(planId: string, undo: (activityId: string) => void) {
   // Without dependencies, so it always undoes with what's on the screen now.
@@ -64,7 +68,8 @@ export function useUndoKey(planId: string, undo: (activityId: string) => void) {
       else showToast({ message: "Nothing left to undo. Older changes are in Activity." });
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)
+        return;
       if (event.defaultPrevented || event.isComposing || belongsElsewhere(event.target)) return;
       if (isField(event.target) && typedIn === event.target) return;
       event.preventDefault();

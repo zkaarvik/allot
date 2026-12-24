@@ -119,11 +119,19 @@ function isoDate(y: number, m: number, d: number): string | null {
  * "15-Dec-2026") need no order. A time after the date is ignored.
  */
 export function parseDate(text: string, order: DateOrder): string | null {
-  const t = text.trim().toLowerCase().replace(/[t\s]\d{1,2}:\d{2}.*$/, "").replace(/,/g, " ").trim();
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[t\s]\d{1,2}:\d{2}.*$/, "")
+    .replace(/,/g, " ")
+    .trim();
   if (!t) return null;
   if (/^\d{8}$/.test(t)) return isoDate(Number(t.slice(0, 4)), Number(t.slice(4, 6)), Number(t.slice(6, 8)));
 
-  const named = /^(?:(\d{1,2})[\s./-]*([a-z]{3})[a-z]*\.?[\s./-]*(\d{2,4})|([a-z]{3})[a-z]*\.?[\s./-]*(\d{1,2})[\s./-]+(\d{2,4})|(\d{4})[\s./-]*([a-z]{3})[a-z]*[\s./-]*(\d{1,2}))$/.exec(t);
+  const named =
+    /^(?:(\d{1,2})[\s./-]*([a-z]{3})[a-z]*\.?[\s./-]*(\d{2,4})|([a-z]{3})[a-z]*\.?[\s./-]*(\d{1,2})[\s./-]+(\d{2,4})|(\d{4})[\s./-]*([a-z]{3})[a-z]*[\s./-]*(\d{1,2}))$/.exec(
+      t,
+    );
   if (named) {
     const [, d1, m1, y1, m2, d2, y2, y3, m3, d3] = named;
     const month = MONTHS.indexOf((m1 ?? m2 ?? m3)!) + 1;
@@ -216,7 +224,8 @@ export const csvMappingSchema = z.object({
 });
 export type CsvMapping = z.infer<typeof csvMappingSchema>;
 
-const looksLikeHeader = (row: readonly string[], currency: CurrencyCode) => row.every((c) => parseAmount(c, currency) === null && parseDate(c, "mdy") === null && parseDate(c, "dmy") === null);
+const looksLikeHeader = (row: readonly string[], currency: CurrencyCode) =>
+  row.every((c) => parseAmount(c, currency) === null && parseDate(c, "mdy") === null && parseDate(c, "dmy") === null);
 
 /**
  * A first guess at the mapping: the header's names if there is one ("Date", "Description", "Amount",
@@ -262,7 +271,9 @@ export function guessMapping(rows: readonly string[][], currency: CurrencyCode):
   if (!amount) {
     const numeric = columns.filter((i) => i !== date && isAmounts(i));
     // Two columns where every row fills one or the other: money out and money in.
-    const pair = numeric.find((i, k) => numeric[k + 1] !== undefined && data.every((r) => !(r[i] ?? "") !== !(r[numeric[k + 1]!] ?? "")));
+    const pair = numeric.find(
+      (i, k) => numeric[k + 1] !== undefined && data.every((r) => !(r[i] ?? "") !== !(r[numeric[k + 1]!] ?? "")),
+    );
     if (pair !== undefined) amount = { kind: "two", out: pair, in: numeric[numeric.indexOf(pair) + 1]! };
     else if (numeric.length > 0) amount = { kind: "one", column: numeric[0]!, flip: false };
   }
@@ -334,7 +345,14 @@ function field(block: string, tag: string): string | undefined {
   const m = new RegExp(`<${tag}>([^<\\r\\n]*)`, "i").exec(block);
   const value = m?.[1]?.trim();
   // &amp; last, or "&amp;lt;" would be decoded twice, to "<".
-  return value ? value.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&apos;/gi, "'").replace(/&quot;/gi, '"').replace(/&amp;/gi, "&") : undefined;
+  return value
+    ? value
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&apos;/gi, "'")
+        .replace(/&quot;/gi, '"')
+        .replace(/&amp;/gi, "&")
+    : undefined;
 }
 
 /** Whether the text is an OFX or QFX file rather than a CSV. */
@@ -361,7 +379,10 @@ export function parseOfx(text: string, currency: CurrencyCode): OfxAccount[] {
       }
       const name = field(block, "NAME") ?? field(block, "PAYEE") ?? "";
       const memo = field(block, "MEMO") ?? "";
-      const description = (memo && !name.toLowerCase().includes(memo.toLowerCase()) ? `${name} ${memo}` : name || memo).replace(/\s+/g, " ").trim().slice(0, 500);
+      const description = (memo && !name.toLowerCase().includes(memo.toLowerCase()) ? `${name} ${memo}` : name || memo)
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 500);
       const fitId = field(block, "FITID");
       read.push({
         ...(fitId ? { providerTxnId: `ofx:${fitId}`.slice(0, 200) } : {}),

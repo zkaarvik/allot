@@ -28,7 +28,8 @@ export const planKeys = {
 };
 
 /** Whether a card has something to pay. It's marked, but not in red: owing on a card is ordinary. A loan's debt isn't marked, since it's paid down over years. */
-export const owesOnCard = (account: Pick<AccountSummary, "kind" | "balance" | "closed">) => account.kind === "credit_card" && account.balance < 0 && !account.closed;
+export const owesOnCard = (account: Pick<AccountSummary, "kind" | "balance" | "closed">) =>
+  account.kind === "credit_card" && account.balance < 0 && !account.closed;
 
 export const monthQuery = (planId: string, month: Month) =>
   queryOptions({
@@ -74,7 +75,7 @@ export const accountsQuery = (planId: string) =>
  * lost response can't write twice (technical design §8).
  */
 export type Keyed<T> = T & { key: string };
-export const withKey = <T,>(input: T): Keyed<T> => ({ ...input, key: crypto.randomUUID() });
+export const withKey = <T>(input: T): Keyed<T> => ({ ...input, key: crypto.randomUUID() });
 export const keyHeader = (key: string) => ({ headers: { "Idempotency-Key": key } });
 
 /**
@@ -83,7 +84,9 @@ export const keyHeader = (key: string) => ({ headers: { "Idempotency-Key": key }
  * A write that was offline from the start isn't retried: it's refused at once, never sent later.
  */
 export const retryWrite = (failures: number, error: Error) =>
-  error instanceof ApiError && (error.code === "network" || error.code === SERVER_STOPPED || (error.code === "offline" && failures > 0)) && failures < 2;
+  error instanceof ApiError &&
+  (error.code === "network" || error.code === SERVER_STOPPED || (error.code === "offline" && failures > 0)) &&
+  failures < 2;
 
 /** The month view with one category's assigned amount changed by `delta`, as the server will work it out. */
 export function withAssigned(view: MonthView, categoryId: string, delta: number): MonthView {
@@ -168,7 +171,12 @@ export function useAssign(planId: string, month: Month) {
   const messages = announce(planId, undo);
   const mutation = useMutation({
     mutationFn: ({ categoryId, amount, key }: Keyed<AssignInput>) =>
-      call(planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId, month, categoryId }, json: { amount } }, keyHeader(key))),
+      call(
+        planApi.months[":month"].assigned[":categoryId"].$put(
+          { param: { planId, month, categoryId }, json: { amount } },
+          keyHeader(key),
+        ),
+      ),
     onMutate: ({ categoryId, delta }) => optimistic.apply((view) => withAssigned(view, categoryId, delta)),
     onError: (error, _vars, context) => {
       optimistic.restore(context);
@@ -190,7 +198,9 @@ export function useMove(planId: string, month: Month) {
     mutationFn: ({ key, ...input }: Keyed<MoveInput>) =>
       call(planApi.months[":month"].moves.$post({ param: { planId, month }, json: input }, keyHeader(key))),
     onMutate: ({ fromCategoryId, toCategoryId, amount }) =>
-      optimistic.apply((view) => withAssigned(withAssigned(view, fromCategoryId, negate(amount)), toCategoryId, amount)),
+      optimistic.apply((view) =>
+        withAssigned(withAssigned(view, fromCategoryId, negate(amount)), toCategoryId, amount),
+      ),
     onError: (error, _vars, context) => {
       optimistic.restore(context);
       messages.onError(error);
@@ -214,7 +224,8 @@ export function useCreate(planId: string) {
     onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
   };
   const group = useMutation({
-    mutationFn: ({ key, name }: Keyed<{ name: string }>) => call(planApi.groups.$post({ param: { planId }, json: { name } }, keyHeader(key))),
+    mutationFn: ({ key, name }: Keyed<{ name: string }>) =>
+      call(planApi.groups.$post({ param: { planId }, json: { name } }, keyHeader(key))),
     ...options,
   });
   const category = useMutation({
@@ -232,7 +243,11 @@ export function useCreate(planId: string) {
  * A write from a menu or dialog. The promise resolves with the result, or rejects so a dialog can
  * show the problem in place; with `toastErrors` the problem shows in the toast instead.
  */
-export function usePlanWrite<I, R extends Written>(planId: string, send: (input: I, key: string) => Promise<R>, { toastErrors = false } = {}) {
+export function usePlanWrite<I, R extends Written>(
+  planId: string,
+  send: (input: I, key: string) => Promise<R>,
+  { toastErrors = false } = {},
+) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
   const mutation = useMutation({

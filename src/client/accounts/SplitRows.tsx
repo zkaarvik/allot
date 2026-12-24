@@ -21,7 +21,12 @@ import type { CategoryLabel, LineDraft, LineLabel, SplitCheck } from "./transact
 export function Branch({ last, from }: { last: boolean; from: "top-0" | "-top-1" | "-top-1.5" }) {
   return (
     <span aria-hidden="true" className="relative w-3.5 flex-none self-stretch">
-      <span className={cx("absolute bottom-1/2 left-1 w-2.5 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-edge-strong", from)} />
+      <span
+        className={cx(
+          "absolute bottom-1/2 left-1 w-2.5 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-edge-strong",
+          from,
+        )}
+      />
       {!last && <span className="absolute top-0 bottom-0 left-1 border-l-[1.5px] border-edge-strong" />}
     </span>
   );
@@ -39,8 +44,17 @@ function Before({ showAccount }: { showAccount: boolean }) {
 }
 
 export function LineCategory({ category }: { category: CategoryLabel }) {
-  if (category.kind === "needs") return <span {...clipped()} className="truncate rounded-tab bg-needs px-1.5 font-semibold text-needs-text">Needs a category</span>;
-  return <span {...clipped()} className="min-w-0 truncate">{category.kind === "name" ? category.text : "No category"}</span>;
+  if (category.kind === "needs")
+    return (
+      <span {...clipped()} className="truncate rounded-tab bg-needs px-1.5 font-semibold text-needs-text">
+        Needs a category
+      </span>
+    );
+  return (
+    <span {...clipped()} className="min-w-0 truncate">
+      {category.kind === "name" ? category.text : "No category"}
+    </span>
+  );
 }
 
 interface SplitRowsProps {
@@ -92,7 +106,8 @@ interface SplitFieldsProps {
 /** The lines of a split as fields, under the fields of the row they belong to. */
 export function SplitFields({ lines, groups, grid, showAccount, focus, onChange }: SplitFieldsProps) {
   const currency = useCurrency();
-  const change = (key: string, part: Partial<LineDraft>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...part } : l)));
+  const change = (key: string, part: Partial<LineDraft>) =>
+    onChange(lines.map((l) => (l.key === key ? { ...l, ...part } : l)));
   return (
     <div role="group" aria-label="Split across categories" style={fieldsStyle}>
       {lines.map((line, index) => {
@@ -113,11 +128,29 @@ export function SplitFields({ lines, groups, grid, showAccount, focus, onChange 
                 onChange={(categoryId) => change(line.key, { categoryId })}
               />
             </span>
-            <TextField aria-label={`Memo for line ${index + 1}`} value={line.memo} onChange={(memo) => change(line.key, { memo })} autoFocus={starts("memo")} className="hidden pt-1.5 roomy:block">
+            <TextField
+              aria-label={`Memo for line ${index + 1}`}
+              value={line.memo}
+              onChange={(memo) => change(line.key, { memo })}
+              autoFocus={starts("memo")}
+              className="hidden pt-1.5 roomy:block"
+            >
               <Input autoComplete="off" placeholder="Memo" className={compactInputClass} />
             </TextField>
-            <TextField aria-label={`Amount for line ${index + 1}`} value={line.amount} onChange={(amount) => change(line.key, { amount })} autoFocus={starts("amount")} className="pt-1.5">
-              <Input inputMode="decimal" autoComplete="off" placeholder={amountText(cents(0), currency)} onFocus={(e) => e.currentTarget.select()} className={cx(compactInputClass, "tabular text-right")} />
+            <TextField
+              aria-label={`Amount for line ${index + 1}`}
+              value={line.amount}
+              onChange={(amount) => change(line.key, { amount })}
+              autoFocus={starts("amount")}
+              className="pt-1.5"
+            >
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={amountText(cents(0), currency)}
+                onFocus={(e) => e.currentTarget.select()}
+                className={cx(compactInputClass, "tabular text-right")}
+              />
             </TextField>
             <AriaButton
               aria-label={`Remove line ${index + 1}`}
@@ -146,7 +179,14 @@ export function RemoveIcon(): ReactNode {
 export function SplitNote({ check, className }: { check: SplitCheck; className?: string }) {
   const currency = useCurrency();
   return (
-    <p aria-live="polite" className={cx("text-small", check.kind === "over" ? "font-semibold text-negative" : check.kind === "matches" ? "text-inflow" : "text-slate", className)}>
+    <p
+      aria-live="polite"
+      className={cx(
+        "text-small",
+        check.kind === "over" ? "font-semibold text-negative" : check.kind === "matches" ? "text-inflow" : "text-slate",
+        className,
+      )}
+    >
       {check.kind === "matches"
         ? "The lines add up to the total."
         : check.kind === "left"

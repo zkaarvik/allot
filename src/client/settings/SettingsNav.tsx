@@ -38,7 +38,12 @@ function useNotes(planId: string, wide: boolean) {
   const notes: Partial<Record<SettingsItem, Note>> = {};
   if (plan) notes.plan = { text: plan.currency };
   if (me) notes.household = { text: plural(me.plans.length, "plan", "plans") };
-  if (sharing && categories) notes["shared-expenses"] = sharingNote(planId, sharing, categories.groups.flatMap((g) => g.categories));
+  if (sharing && categories)
+    notes["shared-expenses"] = sharingNote(
+      planId,
+      sharing,
+      categories.groups.flatMap((g) => g.categories),
+    );
   const problems = links?.filter((l) => linkNote(l)?.problem).length ?? 0;
   if (problems > 0) notes.connections = { text: `${plural(problems, "needs", "need")} you`, todo: true };
   else if (links) notes.connections = { text: links.length === 0 ? "None" : plural(links.length, "link", "links") };
@@ -72,19 +77,39 @@ export function SettingsNav({ planId, open }: { planId: string; open: SettingsIt
   const wide = useWide();
   const { planName, notes } = useNotes(planId, wide);
   const item = (id: SectionId) => (
-    <Item link={linkOptions({ to: "/plans/$planId/settings/$section", params: { planId, section: id } })} title={SECTION_TITLES[id]} on={open === id} note={notes[id]} />
+    <Item
+      link={linkOptions({ to: "/plans/$planId/settings/$section", params: { planId, section: id } })}
+      title={SECTION_TITLES[id]}
+      on={open === id}
+      note={notes[id]}
+    />
   );
   return (
     <nav aria-label="Settings" className="flex flex-col gap-3 lg:gap-5">
       <Group title={planName} note="Only this plan">
         {item("plan")}
         {item("shared-expenses")}
-        <Item link={linkOptions({ to: "/plans/$planId/connections", params: { planId } })} title="Bank links" on={open === "connections"} note={notes.connections} />
+        <Item
+          link={linkOptions({ to: "/plans/$planId/connections", params: { planId } })}
+          title="Bank links"
+          on={open === "connections"}
+          note={notes.connections}
+        />
         {/* Left to a wider screen (product plan §9). */}
         {wide && (
           <>
-            <Item link={linkOptions({ to: "/plans/$planId/rules", params: { planId } })} title="Payee rules" on={open === "rules"} note={notes.rules} />
-            <Item link={linkOptions({ to: "/plans/$planId/import", params: { planId } })} title="Import from YNAB" on={open === "import"} note={notes.import} />
+            <Item
+              link={linkOptions({ to: "/plans/$planId/rules", params: { planId } })}
+              title="Payee rules"
+              on={open === "rules"}
+              note={notes.rules}
+            />
+            <Item
+              link={linkOptions({ to: "/plans/$planId/import", params: { planId } })}
+              title="Import from YNAB"
+              on={open === "import"}
+              note={notes.import}
+            />
           </>
         )}
       </Group>
@@ -110,7 +135,17 @@ function Group({ title, note, children }: { title: string; note?: string; childr
   );
 }
 
-function Item({ link, title, on = false, note }: { link: LinkProps; title: string; on?: boolean; note?: Note | undefined }) {
+function Item({
+  link,
+  title,
+  on = false,
+  note,
+}: {
+  link: LinkProps;
+  title: string;
+  on?: boolean;
+  note?: Note | undefined;
+}) {
   return (
     <li className="border-t border-rule lg:border-t-0">
       <Link
@@ -119,9 +154,29 @@ function Item({ link, title, on = false, note }: { link: LinkProps; title: strin
         className="-mx-2.5 flex min-h-11 items-center gap-2 rounded-tab px-2.5 py-1 text-[0.875rem] sm:text-body outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-9 lg:min-h-8"
       >
         <span className="min-w-0 leading-snug break-words">{title}</span>
-        {note && <span className={cx("ml-auto flex-none text-small", note.todo ? "font-semibold text-negative" : "font-normal text-slate")}>{note.text}</span>}
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 flex-none text-slate lg:hidden", !note && "ml-auto")}>
-          <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        {note && (
+          <span
+            className={cx(
+              "ml-auto flex-none text-small",
+              note.todo ? "font-semibold text-negative" : "font-normal text-slate",
+            )}
+          >
+            {note.text}
+          </span>
+        )}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className={cx("size-4 flex-none text-slate lg:hidden", !note && "ml-auto")}
+        >
+          <path
+            d="M6 3l5 5-5 5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </Link>
     </li>

@@ -4,7 +4,17 @@ import { AppDialog } from "../ui/Dialog";
 import type { useLinkActions } from "./useLinkActions";
 
 /** Pause syncing or remove the link (T3), naming the bank and what each choice does. */
-export function RemoveLinkDialog({ link, isOpen, onClose, actions }: { link: Connection; isOpen: boolean; onClose: () => void; actions: ReturnType<typeof useLinkActions> }) {
+export function RemoveLinkDialog({
+  link,
+  isOpen,
+  onClose,
+  actions,
+}: {
+  link: Connection;
+  isOpen: boolean;
+  onClose: () => void;
+  actions: ReturnType<typeof useLinkActions>;
+}) {
   const paused = link.status === "paused";
   const atPlaid = link.provider === "plaid";
   return (

@@ -23,13 +23,19 @@ beforeEach(async () => {
   await seedDevData(db);
   // A second household, to prove one household never sees another's plans.
   await db.batch([
-    db.insert(schema.households).values({ id: "01JOTHERHOUSEHOLD000000000", name: "Other household" }).onConflictDoNothing(),
-    db.insert(schema.plans).values({
-      id: "01JOTHERPLAN0000000000000",
-      householdId: "01JOTHERHOUSEHOLD000000000",
-      name: "Other plan",
-      personName: "Other",
-    }).onConflictDoNothing(),
+    db
+      .insert(schema.households)
+      .values({ id: "01JOTHERHOUSEHOLD000000000", name: "Other household" })
+      .onConflictDoNothing(),
+    db
+      .insert(schema.plans)
+      .values({
+        id: "01JOTHERPLAN0000000000000",
+        householdId: "01JOTHERHOUSEHOLD000000000",
+        name: "Other plan",
+        personName: "Other",
+      })
+      .onConflictDoNothing(),
   ]);
 });
 
@@ -156,7 +162,14 @@ describe("going back after signing in", () => {
   });
 
   it("never sends anyone to another site, or back to the API", async () => {
-    for (const to of ["https://evil.test/", "//evil.test/", "/\\evil.test/", "/.//evil.test/", "javascript:alert(1)", "/api/sign-in"]) {
+    for (const to of [
+      "https://evil.test/",
+      "//evil.test/",
+      "/\\evil.test/",
+      "/.//evil.test/",
+      "javascript:alert(1)",
+      "/api/sign-in",
+    ]) {
       expect(await locationFor(to), to).toBe("/");
     }
   });

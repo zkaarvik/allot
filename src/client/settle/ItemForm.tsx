@@ -17,13 +17,18 @@ import { otherOf, partOf, type Plan, planOf, shareBps } from "./shares";
 type SplitChoice = "half" | "usual" | "other_all" | "custom";
 
 function splitChoices(v: SettleView, payerPlanId: string) {
-  const usual = usualShareOf({ usualSplitPlanId: v.pair.usualSplitPlanId, usualSplitBps: v.pair.usualSplitBps }, payerPlanId);
+  const usual = usualShareOf(
+    { usualSplitPlanId: v.pair.usualSplitPlanId, usualSplitBps: v.pair.usualSplitBps },
+    payerPlanId,
+  );
   const payer = planOf(v, payerPlanId);
   return {
     usual,
     options: [
       { id: "half", name: "50/50" },
-      ...(usual !== FULL_BPS / 2 ? [{ id: "usual", name: `The usual split: ${payer.personName} ${usual / 100}%` }] : []),
+      ...(usual !== FULL_BPS / 2
+        ? [{ id: "usual", name: `The usual split: ${payer.personName} ${usual / 100}%` }]
+        : []),
       { id: "other_all", name: `${otherOf(v, payerPlanId).personName} owes all of it` },
       { id: "custom", name: `Custom share for ${payer.personName}` },
     ],
@@ -34,7 +39,21 @@ function choiceOf(bps: number, usual: number): SplitChoice {
   return bps === FULL_BPS / 2 ? "half" : bps === usual ? "usual" : bps === 0 ? "other_all" : "custom";
 }
 
-function SplitFields({ v, payerPlanId, choice, setChoice, percent, setPercent }: { v: SettleView; payerPlanId: string; choice: SplitChoice; setChoice: (c: SplitChoice) => void; percent: string; setPercent: (p: string) => void }) {
+function SplitFields({
+  v,
+  payerPlanId,
+  choice,
+  setChoice,
+  percent,
+  setPercent,
+}: {
+  v: SettleView;
+  payerPlanId: string;
+  choice: SplitChoice;
+  setChoice: (c: SplitChoice) => void;
+  percent: string;
+  setPercent: (p: string) => void;
+}) {
   const { options } = splitChoices(v, payerPlanId);
   return (
     <>
@@ -55,7 +74,8 @@ function shareFrom(choice: SplitChoice, percent: string, usual: number): number 
   if (choice === "usual") return usual;
   if (choice === "other_all") return 0;
   const n = Number(percent.trim().replace(/%$/, ""));
-  if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100) return "The share is a percentage from 0 to 100, with at most two decimals.";
+  if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100)
+    return "The share is a percentage from 0 to 100, with at most two decimals.";
   return Math.round(n * 100);
 }
 
@@ -80,7 +100,9 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
   const [categoryId, setCategoryId] = useState(item.sharedCategoryId ?? "");
   const [choice, setChoice] = useState<SplitChoice>(choiceOf(item.payerShareBps, usual));
   const [percent, setPercent] = useState(String(item.payerShareBps / 100));
-  const [amount, setAmount] = useState(formatMoney(cents(Math.abs(item.sharedAmount)), currency).replace(/^[^\d]+/, ""));
+  const [amount, setAmount] = useState(
+    formatMoney(cents(Math.abs(item.sharedAmount)), currency).replace(/^[^\d]+/, ""),
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const categories = v.sharedCategories.filter((c) => !c.archived || c.id === item.sharedCategoryId);
@@ -97,10 +119,18 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
     if (!categoryId) return setProblem("Choose a shared category.");
     if (typeof payerShare === "string") return setProblem(payerShare);
     if (sharedAmount === null) return setProblem("Type a shared part above zero.");
-    if (Math.abs(sharedAmount) > Math.abs(item.originalAmount)) return setProblem(`The shared part can't be more than the whole, ${formatMoney(cents(Math.abs(item.originalAmount)), currency)}.`);
+    if (Math.abs(sharedAmount) > Math.abs(item.originalAmount))
+      return setProblem(
+        `The shared part can't be more than the whole, ${formatMoney(cents(Math.abs(item.originalAmount)), currency)}.`,
+      );
     setSaving(true);
     try {
-      await writes.updateItem.run({ itemId: item.id, sharedCategoryId: categoryId, payerShareBps: payerShare, sharedAmount });
+      await writes.updateItem.run({
+        itemId: item.id,
+        sharedCategoryId: categoryId,
+        payerShareBps: payerShare,
+        sharedAmount,
+      });
       if (addTo) await writes.move.run({ itemIds: [item.id], tabId: addTo });
       onClose();
     } catch (error) {
@@ -135,11 +165,27 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
     >
       <p className="text-slate">
         {mine ? "You" : payer.personName} {item.originalAmount < 0 ? "got" : "paid"} {whole}
-        {item.accountName && ` ${item.originalAmount < 0 ? "in" : "from"} ${item.accountName}`} on {dayLabel(item.date, today)}.
+        {item.accountName && ` ${item.originalAmount < 0 ? "in" : "from"} ${item.accountName}`} on{" "}
+        {dayLabel(item.date, today)}.
         {item.categoryName && ` It's in ${item.categoryName} in ${mine ? "your" : `${payer.personName}'s`} plan.`}
       </p>
-      <ChoiceSelect label="Shared category" value={categoryId} onChange={setCategoryId} options={[...(categoryId ? [] : [{ id: "", name: "Choose one" }]), ...categories.map((c) => ({ id: c.id, name: c.name }))]} />
-      <SplitFields v={v} payerPlanId={item.payerPlanId} choice={choice} setChoice={setChoice} percent={percent} setPercent={setPercent} />
+      <ChoiceSelect
+        label="Shared category"
+        value={categoryId}
+        onChange={setCategoryId}
+        options={[
+          ...(categoryId ? [] : [{ id: "", name: "Choose one" }]),
+          ...categories.map((c) => ({ id: c.id, name: c.name })),
+        ]}
+      />
+      <SplitFields
+        v={v}
+        payerPlanId={item.payerPlanId}
+        choice={choice}
+        setChoice={setChoice}
+        percent={percent}
+        setPercent={setPercent}
+      />
       <TextField value={amount} onChange={setAmount} className="flex max-w-[260px] flex-col gap-1">
         <Label className={labelClass}>Shared part</Label>
         <Input inputMode="decimal" autoComplete="off" className={inputClass} />
@@ -147,7 +193,8 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
       </TextField>
       {typeof payerShare === "number" && sharedAmount !== null && (
         <p className="font-semibold">
-          Your share: <Money amount={partOf(sharedAmount, shareBps({ payerPlanId: payer.id, payerShareBps: payerShare }, me.id))} />
+          Your share:{" "}
+          <Money amount={partOf(sharedAmount, shareBps({ payerPlanId: payer.id, payerShareBps: payerShare }, me.id))} />
         </p>
       )}
       {problem && (

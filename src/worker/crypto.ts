@@ -26,7 +26,11 @@ async function key(env: Pick<Env, "TOKEN_ENC_KEY">): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-export async function encryptToken(env: Pick<Env, "TOKEN_ENC_KEY">, connectionId: string, token: string): Promise<string> {
+export async function encryptToken(
+  env: Pick<Env, "TOKEN_ENC_KEY">,
+  connectionId: string,
+  token: string,
+): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(connectionId) },
@@ -36,7 +40,11 @@ export async function encryptToken(env: Pick<Env, "TOKEN_ENC_KEY">, connectionId
   return `${VERSION}.${toBase64(iv)}.${toBase64(new Uint8Array(sealed))}`;
 }
 
-export async function decryptToken(env: Pick<Env, "TOKEN_ENC_KEY">, connectionId: string, stored: string): Promise<string> {
+export async function decryptToken(
+  env: Pick<Env, "TOKEN_ENC_KEY">,
+  connectionId: string,
+  stored: string,
+): Promise<string> {
   const [version, iv, sealed] = stored.split(".");
   if (version !== VERSION || !iv || !sealed) throw new Error("A stored bank token isn't in a form Allot knows.");
   try {

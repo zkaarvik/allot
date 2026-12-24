@@ -7,15 +7,26 @@ import { SEARCH_MAX } from "../../domain/registerSearch";
 import { type RangePreset, rangeDates } from "./reports";
 
 const ids = z.array(z.string()).optional().catch(undefined);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined);
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional()
+  .catch(undefined);
 const amount = z.number().int().min(0).optional().catch(undefined);
 
 // Anything unexpected in the address is left out. A search such as 42 arrives as a number.
 export const registerFiltersSchema = z.object({
-  q: z.union([z.string(), z.number().transform(String)]).transform((q) => q.slice(0, SEARCH_MAX)).optional().catch(undefined),
+  q: z
+    .union([z.string(), z.number().transform(String)])
+    .transform((q) => q.slice(0, SEARCH_MAX))
+    .optional()
+    .catch(undefined),
   categories: ids,
   accounts: ids,
-  range: z.enum(["this-month", "last-month", "3-months", "12-months", "this-year", "last-year", "custom"]).optional().catch(undefined),
+  range: z
+    .enum(["this-month", "last-month", "3-months", "12-months", "this-year", "last-year", "custom"])
+    .optional()
+    .catch(undefined),
   from: day,
   to: day,
   min: amount,
@@ -76,8 +87,12 @@ export function filterQuery(filters: RegisterFilters, today: string, accountId?:
   if (search) query.search = search;
   if (filters.categories?.length) query.categories = [...filters.categories].sort().join(",");
   if (filters.accounts?.length && !accountId) query.accounts = [...filters.accounts].sort().join(",");
-  if (filters.range) Object.assign(query, rangeDates({ range: filters.range, from: filters.from, to: filters.to }, today, null));
-  const [min, max] = filters.min !== undefined && filters.max !== undefined && filters.min > filters.max ? [filters.max, filters.min] : [filters.min, filters.max];
+  if (filters.range)
+    Object.assign(query, rangeDates({ range: filters.range, from: filters.from, to: filters.to }, today, null));
+  const [min, max] =
+    filters.min !== undefined && filters.max !== undefined && filters.min > filters.max
+      ? [filters.max, filters.min]
+      : [filters.min, filters.max];
   if (min !== undefined) query.min = String(min);
   if (max !== undefined) query.max = String(max);
   if (filters.status) query.status = filters.status;

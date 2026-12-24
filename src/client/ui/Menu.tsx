@@ -1,13 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import {
-  Header,
-  Menu,
-  MenuItem,
-  type MenuItemProps,
-  MenuSection,
-  MenuTrigger,
-  Separator,
-} from "react-aria-components";
+import { Header, Menu, MenuItem, type MenuItemProps, MenuSection, MenuTrigger, Separator } from "react-aria-components";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
 
@@ -15,7 +7,15 @@ const popoverClass =
   "min-w-[240px] max-w-[min(360px,calc(100vw-24px))] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]";
 
 /** A menu of actions opened by `trigger`, which must be a React Aria button. */
-export function ActionMenu({ trigger, label, children }: { trigger: ReactElement; label: string; children: ReactNode }) {
+export function ActionMenu({
+  trigger,
+  label,
+  children,
+}: {
+  trigger: ReactElement;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <MenuTrigger>
       {trigger}
@@ -28,7 +28,11 @@ export function ActionMenu({ trigger, label, children }: { trigger: ReactElement
   );
 }
 
-export function ActionItem({ className, tone, ...props }: Omit<MenuItemProps, "className"> & { className?: string; tone?: "danger" }) {
+export function ActionItem({
+  className,
+  tone,
+  ...props
+}: Omit<MenuItemProps, "className"> & { className?: string; tone?: "danger" }) {
   return (
     <MenuItem
       {...props}

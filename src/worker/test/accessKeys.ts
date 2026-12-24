@@ -8,7 +8,10 @@ export async function makeAccess() {
   const jwk = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "RS256" };
   const keys = createLocalJWKSet({ keys: [jwk] });
 
-  async function token(claims: JWTPayload & { email?: string }, options: { audience?: string; issuer?: string; expiresIn?: string } = {}) {
+  async function token(
+    claims: JWTPayload & { email?: string },
+    options: { audience?: string; issuer?: string; expiresIn?: string } = {},
+  ) {
     return new SignJWT(claims)
       .setProtectedHeader({ alg: "RS256", kid: "test-key" })
       .setIssuer(options.issuer ?? `https://${TEST_ACCESS.teamDomain}`)

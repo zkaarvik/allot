@@ -43,7 +43,11 @@ export function requireDate(date: string) {
 
 export async function usableAccount(db: Db, planId: string, accountId: string) {
   const account = await accountInPlan(db, planId, accountId);
-  if (account.closed) throw invalid("account_closed", `${account.name} is closed. Reopen ${account.name} to add or change its transactions.`);
+  if (account.closed)
+    throw invalid(
+      "account_closed",
+      `${account.name} is closed. Reopen ${account.name} to add or change its transactions.`,
+    );
   return account;
 }
 
@@ -52,14 +56,21 @@ export async function checkLines(db: Db, planId: string, account: s.Account, lin
   for (const line of lines) {
     if (!Number.isSafeInteger(line.amount)) throw invalid("amount_invalid", "Amounts must be whole cents.");
     if (line.categoryId === null) continue;
-    if (!account.onBudget) throw invalid("tracking_category", `${account.name} is a tracking account, so its transactions don't have categories.`);
+    if (!account.onBudget)
+      throw invalid(
+        "tracking_category",
+        `${account.name} is a tracking account, so its transactions don't have categories.`,
+      );
     await categoryInPlan(db, planId, line.categoryId);
   }
 }
 
 type NewTransaction = Partial<s.Transaction> & Pick<s.Transaction, "accountId" | "date" | "amount">;
 
-export function newTransaction(scope: Pick<WriteScope, "now"> & { plan: { id: string }; user: { id: string } | null }, fields: NewTransaction): s.Transaction {
+export function newTransaction(
+  scope: Pick<WriteScope, "now"> & { plan: { id: string }; user: { id: string } | null },
+  fields: NewTransaction,
+): s.Transaction {
   return {
     id: newId(scope.now),
     planId: scope.plan.id,
@@ -83,7 +94,11 @@ export function newTransaction(scope: Pick<WriteScope, "now"> & { plan: { id: st
   };
 }
 
-export function lineRows(scope: Pick<WriteScope, "now"> & { plan: { id: string } }, transaction: s.Transaction, lines: LineInput[]): s.TransactionLine[] {
+export function lineRows(
+  scope: Pick<WriteScope, "now"> & { plan: { id: string } },
+  transaction: s.Transaction,
+  lines: LineInput[],
+): s.TransactionLine[] {
   return lines.map((line) => ({
     id: newId(scope.now),
     transactionId: transaction.id,
@@ -106,7 +121,10 @@ function describe(verb: string, amount: Cents, payee: string | null, account: s.
  * Whether a transaction is still reconciled after a change (D20). Its amount and account are what was
  * compared with the bank, so changing either makes it only cleared; anything else keeps the mark.
  */
-function clearedAfter(before: s.Transaction, next: { accountId: string; amount: number; cleared?: TransactionInput["cleared"] }): s.Transaction["cleared"] {
+function clearedAfter(
+  before: s.Transaction,
+  next: { accountId: string; amount: number; cleared?: TransactionInput["cleared"] },
+): s.Transaction["cleared"] {
   if (before.cleared !== "reconciled" || next.cleared === "uncleared") return next.cleared ?? before.cleared;
   return before.accountId === next.accountId && before.amount === next.amount ? "reconciled" : "cleared";
 }
@@ -179,7 +197,8 @@ export function updateTransaction(ctx: WriteContext, transactionId: string, inpu
   return runWrite(ctx, async (scope) => {
     const { db, plan, now } = scope;
     const before = await transactionInPlan(db, plan.id, transactionId);
-    if (before.transferTransactionId) throw invalid("is_transfer", "This transaction is one side of a transfer. Change the transfer instead.");
+    if (before.transferTransactionId)
+      throw invalid("is_transfer", "This transaction is one side of a transfer. Change the transfer instead.");
     requireDate(input.date);
     const account = await usableAccount(db, plan.id, input.accountId);
     await checkLines(db, plan.id, account, input.lines);
@@ -197,7 +216,14 @@ export function updateTransaction(ctx: WriteContext, transactionId: string, inpu
     const { kept, added, removed } = matchLines(await currentLines(db, before.id), input.lines);
     const keptRows = kept.map(({ before: line, input: next }) => ({
       before: line,
-      after: { ...line, categoryId: next.categoryId, amount: next.amount, memo: next.memo?.trim() || null, month: monthOf(after.date), updatedAt: now },
+      after: {
+        ...line,
+        categoryId: next.categoryId,
+        amount: next.amount,
+        memo: next.memo?.trim() || null,
+        month: monthOf(after.date),
+        updatedAt: now,
+      },
     }));
     const description = input.payee?.trim() || after.memo || "";
     const changes: RowChange[] = [
@@ -232,7 +258,10 @@ export function deleteTransaction(ctx: WriteContext, transactionId: string) {
     return {
       value: null,
       changes: [
-        ...(await sharedChangesForDelete(db, rows.map((r) => r.id))),
+        ...(await sharedChangesForDelete(
+          db,
+          rows.map((r) => r.id),
+        )),
         ...rows.map((row) => updated("transactions", row, { ...row, deletedAt: now, updatedAt: now })),
       ],
       action: "transaction.delete",
@@ -259,7 +288,8 @@ export interface TransferInput {
 
 export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency">, input: TransferInput) {
   const planId = plan.id;
-  if (input.amount <= 0) throw invalid("amount_positive", `Transfer an amount above ${formatMoney(cents(0), plan.currency)}.`);
+  if (input.amount <= 0)
+    throw invalid("amount_positive", `Transfer an amount above ${formatMoney(cents(0), plan.currency)}.`);
   if (input.fromAccountId === input.toAccountId) throw invalid("same_account", "Choose two different accounts.");
   requireDate(input.date);
   const from = await usableAccount(db, planId, input.fromAccountId);
@@ -268,10 +298,16 @@ export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency"
   const categoryId = input.categoryId ?? null;
   if (crossesBudget && categoryId === null) {
     const tracking = from.onBudget ? to : from;
-    throw invalid("category_required", `Moving money to or from ${tracking.name} counts in the plan, so choose a category.`);
+    throw invalid(
+      "category_required",
+      `Moving money to or from ${tracking.name} counts in the plan, so choose a category.`,
+    );
   }
   if (!crossesBudget && categoryId !== null) {
-    throw invalid("category_not_allowed", `A transfer from ${from.name} to ${to.name} doesn't change the plan, so it has no category.`);
+    throw invalid(
+      "category_not_allowed",
+      `A transfer from ${from.name} to ${to.name} doesn't change the plan, so it has no category.`,
+    );
   }
   if (categoryId !== null) await categoryInPlan(db, planId, categoryId);
   // The category goes on the budget side only.
@@ -283,15 +319,24 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
     const { db, plan } = scope;
     const sides = await transferSides(db, plan, input);
     const memo = input.memo?.trim() || null;
-    const out = newTransaction(scope, { accountId: sides.from.id, date: input.date, amount: negate(input.amount), memo });
+    const out = newTransaction(scope, {
+      accountId: sides.from.id,
+      date: input.date,
+      amount: negate(input.amount),
+      memo,
+    });
     const into = newTransaction(scope, { accountId: sides.to.id, date: input.date, amount: input.amount, memo });
     out.transferTransactionId = into.id;
     into.transferTransactionId = out.id;
     const changes: RowChange[] = [
       created("transactions", out),
       created("transactions", into),
-      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) => created("transaction_lines", l)),
-      ...lineRows(scope, into, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
+        created("transaction_lines", l),
+      ),
+      ...lineRows(scope, into, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
+        created("transaction_lines", l),
+      ),
     ];
     return {
       value: { from: out, to: into },
@@ -322,15 +367,33 @@ export function updateTransfer(
       categoryId: input.categoryId,
     });
     const memo = input.memo?.trim() || null;
-    const outAfter: s.Transaction = { ...outBefore, amount: negate(input.amount), date: input.date, memo, cleared: clearedAfter(outBefore, { accountId: outBefore.accountId, amount: negate(input.amount) }), updatedAt: now };
-    const intoAfter: s.Transaction = { ...intoBefore, amount: input.amount, date: input.date, memo, cleared: clearedAfter(intoBefore, { accountId: intoBefore.accountId, amount: input.amount }), updatedAt: now };
+    const outAfter: s.Transaction = {
+      ...outBefore,
+      amount: negate(input.amount),
+      date: input.date,
+      memo,
+      cleared: clearedAfter(outBefore, { accountId: outBefore.accountId, amount: negate(input.amount) }),
+      updatedAt: now,
+    };
+    const intoAfter: s.Transaction = {
+      ...intoBefore,
+      amount: input.amount,
+      date: input.date,
+      memo,
+      cleared: clearedAfter(intoBefore, { accountId: intoBefore.accountId, amount: input.amount }),
+      updatedAt: now,
+    };
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
       ...(await currentLines(db, outBefore.id)).map((l) => deleted("transaction_lines", l)),
       ...(await currentLines(db, intoBefore.id)).map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) => created("transaction_lines", l)),
-      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
+        created("transaction_lines", l),
+      ),
+      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
+        created("transaction_lines", l),
+      ),
     ];
     return {
       value: { from: outAfter, to: intoAfter },
@@ -349,9 +412,15 @@ export function setCleared(ctx: WriteContext, transactionId: string, cleared: bo
   return runWrite(ctx, async ({ db, plan, now }) => {
     const before = await transactionInPlan(db, plan.id, transactionId);
     const name = await payeeName(db, before.payeeId);
-    const after: s.Transaction = { ...before, cleared: !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared", updatedAt: now };
+    const after: s.Transaction = {
+      ...before,
+      cleared: !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared",
+      updatedAt: now,
+    };
     const account = await accountInPlan(db, plan.id, before.accountId);
-    const what = before.transferTransactionId ? `a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)}` : `${formatMoney(cents(before.amount), plan.currency)}${name ? ` at ${name}` : ""}`;
+    const what = before.transferTransactionId
+      ? `a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)}`
+      : `${formatMoney(cents(before.amount), plan.currency)}${name ? ` at ${name}` : ""}`;
     return {
       value: after,
       changes: before.cleared === after.cleared ? [] : [updated("transactions", before, after)],

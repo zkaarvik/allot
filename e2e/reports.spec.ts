@@ -38,7 +38,10 @@ test("What changed says what's usual can't be known on a new plan", async ({ pag
   await expect(page.getByRole("region", { name: "What changed" })).toContainText("needs 3 full months before this one");
 });
 
-test("What changed compares a month with the ones before it, and a row opens on its months", async ({ page, allot }) => {
+test("What changed compares a month with the ones before it, and a row opens on its months", async ({
+  page,
+  allot,
+}) => {
   const plan = await allot.newPlan("Robin");
   const month = today.slice(0, 7);
   // The first of each month, so it's among the same days whatever today is.
@@ -46,7 +49,12 @@ test("What changed compares a month with the ones before it, and a row opens on 
     parseResponse(
       allot.planApi.transactions.$post({
         param: { planId: plan.id },
-        json: { accountId: plan.accountId, date: `${addMonths(month, -ago)}-01`, payee: "Costco", lines: [{ categoryId, amount: -dollars * 100 }] },
+        json: {
+          accountId: plan.accountId,
+          date: `${addMonths(month, -ago)}-01`,
+          payee: "Costco",
+          lines: [{ categoryId, amount: -dollars * 100 }],
+        },
       }),
     );
   for (let ago = 1; ago <= 6; ago++) {
@@ -61,19 +69,28 @@ test("What changed compares a month with the ones before it, and a row opens on 
   await expect(report).toContainText("$40.00 more than usual");
   await expect(report).toContainText("Mostly Groceries.");
   const rows = report.getByRole("list", { name: "Changes by category" });
-  await expect(rows.getByRole("button")).toHaveText([/Groceries.*\$180\.00, usually \$100\.00.*\+\$80\.00/, /Dining out.*\$20\.00, usually \$60\.00.*−\$40\.00/]);
+  await expect(rows.getByRole("button")).toHaveText([
+    /Groceries.*\$180\.00, usually \$100\.00.*\+\$80\.00/,
+    /Dining out.*\$20\.00, usually \$60\.00.*−\$40\.00/,
+  ]);
   await rows.getByRole("button", { name: /^Groceries/ }).click();
   await expect(rows.getByRole("list", { name: "Groceries by month" }).getByRole("listitem")).toHaveCount(7);
   await expect(rows.getByText("1 purchase, as usual.")).toBeVisible();
   await expect(rows.getByRole("region", { name: "Spending in Groceries" }).getByRole("row")).toHaveCount(2);
 
   // Last month was at its usual.
-  await page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /Month$/ }).click();
+  await page
+    .getByRole("group", { name: "Filters" })
+    .getByRole("button", { name: /Month$/ })
+    .click();
   await page.getByRole("option", { name: "Last month" }).click();
   await expect(report).toContainText("The same as usual");
 
   // The plan began less than a year ago, so there's no last year to compare with.
-  await page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /Compared with$/ }).click();
+  await page
+    .getByRole("group", { name: "Filters" })
+    .getByRole("button", { name: /Compared with$/ })
+    .click();
   await page.getByRole("option", { name: "vs last year" }).click();
   await expect(report).toContainText("to compare with");
   await expect(page).toHaveURL(/usual=last-year/);

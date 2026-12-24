@@ -55,19 +55,27 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
     const waiting = found.filter((r) => r.t.needsReview && r.t.deletedAt === null);
     if (waiting.length === 0) {
       if (found.length < ids.length) throw notFound("transaction_not_found", "This transaction isn't in the plan.");
-      throw conflict("already_approved", ids.length === 1 ? "This transaction is already approved." : "These transactions are already approved.");
+      throw conflict(
+        "already_approved",
+        ids.length === 1 ? "This transaction is already approved." : "These transactions are already approved.",
+      );
     }
 
     const lines = await rowsIn(
       waiting.map((r) => r.id),
       (part) => db.select().from(s.transactionLines).where(inArray(s.transactionLines.transactionId, part)),
     );
-    const accounts = new Map((await db.select().from(s.accounts).where(eq(s.accounts.planId, plan.id))).map((a) => [a.id, a]));
+    const accounts = new Map(
+      (await db.select().from(s.accounts).where(eq(s.accounts.planId, plan.id))).map((a) => [a.id, a]),
+    );
     const otherIds = waiting.flatMap((r) => (r.t.transferTransactionId ? [r.t.transferTransactionId] : []));
     const otherAccount = new Map(
       (
         await rowsIn(otherIds, (part) =>
-          db.select({ id: s.transactions.id, accountId: s.transactions.accountId }).from(s.transactions).where(inArray(s.transactions.id, part)),
+          db
+            .select({ id: s.transactions.id, accountId: s.transactions.accountId })
+            .from(s.transactions)
+            .where(inArray(s.transactions.id, part)),
         )
       ).map((o) => [o.id, o.accountId]),
     );
@@ -85,7 +93,11 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       if (categoryId) {
         const takesCategory = account.onBudget && otherOnBudget !== true;
         if (!takesCategory) throw invalid("category_not_allowed", `${label(payee, t, today)} doesn't take a category.`);
-        if (own.length !== 1) throw invalid("is_split", `${label(payee, t, today)} is split. Choose each line's category in the transaction.`);
+        if (own.length !== 1)
+          throw invalid(
+            "is_split",
+            `${label(payee, t, today)} is split. Choose each line's category in the transaction.`,
+          );
         if (!checkedCategories.has(categoryId)) {
           await categoryInPlan(db, plan.id, categoryId);
           checkedCategories.add(categoryId);
@@ -99,7 +111,9 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       }
 
       if (needsCategory({ onBudget: account.onBudget, otherOnBudget, lines: own })) {
-        throw invalid("category_needed", `Choose a category for ${label(payee, t, today)} before approving it.`, { transactionId: t.id });
+        throw invalid("category_needed", `Choose a category for ${label(payee, t, today)} before approving it.`, {
+          transactionId: t.id,
+        });
       }
       changes.push(updated("transactions", t, { ...t, needsReview: false, updatedAt: now }));
     }
@@ -123,22 +137,30 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
  * credit, and approves both. The transfer takes the date the money left. A transfer to or from a
  * tracking account needs a category: the one given, else the budget side's own.
  */
-export function pairAsTransfer(ctx: WriteContext, input: { transactionId: string; otherTransactionId: string; categoryId?: string | null }) {
+export function pairAsTransfer(
+  ctx: WriteContext,
+  input: { transactionId: string; otherTransactionId: string; categoryId?: string | null },
+) {
   return runWrite(ctx, async (scope) => {
     const { db, plan, now } = scope;
-    if (input.transactionId === input.otherTransactionId) throw invalid("same_transaction", "Choose two different transactions.");
+    if (input.transactionId === input.otherTransactionId)
+      throw invalid("same_transaction", "Choose two different transactions.");
     const one = await transactionInPlan(db, plan.id, input.transactionId);
     const two = await transactionInPlan(db, plan.id, input.otherTransactionId);
     for (const t of [one, two]) {
       if (t.transferTransactionId) throw invalid("is_transfer", "One of these is already a transfer.");
     }
     if (one.amount === 0 || one.amount !== -two.amount) {
-      throw invalid("amounts_differ", "A transfer's two sides move the same amount, out of one account and into the other.");
+      throw invalid(
+        "amounts_differ",
+        "A transfer's two sides move the same amount, out of one account and into the other.",
+      );
     }
     const [out, into] = one.amount < 0 ? [one, two] : [two, one];
     const outLines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, out.id));
     const intoLines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, into.id));
-    if (outLines.length > 1 || intoLines.length > 1) throw invalid("is_split", "A split transaction can't become one side of a transfer.");
+    if (outLines.length > 1 || intoLines.length > 1)
+      throw invalid("is_split", "A split transaction can't become one side of a transfer.");
 
     const fromAccount = await accountInPlan(db, plan.id, out.accountId);
     const toAccount = await accountInPlan(db, plan.id, into.accountId);
@@ -153,15 +175,25 @@ export function pairAsTransfer(ctx: WriteContext, input: { transactionId: string
     });
 
     const outAfter: s.Transaction = { ...out, transferTransactionId: into.id, needsReview: false, updatedAt: now };
-    const intoAfter: s.Transaction = { ...into, transferTransactionId: out.id, date: out.date, needsReview: false, updatedAt: now };
+    const intoAfter: s.Transaction = {
+      ...into,
+      transferTransactionId: out.id,
+      date: out.date,
+      needsReview: false,
+      updatedAt: now,
+    };
     const changes: RowChange[] = [
       updated("transactions", out, outAfter),
       updated("transactions", into, intoAfter),
       // A shared line that becomes a transfer isn't spending any more: its To share item goes.
       ...(await sharedLineChanges(db, { date: out.date, description: "" }, [], [...outLines, ...intoLines], now)),
       ...[...outLines, ...intoLines].map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: cents(out.amount) }]).map((l) => created("transaction_lines", l)),
-      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: cents(into.amount) }]).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: cents(out.amount) }]).map((l) =>
+        created("transaction_lines", l),
+      ),
+      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: cents(into.amount) }]).map((l) =>
+        created("transaction_lines", l),
+      ),
     ];
     return {
       value: { from: outAfter, to: intoAfter },
@@ -185,14 +217,22 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
     if (!bank.connectionAccountId || !bank.externalId || (bank.source !== "bank" && bank.source !== "file")) {
       throw invalid("not_from_bank", "Only a transaction the bank sent can be joined to another.");
     }
-    if (bank.transferTransactionId) throw invalid("is_transfer", "This is one side of a transfer, so it can't be joined to another transaction.");
-    if (kept.connectionAccountId) throw conflict("already_matched", "The bank has already sent the other one. These are two transactions.");
+    if (bank.transferTransactionId)
+      throw invalid("is_transfer", "This is one side of a transfer, so it can't be joined to another transaction.");
+    if (kept.connectionAccountId)
+      throw conflict("already_matched", "The bank has already sent the other one. These are two transactions.");
     if (bank.accountId !== kept.accountId || bank.amount !== kept.amount) {
       throw invalid("amounts_differ", "The same transaction has one amount, in one account. These differ.");
     }
     const after: s.Transaction = {
       ...kept,
-      ...bankData(kept, { date: bank.date, amount: bank.amount, description: bank.payeeRaw ?? "", pending: bank.status === "pending", providerTxnId: bank.externalId }),
+      ...bankData(kept, {
+        date: bank.date,
+        amount: bank.amount,
+        description: bank.payeeRaw ?? "",
+        pending: bank.status === "pending",
+        providerTxnId: bank.externalId,
+      }),
       connectionAccountId: bank.connectionAccountId,
       pendingExternalId: bank.pendingExternalId,
       // Same account and amount, so what was reconciled still is.
@@ -201,15 +241,26 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
     };
     const month = monthOf(after.date);
     const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, kept.id));
-    const payee = kept.payeeId ? await db.query.payees.findFirst({ columns: { name: true }, where: eq(s.payees.id, kept.payeeId) }) : undefined;
+    const payee = kept.payeeId
+      ? await db.query.payees.findFirst({ columns: { name: true }, where: eq(s.payees.id, kept.payeeId) })
+      : undefined;
     return {
       value: { transactionId: kept.id },
       changes: [
         ...(await sharedChangesForDelete(db, [bank.id])),
         // Without the bank's ID, so what the bank says next reaches the one that stays.
-        updated("transactions", bank, { ...bank, externalId: null, pendingExternalId: null, connectionAccountId: null, deletedAt: now, updatedAt: now }),
+        updated("transactions", bank, {
+          ...bank,
+          externalId: null,
+          pendingExternalId: null,
+          connectionAccountId: null,
+          deletedAt: now,
+          updatedAt: now,
+        }),
         updated("transactions", kept, after),
-        ...lines.filter((l) => l.month !== month).map((l) => updated("transaction_lines", l, { ...l, month, updatedAt: now })),
+        ...lines
+          .filter((l) => l.month !== month)
+          .map((l) => updated("transaction_lines", l, { ...l, month, updatedAt: now })),
       ],
       action: "transaction.join",
       summary: `Matched the bank's ${formatMoney(cents(bank.amount), plan.currency)} on ${dayLabel(bank.date, today)} with ${label(payee?.name ?? null, kept, today)}`,
@@ -224,7 +275,13 @@ export function dismissVanished(ctx: WriteContext, transactionIds: string[]) {
       db
         .select()
         .from(s.transactions)
-        .where(and(eq(s.transactions.planId, plan.id), inArray(s.transactions.id, part), isNotNull(s.transactions.vanishedAt))),
+        .where(
+          and(
+            eq(s.transactions.planId, plan.id),
+            inArray(s.transactions.id, part),
+            isNotNull(s.transactions.vanishedAt),
+          ),
+        ),
     );
     if (rows.length === 0) throw conflict("already_dismissed", "This note is already dismissed.");
     return {
@@ -238,4 +295,3 @@ export function dismissVanished(ctx: WriteContext, transactionIds: string[]) {
     };
   });
 }
-

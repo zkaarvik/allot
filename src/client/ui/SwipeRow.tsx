@@ -33,7 +33,14 @@ interface SwipeRowProps {
  * A row that can be swiped by touch (product plan §3.1): right for one action, left for another. It's
  * a shortcut only, so everything it does needs a button too. Up and down still scrolls the page.
  */
-export function SwipeRow({ right, left, disabled = false, surface = "bg-approve", className, children }: SwipeRowProps) {
+export function SwipeRow({
+  right,
+  left,
+  disabled = false,
+  surface = "bg-approve",
+  className,
+  children,
+}: SwipeRowProps) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiping = useRef(false);
@@ -92,12 +99,19 @@ export function SwipeRow({ right, left, disabled = false, surface = "bg-approve"
       {dx !== 0 && (
         <div
           aria-hidden="true"
-          className={cx("absolute inset-0 flex items-center px-5 font-bold", dx < 0 && "justify-end", Math.abs(dx) >= SWIPE_DISTANCE ? tones[action.tone].armed : tones[action.tone].idle)}
+          className={cx(
+            "absolute inset-0 flex items-center px-5 font-bold",
+            dx < 0 && "justify-end",
+            Math.abs(dx) >= SWIPE_DISTANCE ? tones[action.tone].armed : tones[action.tone].idle,
+          )}
         >
           {action.label}
         </div>
       )}
-      <div className={cx("relative flow-root px-[18px]", surface, dx === 0 && "transition-transform")} style={dx !== 0 ? { transform: `translateX(${dx}px)` } : undefined}>
+      <div
+        className={cx("relative flow-root px-[18px]", surface, dx === 0 && "transition-transform")}
+        style={dx !== 0 ? { transform: `translateX(${dx}px)` } : undefined}
+      >
         {children}
       </div>
     </div>

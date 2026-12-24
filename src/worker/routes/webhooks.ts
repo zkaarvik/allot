@@ -30,7 +30,11 @@ export const webhookRoutes = new Hono<AppEnv>().post("/:provider", async (c) => 
   const event = await provider.parseWebhook({ env: c.env, db: c.var.db, now }, c.req.raw);
   if (!event) return apiError(c, 401, "webhook_not_verified", "This webhook couldn't be verified.");
 
-  const work = handleWebhook({ env: c.env, db: c.var.db, now, workflow: syncWorkflow(c) }, name as PullProviderName, event).catch((err: unknown) => {
+  const work = handleWebhook(
+    { env: c.env, db: c.var.db, now, workflow: syncWorkflow(c) },
+    name as PullProviderName,
+    event,
+  ).catch((err: unknown) => {
     console.error("Webhook failed", { provider: name, code: event.code, item: event.providerItemId }, err);
   });
   let executionCtx: { waitUntil(promise: Promise<unknown>): void } | null = null;

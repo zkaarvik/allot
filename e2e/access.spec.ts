@@ -6,13 +6,18 @@ for (const path of ["/api/me", "/api/plans/01JDEVPLANSAM0000000000000/accounts",
     const none = await request.get(path);
     expect(none.status()).toBe(403);
     expect(await none.json()).toMatchObject({ error: { code: "access_denied" } });
-    const madeUp = await request.get(path, { headers: { "Cf-Access-Jwt-Assertion": "not.a.token", Cookie: "allot_dev_user=01JDEVUSERSAM0000000000000" } });
+    const madeUp = await request.get(path, {
+      headers: { "Cf-Access-Jwt-Assertion": "not.a.token", Cookie: "allot_dev_user=01JDEVUSERSAM0000000000000" },
+    });
     expect(madeUp.status()).toBe(403);
   });
 }
 
 test("changes are refused without Access", async ({ request, baseURL }) => {
-  const response = await request.post("/api/plans", { data: { name: "Mine", personName: "Me", currency: "CAD" }, headers: { Origin: baseURL! } });
+  const response = await request.post("/api/plans", {
+    data: { name: "Mine", personName: "Me", currency: "CAD" },
+    headers: { Origin: baseURL! },
+  });
   expect(response.status()).toBe(403);
 });
 

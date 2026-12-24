@@ -59,7 +59,13 @@ export function verifyEmail(keys?: JWTVerifyGetKey) {
 export const identify = createMiddleware<AppEnv>(async (c, next) => {
   if (!c.var.user) {
     const user = await c.var.db.query.users.findFirst({ where: eq(schema.users.email, c.var.email) });
-    if (!user) return apiError(c, 403, "unknown_user", "This email is new to Allot. Open Allot's home page to set up your plan.");
+    if (!user)
+      return apiError(
+        c,
+        403,
+        "unknown_user",
+        "This email is new to Allot. Open Allot's home page to set up your plan.",
+      );
     c.set("user", user);
   }
   return next();

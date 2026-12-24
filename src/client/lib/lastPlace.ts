@@ -21,7 +21,10 @@ export function placeAt(pathname: string, search: object, thisMonth: string): La
   const [, , , section, detail] = pathname.split("/");
   if (!section) return null;
   if (isMonth(section)) return { month: section === thisMonth ? undefined : section };
-  if (section === "accounts") return { accounts: detail ? { accountId: detail } : "view" in search && search.view === "all" ? { view: "all" } : {} };
+  if (section === "accounts")
+    return {
+      accounts: detail ? { accountId: detail } : "view" in search && search.view === "all" ? { view: "all" } : {},
+    };
   // The route checks a report's search each time it opens, so one saved by an older version is safe.
   if (section === "reports") return { reports: search as ReportSearch };
   return null;
@@ -55,14 +58,17 @@ export function forgetPlaces() {
 /** The month last open, or this month. */
 export function lastMonthLink(planId: string) {
   const { month } = lastPlaces(planId);
-  return month && isMonth(month) ? linkOptions({ to: "/plans/$planId/$month", params: { planId, month } }) : linkOptions({ to: "/plans/$planId", params: { planId } });
+  return month && isMonth(month)
+    ? linkOptions({ to: "/plans/$planId/$month", params: { planId, month } })
+    : linkOptions({ to: "/plans/$planId", params: { planId } });
 }
 
 /** The account last open, unless it's known to be gone. */
 export function lastAccountsLink(planId: string, queryClient: QueryClient) {
   const { accountId, view } = lastPlaces(planId).accounts ?? {};
   const known = queryClient.getQueryData(accountsQuery(planId).queryKey)?.accounts;
-  if (accountId && (!known || known.some((a) => a.id === accountId))) return linkOptions({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } });
+  if (accountId && (!known || known.some((a) => a.id === accountId)))
+    return linkOptions({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } });
   return linkOptions({ to: "/plans/$planId/accounts", params: { planId }, search: view === "all" ? { view } : {} });
 }
 

@@ -12,7 +12,16 @@ import { useState } from "react";
 import { BankBalance, type Feed, FeedSelect, LinkBankDialog, OtherCurrencyNote } from "../accounts/LinkBankDialog";
 import { RemoveLinkDialog } from "../accounts/RemoveLinkDialog";
 import { useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
-import { type BankAccount, canSync, type Connection, connectionsQuery, linkNote, providersQuery, statusMessage, syncedLabel } from "../lib/connections";
+import {
+  type BankAccount,
+  canSync,
+  type Connection,
+  connectionsQuery,
+  linkNote,
+  providersQuery,
+  statusMessage,
+  syncedLabel,
+} from "../lib/connections";
 import { accountsQuery } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
@@ -20,14 +29,21 @@ import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu } from "../ui/Menu";
 import { Panel } from "../ui/Panel";
 
-const PROVIDER_LABEL: Record<string, string> = { plaid: "Through Plaid", fake: "Fake bank (development)", simplefin: "Through SimpleFIN", extension: "Browser extension" };
+const PROVIDER_LABEL: Record<string, string> = {
+  plaid: "Through Plaid",
+  fake: "Fake bank (development)",
+  simplefin: "Through SimpleFIN",
+  extension: "Browser extension",
+};
 
 export function ConnectionsScreen({ planId }: { planId: string }) {
   usePageTitle("Bank links");
   const connections = useQuery(connectionsQuery(planId));
   const providers = useQuery(providersQuery(planId));
   const [linking, setLinking] = useState(false);
-  const links = [...(connections.data?.connections ?? [])].sort((a, b) => Number(needsSomething(b)) - Number(needsSomething(a)));
+  const links = [...(connections.data?.connections ?? [])].sort(
+    (a, b) => Number(needsSomething(b)) - Number(needsSomething(a)),
+  );
   const all = useSyncAll(planId, links);
   const plaid = connections.data?.plaidLinks;
   const plaidOn = providers.data?.providers.includes("plaid") ?? false;
@@ -39,7 +55,11 @@ export function ConnectionsScreen({ planId }: { planId: string }) {
         about={
           <>
             <p>The banks you've linked, and where their transactions go.</p>
-            {plaid && (plaidOn || plaid.used > 0) && <p>{plaid.used} of {plaid.limit} Plaid links used. Removed links still count.</p>}
+            {plaid && (plaidOn || plaid.used > 0) && (
+              <p>
+                {plaid.used} of {plaid.limit} Plaid links used. Removed links still count.
+              </p>
+            )}
           </>
         }
         action={
@@ -65,7 +85,9 @@ export function ConnectionsScreen({ planId }: { planId: string }) {
       ) : links.length === 0 ? (
         <Panel>
           <h2 className="font-display text-subtitle font-bold">No bank links yet</h2>
-          <p className="mt-2 max-w-[60ch] text-slate">Link a bank to bring in its transactions, or import a file into an account.</p>
+          <p className="mt-2 max-w-[60ch] text-slate">
+            Link a bank to bring in its transactions, or import a file into an account.
+          </p>
         </Panel>
       ) : (
         links.map((link) => <LinkPanel key={link.id} planId={planId} link={link} />)
@@ -85,7 +107,9 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
   const [showUnused, setShowUnused] = useState(false);
   const used = link.accounts.filter((bank) => bank.accountId !== null);
   const unused = link.accounts.filter((bank) => bank.accountId === null);
-  const row = (bank: BankAccount) => <BankAccountRow key={bank.connectionAccountId} planId={planId} link={link} bank={bank} />;
+  const row = (bank: BankAccount) => (
+    <BankAccountRow key={bank.connectionAccountId} planId={planId} link={link} bank={bank} />
+  );
   const paused = link.status === "paused";
   const problem = statusMessage(link.institutionName, link.status);
   return (
@@ -95,14 +119,22 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
           <div className="min-w-0">
             <h2 className="font-display text-subtitle font-bold">{link.institutionName}</h2>
             <p className="text-small text-slate">
-              {PROVIDER_LABEL[link.provider] ?? link.provider}. {paused ? "Syncing paused" : syncedLabel(link.lastSyncedAt, timeZone)}
+              {PROVIDER_LABEL[link.provider] ?? link.provider}.{" "}
+              {paused ? "Syncing paused" : syncedLabel(link.lastSyncedAt, timeZone)}
             </p>
             {problem && <p className="mt-1 text-negative">{problem}</p>}
-            {!actions.needsSignIn && link.newAccountsAt !== null && <p className="mt-1">{link.institutionName} has new accounts.</p>}
+            {!actions.needsSignIn && link.newAccountsAt !== null && (
+              <p className="mt-1">{link.institutionName} has new accounts.</p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {actions.needsSignIn && (
-              <Button variant="primary" size="small" isDisabled={actions.busy} onPress={() => actions.relink.mutate(false)}>
+              <Button
+                variant="primary"
+                size="small"
+                isDisabled={actions.busy}
+                onPress={() => actions.relink.mutate(false)}
+              >
                 {actions.relink.isPending ? "Signing in…" : "Sign in again"}
               </Button>
             )}
@@ -126,7 +158,12 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
         <ActionMenu
           label={`More for ${link.institutionName}`}
           trigger={
-            <Button variant="quiet" size="small" aria-label={`More for ${link.institutionName}`} isDisabled={actions.busy}>
+            <Button
+              variant="quiet"
+              size="small"
+              aria-label={`More for ${link.institutionName}`}
+              isDisabled={actions.busy}
+            >
               <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
                 <circle cx="3" cy="8" r="1.5" />
                 <circle cx="8" cy="8" r="1.5" />
@@ -149,8 +186,19 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
             className="flex min-h-11 cursor-default items-center gap-1.5 rounded-tab text-small font-semibold text-slate outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-9"
           >
             {plural(unused.length, "account", "accounts")} not used
-            <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 transition-transform", showUnused && "rotate-180")}>
-              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className={cx("size-4 transition-transform", showUnused && "rotate-180")}
+            >
+              <path
+                d="M4 6l4 4 4-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
           {showUnused && <ul aria-label={`${link.institutionName} accounts not used`}>{unused.map(row)}</ul>}
@@ -164,8 +212,14 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
 /** One bank account: its balance at the bank and the Allot account it feeds, changed in place. */
 function BankAccountRow({ planId, link, bank }: { planId: string; link: Connection; bank: BankAccount }) {
   const accounts = useQuery(accountsQuery(planId));
-  const fedElsewhere = new Set(link.accounts.filter((a) => a.connectionAccountId !== bank.connectionAccountId && a.accountId).map((a) => a.accountId));
-  const open = (accounts.data?.accounts ?? []).filter((a) => !a.closed && (a.id === bank.accountId || !fedElsewhere.has(a.id)));
+  const fedElsewhere = new Set(
+    link.accounts
+      .filter((a) => a.connectionAccountId !== bank.connectionAccountId && a.accountId)
+      .map((a) => a.accountId),
+  );
+  const open = (accounts.data?.accounts ?? []).filter(
+    (a) => !a.closed && (a.id === bank.accountId || !fedElsewhere.has(a.id)),
+  );
   const current: Feed = bank.accountId ?? "skip";
 
   const change = useFeed(planId);
@@ -192,11 +246,16 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
           compact
           label={`Where ${bank.name} transactions go`}
           value={current}
-          onChange={(feed) => feed !== current && change.mutate({ bank, feed, accountName: open.find((a) => a.id === feed)?.name })}
+          onChange={(feed) =>
+            feed !== current && change.mutate({ bank, feed, accountName: open.find((a) => a.id === feed)?.name })
+          }
           options={
             bank.otherCurrency
               ? // Fed before Allot knew its currency: it can only stop. Sync already leaves its transactions out.
-                [...open.filter((a) => a.id === current).map((a) => ({ id: a.id, name: a.name })), { id: "skip", name: "Don't use" }]
+                [
+                  ...open.filter((a) => a.id === current).map((a) => ({ id: a.id, name: a.name })),
+                  { id: "skip", name: "Don't use" },
+                ]
               : [
                   ...(current === "skip" ? [{ id: "new", name: `A new account, ${bank.name}` }] : []),
                   ...open.map((a) => ({ id: a.id, name: a.name })),

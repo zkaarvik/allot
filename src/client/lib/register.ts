@@ -2,12 +2,25 @@
  * Server data for the account registers (product plan §5.3): pages of transactions for one account or
  * all of them, the plan's categories for pickers, and the writes for transactions and transfers.
  */
-import { type InfiniteData, infiniteQueryOptions, keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { call } from "./api";
 import { type Keyed, keyHeader, planApi, retryWrite, useUndo, withKey, type Written } from "./plan";
 import type { FilterQuery } from "./registerFilters";
-import { changingRegisters, fetchRegisterPage, refreshPlan, type RegisterPage, type RegisterTransaction } from "./refreshPlan";
+import {
+  changingRegisters,
+  fetchRegisterPage,
+  refreshPlan,
+  type RegisterPage,
+  type RegisterTransaction,
+} from "./refreshPlan";
 import { showToast } from "./toast";
 import { announceChange } from "./undoKey";
 
@@ -20,7 +33,8 @@ type TransferChange = Omit<TransferBody, "fromAccountId" | "toAccountId">;
 
 export const registerKeys = {
   /** Under the plan's key, so every write's refresh of the plan refreshes the registers too. */
-  register: (planId: string, accountId: string | undefined, filters: FilterQuery | null = null) => ["plan", planId, "register", accountId ?? "all", filters ?? "any"] as const,
+  register: (planId: string, accountId: string | undefined, filters: FilterQuery | null = null) =>
+    ["plan", planId, "register", accountId ?? "all", filters ?? "any"] as const,
   categories: (planId: string) => ["plan", planId, "categories"] as const,
 };
 
@@ -59,7 +73,8 @@ export function useTransactionWrites(planId: string) {
   };
 
   const create = useMutation({
-    mutationFn: ({ key, ...json }: Keyed<TransactionBody>) => call(planApi.transactions.$post({ param: { planId }, json }, keyHeader(key))),
+    mutationFn: ({ key, ...json }: Keyed<TransactionBody>) =>
+      call(planApi.transactions.$post({ param: { planId }, json }, keyHeader(key))),
     ...options,
   });
   const update = useMutation({
@@ -73,7 +88,8 @@ export function useTransactionWrites(planId: string) {
     ...options,
   });
   const createTransfer = useMutation({
-    mutationFn: ({ key, ...json }: Keyed<TransferBody>) => call(planApi.transfers.$post({ param: { planId }, json }, keyHeader(key))),
+    mutationFn: ({ key, ...json }: Keyed<TransferBody>) =>
+      call(planApi.transfers.$post({ param: { planId }, json }, keyHeader(key))),
     ...options,
   });
   const updateTransfer = useMutation({
@@ -84,12 +100,13 @@ export function useTransactionWrites(planId: string) {
 
   return {
     create: (body: TransactionBody) => create.mutateAsync(withKey(body)),
-    update: (transactionId: string, body: TransactionBody) =>
-      update.mutateAsync(withKey({ ...body, transactionId })),
+    update: (transactionId: string, body: TransactionBody) => update.mutateAsync(withKey({ ...body, transactionId })),
     remove: (transactionId: string) => remove.mutateAsync(withKey({ transactionId })),
     createTransfer: (body: TransferBody) => createTransfer.mutateAsync(withKey(body)),
-    updateTransfer: (transactionId: string, body: TransferChange) => updateTransfer.mutateAsync(withKey({ ...body, transactionId })),
-    pending: create.isPending || update.isPending || remove.isPending || createTransfer.isPending || updateTransfer.isPending,
+    updateTransfer: (transactionId: string, body: TransferChange) =>
+      updateTransfer.mutateAsync(withKey({ ...body, transactionId })),
+    pending:
+      create.isPending || update.isPending || remove.isPending || createTransfer.isPending || updateTransfer.isPending,
   };
 }
 
@@ -114,7 +131,12 @@ export function useSetCleared(planId: string) {
   const registers = ["plan", planId, "register"];
   const mutation = useMutation({
     mutationFn: ({ key, transactionId, cleared }: Keyed<{ transactionId: string; cleared: boolean }>) =>
-      call(planApi.transactions[":transactionId"].cleared.$put({ param: { planId, transactionId }, json: { cleared } }, keyHeader(key))),
+      call(
+        planApi.transactions[":transactionId"].cleared.$put(
+          { param: { planId, transactionId }, json: { cleared } },
+          keyHeader(key),
+        ),
+      ),
     onMutate: async ({ transactionId, cleared }) => {
       changingRegisters.start(planId);
       await queryClient.cancelQueries({ queryKey: registers });

@@ -20,8 +20,52 @@ export function normalise(text: string): string {
 }
 
 /** Words kept in capitals when a name is tidied. */
-const ACRONYMS = new Set(["BC", "TD", "RBC", "BMO", "CIBC", "HSBC", "ATB", "PC", "CAA", "ICBC", "IKEA", "USA", "UK", "CRA", "TFSA", "RRSP", "ESSO", "A&W", "KFC", "H&M", "LCBO", "BCAA", "SAQ", "CPP", "EI"]);
-const PROVINCES = new Set(["BC", "AB", "SK", "MB", "ON", "QC", "NB", "NS", "PE", "NL", "YT", "NT", "NU", "WA", "CA", "NY", "OR"]);
+const ACRONYMS = new Set([
+  "BC",
+  "TD",
+  "RBC",
+  "BMO",
+  "CIBC",
+  "HSBC",
+  "ATB",
+  "PC",
+  "CAA",
+  "ICBC",
+  "IKEA",
+  "USA",
+  "UK",
+  "CRA",
+  "TFSA",
+  "RRSP",
+  "ESSO",
+  "A&W",
+  "KFC",
+  "H&M",
+  "LCBO",
+  "BCAA",
+  "SAQ",
+  "CPP",
+  "EI",
+]);
+const PROVINCES = new Set([
+  "BC",
+  "AB",
+  "SK",
+  "MB",
+  "ON",
+  "QC",
+  "NB",
+  "NS",
+  "PE",
+  "NL",
+  "YT",
+  "NT",
+  "NU",
+  "WA",
+  "CA",
+  "NY",
+  "OR",
+]);
 /** Cities banks add after a merchant's name, longest first so "NORTH VANCOUVER" goes before "VANCOUVER". */
 const CITIES = [
   "NEW WESTMINSTER",
@@ -64,7 +108,9 @@ export function tidyCase(name: string): string {
     .split(" ")
     .map((word) => {
       if (ACRONYMS.has(word)) return word;
-      return word.toLowerCase().replace(/(^|[-/(&])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
+      return word
+        .toLowerCase()
+        .replace(/(^|[-/(&])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
     })
     .join(" ");
 }
@@ -78,7 +124,7 @@ function merchantPart(text: string): string {
   const cut = words.findIndex((w, i) => i > 0 && /^#?\d+$/.test(w));
   if (cut > 0) name = words.slice(0, cut).join(" ");
   // "VIA RAIL CANADA INC MONTREAL QC": a province, then a city, at the end.
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false;
     const parts = name.split(" ");
     if (parts.length > 1 && PROVINCES.has(parts.at(-1)!)) {
@@ -107,22 +153,33 @@ export function cleanName(description: string): string {
   text = text.replace(/\s+(USD|US|EUR|GBP|MXN|JPY|AUD)\s*\$?\s*\d[\d,]*\.\d{2}\s*@\s*[\d.]+.*$/, "").trim();
 
   // Interac e-Transfers, in the forms Canadian banks write them.
-  const etransfer = /^(?:INTERAC\s+)?(?:E-?TRANSFER|E-?TFR|E-?TRF|ETRANSFER)\b\s*(.*)$/.exec(text) ?? /^(?:SEND|RECEIVE|RCV)\s+E-?(?:TFR|TRF|TRANSFER)\s*(.*)$/.exec(text);
+  const etransfer =
+    /^(?:INTERAC\s+)?(?:E-?TRANSFER|E-?TFR|E-?TRF|ETRANSFER)\b\s*(.*)$/.exec(text) ??
+    /^(?:SEND|RECEIVE|RCV)\s+E-?(?:TFR|TRF|TRANSFER)\s*(.*)$/.exec(text);
   if (etransfer || text.startsWith("INTERAC E-")) {
     // A reference such as "***Q3x" isn't a name.
-    const rest = (etransfer?.[1] ?? "").replace(/\*+\S*/g, "").replace(/^[-:\s]+/, "").trim();
+    const rest = (etransfer?.[1] ?? "")
+      .replace(/\*+\S*/g, "")
+      .replace(/^[-:\s]+/, "")
+      .trim();
     const received = /\b(RECEIVED|RECV|RCVD|DEPOSIT|AUTODEPOSIT|FROM|IN)\b/.test(text) || /^RECEIVE|^RCV/.test(text);
-    const who = /\b(?:FROM|TO)\s+(.+)$/.exec(rest)?.[1] ?? rest.replace(/^(RECEIVED|RECV|RCVD|SENT|SEND|DEPOSIT|AUTODEPOSIT)\b\s*/, "");
+    const who =
+      /\b(?:FROM|TO)\s+(.+)$/.exec(rest)?.[1] ??
+      rest.replace(/^(RECEIVED|RECV|RCVD|SENT|SEND|DEPOSIT|AUTODEPOSIT)\b\s*/, "");
     const name = who.trim() ? tidyCase(who.trim()) : "";
     if (received) return name ? `Interac e-Transfer from ${name}` : "Interac e-Transfer received";
     return name ? `Interac e-Transfer to ${name}` : "Interac e-Transfer sent";
   }
 
   // A card payment as the card shows it.
-  if (/^PAYMENT\s*(RECEIVED)?\s*[-,]?\s*THANK YOU/.test(text) || text.startsWith("PAYMENT - THANK YOU")) return "Payment received";
+  if (/^PAYMENT\s*(RECEIVED)?\s*[-,]?\s*THANK YOU/.test(text) || text.startsWith("PAYMENT - THANK YOU"))
+    return "Payment received";
 
   // Pre-authorized debits and bill payments: the company is what follows.
-  const prefixed = /^(?:PAD|PRE-?AUTH(?:ORI[SZ]ED)?(?:\s+DEBIT)?|PREAUTHORIZED DEBIT|AUTOMATIC PAYMENT|AUTO PAY|(?:ONLINE |INTERNET |TELEBANKING |MOBILE )?BILL (?:PAYMENT|PMT|PAY)|BILL PMT|BPY)\s*[-:]?\s+(.+)$/.exec(text);
+  const prefixed =
+    /^(?:PAD|PRE-?AUTH(?:ORI[SZ]ED)?(?:\s+DEBIT)?|PREAUTHORIZED DEBIT|AUTOMATIC PAYMENT|AUTO PAY|(?:ONLINE |INTERNET |TELEBANKING |MOBILE )?BILL (?:PAYMENT|PMT|PAY)|BILL PMT|BPY)\s*[-:]?\s+(.+)$/.exec(
+      text,
+    );
   if (prefixed?.[1]) text = prefixed[1];
   // "BC HYDRO PAYMENT", "SHAW BILL PAYMENT": the company before it.
   const suffixed = /^(.+?)\s+(?:BILL\s+)?(?:PAYMENT|PMT|PAD)$/.exec(text);
@@ -147,7 +204,10 @@ export function ruleMatches(rule: Pick<RuleShape, "match" | "pattern">, texts: r
  * The rule for a transaction: of the rules that match its bank text or its payee's name, the most
  * specific (exact, then starts with, then contains, then the longest pattern). Null when none match.
  */
-export function ruleFor<R extends RuleShape>(rules: readonly R[], text: { description?: string | null; name?: string | null }): R | null {
+export function ruleFor<R extends RuleShape>(
+  rules: readonly R[],
+  text: { description?: string | null; name?: string | null },
+): R | null {
   const texts = [text.description, text.name].filter((t): t is string => !!t).map(normalise);
   let best: R | null = null;
   for (const rule of rules) {
@@ -156,7 +216,8 @@ export function ruleFor<R extends RuleShape>(rules: readonly R[], text: { descri
       !best ||
       specificity[rule.match] < specificity[best.match] ||
       (specificity[rule.match] === specificity[best.match] &&
-        (rule.pattern.length > best.pattern.length || (rule.pattern.length === best.pattern.length && rule.id < best.id)))
+        (rule.pattern.length > best.pattern.length ||
+          (rule.pattern.length === best.pattern.length && rule.id < best.id)))
     ) {
       best = rule;
     }

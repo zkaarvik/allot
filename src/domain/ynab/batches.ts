@@ -15,7 +15,15 @@ import { packFigures } from "./packFigures";
 import { planDataOf } from "./verify";
 
 /** Rows per request, and the most the Worker takes in one. */
-export const BATCH_SIZES = { accounts: 500, categories: 1_000, payees: 1_000, transactions: 300, scheduled: 300, assignments: 1_000, totals: 1_000 } as const;
+export const BATCH_SIZES = {
+  accounts: 500,
+  categories: 1_000,
+  payees: 1_000,
+  transactions: 300,
+  scheduled: 300,
+  assignments: 1_000,
+  totals: 1_000,
+} as const;
 
 /**
  * Rows the import writes in a day, for every plan together. Cloudflare's free plan allows 100,000 a day
@@ -24,7 +32,21 @@ export const BATCH_SIZES = { accounts: 500, categories: 1_000, payees: 1_000, tr
 export const IMPORT_ROWS_PER_DAY = 85_000;
 
 /** Database rows written for each row of a kind, its indexes included (measured on local D1). */
-const WRITES = { account: 3, group: 2, category: 2, payee: 3, transaction: 5, toApprove: 1, line: 5, scheduled: 3, scheduledLine: 3, assignment: 2, note: 2, categoryMonth: 2, planMonth: 2 } as const;
+const WRITES = {
+  account: 3,
+  group: 2,
+  category: 2,
+  payee: 3,
+  transaction: 5,
+  toApprove: 1,
+  line: 5,
+  scheduled: 3,
+  scheduledLine: 3,
+  assignment: 2,
+  note: 2,
+  categoryMonth: 2,
+  planMonth: 2,
+} as const;
 
 export interface UploadRequest {
   path: "accounts" | "categories" | "payees" | "transactions" | "scheduled" | "assignments" | "totals";
@@ -71,7 +93,11 @@ export function uploadRequests(plan: MappedPlan, through: Month): UploadRequest[
   categoryBatches.forEach((categories, index) => {
     const groups = index === 0 ? plan.groups : [];
     if (groups.length + categories.length > 0) {
-      requests.push({ path: "categories", body: { groups, categories }, writes: groups.length * WRITES.group + categories.length * WRITES.category });
+      requests.push({
+        path: "categories",
+        body: { groups, categories },
+        writes: groups.length * WRITES.group + categories.length * WRITES.category,
+      });
     }
   });
 
@@ -104,16 +130,28 @@ export function uploadRequests(plan: MappedPlan, through: Month): UploadRequest[
   if (assignmentBatches.length === 0 && plan.monthNotes.length > 0) assignmentBatches.push([]);
   assignmentBatches.forEach((assignments, index) => {
     const monthNotes = index === 0 ? plan.monthNotes : [];
-    requests.push({ path: "assignments", body: { assignments, monthNotes }, writes: assignments.length * WRITES.assignment + monthNotes.length * WRITES.note });
+    requests.push({
+      path: "assignments",
+      body: { assignments, monthNotes },
+      writes: assignments.length * WRITES.assignment + monthNotes.length * WRITES.note,
+    });
   });
 
   const totals = rebuild(planDataOf(plan), through);
   for (const planMonths of chunks(totals.planMonths, BATCH_SIZES.totals)) {
-    requests.push({ path: "totals", body: { planMonths, categoryMonths: [] }, writes: planMonths.length * WRITES.planMonth });
+    requests.push({
+      path: "totals",
+      body: { planMonths, categoryMonths: [] },
+      writes: planMonths.length * WRITES.planMonth,
+    });
   }
   const stored = totals.categoryMonths.filter((row) => !isEmptyMonth(row));
   for (const categoryMonths of chunks(stored, BATCH_SIZES.totals)) {
-    requests.push({ path: "totals", body: { planMonths: [], categoryMonths }, writes: categoryMonths.length * WRITES.categoryMonth });
+    requests.push({
+      path: "totals",
+      body: { planMonths: [], categoryMonths },
+      writes: categoryMonths.length * WRITES.categoryMonth,
+    });
   }
   return requests;
 }

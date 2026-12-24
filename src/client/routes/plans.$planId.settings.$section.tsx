@@ -7,7 +7,13 @@ export const Route = createFileRoute("/plans/$planId/settings/$section")({
     if (isSection(section)) return;
     if (section === "import-limit") throw redirect({ to: "/plans/$planId/import", params: { planId }, replace: true });
     const moved = MOVED[section];
-    if (moved) throw redirect({ to: "/plans/$planId/settings/$section", params: { planId, section: moved.section }, hash: moved.hash, replace: true });
+    if (moved)
+      throw redirect({
+        to: "/plans/$planId/settings/$section",
+        params: { planId, section: moved.section },
+        hash: moved.hash,
+        replace: true,
+      });
     throw redirect({ to: "/plans/$planId/settings", params: { planId }, replace: true });
   },
 });

@@ -12,7 +12,14 @@
 import type { BankTxn, ProviderAccount, ProviderBalance } from "../../../domain/bank/types";
 import { providerAccountTypes } from "../../../domain/bank/types";
 import { type CurrencyCode, fromDecimal } from "../../../domain/money";
-import { ProviderError, type LinkSession, type ProviderConnection, type ProviderContext, type PullProvider, type SyncPage } from "../types";
+import {
+  ProviderError,
+  type LinkSession,
+  type ProviderConnection,
+  type ProviderContext,
+  type PullProvider,
+  type SyncPage,
+} from "../types";
 import {
   type PlaidAccount,
   PlaidApiError,
@@ -50,7 +57,8 @@ export function readCursor(stored: string | null): WrappedCursor {
   if (!stored) return { start: null, next: null };
   try {
     const parsed = JSON.parse(stored) as Partial<WrappedCursor>;
-    if (typeof parsed === "object" && parsed && "next" in parsed) return { start: parsed.start ?? null, next: parsed.next ?? null };
+    if (typeof parsed === "object" && parsed && "next" in parsed)
+      return { start: parsed.start ?? null, next: parsed.next ?? null };
   } catch {
     // A bare Plaid cursor, from before it was wrapped.
   }
@@ -75,7 +83,10 @@ function clip(text: string, max: number): string {
  * Plaid's currency for an amount: the ISO code, else its unofficial one (crypto, for one). A code that
  * isn't three letters becomes "XXX" (ISO's "no currency"), so it never passes for the plan's currency.
  */
-export function plaidCurrency(iso: string | null | undefined, unofficial: string | null | undefined): string | undefined {
+export function plaidCurrency(
+  iso: string | null | undefined,
+  unofficial: string | null | undefined,
+): string | undefined {
   const code = (iso ?? unofficial)?.trim().toUpperCase();
   if (!code) return undefined;
   return /^[A-Z]{3}$/.test(code) ? code : "XXX";
@@ -107,7 +118,9 @@ export function toBankTxn(t: PlaidTransaction, planCurrency: CurrencyCode = DEFA
  * left out (so it's taken as the plan's, amounts included), or no Sandbox account could feed an
  * account. Production keeps every currency, and one that isn't the plan's is never applied.
  */
-function inSandbox<T extends { iso_currency_code?: string | null | undefined; unofficial_currency_code?: string | null | undefined }>(client: PlaidClient, row: T): T {
+function inSandbox<
+  T extends { iso_currency_code?: string | null | undefined; unofficial_currency_code?: string | null | undefined },
+>(client: PlaidClient, row: T): T {
   if (client.settings.environment !== "sandbox") return row;
   return { ...row, iso_currency_code: null, unofficial_currency_code: null };
 }
@@ -119,7 +132,9 @@ function accountInSandbox(client: PlaidClient, a: PlaidAccount): PlaidAccount {
 const owedTypes = new Set(["credit", "loan"]);
 
 export function toProviderAccount(a: PlaidAccount): ProviderAccount {
-  const type = (providerAccountTypes as readonly string[]).includes(a.type) ? (a.type as ProviderAccount["type"]) : "other";
+  const type = (providerAccountTypes as readonly string[]).includes(a.type)
+    ? (a.type as ProviderAccount["type"])
+    : "other";
   const currency = plaidCurrency(a.balances.iso_currency_code, a.balances.unofficial_currency_code);
   return {
     providerAccountId: a.account_id,
@@ -131,7 +146,11 @@ export function toProviderAccount(a: PlaidAccount): ProviderAccount {
   };
 }
 
-export function toProviderBalance(a: PlaidAccount, now: number, planCurrency: CurrencyCode = DEFAULT_CURRENCY): ProviderBalance {
+export function toProviderBalance(
+  a: PlaidAccount,
+  now: number,
+  planCurrency: CurrencyCode = DEFAULT_CURRENCY,
+): ProviderBalance {
   const owed = owedTypes.has(a.type);
   const currency = plaidCurrency(a.balances.iso_currency_code, a.balances.unofficial_currency_code) ?? planCurrency;
   const cents = (amount: number) => minor(amount, currency);
@@ -155,7 +174,12 @@ export function createPlaidProvider(options: PlaidProviderOptions = {}): PullPro
   function clientFor(env: Env): PlaidClient {
     if (options.client) return options.client(env);
     const settings = plaidSettings(env);
-    if (!settings) throw new ProviderError("invalid", "Plaid isn't set up here: PLAID_CLIENT_ID and PLAID_SECRET are missing.", null);
+    if (!settings)
+      throw new ProviderError(
+        "invalid",
+        "Plaid isn't set up here: PLAID_CLIENT_ID and PLAID_SECRET are missing.",
+        null,
+      );
     return createPlaidClient(settings, options);
   }
 
@@ -170,7 +194,11 @@ export function createPlaidProvider(options: PlaidProviderOptions = {}): PullPro
   }
 
   async function syncFrom(client: PlaidClient, accessToken: string, cursor: string | null) {
-    return client.call("/transactions/sync", { access_token: accessToken, ...(cursor ? { cursor } : {}), count: PLAID_PAGE_SIZE }, syncSchema);
+    return client.call(
+      "/transactions/sync",
+      { access_token: accessToken, ...(cursor ? { cursor } : {}), count: PLAID_PAGE_SIZE },
+      syncSchema,
+    );
   }
 
   return {
@@ -189,8 +217,17 @@ export function createPlaidProvider(options: PlaidProviderOptions = {}): PullPro
       };
       const body =
         mode.mode === "new"
-          ? { ...common, products: ["transactions"], transactions: { days_requested: PLAID_DAYS_REQUESTED }, ...(webhookUrl ? { webhook: webhookUrl } : {}) }
-          : { ...common, access_token: mode.connection.accessToken, ...(mode.newAccounts ? { update: { account_selection_enabled: true } } : {}) };
+          ? {
+              ...common,
+              products: ["transactions"],
+              transactions: { days_requested: PLAID_DAYS_REQUESTED },
+              ...(webhookUrl ? { webhook: webhookUrl } : {}),
+            }
+          : {
+              ...common,
+              access_token: mode.connection.accessToken,
+              ...(mode.newAccounts ? { update: { account_selection_enabled: true } } : {}),
+            };
       const answer = await plaid(() => client.call("/link/token/create", body, linkTokenSchema));
       return { token: answer.link_token, expiresAt: Date.parse(answer.expiration) };
     },
@@ -201,7 +238,10 @@ export function createPlaidProvider(options: PlaidProviderOptions = {}): PullPro
         client.call("/item/public_token/exchange", { public_token: result.publicToken }, exchangeSchema),
       );
       const [{ item }, { accounts }] = await plaid(() =>
-        Promise.all([client.call("/item/get", { access_token: accessToken }, itemSchema), client.call("/accounts/get", { access_token: accessToken }, accountsSchema)]),
+        Promise.all([
+          client.call("/item/get", { access_token: accessToken }, itemSchema),
+          client.call("/accounts/get", { access_token: accessToken }, accountsSchema),
+        ]),
       );
       return {
         connection: {
@@ -248,9 +288,14 @@ export function createPlaidProvider(options: PlaidProviderOptions = {}): PullPro
 
     async accounts(ctx, connection) {
       const client = clientFor(ctx.env);
-      const { accounts } = await plaid(() => client.call("/accounts/get", { access_token: connection.accessToken }, accountsSchema));
+      const { accounts } = await plaid(() =>
+        client.call("/accounts/get", { access_token: connection.accessToken }, accountsSchema),
+      );
       const shown = accounts.map((a) => accountInSandbox(client, a));
-      return { accounts: shown.map(toProviderAccount), balances: shown.map((a) => toProviderBalance(a, ctx.now, ctx.currency)) };
+      return {
+        accounts: shown.map(toProviderAccount),
+        balances: shown.map((a) => toProviderBalance(a, ctx.now, ctx.currency)),
+      };
     },
 
     async parseWebhook(ctx, request) {

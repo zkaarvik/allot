@@ -56,7 +56,12 @@ function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | 
   const typed = text.trim().toLowerCase();
   const headings = useId();
   const shown = groups
-    .map((g) => ({ ...g, categories: g.categories.filter((c) => ((!c.hidden && !g.hidden) || c.id === value) && c.name.toLowerCase().includes(typed)) }))
+    .map((g) => ({
+      ...g,
+      categories: g.categories.filter(
+        (c) => ((!c.hidden && !g.hidden) || c.id === value) && c.name.toLowerCase().includes(typed),
+      ),
+    }))
     .filter((g) => g.categories.length > 0);
   const chooseFirst = (event: FormEvent) => {
     event.preventDefault();
@@ -69,7 +74,16 @@ function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | 
     <>
       {/* Reaches over the sheet's padding, so rows don't show above it as they scroll. */}
       <form onSubmit={chooseFirst} className="sticky -top-3.5 z-10 -mx-5 bg-chalk px-5 pt-3.5 pb-2">
-        <input type="search" enterKeyHint="done" autoComplete="off" aria-label="Search the categories" placeholder="Search categories" value={text} onChange={(e) => setText(e.target.value)} className={inputClass} />
+        <input
+          type="search"
+          enterKeyHint="done"
+          autoComplete="off"
+          aria-label="Search the categories"
+          placeholder="Search categories"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className={inputClass}
+        />
       </form>
       {shown.length === 0 && <p className="py-3 text-slate">No category has that name.</p>}
       {shown.map((g) => (
@@ -104,7 +118,21 @@ function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | 
 }
 
 /** The field that opens the sheet, in a form. */
-export function CategoryField({ label, hideLabel, groups, value, onChange, className }: { label: string; hideLabel?: boolean | undefined; groups: CategoryGroup[]; value: string | null; onChange: (categoryId: string) => void; className?: string | undefined }) {
+export function CategoryField({
+  label,
+  hideLabel,
+  groups,
+  value,
+  onChange,
+  className,
+}: {
+  label: string;
+  hideLabel?: boolean | undefined;
+  groups: CategoryGroup[];
+  value: string | null;
+  onChange: (categoryId: string) => void;
+  className?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const name = groups.flatMap((g) => g.categories).find((c) => c.id === value)?.name;
@@ -122,7 +150,14 @@ export function CategoryField({ label, hideLabel, groups, value, onChange, class
           {name ?? "Choose a category"}
         </span>
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M4 6l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </AriaButton>
       <CategorySheet

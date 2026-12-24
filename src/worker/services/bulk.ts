@@ -26,7 +26,12 @@ export type BulkChange =
 
 async function transactionsById(db: Db, planId: string, ids: readonly string[]): Promise<s.Transaction[]> {
   if (ids.length === 0) return [];
-  return db.select().from(s.transactions).where(and(among(s.transactions.id, ids), checked(s.transactions.planId, planId), isNull(s.transactions.deletedAt)));
+  return db
+    .select()
+    .from(s.transactions)
+    .where(
+      and(among(s.transactions.id, ids), checked(s.transactions.planId, planId), isNull(s.transactions.deletedAt)),
+    );
 }
 
 const counted = (n: number) => plural(n, "transaction", "transactions");
@@ -36,11 +41,21 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
     const { change } = input;
     const ids = [...new Set(input.transactionIds)];
     const rows = await transactionsById(db, plan.id, ids);
-    if (rows.length !== ids.length) throw notFound("transaction_not_found", "Some of these transactions aren't in the plan any more. Select them again.");
+    if (rows.length !== ids.length)
+      throw notFound(
+        "transaction_not_found",
+        "Some of these transactions aren't in the plan any more. Select them again.",
+      );
 
     /** Each row changed, the ones passed over, and the summary's words for what happened. */
     const result = (changes: RowChange[], changed: number, what: string, action: string) => {
-      if (changes.length === 0) throw invalid("nothing_to_change", ids.length === 1 ? "This change doesn't apply to the selected transaction." : "This change doesn't apply to any of the selected transactions.");
+      if (changes.length === 0)
+        throw invalid(
+          "nothing_to_change",
+          ids.length === 1
+            ? "This change doesn't apply to the selected transaction."
+            : "This change doesn't apply to any of the selected transactions.",
+        );
       const left = rows.length - changed;
       return {
         value: { changed, left },
@@ -53,15 +68,24 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
     if (change.kind === "cleared") {
       // A reconciled one is already cleared.
       const open = rows.filter((t) => (t.cleared !== "uncleared") !== change.cleared);
-      const changes = open.map((t) => updated("transactions", t, { ...t, cleared: change.cleared ? "cleared" : "uncleared", updatedAt: now }));
-      return result(changes, open.length, `Marked ${counted(open.length)} as ${change.cleared ? "cleared" : "not cleared"}`, "transaction.bulk_cleared");
+      const changes = open.map((t) =>
+        updated("transactions", t, { ...t, cleared: change.cleared ? "cleared" : "uncleared", updatedAt: now }),
+      );
+      return result(
+        changes,
+        open.length,
+        `Marked ${counted(open.length)} as ${change.cleared ? "cleared" : "not cleared"}`,
+        "transaction.bulk_cleared",
+      );
     }
 
     const selected = new Set(ids);
     const others = await transactionsById(
       db,
       plan.id,
-      rows.flatMap((t) => (t.transferTransactionId && !selected.has(t.transferTransactionId) ? [t.transferTransactionId] : [])),
+      rows.flatMap((t) =>
+        t.transferTransactionId && !selected.has(t.transferTransactionId) ? [t.transferTransactionId] : [],
+      ),
     );
 
     if (change.kind === "delete") {
@@ -82,7 +106,14 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
     for (const line of await db.select().from(s.transactionLines).where(among(s.transactionLines.transactionId, ids))) {
       lines.set(line.transactionId, [...(lines.get(line.transactionId) ?? []), line]);
     }
-    const onBudget = new Map((await db.select({ id: s.accounts.id, onBudget: s.accounts.onBudget }).from(s.accounts).where(eq(s.accounts.planId, plan.id))).map((a) => [a.id, a.onBudget]));
+    const onBudget = new Map(
+      (
+        await db
+          .select({ id: s.accounts.id, onBudget: s.accounts.onBudget })
+          .from(s.accounts)
+          .where(eq(s.accounts.planId, plan.id))
+      ).map((a) => [a.id, a.onBudget]),
+    );
 
     if (change.kind === "categorise") {
       const category = await categoryInPlan(db, plan.id, change.categoryId);
@@ -91,7 +122,11 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
         const own = lines.get(t.id) ?? [];
         const other = t.transferTransactionId ? byId.get(t.transferTransactionId) : undefined;
         // Whether it takes a category at all: the same rule as whether an empty one is needed.
-        const takes = needsCategory({ onBudget: onBudget.get(t.accountId) ?? true, otherOnBudget: other ? (onBudget.get(other.accountId) ?? true) : null, lines: [{ categoryId: null }] });
+        const takes = needsCategory({
+          onBudget: onBudget.get(t.accountId) ?? true,
+          otherOnBudget: other ? (onBudget.get(other.accountId) ?? true) : null,
+          lines: [{ categoryId: null }],
+        });
         // A split's lines each have their own category, so one for them all would lose that.
         return takes && own.length === 1 && own[0]!.categoryId !== category.id ? [{ t, line: own[0]! }] : [];
       });
@@ -99,7 +134,12 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
         updated("transactions", t, { ...t, updatedAt: now }),
         updated("transaction_lines", line, { ...line, categoryId: category.id, updatedAt: now }),
       ]);
-      return result(changes, fitting.length, `Moved ${counted(fitting.length)} to ${category.name}`, "transaction.bulk_categorise");
+      return result(
+        changes,
+        fitting.length,
+        `Moved ${counted(fitting.length)} to ${category.name}`,
+        "transaction.bulk_categorise",
+      );
     }
 
     const own = rows.flatMap((t) => lines.get(t.id) ?? []);

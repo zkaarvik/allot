@@ -54,7 +54,15 @@ function counting() {
 it("bulk edits, assigning to every category, deleting a category and undoing each", async () => {
   const householdId = ulid();
   const planId = ulid();
-  const user: s.User = { id: ulid(), householdId, email: `${ulid().toLowerCase()}@allot.test`, name: "Sam", defaultPlanId: planId, createdAt: NOW, updatedAt: NOW };
+  const user: s.User = {
+    id: ulid(),
+    householdId,
+    email: `${ulid().toLowerCase()}@allot.test`,
+    name: "Sam",
+    defaultPlanId: planId,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
   await real.batch([
     real.insert(s.households).values({ id: householdId, name: "Test household" }),
     real.insert(s.plans).values({ id: planId, householdId, name: "Sam's plan", personName: "Sam" }),
@@ -63,23 +71,49 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
   const { db, count } = counting();
   let now = NOW;
   const ctx = (): WriteContext => ({ db, user, planId, now: ++now });
-  await createCategories(ctx(), { groups: [{ name: "Everyday", categories: Array.from({ length: 60 }, (_, i) => `Category ${i}`) }] });
-  const categories = await real.select().from(s.categories).where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending"), isNull(s.categories.deletedAt)));
+  await createCategories(ctx(), {
+    groups: [{ name: "Everyday", categories: Array.from({ length: 60 }, (_, i) => `Category ${i}`) }],
+  });
+  const categories = await real
+    .select()
+    .from(s.categories)
+    .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending"), isNull(s.categories.deletedAt)));
   expect(categories.length).toBeGreaterThanOrEqual(60);
   const [first, second] = categories as [s.Category, s.Category];
-  const accountId = (await createAccount(ctx(), { name: "Chequing", kind: "chequing", startingBalance: cents(0), date: "2026-11-01" })).value.id;
+  const accountId = (
+    await createAccount(ctx(), { name: "Chequing", kind: "chequing", startingBalance: cents(0), date: "2026-11-01" })
+  ).value.id;
   const ids = Array.from({ length: 500 }, () => ulid());
   for (let i = 0; i < ids.length; i += 6) {
     const part = ids.slice(i, i + 6);
     await real.batch([
-      real.insert(s.transactions).values(part.map((id) => ({ id, planId, accountId, date: "2026-11-05", amount: -100, updatedAt: NOW }))),
-      real.insert(s.transactionLines).values(part.map((id) => ({ id: ulid(), transactionId: id, planId, categoryId: first.id, amount: -100, month: "2026-11" }))),
+      real
+        .insert(s.transactions)
+        .values(part.map((id) => ({ id, planId, accountId, date: "2026-11-05", amount: -100, updatedAt: NOW }))),
+      real.insert(s.transactionLines).values(
+        part.map((id) => ({
+          id: ulid(),
+          transactionId: id,
+          planId,
+          categoryId: first.id,
+          amount: -100,
+          month: "2026-11",
+        })),
+      ),
     ]);
   }
   // Money assigned to both categories in more months than the 100 values a D1 query can hold.
-  const months = Array.from({ length: 120 }, (_, i) => `${2017 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`);
-  for (const month of months) await real.insert(s.assignments).values([first, second].map((c) => ({ planId, month, categoryId: c.id, amount: 100 })));
-  await real.batch((await rebuildStatements(real, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+  const months = Array.from(
+    { length: 120 },
+    (_, i) => `${2017 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`,
+  );
+  for (const month of months)
+    await real
+      .insert(s.assignments)
+      .values([first, second].map((c) => ({ planId, month, categoryId: c.id, amount: 100 })));
+  await real.batch(
+    (await rebuildStatements(real, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+  );
 
   const within = async <T>(run: () => Promise<T>) => {
     count.queries = 0;
@@ -89,9 +123,21 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
     return done;
   };
   const rows = async () => ({
-    transactions: await real.select().from(s.transactions).where(eq(s.transactions.planId, planId)).orderBy(s.transactions.id),
-    lines: await real.select().from(s.transactionLines).where(eq(s.transactionLines.planId, planId)).orderBy(s.transactionLines.id),
-    assignments: await real.select().from(s.assignments).where(eq(s.assignments.planId, planId)).orderBy(s.assignments.month, s.assignments.categoryId),
+    transactions: await real
+      .select()
+      .from(s.transactions)
+      .where(eq(s.transactions.planId, planId))
+      .orderBy(s.transactions.id),
+    lines: await real
+      .select()
+      .from(s.transactionLines)
+      .where(eq(s.transactionLines.planId, planId))
+      .orderBy(s.transactionLines.id),
+    assignments: await real
+      .select()
+      .from(s.assignments)
+      .where(eq(s.assignments.planId, planId))
+      .orderBy(s.assignments.month, s.assignments.categoryId),
     categories: await real.select().from(s.categories).where(eq(s.categories.planId, planId)).orderBy(s.categories.id),
   });
 
@@ -99,7 +145,11 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "cleared", cleared: true } }),
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "categorise", categoryId: second.id } }),
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "delete" } }),
-    () => assignMany(ctx(), { month: "2026-12", amounts: categories.map((c, i) => ({ categoryId: c.id, amount: cents(100 + i) })) }),
+    () =>
+      assignMany(ctx(), {
+        month: "2026-12",
+        amounts: categories.map((c, i) => ({ categoryId: c.id, amount: cents(100 + i) })),
+      }),
     () => deleteCategory(ctx(), first.id, { moveTo: second.id }),
   ];
   for (const change of changes) {

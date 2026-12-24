@@ -73,7 +73,13 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
       aria-busy={accounts.isPending || undefined}
       className={cx("flex w-full min-w-0 flex-col", sidebar ? "gap-2" : "gap-3")}
     >
-      <Panel aria-label="All accounts" className={cx("flex items-center gap-2", sidebar ? "rounded-none! border-t border-rule pt-3 pb-0" : "pt-1.5 pb-1.5")}>
+      <Panel
+        aria-label="All accounts"
+        className={cx(
+          "flex items-center gap-2",
+          sidebar ? "rounded-none! border-t border-rule pt-3 pb-0" : "pt-1.5 pb-1.5",
+        )}
+      >
         <Link
           to="/plans/$planId/accounts"
           params={{ planId }}
@@ -85,23 +91,46 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
           )}
         >
           All accounts
-          {!sidebar && <CountBadge count={toApprove} noun={["transaction to approve", "transactions to approve"]} className="h-5 min-w-5 font-sans" />}
+          {!sidebar && (
+            <CountBadge
+              count={toApprove}
+              noun={["transaction to approve", "transactions to approve"]}
+              className="h-5 min-w-5 font-sans"
+            />
+          )}
         </Link>
         {all.count > 0 && (
-          <Button saves variant="quiet" size="small" isDisabled={all.sync.isPending} onPress={() => all.sync.mutate()} className="-mr-2.5 flex-none px-2.5!">
+          <Button
+            saves
+            variant="quiet"
+            size="small"
+            isDisabled={all.sync.isPending}
+            onPress={() => all.sync.mutate()}
+            className="-mr-2.5 flex-none px-2.5!"
+          >
             {all.sync.isPending ? "Syncing…" : "Sync"}
           </Button>
         )}
       </Panel>
       {accounts.isError && <p className="px-3 py-2 text-small text-negative">{accounts.error.message}</p>}
       {budget.length > 0 && <AccountGroup title="Budget" accounts={budget} {...group} />}
-      {tracking.length > 0 && <AccountGroup title="Tracking" accounts={tracking} {...group} disclosure={sidebar ? { open: showTracking, onToggle: toggleTracking, total: true } : undefined} />}
+      {tracking.length > 0 && (
+        <AccountGroup
+          title="Tracking"
+          accounts={tracking}
+          {...group}
+          disclosure={sidebar ? { open: showTracking, onToggle: toggleTracking, total: true } : undefined}
+        />
+      )}
       {closed.length > 0 && (
         <AccountGroup
           title="Closed"
           accounts={closed}
           {...group}
-          disclosure={{ open: showClosed || closed.some((a) => a.id === selected), onToggle: () => setShowClosed((v) => !v) }}
+          disclosure={{
+            open: showClosed || closed.some((a) => a.id === selected),
+            onToggle: () => setShowClosed((v) => !v),
+          }}
         />
       )}
       <LeftOver planId={planId} links={links} />
@@ -109,7 +138,13 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
         <Button saves variant="quiet" size="small" onPress={() => setAdding(true)} className="text-slate">
           Add an account
         </Button>
-        <Button saves variant="quiet" size="small" onPress={() => setLinking(true)} className="text-slate max-sm:hidden">
+        <Button
+          saves
+          variant="quiet"
+          size="small"
+          onPress={() => setLinking(true)}
+          className="text-slate max-sm:hidden"
+        >
           Link a bank
         </Button>
         {/* The phone has these in its header's menu, or leaves them to a wider screen. */}
@@ -117,7 +152,10 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
           <ActionMenu
             label="More for accounts"
             trigger={
-              <AriaButton aria-label="More for accounts" className="ml-auto grid size-7 place-items-center rounded-tab outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5">
+              <AriaButton
+                aria-label="More for accounts"
+                className="ml-auto grid size-7 place-items-center rounded-tab outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5"
+              >
                 <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="currentColor">
                   <circle cx="3" cy="8" r="1.5" />
                   <circle cx="8" cy="8" r="1.5" />
@@ -126,9 +164,15 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
               </AriaButton>
             }
           >
-            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>Bank links</ActionItem>
-            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/rules", params: { planId } })}>Payee rules</ActionItem>
-            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}>Import from YNAB</ActionItem>
+            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>
+              Bank links
+            </ActionItem>
+            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/rules", params: { planId } })}>
+              Payee rules
+            </ActionItem>
+            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}>
+              Import from YNAB
+            </ActionItem>
           </ActionMenu>
         )}
       </div>
@@ -138,7 +182,9 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
         planId={planId}
         isOpen={adding}
         onClose={() => setAdding(false)}
-        onAdded={(accountId) => void navigate({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } })}
+        onAdded={(accountId) =>
+          void navigate({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } })
+        }
       />
     </nav>
   );
@@ -150,9 +196,16 @@ function LeftOver({ planId, links }: { planId: string; links: Parameters<typeof 
   const notes = links.flatMap((link) => {
     const problem = link.accounts.some((a) => a.accountId) ? null : statusMessage(link.institutionName, link.status);
     if (problem) return [{ key: link.id, text: problem, problem: true }];
-    return link.newAccountsAt !== null ? [{ key: link.id, text: `${link.institutionName} has new accounts.`, problem: false }] : [];
+    return link.newAccountsAt !== null
+      ? [{ key: link.id, text: `${link.institutionName} has new accounts.`, problem: false }]
+      : [];
   });
-  if (unfed > 0) notes.push({ key: "unfed", text: unfed === 1 ? "1 bank account isn't being used." : `${unfed} bank accounts aren't being used.`, problem: false });
+  if (unfed > 0)
+    notes.push({
+      key: "unfed",
+      text: unfed === 1 ? "1 bank account isn't being used." : `${unfed} bank accounts aren't being used.`,
+      problem: false,
+    });
   if (notes.length === 0) return null;
   return (
     <div className="px-(--panel-x) text-small">
@@ -161,7 +214,11 @@ function LeftOver({ planId, links }: { planId: string; links: Parameters<typeof 
           {n.text}
         </p>
       ))}
-      <Link to="/plans/$planId/connections" params={{ planId }} className="rounded-tab font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2">
+      <Link
+        to="/plans/$planId/connections"
+        params={{ planId }}
+        className="rounded-tab font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2"
+      >
         Open bank links
       </Link>
     </div>

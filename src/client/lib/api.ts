@@ -29,7 +29,9 @@ export async function call<T extends ClientResponse<unknown>>(request: Promise<T
     return await parseResponse(request);
   } catch (err) {
     if (err instanceof DetailedError) {
-      const body = err.detail as { data?: { error?: { code?: string; message?: string; details?: unknown } } } | undefined;
+      const body = err.detail as
+        | { data?: { error?: { code?: string; message?: string; details?: unknown } } }
+        | undefined;
       const status = typeof err.statusCode === "number" ? err.statusCode : 0;
       const apiError = body?.data?.error;
       if (!apiError?.code && status >= 500) {
@@ -40,7 +42,9 @@ export async function call<T extends ClientResponse<unknown>>(request: Promise<T
       throw new ApiError(
         status,
         apiError?.code ?? "unknown",
-        apiError?.code === "daily_limit" ? dailyLimitMessage(apiError.message, apiError.details) : (apiError?.message ?? `The request failed with status ${status}.`),
+        apiError?.code === "daily_limit"
+          ? dailyLimitMessage(apiError.message, apiError.details)
+          : (apiError?.message ?? `The request failed with status ${status}.`),
         apiError?.details,
       );
     }

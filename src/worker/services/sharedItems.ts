@@ -31,14 +31,19 @@ export async function pairOfPlan(db: Db, planId: string, pairId?: string | null)
     .from(s.sharingPairs)
     .where(or(eq(s.sharingPairs.planAId, planId), eq(s.sharingPairs.planBId, planId)));
   if (pairId) return pairs.find((p) => p.id === pairId) ?? null;
-  if (pairs.length > 1) throw invalid("pair_required", "This plan shares expenses with more than one plan. Choose which one this is shared with.");
+  if (pairs.length > 1)
+    throw invalid(
+      "pair_required",
+      "This plan shares expenses with more than one plan. Choose which one this is shared with.",
+    );
   return pairs[0] ?? null;
 }
 
 /** The pair a plan shares in, refused when it doesn't share with any. */
 export async function requirePair(db: Db, plan: Pick<s.Plan, "id" | "name">): Promise<s.SharingPair> {
   const pair = await pairOfPlan(db, plan.id);
-  if (!pair) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
+  if (!pair)
+    throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
   return pair;
 }
 
@@ -63,8 +68,13 @@ function checkPart(original: number, shared: number) {
 }
 
 function refuseLocked(item: { state: SharedState }, what: string) {
-  if (item.state === "settled") throw conflict("shared_settled", `${what} is shared and already settled. Undo the settlement first.`);
-  if (item.state === "on_tab") throw conflict("shared_on_tab", `${what} is shared and on a tab. Take it off the tab on the Settle up screen first.`);
+  if (item.state === "settled")
+    throw conflict("shared_settled", `${what} is shared and already settled. Undo the settlement first.`);
+  if (item.state === "on_tab")
+    throw conflict(
+      "shared_on_tab",
+      `${what} is shared and on a tab. Take it off the tab on the Settle up screen first.`,
+    );
 }
 
 /**
@@ -93,17 +103,34 @@ export async function sharedLineChanges(
     const line = kept.find((k) => k.before.id === item.lineId)!.after;
     const original = costOf(line.amount);
     if (original !== item.originalAmount && state === "settled") {
-      throw conflict("shared_settled", "This line is shared and already settled, so its amount can't change. Undo the settlement first.");
+      throw conflict(
+        "shared_settled",
+        "This line is shared and already settled, so its amount can't change. Undo the settlement first.",
+      );
     }
     let sharedAmount = item.sharedAmount;
     if (original !== item.originalAmount) {
       const whole = item.sharedAmount === item.originalAmount;
-      const fits = original !== 0 && Math.sign(item.sharedAmount) === Math.sign(original) && Math.abs(item.sharedAmount) <= Math.abs(original);
+      const fits =
+        original !== 0 &&
+        Math.sign(item.sharedAmount) === Math.sign(original) &&
+        Math.abs(item.sharedAmount) <= Math.abs(original);
       if (original === 0) throw invalid("shared_amount_zero", "A shared line can't be zero. Untick shared first.");
       sharedAmount = whole || !fits ? original : item.sharedAmount;
     }
-    const after = { ...row, originalAmount: original, sharedAmount, date: state === "settled" ? row.date : transaction.date, description: state === "settled" ? row.description : transaction.description };
-    if (after.originalAmount !== row.originalAmount || after.sharedAmount !== row.sharedAmount || after.date !== row.date || after.description !== row.description) {
+    const after = {
+      ...row,
+      originalAmount: original,
+      sharedAmount,
+      date: state === "settled" ? row.date : transaction.date,
+      description: state === "settled" ? row.description : transaction.description,
+    };
+    if (
+      after.originalAmount !== row.originalAmount ||
+      after.sharedAmount !== row.sharedAmount ||
+      after.date !== row.date ||
+      after.description !== row.description
+    ) {
       changes.push(updated("shared_items", row, { ...after, updatedAt: now }));
     }
   }
@@ -112,7 +139,10 @@ export async function sharedLineChanges(
 
 /** Shared items for the lines of a transaction that's being deleted (its lines stay, marked by the transaction). */
 export async function sharedChangesForDelete(db: Db, transactionIds: readonly string[]): Promise<RowChange[]> {
-  const lines = await db.select({ id: s.transactionLines.id }).from(s.transactionLines).where(among(s.transactionLines.transactionId, transactionIds));
+  const lines = await db
+    .select({ id: s.transactionLines.id })
+    .from(s.transactionLines)
+    .where(among(s.transactionLines.transactionId, transactionIds));
   const items = await itemsOnLines(
     db,
     lines.map((l) => l.id),
@@ -135,9 +165,12 @@ export interface ShareInput {
 /** The changes that tick lines as shared (To share). Lines already shared are left as they are. */
 export async function shareChanges(db: Db, plan: s.Plan, now: number, input: ShareInput) {
   const pair = await pairOfPlan(db, plan.id);
-  if (!pair) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
-  if (input.payerShareBps !== undefined && !validateShareBps(input.payerShareBps)) throw invalid("share_invalid", "A share is between 0% and 100%.");
-  if (input.sharedAmount !== undefined && input.lineIds.length !== 1) throw invalid("one_line_only", "Share part of one line at a time.");
+  if (!pair)
+    throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
+  if (input.payerShareBps !== undefined && !validateShareBps(input.payerShareBps))
+    throw invalid("share_invalid", "A share is between 0% and 100%.");
+  if (input.sharedAmount !== undefined && input.lineIds.length !== 1)
+    throw invalid("one_line_only", "Share part of one line at a time.");
   const ids = [...new Set(input.lineIds)];
   const rows: { line: s.TransactionLine; transaction: s.Transaction; account: s.Account; payee: string | null }[] = [];
   for (const part of chunks(ids)) {
@@ -157,14 +190,18 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
     .select()
     .from(s.sharedCategoryMappings)
     .where(and(eq(s.sharedCategoryMappings.planId, plan.id), eq(s.sharedCategoryMappings.kind, "import")));
-  const payerShareBps = input.payerShareBps ?? usualShareOf({ usualSplitPlanId: pair.usualSplitPlanId, usualSplitBps: pair.usualSplitBps }, plan.id);
+  const payerShareBps =
+    input.payerShareBps ??
+    usualShareOf({ usualSplitPlanId: pair.usualSplitPlanId, usualSplitBps: pair.usualSplitBps }, plan.id);
 
   const changes: RowChange[] = [];
   for (const { line, transaction, account, payee } of rows) {
     if (already.has(line.id)) continue;
     if (transaction.deletedAt) throw notFound("transaction_not_found", "This transaction was deleted.");
-    if (transaction.transferTransactionId) throw invalid("is_transfer", "A transfer between your own accounts isn't spending, so it can't be shared.");
-    if (!account.onBudget) throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
+    if (transaction.transferTransactionId)
+      throw invalid("is_transfer", "A transfer between your own accounts isn't spending, so it can't be shared.");
+    if (!account.onBudget)
+      throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
     if (line.amount === 0) throw invalid("shared_amount_zero", "A line of zero has nothing to share.");
     const original = costOf(line.amount);
     const sharedAmount = input.sharedAmount ?? original;
@@ -192,7 +229,8 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
 function describeItems(changes: readonly RowChange[], currency: string): string {
   const items = changes.map((c) => (c.after ?? c.before) as s.SharedItem);
   const [first] = items;
-  const where = first?.description && items.every((i) => i.description === first.description) ? ` at ${first.description}` : "";
+  const where =
+    first?.description && items.every((i) => i.description === first.description) ? ` at ${first.description}` : "";
   return `${first && items.length === 1 ? formatMoney(cents(Math.abs(first.originalAmount)), currency) : `${items.length} lines`}${where}`;
 }
 
@@ -221,7 +259,9 @@ export function unshareChanges(items: readonly (s.SharedItem & { state: SharedSt
 /** Unticks lines: To share items go; items on a tab or settled are refused. */
 export function unshareLines(ctx: WriteContext, lineIds: string[]) {
   return runWrite(ctx, async ({ db, plan }) => {
-    const changes = unshareChanges((await itemsOnLines(db, [...new Set(lineIds)])).filter((i) => i.payerPlanId === plan.id));
+    const changes = unshareChanges(
+      (await itemsOnLines(db, [...new Set(lineIds)])).filter((i) => i.payerPlanId === plan.id),
+    );
     return {
       value: { unshared: changes.length },
       changes,
@@ -232,7 +272,15 @@ export function unshareLines(ctx: WriteContext, lineIds: string[]) {
 }
 
 /** Changes a shared item's split or shared part. A settled item can't change. */
-export function updateSharedItem(ctx: WriteContext, itemId: string, input: { payerShareBps?: number | undefined; sharedAmount?: number | undefined; sharedCategoryId?: string | null | undefined }) {
+export function updateSharedItem(
+  ctx: WriteContext,
+  itemId: string,
+  input: {
+    payerShareBps?: number | undefined;
+    sharedAmount?: number | undefined;
+    sharedCategoryId?: string | null | undefined;
+  },
+) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const [found] = await db
       .select({ item: s.sharedItems, tabStatus: s.tabs.status })
@@ -243,14 +291,22 @@ export function updateSharedItem(ctx: WriteContext, itemId: string, input: { pay
     const pair = found ? await pairOfPlan(db, plan.id, found.item.sharingPairId) : null;
     if (!found || !pair) throw notFound("shared_item_not_found", "This shared item isn't shared with this plan.");
     const item = found.item;
-    if (stateOf(found.tabStatus) === "settled") throw conflict("shared_settled", "This item is already settled. Undo the settlement to change it.");
-    if (input.payerShareBps !== undefined && !validateShareBps(input.payerShareBps)) throw invalid("share_invalid", "A share is between 0% and 100%.");
+    if (stateOf(found.tabStatus) === "settled")
+      throw conflict("shared_settled", "This item is already settled. Undo the settlement to change it.");
+    if (input.payerShareBps !== undefined && !validateShareBps(input.payerShareBps))
+      throw invalid("share_invalid", "A share is between 0% and 100%.");
     if (input.sharedAmount !== undefined) checkPart(item.originalAmount, input.sharedAmount);
     if (input.sharedCategoryId) {
-      const category = await db.query.sharedCategories.findFirst({ where: and(eq(s.sharedCategories.id, input.sharedCategoryId), eq(s.sharedCategories.householdId, pair.householdId)) });
+      const category = await db.query.sharedCategories.findFirst({
+        where: and(
+          eq(s.sharedCategories.id, input.sharedCategoryId),
+          eq(s.sharedCategories.householdId, pair.householdId),
+        ),
+      });
       if (!category) throw notFound("shared_category_not_found", "This shared category doesn't exist.");
     }
-    if (input.sharedCategoryId === null && item.tabId) throw invalid("shared_category_required", "An item on a tab needs a shared category.");
+    if (input.sharedCategoryId === null && item.tabId)
+      throw invalid("shared_category_required", "An item on a tab needs a shared category.");
     const after: s.SharedItem = {
       ...item,
       payerShareBps: input.payerShareBps ?? item.payerShareBps,
@@ -258,7 +314,10 @@ export function updateSharedItem(ctx: WriteContext, itemId: string, input: { pay
       sharedCategoryId: input.sharedCategoryId === undefined ? item.sharedCategoryId : input.sharedCategoryId,
       updatedAt: now,
     };
-    const payer = item.payerPlanId === plan.id ? plan.personName : ((await db.query.plans.findFirst({ where: eq(s.plans.id, item.payerPlanId) }))?.personName ?? "the payer");
+    const payer =
+      item.payerPlanId === plan.id
+        ? plan.personName
+        : ((await db.query.plans.findFirst({ where: eq(s.plans.id, item.payerPlanId) }))?.personName ?? "the payer");
     const split = after.payerShareBps === FULL_BPS / 2 ? "50/50" : `${after.payerShareBps / 100}% for ${payer}`;
     return {
       value: after,
@@ -274,7 +333,10 @@ export async function ruleShareContext(db: Db, planId: string) {
   const pair = await pairOfPlan(db, planId).catch(() => null);
   if (!pair) return null;
   const mappings = await db
-    .select({ categoryId: s.sharedCategoryMappings.categoryId, sharedCategoryId: s.sharedCategoryMappings.sharedCategoryId })
+    .select({
+      categoryId: s.sharedCategoryMappings.categoryId,
+      sharedCategoryId: s.sharedCategoryMappings.sharedCategoryId,
+    })
     .from(s.sharedCategoryMappings)
     .where(and(eq(s.sharedCategoryMappings.planId, planId), eq(s.sharedCategoryMappings.kind, "import")));
   return {
@@ -310,13 +372,25 @@ export function ruleSharedItem(
 }
 
 /** The To share items for a transaction that's shared as it's added: the whole of each line, at the usual split. */
-export async function sharedItemsForNew(db: Db, plan: s.Plan, account: s.Account, transaction: s.Transaction, lines: readonly s.TransactionLine[], description: string, now: number): Promise<RowChange[]> {
+export async function sharedItemsForNew(
+  db: Db,
+  plan: s.Plan,
+  account: s.Account,
+  transaction: s.Transaction,
+  lines: readonly s.TransactionLine[],
+  description: string,
+  now: number,
+): Promise<RowChange[]> {
   const context = await ruleShareContext(db, plan.id);
-  if (!context) throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
-  if (!account.onBudget) throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
+  if (!context)
+    throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
+  if (!account.onBudget)
+    throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
   const shared = lines.filter((l) => l.amount !== 0);
   if (shared.length === 0) throw invalid("shared_amount_zero", "A transaction of zero has nothing to share.");
-  return shared.map((l) => created("shared_items", ruleSharedItem(context, { shareBps: null }, l, transaction, description, now)));
+  return shared.map((l) =>
+    created("shared_items", ruleSharedItem(context, { shareBps: null }, l, transaction, description, now)),
+  );
 }
 
 /**
@@ -328,13 +402,31 @@ export async function sharedChangesFromBank(db: Db, changes: readonly RowChange[
   const amounts = new Map<string, number>();
   const removedTransactions = new Set<string>();
   for (const change of changes) {
-    if (change.table === "transaction_lines" && change.before && change.after && change.before.amount !== change.after.amount) amounts.set(change.after.id, change.after.amount);
-    if (change.table === "transactions" && change.before && change.after && !change.before.deletedAt && change.after.deletedAt) removedTransactions.add(change.after.id);
+    if (
+      change.table === "transaction_lines" &&
+      change.before &&
+      change.after &&
+      change.before.amount !== change.after.amount
+    )
+      amounts.set(change.after.id, change.after.amount);
+    if (
+      change.table === "transactions" &&
+      change.before &&
+      change.after &&
+      !change.before.deletedAt &&
+      change.after.deletedAt
+    )
+      removedTransactions.add(change.after.id);
   }
   const removedLines =
     removedTransactions.size === 0
       ? []
-      : (await db.select({ id: s.transactionLines.id }).from(s.transactionLines).where(inArray(s.transactionLines.transactionId, [...removedTransactions]))).map((l) => l.id);
+      : (
+          await db
+            .select({ id: s.transactionLines.id })
+            .from(s.transactionLines)
+            .where(inArray(s.transactionLines.transactionId, [...removedTransactions]))
+        ).map((l) => l.id);
   const items = await itemsOnLines(db, [...amounts.keys(), ...removedLines]);
   const out: RowChange[] = [];
   for (const { state, ...row } of items) {
@@ -348,7 +440,8 @@ export async function sharedChangesFromBank(db: Db, changes: readonly RowChange[
       out.push(deleted("shared_items", row));
       continue;
     }
-    const fits = Math.sign(row.sharedAmount) === Math.sign(original) && Math.abs(row.sharedAmount) <= Math.abs(original);
+    const fits =
+      Math.sign(row.sharedAmount) === Math.sign(original) && Math.abs(row.sharedAmount) <= Math.abs(original);
     const sharedAmount = row.sharedAmount === row.originalAmount || !fits ? original : row.sharedAmount;
     out.push(updated("shared_items", row, { ...row, originalAmount: original, sharedAmount, updatedAt: now }));
   }

@@ -17,7 +17,8 @@ export const sam = DEV_SEED.users[0];
  * The API as a user sees it, typed from the routes. `parseResponse` (hono/client) gives the answer of a request
  * that should work, and throws when it's refused.
  */
-export const apiAs = (user: { id: string }) => testClient(app, developmentEnv, undefined, { headers: { Cookie: `${DEV_USER_COOKIE}=${user.id}` } }).api;
+export const apiAs = (user: { id: string }) =>
+  testClient(app, developmentEnv, undefined, { headers: { Cookie: `${DEV_USER_COOKIE}=${user.id}` } }).api;
 
 /** The API as Sam sees it. */
 export const api = apiAs(sam);
@@ -26,7 +27,16 @@ export const planApi = api.plans[":planId"];
 const ynabImport = planApi.import.ynab;
 
 /** Sends one request of a YNAB import (`uploadRequests`). */
-export function sendUploadRequest(planId: string, uploadId: string, position: number, request: Pick<UploadRequest, "path" | "body">) {
+export function sendUploadRequest(
+  planId: string,
+  uploadId: string,
+  position: number,
+  request: Pick<UploadRequest, "path" | "body">,
+) {
   // Each path's body is built for that path's input, and they all answer alike; the Worker checks it.
-  return ynabImport[request.path as "transactions"].$post({ param: { planId }, query: { upload: uploadId, position: String(position) }, json: request.body as never });
+  return ynabImport[request.path as "transactions"].$post({
+    param: { planId },
+    query: { upload: uploadId, position: String(position) },
+    json: request.body as never,
+  });
 }

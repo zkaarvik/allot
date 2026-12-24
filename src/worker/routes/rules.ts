@@ -22,5 +22,7 @@ export const ruleRoutes = new Hono<AppEnv>()
   .get("/", async (c) => c.json({ rules: await ruleList(c.var.db, c.var.plan.id) }))
   .post("/", valid("json", rule), async (c) => c.json(await createRule(writeContext(c), c.req.valid("json")), 201))
   .post("/from-history", async (c) => c.json(await rulesFromHistory(writeContext(c)), 201))
-  .put("/:ruleId", valid("json", rule), async (c) => c.json(await updateRule(writeContext(c), c.req.param("ruleId"), c.req.valid("json"))))
+  .put("/:ruleId", valid("json", rule), async (c) =>
+    c.json(await updateRule(writeContext(c), c.req.param("ruleId"), c.req.valid("json"))),
+  )
   .delete("/:ruleId", async (c) => c.json(await deleteRule(writeContext(c), c.req.param("ruleId"))));

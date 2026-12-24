@@ -36,7 +36,9 @@ async function itemRows(db: Db, pairId: string, openTabIds: string[]) {
     .where(
       and(
         eq(s.sharedItems.sharingPairId, pairId),
-        openTabIds.length > 0 ? or(isNull(s.sharedItems.tabId), inArray(s.sharedItems.tabId, openTabIds)) : isNull(s.sharedItems.tabId),
+        openTabIds.length > 0
+          ? or(isNull(s.sharedItems.tabId), inArray(s.sharedItems.tabId, openTabIds))
+          : isNull(s.sharedItems.tabId),
       ),
     )
     .orderBy(asc(s.sharedItems.date), asc(s.sharedItems.id));
@@ -46,7 +48,13 @@ async function itemRows(db: Db, pairId: string, openTabIds: string[]) {
 export async function settleView(db: Db, pair: s.SharingPair) {
   const [plans, tabs, sharedCategories] = await Promise.all([
     db
-      .select({ id: s.plans.id, name: s.plans.name, personName: s.plans.personName, currency: s.plans.currency, settlementAccountId: s.plans.settlementAccountId })
+      .select({
+        id: s.plans.id,
+        name: s.plans.name,
+        personName: s.plans.personName,
+        currency: s.plans.currency,
+        settlementAccountId: s.plans.settlementAccountId,
+      })
       .from(s.plans)
       .where(inArray(s.plans.id, [pair.planAId, pair.planBId])),
     db
@@ -54,12 +62,25 @@ export async function settleView(db: Db, pair: s.SharingPair) {
       .from(s.tabs)
       .where(and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.status, "open")))
       .orderBy(asc(s.tabs.createdAt)),
-    db.select({ id: s.sharedCategories.id, name: s.sharedCategories.name, archived: s.sharedCategories.archived }).from(s.sharedCategories).where(eq(s.sharedCategories.householdId, pair.householdId)).orderBy(asc(s.sharedCategories.name)),
+    db
+      .select({ id: s.sharedCategories.id, name: s.sharedCategories.name, archived: s.sharedCategories.archived })
+      .from(s.sharedCategories)
+      .where(eq(s.sharedCategories.householdId, pair.householdId))
+      .orderBy(asc(s.sharedCategories.name)),
   ]);
   const [items, settled] = await Promise.all([
-    itemRows(db, pair.id, tabs.map((t) => t.id)),
+    itemRows(
+      db,
+      pair.id,
+      tabs.map((t) => t.id),
+    ),
     db
-      .select({ id: s.settlements.id, tabName: s.tabs.name, settledAt: s.settlements.createdAt, snapshot: s.settlements.snapshot })
+      .select({
+        id: s.settlements.id,
+        tabName: s.tabs.name,
+        settledAt: s.settlements.createdAt,
+        snapshot: s.settlements.snapshot,
+      })
       .from(s.settlements)
       .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
       .where(and(eq(s.tabs.sharingPairId, pair.id), eq(s.settlements.status, "done")))
@@ -76,7 +97,10 @@ export async function settleView(db: Db, pair: s.SharingPair) {
     toShare: items.filter((i) => i.tabId === null),
     tabs: tabs.map((tab) => ({ ...tab, items: items.filter((i) => i.tabId === tab.id) })),
     /** The latest settlements still in place, newest first, which either plan can undo. */
-    settled: settled.map(({ snapshot, ...row }) => ({ ...row, netA: (snapshot as { result: { netA: number } }).result.netA })),
+    settled: settled.map(({ snapshot, ...row }) => ({
+      ...row,
+      netA: (snapshot as { result: { netA: number } }).result.netA,
+    })),
   };
 }
 

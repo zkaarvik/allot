@@ -30,9 +30,18 @@ interface PhoneRowTextProps {
 export function PhoneRowText({ t, labels, date, accountName, suggested, pressed, onOpen }: PhoneRowTextProps) {
   const sharedState = transactionSharedState(t.lines);
   const needs = labels.category.kind === "needs" && !suggested;
-  const category = labels.category.kind === "name" ? labels.category.text : labels.category.kind === "none" ? null : suggested ? `${suggested}, suggested` : "Needs a category";
+  const category =
+    labels.category.kind === "name"
+      ? labels.category.text
+      : labels.category.kind === "none"
+        ? null
+        : suggested
+          ? `${suggested}, suggested`
+          : "Needs a category";
   // Shared spending that isn't settled still needs something done, so it's as dark as the category.
-  const shared = sharedState && <span className={sharedState === "settled" ? undefined : "text-ink"}>{SHARED_WORDS[sharedState]}</span>;
+  const shared = sharedState && (
+    <span className={sharedState === "settled" ? undefined : "text-ink"}>{SHARED_WORDS[sharedState]}</span>
+  );
   const details = [accountName, shared, t.status === "pending" ? "Pending" : null].filter(Boolean);
   return (
     <button
@@ -44,7 +53,9 @@ export function PhoneRowText({ t, labels, date, accountName, suggested, pressed,
       )}
     >
       <span className="flex w-full items-baseline justify-between gap-x-2.5">
-        <span className={cx("min-w-0 truncate font-semibold", t.transferAccountId && "text-slate")}>{labels.payee}</span>
+        <span className={cx("min-w-0 truncate font-semibold", t.transferAccountId && "text-slate")}>
+          {labels.payee}
+        </span>
         <Money amount={cents(t.amount)} tone="flow" className="flex-none font-semibold" />
       </span>
       <span className="flex w-full items-baseline justify-between gap-x-2.5 text-small text-slate">

@@ -50,8 +50,11 @@ const dateOf = (cursor: string) => cursor.split("|")[0]!;
 export function touchedPages(data: RegisterData, touch: RegisterTouch): number[] {
   return data.pages.flatMap((page, i) => {
     const newest = data.pageParams[i];
-    const onDate = touch.dates.some((d) => (!newest || d <= dateOf(newest)) && (!page.nextCursor || d >= dateOf(page.nextCursor)));
-    const hasLine = touch.lineIds.length > 0 && page.transactions.some((t) => t.lines.some((l) => touch.lineIds.includes(l.id)));
+    const onDate = touch.dates.some(
+      (d) => (!newest || d <= dateOf(newest)) && (!page.nextCursor || d >= dateOf(page.nextCursor)),
+    );
+    const hasLine =
+      touch.lineIds.length > 0 && page.transactions.some((t) => t.lines.some((l) => touch.lineIds.includes(l.id)));
     return onDate || hasLine ? [i] : [];
   });
 }
@@ -70,7 +73,8 @@ export const changingRegisters = {
 const waiting = new WeakMap<Query, RegisterTouch[]>();
 const running = new WeakMap<Query, Promise<void>>();
 
-const isRegister = (query: Query, planId: string) => query.queryKey[0] === "plan" && query.queryKey[1] === planId && query.queryKey[2] === "register";
+const isRegister = (query: Query, planId: string) =>
+  query.queryKey[0] === "plan" && query.queryKey[1] === planId && query.queryKey[2] === "register";
 
 /** Reads all of a register's loaded pages again, or marks it to be read again when it's next shown. */
 function readAll(queryClient: QueryClient, query: Query) {
@@ -88,7 +92,10 @@ async function readTouched(queryClient: QueryClient, planId: string, query: Quer
     if (!before || query.state.isInvalidated || query.state.fetchStatus !== "idle") return readAll(queryClient, query);
 
     waiting.delete(query);
-    const indexes = touchedPages(before, { dates: touches.flatMap((t) => t.dates), lineIds: touches.flatMap((t) => t.lineIds) });
+    const indexes = touchedPages(before, {
+      dates: touches.flatMap((t) => t.dates),
+      lineIds: touches.flatMap((t) => t.lineIds),
+    });
     if (indexes.length === 0) return;
     if (!query.isActive()) return readAll(queryClient, query);
 
@@ -97,7 +104,10 @@ async function readTouched(queryClient: QueryClient, planId: string, query: Quer
       pages = await Promise.all(
         indexes.map(async (i) => {
           const through = before.pages[i]!.nextCursor;
-          const page = await fetchRegisterPage(planId, accountId, { cursor: before.pageParams[i] ?? null, ...(through ? { through } : {}) });
+          const page = await fetchRegisterPage(planId, accountId, {
+            cursor: before.pageParams[i] ?? null,
+            ...(through ? { through } : {}),
+          });
           // More was added to the page than fits in one request.
           if (through && page.nextCursor) throw new Error("The page has grown too long.");
           return through ? { ...page, nextCursor: through } : page;
@@ -134,7 +144,8 @@ function refreshRegister(queryClient: QueryClient, planId: string, query: Query,
       running.delete(query);
     }
     // Added in the moment it was finishing.
-    if (waiting.has(query) && !running.has(query) && (changing.get(planId) ?? 0) === 0) await readTouched(queryClient, planId, query);
+    if (waiting.has(query) && !running.has(query) && (changing.get(planId) ?? 0) === 0)
+      await readTouched(queryClient, planId, query);
   });
   running.set(query, next);
   return next;
@@ -146,21 +157,39 @@ function refreshRegister(queryClient: QueryClient, planId: string, query: Query,
  * up for a payee is left alone: the form that asked is waiting for it, and it's only a suggestion.
  */
 const mayMissWrite = (query: Query) =>
-  query.state.fetchStatus === "fetching" && (query.state.data === undefined || !query.isActive()) && query.queryKey[2] !== "payee-category";
+  query.state.fetchStatus === "fetching" &&
+  (query.state.data === undefined || !query.isActive()) &&
+  query.queryKey[2] !== "payee-category";
 
 /**
  * Reads a plan's data again after a write. `result` is the write's answer, which says where it shows in
  * the registers; without it (the write failed, or wasn't one), they're read again in full. Searches
  * always are, since a change can move a transaction in or out of them.
  */
-export async function refreshPlan(queryClient: QueryClient, planId: string, result?: { register?: RegisterTouch | null | undefined }) {
+export async function refreshPlan(
+  queryClient: QueryClient,
+  planId: string,
+  result?: { register?: RegisterTouch | null | undefined },
+) {
   const touch = result?.register ?? null;
   const partly = (query: Query) => touch !== null && isRegister(query, planId) && query.queryKey[4] === "any";
   // Shared expenses and settlements show in the other plan too, so it's read again when it's next opened.
-  void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] !== planId, refetchType: "none" });
-  void queryClient.cancelQueries({ predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q) });
+  void queryClient.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] !== planId,
+    refetchType: "none",
+  });
+  void queryClient.cancelQueries({
+    predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q),
+  });
   await Promise.all([
-    queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && !partly(q) }),
-    ...(touch ? queryClient.getQueryCache().findAll({ predicate: partly }).map((q) => refreshRegister(queryClient, planId, q, touch)) : []),
+    queryClient.invalidateQueries({
+      predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && !partly(q),
+    }),
+    ...(touch
+      ? queryClient
+          .getQueryCache()
+          .findAll({ predicate: partly })
+          .map((q) => refreshRegister(queryClient, planId, q, touch))
+      : []),
   ]);
 }

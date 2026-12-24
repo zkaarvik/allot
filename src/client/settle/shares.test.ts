@@ -18,7 +18,11 @@ describe("a plan's share", () => {
 });
 
 describe("what an item does to what's owed", () => {
-  const item = (payerPlanId: string, sharedAmount: number, payerShareBps = 5000) => ({ payerPlanId, sharedAmount, payerShareBps });
+  const item = (payerPlanId: string, sharedAmount: number, payerShareBps = 5000) => ({
+    payerPlanId,
+    sharedAmount,
+    payerShareBps,
+  });
   it("goes up by the other's share of what you paid, and down by yours of what they paid", () => {
     expect(owedFor(item("riley", 42_50), "riley")).toBe(21_25);
     expect(owedFor(item("sam", 35_75), "riley")).toBe(-17_88);

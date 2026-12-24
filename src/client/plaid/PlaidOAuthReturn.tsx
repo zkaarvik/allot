@@ -3,7 +3,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { DEFAULT_TIME_ZONE } from "../../domain/months";
 import { ChooseFeeds, type Linked } from "../accounts/LinkBankDialog";
-import { completeLink, finishUpdateLink, refreshAfterBackgroundSync, syncFailed, syncSummary } from "../lib/connections";
+import {
+  completeLink,
+  finishUpdateLink,
+  refreshAfterBackgroundSync,
+  syncFailed,
+  syncSummary,
+} from "../lib/connections";
 import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { planKeys } from "../lib/plan";
@@ -43,11 +49,15 @@ function OAuthReturn() {
   const today = useToday();
   const [session] = useState(storedLinkSession);
   const [linked, setLinked] = useState<Linked | null>(null);
-  const [problem, setProblem] = useState<string | null>(session ? null : "This sign-in has expired. Link the bank again.");
+  const [problem, setProblem] = useState<string | null>(
+    session ? null : "This sign-in has expired. Link the bank again.",
+  );
   const started = useRef(false);
 
   const backToAccounts = () =>
-    session ? void navigate({ to: "/plans/$planId/accounts", params: { planId: session.planId } }) : void navigate({ to: "/" });
+    session
+      ? void navigate({ to: "/plans/$planId/accounts", params: { planId: session.planId } })
+      : void navigate({ to: "/" });
 
   const finish = useEffectEvent(() => {
     if (!session || started.current) return;
@@ -65,7 +75,10 @@ function OAuthReturn() {
           setLinked(await completeLink(session.planId, "plaid", outcome.publicToken, outcome));
         } else {
           const { sync } = await finishUpdateLink(session.planId, session.purpose.connectionId);
-          showToast({ message: sync ? syncSummary("The bank", sync) : "Signed in again. The link is still paused.", tone: sync && syncFailed(sync) ? "error" : "info" });
+          showToast({
+            message: sync ? syncSummary("The bank", sync) : "Signed in again. The link is still paused.",
+            tone: sync && syncFailed(sync) ? "error" : "info",
+          });
           if (sync?.background) refreshAfterBackgroundSync(queryClient, session.planId);
           void queryClient.invalidateQueries({ queryKey: planKeys.all(session.planId) });
           backToAccounts();

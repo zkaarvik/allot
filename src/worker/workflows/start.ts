@@ -33,7 +33,11 @@ export function workflowStarter(workflow: Workflow<SyncParams>): SyncStarter {
 }
 
 /** Starts an instance, unless one with this ID was started before. */
-export async function createOnce<T>(workflow: Workflow<T>, id: string, params: T): Promise<"started" | "already_started"> {
+export async function createOnce<T>(
+  workflow: Workflow<T>,
+  id: string,
+  params: T,
+): Promise<"started" | "already_started"> {
   try {
     await workflow.create({ id, params });
     return "started";
@@ -72,4 +76,5 @@ function workflowOf<T>(ctx: { readonly exports?: unknown } | null | undefined, n
 }
 
 export const syncWorkflowOf = (ctx: Parameters<typeof workflowOf>[0]) => workflowOf<SyncParams>(ctx, "SyncConnection");
-export const backupWorkflowOf = (ctx: Parameters<typeof workflowOf>[0]) => workflowOf<BackupParams>(ctx, "BackupDatabase");
+export const backupWorkflowOf = (ctx: Parameters<typeof workflowOf>[0]) =>
+  workflowOf<BackupParams>(ctx, "BackupDatabase");

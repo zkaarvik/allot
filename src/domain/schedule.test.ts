@@ -61,7 +61,13 @@ describe("scheduledDates", () => {
 
 describe("matchSchedules", () => {
   const rent = { id: "rent", accountId: "chequing", transferAccountId: null, amount: -180000, nextDate: "2027-01-01" };
-  const payment = { id: "payment", accountId: "chequing", transferAccountId: "visa", amount: -50000, nextDate: "2027-01-03" };
+  const payment = {
+    id: "payment",
+    accountId: "chequing",
+    transferAccountId: "visa",
+    amount: -50000,
+    nextDate: "2027-01-03",
+  };
   const bank = (id: string, accountId: string, date: string, amount: number) => ({ id, accountId, date, amount });
 
   it("pairs the same amount in the same account within 4 days", () => {
@@ -72,16 +78,29 @@ describe("matchSchedules", () => {
   });
 
   it("uses each schedule once, for the closest date", () => {
-    const found = matchSchedules([bank("far", "chequing", "2026-12-29", -180000), bank("near", "chequing", "2026-12-31", -180000)], [rent]);
+    const found = matchSchedules(
+      [bank("far", "chequing", "2026-12-29", -180000), bank("near", "chequing", "2026-12-31", -180000)],
+      [rent],
+    );
     expect(found).toEqual(new Map([["near", "rent"]]));
   });
 
   it("pairs either side of a scheduled transfer", () => {
     expect(matchSchedules([bank("in", "visa", "2027-01-02", 50000)], [payment])).toEqual(new Map([["in", "payment"]]));
-    expect(matchSchedules([bank("out", "chequing", "2027-01-02", -50000)], [payment])).toEqual(new Map([["out", "payment"]]));
+    expect(matchSchedules([bank("out", "chequing", "2027-01-02", -50000)], [payment])).toEqual(
+      new Map([["out", "payment"]]),
+    );
     expect(matchSchedules([bank("out", "visa", "2027-01-02", -50000)], [payment]).size).toBe(0);
-    expect(matchSchedules([bank("out", "chequing", "2027-01-02", -50000), bank("in", "visa", "2027-01-03", 50000)], [payment])).toEqual(
-      new Map([["in", "payment"], ["out", "payment"]]),
+    expect(
+      matchSchedules(
+        [bank("out", "chequing", "2027-01-02", -50000), bank("in", "visa", "2027-01-03", 50000)],
+        [payment],
+      ),
+    ).toEqual(
+      new Map([
+        ["in", "payment"],
+        ["out", "payment"],
+      ]),
     );
   });
 });

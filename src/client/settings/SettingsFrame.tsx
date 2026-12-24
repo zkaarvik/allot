@@ -10,7 +10,15 @@ import type { SettingsItem } from "./sections";
 import { SettingsNav } from "./SettingsNav";
 
 /** `open` is null at Settings' own address, which opens the first section when there's room beside the menu. */
-export function SettingsFrame({ planId, open, children }: { planId: string; open: SettingsItem | null; children: ReactNode }) {
+export function SettingsFrame({
+  planId,
+  open,
+  children,
+}: {
+  planId: string;
+  open: SettingsItem | null;
+  children: ReactNode;
+}) {
   const beside = useBeside();
   const wide = useWide();
   const menu = beside || !open;

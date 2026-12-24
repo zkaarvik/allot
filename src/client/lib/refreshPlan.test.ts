@@ -2,7 +2,11 @@ import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** A made-up server: transactions by key "date|id", newest first, answered as the register API does. */
-const server = vi.hoisted(() => ({ rows: [] as { key: string; memo: string }[], asked: [] as Record<string, string>[], gate: null as Promise<void> | null }));
+const server = vi.hoisted(() => ({
+  rows: [] as { key: string; memo: string }[],
+  asked: [] as Record<string, string>[],
+  gate: null as Promise<void> | null,
+}));
 vi.mock("./api", () => ({
   call: (p: Promise<unknown>) => p,
   api: {
@@ -11,11 +15,19 @@ vi.mock("./api", () => ({
         transactions: {
           $get: async ({ query }: { query: Record<string, string> }) => {
             server.asked.push(query);
-            const found = server.rows.filter((r) => (!query.cursor || r.key < query.cursor) && (!query.through || r.key >= query.through)).sort((a, b) => (a.key < b.key ? 1 : -1));
+            const found = server.rows
+              .filter((r) => (!query.cursor || r.key < query.cursor) && (!query.through || r.key >= query.through))
+              .sort((a, b) => (a.key < b.key ? 1 : -1));
             // The answer is as the data was when it was asked for.
             const limit = Number(query.limit);
-            const page = found.slice(0, limit).map((r) => ({ id: r.key, memo: r.memo, lines: [{ id: `line ${r.key}` }] }));
-            const answer = { transactions: page, nextCursor: found.length > limit ? page.at(-1)!.id : null, total: null };
+            const page = found
+              .slice(0, limit)
+              .map((r) => ({ id: r.key, memo: r.memo, lines: [{ id: `line ${r.key}` }] }));
+            const answer = {
+              transactions: page,
+              nextCursor: found.length > limit ? page.at(-1)!.id : null,
+              total: null,
+            };
             if (server.gate) await server.gate;
             return answer;
           },
@@ -42,8 +54,15 @@ let client: QueryClient;
 let stop: () => void;
 const data = () => client.getQueryData<RegisterData>(key)!;
 const shown = () => data().pages.flatMap((p) => p.transactions.map((t) => t.id));
-const memoOf = (id: string) => data().pages.flatMap((p) => p.transactions).find((t) => t.id === id)?.memo;
-const inOrder = () => server.rows.map((r) => r.key).sort().reverse();
+const memoOf = (id: string) =>
+  data()
+    .pages.flatMap((p) => p.transactions)
+    .find((t) => t.id === id)?.memo;
+const inOrder = () =>
+  server.rows
+    .map((r) => r.key)
+    .sort()
+    .reverse();
 
 beforeEach(async () => {
   server.rows = Array.from({ length: 400 }, (_, i) => ({ key: keyAt(i), memo: "" }));
@@ -103,7 +122,10 @@ describe("refreshPlan", () => {
   it("drops a month being read in the background, which may be from before the change", async () => {
     const queryKey = ["plan", "p1", "month", "2026-02"];
     let answer = (_: string) => {};
-    const before = client.prefetchQuery({ queryKey, queryFn: () => new Promise<string>((resolve) => (answer = resolve)) });
+    const before = client.prefetchQuery({
+      queryKey,
+      queryFn: () => new Promise<string>((resolve) => (answer = resolve)),
+    });
     await refreshPlan(client, "p1", touch());
     answer("before");
     await before;
@@ -115,7 +137,10 @@ describe("refreshPlan", () => {
   it("starts a screen's first read again when it began before the change", async () => {
     const queryKey = ["plan", "p1", "reconcile", "a1"];
     const answers: ((balance: string) => void)[] = [];
-    const observer = new QueryObserver(client, { queryKey, queryFn: () => new Promise<string>((resolve) => answers.push(resolve)) });
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: () => new Promise<string>((resolve) => answers.push(resolve)),
+    });
     const unsubscribe = observer.subscribe(() => {});
     expect(answers).toHaveLength(1);
     const refreshed = refreshPlan(client, "p1", touch());
@@ -130,7 +155,10 @@ describe("refreshPlan", () => {
 
   it("doesn't cut off the category being looked up for a payee", async () => {
     let answer = (_: string) => {};
-    const asked = client.fetchQuery({ queryKey: ["plan", "p1", "payee-category", "x"], queryFn: () => new Promise<string>((resolve) => (answer = resolve)) });
+    const asked = client.fetchQuery({
+      queryKey: ["plan", "p1", "payee-category", "x"],
+      queryFn: () => new Promise<string>((resolve) => (answer = resolve)),
+    });
     await refreshPlan(client, "p1", touch());
     answer("groceries");
     await expect(asked).resolves.toBe("groceries");
@@ -138,7 +166,10 @@ describe("refreshPlan", () => {
 
   it("leaves registers alone when nothing in them changed, and refreshes the rest of the plan", async () => {
     const month = vi.fn(async () => "month");
-    const unsubscribe = new QueryObserver(client, { queryKey: ["plan", "p1", "month", "2026-01"], queryFn: month }).subscribe(() => {});
+    const unsubscribe = new QueryObserver(client, {
+      queryKey: ["plan", "p1", "month", "2026-01"],
+      queryFn: month,
+    }).subscribe(() => {});
     await vi.waitFor(() => expect(client.getQueryData(["plan", "p1", "month", "2026-01"])).toBe("month"));
     await refreshPlan(client, "p1", touch());
     expect(server.asked).toHaveLength(0);

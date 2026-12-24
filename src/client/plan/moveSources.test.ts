@@ -12,7 +12,14 @@ describe("where money can come from", () => {
       { id: "transit", available: cents(2950) },
       { id: "gifts", available: cents(13000) },
     ];
-    expect(sourcesFirst(options, cents(13000)).map((o) => o.id)).toEqual(["insurance", "gifts", "hydro", "transit", "rent", "household"]);
+    expect(sourcesFirst(options, cents(13000)).map((o) => o.id)).toEqual([
+      "insurance",
+      "gifts",
+      "hydro",
+      "transit",
+      "rent",
+      "household",
+    ]);
     expect(options[0]!.id).toBe("rent");
   });
 });

@@ -26,7 +26,9 @@ export function PlanSettings({ planId }: { planId: string }) {
 
   async function save(change: Change) {
     if (!s) return;
-    const saved = await call(planApi.settings.$put({ param: { planId }, json: { name: s.name, personName: s.personName, ...change } }));
+    const saved = await call(
+      planApi.settings.$put({ param: { planId }, json: { name: s.name, personName: s.personName, ...change } }),
+    );
     queryClient.setQueryData(settingsQuery(planId).queryKey, saved);
     await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     showToast({ message: "Saved." });
@@ -44,13 +46,27 @@ export function PlanSettings({ planId }: { planId: string }) {
           <SettingRow
             label="Plan name"
             value={s.name}
-            edit={(close) => <TextForm title="Plan name" initial={s.name} required="Give the plan a name, such as Sam's plan." onSave={(name) => save({ name })} close={close} />}
+            edit={(close) => (
+              <TextForm
+                title="Plan name"
+                initial={s.name}
+                required="Give the plan a name, such as Sam's plan."
+                onSave={(name) => save({ name })}
+                close={close}
+              />
+            )}
           />
           <SettingRow
             label="Whose money it tracks"
             value={s.personName}
             edit={(close) => (
-              <TextForm title="Whose money it tracks" initial={s.personName} required="Say whose money the plan tracks, such as Sam." onSave={(personName) => save({ personName })} close={close} />
+              <TextForm
+                title="Whose money it tracks"
+                initial={s.personName}
+                required="Say whose money the plan tracks, such as Sam."
+                onSave={(personName) => save({ personName })}
+                close={close}
+              />
             )}
           />
           {s.currencyLocked ? (
@@ -60,7 +76,10 @@ export function PlanSettings({ planId }: { planId: string }) {
               note="Can't change once the plan has transactions, assigned money, targets or a bank link."
             />
           ) : (
-            <SettingRow label="Currency" value={currency(s.currency)} edit={(close) => (
+            <SettingRow
+              label="Currency"
+              value={currency(s.currency)}
+              edit={(close) => (
                 <ChoiceForm
                   title="Currency"
                   initial={s.currency}
@@ -69,7 +88,8 @@ export function PlanSettings({ planId }: { planId: string }) {
                   onSave={(code) => save({ currency: code })}
                   close={close}
                 />
-              )} />
+              )}
+            />
           )}
         </Rows>
       )}
@@ -77,10 +97,27 @@ export function PlanSettings({ planId }: { planId: string }) {
   );
 }
 
-function TextForm({ title, initial, required, onSave, close }: { title: string; initial: string; required: string; onSave: (value: string) => Promise<void>; close: () => void }) {
+function TextForm({
+  title,
+  initial,
+  required,
+  onSave,
+  close,
+}: {
+  title: string;
+  initial: string;
+  required: string;
+  onSave: (value: string) => Promise<void>;
+  close: () => void;
+}) {
   const [value, setValue] = useState(initial);
   return (
-    <RowForm title={title} changed={value.trim() !== initial} onSave={async () => (value.trim() ? onSave(value.trim()) : required)} close={close}>
+    <RowForm
+      title={title}
+      changed={value.trim() !== initial}
+      onSave={async () => (value.trim() ? onSave(value.trim()) : required)}
+      close={close}
+    >
       <Field label={title} value={value} onChange={setValue} />
     </RowForm>
   );

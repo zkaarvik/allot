@@ -31,17 +31,32 @@ export function useCurrency(): CurrencyCode {
 /** `formatMoney` in the plan's currency, for text that isn't a `Money` element (labels, messages). */
 export function useFormatMoney(): (amount: Cents, options?: FormatMoneyOptions) => string {
   const currency = useCurrency();
-  return useCallback((amount: Cents, options?: FormatMoneyOptions) => formatMoney(amount, currency, options), [currency]);
+  return useCallback(
+    (amount: Cents, options?: FormatMoneyOptions) => formatMoney(amount, currency, options),
+    [currency],
+  );
 }
 
 /**
  * Provides the plan's settings once `/api/me` has them. Renders nothing until then, and `fallback` when
  * the plan isn't in the household.
  */
-export function PlanSettingsFor({ planId, children, fallback = null }: { planId: string; children: ReactNode; fallback?: ReactNode }) {
+export function PlanSettingsFor({
+  planId,
+  children,
+  fallback = null,
+}: {
+  planId: string;
+  children: ReactNode;
+  fallback?: ReactNode;
+}) {
   const me = useQuery(meQuery);
   if (!me.data) return null;
   const plan = me.data.plans.find((p) => p.id === planId);
   if (!plan) return fallback;
-  return <PlanSettingsContext.Provider value={{ currency: plan.currency, timeZone: me.data.household.timeZone }}>{children}</PlanSettingsContext.Provider>;
+  return (
+    <PlanSettingsContext.Provider value={{ currency: plan.currency, timeZone: me.data.household.timeZone }}>
+      {children}
+    </PlanSettingsContext.Provider>
+  );
 }

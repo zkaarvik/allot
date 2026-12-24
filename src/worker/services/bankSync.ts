@@ -106,14 +106,28 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<Feed[]> {
     .from(s.accountSources)
     .innerJoin(s.connectionAccounts, eq(s.connectionAccounts.id, s.accountSources.connectionAccountId))
     .innerJoin(s.accounts, eq(s.accounts.id, s.accountSources.accountId))
-    .where(and(eq(s.connectionAccounts.connectionId, connection.id), isNull(s.accountSources.activeTo), eq(s.accounts.planId, connection.planId)));
+    .where(
+      and(
+        eq(s.connectionAccounts.connectionId, connection.id),
+        isNull(s.accountSources.activeTo),
+        eq(s.accounts.planId, connection.planId),
+      ),
+    );
   if (rows.length === 0) return [];
 
   const ynabEnds = await bankStart(db, connection.planId);
   const earlierSources = await db
     .select({ accountId: s.accountSources.accountId })
     .from(s.accountSources)
-    .where(and(inArray(s.accountSources.accountId, rows.map((r) => r.accountId)), isNotNull(s.accountSources.activeTo)));
+    .where(
+      and(
+        inArray(
+          s.accountSources.accountId,
+          rows.map((r) => r.accountId),
+        ),
+        isNotNull(s.accountSources.activeTo),
+      ),
+    );
   const switched = new Set(earlierSources.map((r) => r.accountId));
 
   return rows.map((r) => ({
@@ -165,14 +179,23 @@ async function loadExisting(
   // By ID, through the (account, source, external ID) index.
   for (const part of chunks(ids)) {
     const found = await select().where(
-      and(inArray(s.transactions.accountId, accountIds), inArray(s.transactions.source, [...s.transactionSources]), inArray(s.transactions.externalId, part)),
+      and(
+        inArray(s.transactions.accountId, accountIds),
+        inArray(s.transactions.source, [...s.transactionSources]),
+        inArray(s.transactions.externalId, part),
+      ),
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
   }
   // By date, for matching and coverage, through the (account, date) index.
   for (const [accountId, window] of windows) {
     const found = await select().where(
-      and(eq(s.transactions.accountId, accountId), gte(s.transactions.date, window.from), lte(s.transactions.date, window.to), isNull(s.transactions.deletedAt)),
+      and(
+        eq(s.transactions.accountId, accountId),
+        gte(s.transactions.date, window.from),
+        lte(s.transactions.date, window.to),
+        isNull(s.transactions.deletedAt),
+      ),
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
   }
@@ -221,14 +244,27 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     const rules = added.length > 0 ? await planRules(db, connection.planId) : [];
     // Only for amounts someone entered: trying every rule on every transaction would take too long.
-    const entered = new Set(existing.filter((e) => e.source === "manual" && e.connectionAccountId === null && !e.deleted).map((e) => e.amount));
-    const rulePayees = new Map(
-      added.filter((t) => entered.has(t.amount)).flatMap((t) => {
-        const payeeId = ruleFor(rules, { description: t.description, name: payeeName(t) })?.payeeId;
-        return payeeId ? [[t.providerTxnId, payeeId] as const] : [];
-      }),
+    const entered = new Set(
+      existing
+        .filter((e) => e.source === "manual" && e.connectionAccountId === null && !e.deleted)
+        .map((e) => e.amount),
     );
-    const actions = planPage({ feeds, added, modified, removed: [...removedIn, ...gaps.removed], existing, rulePayees });
+    const rulePayees = new Map(
+      added
+        .filter((t) => entered.has(t.amount))
+        .flatMap((t) => {
+          const payeeId = ruleFor(rules, { description: t.description, name: payeeName(t) })?.payeeId;
+          return payeeId ? [[t.providerTxnId, payeeId] as const] : [];
+        }),
+    );
+    const actions = planPage({
+      feeds,
+      added,
+      modified,
+      removed: [...removedIn, ...gaps.removed],
+      existing,
+      rulePayees,
+    });
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });
 
     const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, rules, now);
@@ -247,9 +283,16 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
       const revision = current?.revision ?? 0;
       statements.push(
         db.insert(s.planRevisions).values({ planId: plan.id, revision: revision + 1, createdAt: now }),
-        db.delete(s.planRevisions).where(and(eq(s.planRevisions.planId, plan.id), lte(s.planRevisions.revision, revision))),
+        db
+          .delete(s.planRevisions)
+          .where(and(eq(s.planRevisions.planId, plan.id), lte(s.planRevisions.revision, revision))),
         ...statementsFor(db, built.changes),
-        ...(await totalsStatements(db, plan.id, built.changes, monthOf(todayIn(await householdTimeZone(db, plan.householdId), now)))),
+        ...(await totalsStatements(
+          db,
+          plan.id,
+          built.changes,
+          monthOf(todayIn(await householdTimeZone(db, plan.householdId), now)),
+        )),
         db.insert(s.activityLog).values({
           id: activityId,
           householdId: plan.householdId,
@@ -267,7 +310,12 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     statements.push(
       db
         .update(s.connections)
-        .set({ ...(page.nextCursor !== undefined ? { cursor: page.nextCursor } : {}), lastSyncedAt: now, lastAttemptAt: now, updatedAt: now })
+        .set({
+          ...(page.nextCursor !== undefined ? { cursor: page.nextCursor } : {}),
+          lastSyncedAt: now,
+          lastAttemptAt: now,
+          updatedAt: now,
+        })
         .where(eq(s.connections.id, connection.id)),
     );
 
@@ -277,7 +325,10 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     } catch (err) {
       if (attempt < ATTEMPTS && isRevisionConflict(err)) continue;
       if (isRevisionConflict(err))
-        throw conflict("plan_busy", `${plan.name} was changed at the same moment. ${ctx.source === "file" ? "Import the file again." : "The sync will try again."}`);
+        throw conflict(
+          "plan_busy",
+          `${plan.name} was changed at the same moment. ${ctx.source === "file" ? "Import the file again." : "The sync will try again."}`,
+        );
       throw err;
     }
   }
@@ -301,34 +352,63 @@ async function buildChanges(
   const vanishedPending: string[] = [];
   const touched = [
     ...new Set(
-      actions.flatMap((a) => (a.kind === "post_pending" || a.kind === "match" || a.kind === "modify" ? [a.existingId] : [])),
+      actions.flatMap((a) =>
+        a.kind === "post_pending" || a.kind === "match" || a.kind === "modify" ? [a.existingId] : [],
+      ),
     ),
   ];
   const lines = new Map<string, s.TransactionLine[]>();
   for (const part of chunks(touched)) {
-    for (const line of await db.select().from(s.transactionLines).where(inArray(s.transactionLines.transactionId, part))) {
+    for (const line of await db
+      .select()
+      .from(s.transactionLines)
+      .where(inArray(s.transactionLines.transactionId, part))) {
       lines.set(line.transactionId, [...(lines.get(line.transactionId) ?? []), line]);
     }
   }
   // Payee rules name and categorize new transactions (product plan §5.4); they still wait to be approved.
   const ruleOf = new Map(
-    actions.flatMap((a) => (a.kind === "insert" ? [[a.txn.providerTxnId, ruleFor(rules, { description: a.txn.description, name: payeeName(a.txn) })] as const] : [])),
+    actions.flatMap((a) =>
+      a.kind === "insert"
+        ? [[a.txn.providerTxnId, ruleFor(rules, { description: a.txn.description, name: payeeName(a.txn) })] as const]
+        : [],
+    ),
   );
   const sharing = rules.some((r) => r.shared) ? await ruleShareContext(db, planId) : null;
   const onBudget = new Set(
-    (await db.select({ id: s.accounts.id }).from(s.accounts).where(and(eq(s.accounts.planId, planId), eq(s.accounts.onBudget, true)))).map((a) => a.id),
+    (
+      await db
+        .select({ id: s.accounts.id })
+        .from(s.accounts)
+        .where(and(eq(s.accounts.planId, planId), eq(s.accounts.onBudget, true)))
+    ).map((a) => a.id),
   );
   const payeeIds = await payeesFor(
     db,
     planId,
-    actions.flatMap((a) => (a.kind === "insert" && !ruleOf.get(a.txn.providerTxnId)?.payeeId ? [payeeName(a.txn)].filter((n): n is string => n !== null) : [])),
+    actions.flatMap((a) =>
+      a.kind === "insert" && !ruleOf.get(a.txn.providerTxnId)?.payeeId
+        ? [payeeName(a.txn)].filter((n): n is string => n !== null)
+        : [],
+    ),
     now,
     changes,
   );
 
   /** The bank's data on an existing transaction, keeping what the person set. */
-  const fillIn = (before: s.Transaction, txn: IdentifiedTxn, connectionAccountId: string | null, extra: Partial<s.Transaction> = {}) => {
-    const after: s.Transaction = { ...before, ...bankData(before, txn), ...(connectionAccountId ? { connectionAccountId } : {}), ...extra, updatedAt: now };
+  const fillIn = (
+    before: s.Transaction,
+    txn: IdentifiedTxn,
+    connectionAccountId: string | null,
+    extra: Partial<s.Transaction> = {},
+  ) => {
+    const after: s.Transaction = {
+      ...before,
+      ...bankData(before, txn),
+      ...(connectionAccountId ? { connectionAccountId } : {}),
+      ...extra,
+      updatedAt: now,
+    };
     const own = lines.get(before.id) ?? [];
     const next = linesForAmount(own, after.amount);
     if (next.needsReview) after.needsReview = true;
@@ -386,15 +466,26 @@ async function buildChanges(
         changes.push(created("transaction_lines", line));
         // A shared rule ticks the new line as shared (To share), in a budget account.
         if (rule?.shared && sharing && onBudget.has(feed.accountId) && line.amount !== 0) {
-          changes.push(created("shared_items", ruleSharedItem(sharing, rule, line, transaction, payeeName(txn) ?? txn.description, now)));
+          changes.push(
+            created(
+              "shared_items",
+              ruleSharedItem(sharing, rule, line, transaction, payeeName(txn) ?? txn.description, now),
+            ),
+          );
         }
         break;
       }
       case "post_pending":
-        if (row) fillIn(row, action.txn, action.feed.connectionAccountId, { pendingExternalId: action.txn.pendingProviderTxnId ?? null });
+        if (row)
+          fillIn(row, action.txn, action.feed.connectionAccountId, {
+            pendingExternalId: action.txn.pendingProviderTxnId ?? null,
+          });
         break;
       case "match":
-        if (row) fillIn(row, action.txn, action.feed.connectionAccountId, { pendingExternalId: action.txn.pendingProviderTxnId ?? null });
+        if (row)
+          fillIn(row, action.txn, action.feed.connectionAccountId, {
+            pendingExternalId: action.txn.pendingProviderTxnId ?? null,
+          });
         break;
       case "modify":
         if (row) fillIn(row, action.txn, null);
@@ -402,7 +493,14 @@ async function buildChanges(
       case "remove":
         if (row) {
           // A pending one that vanished stays noted in its account until someone dismisses the note.
-          changes.push(updated("transactions", row, { ...row, deletedAt: now, vanishedAt: action.wasPending ? now : null, updatedAt: now }));
+          changes.push(
+            updated("transactions", row, {
+              ...row,
+              deletedAt: now,
+              vanishedAt: action.wasPending ? now : null,
+              updatedAt: now,
+            }),
+          );
           if (action.wasPending) vanishedPending.push(row.id);
         }
         break;
@@ -423,7 +521,8 @@ async function buildChanges(
         }
         break;
       case "flag":
-        if (row && !row.needsReview) changes.push(updated("transactions", row, { ...row, needsReview: true, updatedAt: now }));
+        if (row && !row.needsReview)
+          changes.push(updated("transactions", row, { ...row, needsReview: true, updatedAt: now }));
         break;
       case "skip":
       case "ignore":
@@ -438,13 +537,24 @@ async function buildChanges(
  * Pairs new bank transactions with a scheduled one that isn't due yet (product plan §5.3): the schedule
  * is entered now, with the bank's date and text, and moves on to its next date. Answers the bank's IDs.
  */
-async function pairSchedules(db: Db, planId: string, actions: readonly PageAction[], now: number, changes: RowChange[]): Promise<Set<string>> {
+async function pairSchedules(
+  db: Db,
+  planId: string,
+  actions: readonly PageAction[],
+  now: number,
+  changes: RowChange[],
+): Promise<Set<string>> {
   const inserts = new Map(actions.flatMap((a) => (a.kind === "insert" ? [[a.txn.providerTxnId, a] as const] : [])));
   if (inserts.size === 0) return new Set();
   const schedules = await schedulesFor(db, planId, [...new Set([...inserts.values()].map((a) => a.feed.accountId))]);
   if (schedules.length === 0) return new Set();
   const matched = matchSchedules(
-    [...inserts.values()].map((a) => ({ id: a.txn.providerTxnId, accountId: a.feed.accountId, date: a.txn.date, amount: a.txn.amount })),
+    [...inserts.values()].map((a) => ({
+      id: a.txn.providerTxnId,
+      accountId: a.feed.accountId,
+      date: a.txn.date,
+      amount: a.txn.amount,
+    })),
     schedules,
   );
   const context = matched.size > 0 ? await occurrenceContext(db, planId) : null;
@@ -476,7 +586,10 @@ async function pairSchedules(db: Db, planId: string, actions: readonly PageActio
  * What a bank transaction sets on one already in Allot. The bank is the source of truth, for a reconciled
  * one too: that stays reconciled while its amount is what was compared, and is only cleared once it isn't.
  */
-export function bankData(before: s.Transaction, txn: Pick<IdentifiedTxn, "date" | "amount" | "description" | "pending" | "providerTxnId">): Partial<s.Transaction> {
+export function bankData(
+  before: s.Transaction,
+  txn: Pick<IdentifiedTxn, "date" | "amount" | "description" | "pending" | "providerTxnId">,
+): Partial<s.Transaction> {
   const stillReconciled = before.cleared === "reconciled" && before.amount === txn.amount;
   return {
     payeeRaw: txn.description,
@@ -495,7 +608,13 @@ function stripPayeeName(row: LoadedRow): s.Transaction {
 }
 
 /** Payee IDs by name, adding a payee for each name the plan doesn't have yet. */
-async function payeesFor(db: Db, planId: string, names: string[], now: number, changes: RowChange[]): Promise<Map<string, string>> {
+async function payeesFor(
+  db: Db,
+  planId: string,
+  names: string[],
+  now: number,
+  changes: RowChange[],
+): Promise<Map<string, string>> {
   const wanted = [...new Set(names)];
   const ids = new Map<string, string>();
   for (const part of chunks(wanted)) {
@@ -517,7 +636,9 @@ async function payeesFor(db: Db, planId: string, names: string[], now: number, c
 function leftOutOf(actions: readonly PageAction[], loaded: Map<string, LoadedRow>): ApplyResult["leftOut"] {
   return actions.flatMap((a) => {
     const same = a.kind === "skip" && a.sameAs ? loaded.get(a.sameAs) : undefined;
-    return a.kind === "skip" && same ? [{ providerTxnId: a.txn.providerTxnId, date: same.date, payee: same.payeeName ?? same.payeeRaw }] : [];
+    return a.kind === "skip" && same
+      ? [{ providerTxnId: a.txn.providerTxnId, date: same.date, payee: same.payeeName ?? same.payeeRaw }]
+      : [];
   });
 }
 

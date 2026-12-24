@@ -17,7 +17,20 @@ import { monthOf } from "../../domain/months";
 import { checked } from "../chunks";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
-import { checkLines, countRows, importAllowance, type ImportContext, importShapes as shape, inserts, isConstraint, references, refuseWhenUsedUp, runBatch, totalsQueries, unique } from "./importYnab";
+import {
+  checkLines,
+  countRows,
+  importAllowance,
+  type ImportContext,
+  importShapes as shape,
+  inserts,
+  isConstraint,
+  references,
+  refuseWhenUsedUp,
+  runBatch,
+  totalsQueries,
+  unique,
+} from "./importYnab";
 import { accountTotalsStatement } from "./totals";
 import { newId, planRevision } from "./write";
 
@@ -35,7 +48,10 @@ export async function followsYnab(db: Db, planId: string): Promise<boolean> {
 /** Refuses what would add transactions YNAB has, or never will: banks, bank files and settling up. */
 export async function refuseWhileFollowing(db: Db, plan: Pick<s.Plan, "id" | "name">, what: string) {
   if (await followsYnab(db, plan.id)) {
-    throw conflict("following_ynab", `${plan.name} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`);
+    throw conflict(
+      "following_ynab",
+      `${plan.name} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`,
+    );
   }
 }
 
@@ -45,12 +61,17 @@ async function following(db: Db, planId: string) {
   const row = await db.query.ynabImports.findFirst({ where: eq(s.ynabImports.planId, planId) });
   if (!row) throw notFound("import_not_found", "This plan has no YNAB import to update.");
   if (row.acceptedAt !== null) throw conflict("not_following", "This plan no longer follows YNAB.");
-  if (row.ynabPlanId === null) throw conflict("not_following", "This plan was imported before Allot could follow YNAB. Import it again first.");
+  if (row.ynabPlanId === null)
+    throw conflict("not_following", "This plan was imported before Allot could follow YNAB. Import it again first.");
   return row;
 }
 
 /** One array from several texts, each `[row,row,…]`: a value in D1 is at most 2 MB, so long lists come a year at a time. */
-const list = (parts: { rows: string }[]) => `[${parts.map((p) => p.rows.slice(1, -1)).filter(Boolean).join(",")}]`;
+const list = (parts: { rows: string }[]) =>
+  `[${parts
+    .map((p) => p.rows.slice(1, -1))
+    .filter(Boolean)
+    .join(",")}]`;
 
 export const followParts = ["plan", "transactions", "lines"] as const;
 
@@ -109,16 +130,41 @@ export const updateInput = z.object({
   scheduled: some(shape.scheduledTransaction, 1_000),
   assignments: some(shape.assignment, 1_000),
   monthNotes: some(shape.monthNote, 500),
-  removed: z.object({ groups: some(id), categories: some(id), transactions: some(id), scheduled: some(id), assignments: some(monthCategory), monthNotes: some(month) }),
-  matching: z.object({ accounts: some(id), groups: some(id), categories: some(id), payees: some(id), transactions: some(id, 20_000), scheduled: some(id), assignments: some(monthCategory), monthNotes: some(month) }),
-  totals: z.object({ planMonths: some(shape.planMonth), categoryMonths: some(shape.categoryMonth, 30_000), removedCategoryMonths: some(monthCategory, 30_000) }),
+  removed: z.object({
+    groups: some(id),
+    categories: some(id),
+    transactions: some(id),
+    scheduled: some(id),
+    assignments: some(monthCategory),
+    monthNotes: some(month),
+  }),
+  matching: z.object({
+    accounts: some(id),
+    groups: some(id),
+    categories: some(id),
+    payees: some(id),
+    transactions: some(id, 20_000),
+    scheduled: some(id),
+    assignments: some(monthCategory),
+    monthNotes: some(month),
+  }),
+  totals: z.object({
+    planMonths: some(shape.planMonth),
+    categoryMonths: some(shape.categoryMonth, 30_000),
+    removedCategoryMonths: some(monthCategory, 30_000),
+  }),
   /** With the last request: YNAB's figures now, and what the whole update changed, for the activity list. */
   finish: z
     .object({
       ynabPlanId: id,
       ynabPlanName: z.string().trim().min(1).max(200),
       figures: shape.figures,
-      counts: z.object({ added: z.number().int().min(0), changed: z.number().int().min(0), removed: z.number().int().min(0), other: z.number().int().min(0) }),
+      counts: z.object({
+        added: z.number().int().min(0),
+        changed: z.number().int().min(0),
+        removed: z.number().int().min(0),
+        other: z.number().int().min(0),
+      }),
     })
     .nullable(),
 });
@@ -132,46 +178,124 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
   const now = ctx.now ?? Date.now();
   const current = await following(db, planId);
   if (input.finish && current.ynabPlanId !== input.finish.ynabPlanId) {
-    throw conflict("other_ynab_plan", `${plan.name} follows ${current.ynabPlanName}, not ${input.finish.ynabPlanName}.`);
+    throw conflict(
+      "other_ynab_plan",
+      `${plan.name} follows ${current.ynabPlanName}, not ${input.finish.ynabPlanName}.`,
+    );
   }
   if ((await planRevision(db, planId)) !== input.revision) throw planChanged(plan);
   refuseWhenUsedUp(await importAllowance(db, plan.householdId, now), now);
   await check(db, planId, input);
 
   const ids = (rows: readonly { id: string }[]) => rows.map((r) => r.id);
-  const among = (column: SQLiteColumn, values: readonly string[]) => sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
+  const among = (column: SQLiteColumn, values: readonly string[]) =>
+    sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
   const stamp = { createdAt: now, updatedAt: now };
   /** Adds rows, or gives the ones already there YNAB's values for `columns`. */
-  const put = <T extends SQLiteTable & { id: SQLiteColumn }>(table: T, rows: T["$inferInsert"][], columns: string[]) => inserts(db, table, rows, { target: [table.id], columns: [...columns, "updatedAt"] });
+  const put = <T extends SQLiteTable & { id: SQLiteColumn }>(table: T, rows: T["$inferInsert"][], columns: string[]) =>
+    inserts(db, table, rows, { target: [table.id], columns: [...columns, "updatedAt"] });
   /** Marks rows as they are in YNAB again. */
   const mark = (table: Marked, values: readonly string[], column: SQLiteColumn = table.id) =>
-    values.length === 0 ? [] : [db.update(table).set({ updatedAt: now }).where(and(eq(table.planId, planId), among(column, values)))];
-  const markDeleted = (table: typeof s.categoryGroups | typeof s.categories | typeof s.transactions | typeof s.scheduledTransactions, values: readonly string[]) =>
-    values.length === 0 ? [] : [db.update(table).set({ deletedAt: now, updatedAt: now }).where(and(eq(table.planId, planId), among(table.id, values)))];
-  const atMonthCategory = (table: typeof s.assignments | typeof s.categoryMonths, rows: readonly { month: string; categoryId: string }[]) =>
-    and(eq(table.planId, planId), sql`(${table.month}, ${table.categoryId}) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(rows.map((r) => [r.month, r.categoryId]))}))`);
+    values.length === 0
+      ? []
+      : [
+          db
+            .update(table)
+            .set({ updatedAt: now })
+            .where(and(eq(table.planId, planId), among(column, values))),
+        ];
+  const markDeleted = (
+    table: typeof s.categoryGroups | typeof s.categories | typeof s.transactions | typeof s.scheduledTransactions,
+    values: readonly string[],
+  ) =>
+    values.length === 0
+      ? []
+      : [
+          db
+            .update(table)
+            .set({ deletedAt: now, updatedAt: now })
+            .where(and(eq(table.planId, planId), among(table.id, values))),
+        ];
+  const atMonthCategory = (
+    table: typeof s.assignments | typeof s.categoryMonths,
+    rows: readonly { month: string; categoryId: string }[],
+  ) =>
+    and(
+      eq(table.planId, planId),
+      sql`(${table.month}, ${table.categoryId}) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(rows.map((r) => [r.month, r.categoryId]))}))`,
+    );
 
   const { removed, matching, totals } = input;
   const transactionIds = ids(input.transactions);
-  const lines = input.transactions.flatMap((t) => t.lines.map((l) => ({ ...l, transactionId: t.id, planId, ...stamp })));
-  const oldLines = and(checked(s.transactionLines.planId, planId), among(s.transactionLines.transactionId, transactionIds), sql`NOT ${among(s.transactionLines.id, ids(lines))}`);
+  const lines = input.transactions.flatMap((t) =>
+    t.lines.map((l) => ({ ...l, transactionId: t.id, planId, ...stamp })),
+  );
+  const oldLines = and(
+    checked(s.transactionLines.planId, planId),
+    among(s.transactionLines.transactionId, transactionIds),
+    sql`NOT ${among(s.transactionLines.id, ids(lines))}`,
+  );
   const removedTransactions = [...removed.transactions];
   const scheduledIds = ids(input.scheduled);
   const stamps = JSON.stringify([...(JSON.parse(current.stamps) as number[]), now]);
 
   const statements: BatchItem<"sqlite">[] = [
     db.insert(s.planRevisions).values({ planId, revision: input.revision + 1, createdAt: now }),
-    db.delete(s.planRevisions).where(and(eq(s.planRevisions.planId, planId), sql`${s.planRevisions.revision} <= ${input.revision}`)),
-    ...put(s.accounts, input.accounts.map((a) => ({ ...a, planId, ...stamp })), ["name", "closed", "sort", "ynabId"]),
-    ...put(s.categoryGroups, input.groups.map((g) => ({ ...g, planId, deletedAt: null, ...stamp })), ["name", "sort", "hidden", "deletedAt"]),
-    ...put(s.categories, input.categories.map((c) => ({ ...c, planId, deletedAt: null, ...stamp })), ["name", "groupId", "sort", "hidden", "deletedAt", "ynabId"]),
+    db
+      .delete(s.planRevisions)
+      .where(and(eq(s.planRevisions.planId, planId), sql`${s.planRevisions.revision} <= ${input.revision}`)),
+    ...put(
+      s.accounts,
+      input.accounts.map((a) => ({ ...a, planId, ...stamp })),
+      ["name", "closed", "sort", "ynabId"],
+    ),
+    ...put(
+      s.categoryGroups,
+      input.groups.map((g) => ({ ...g, planId, deletedAt: null, ...stamp })),
+      ["name", "sort", "hidden", "deletedAt"],
+    ),
+    ...put(
+      s.categories,
+      input.categories.map((c) => ({ ...c, planId, deletedAt: null, ...stamp })),
+      ["name", "groupId", "sort", "hidden", "deletedAt", "ynabId"],
+    ),
     // Names are unique, and two payees can swap theirs: renamed ones give up the old name first.
-    ...(input.payees.length > 0 ? [db.update(s.payees).set({ name: sql`${s.payees.id} || ' ' || ${s.payees.name}` }).where(and(eq(s.payees.planId, planId), among(s.payees.id, ids(input.payees))))] : []),
-    ...put(s.payees, input.payees.map((p) => ({ ...p, planId, ...stamp })), ["name", "ynabId"]),
+    ...(input.payees.length > 0
+      ? [
+          db
+            .update(s.payees)
+            .set({ name: sql`${s.payees.id} || ' ' || ${s.payees.name}` })
+            .where(and(eq(s.payees.planId, planId), among(s.payees.id, ids(input.payees)))),
+        ]
+      : []),
+    ...put(
+      s.payees,
+      input.payees.map((p) => ({ ...p, planId, ...stamp })),
+      ["name", "ynabId"],
+    ),
     ...put(
       s.transactions,
-      input.transactions.map(({ lines: _lines, ...t }) => ({ ...t, planId, status: "posted" as const, source: "ynab" as const, createdBy: user.id, deletedAt: null, ...stamp })),
-      ["accountId", "date", "amount", "payeeId", "payeeRaw", "memo", "cleared", "needsReview", "transferTransactionId", "deletedAt"],
+      input.transactions.map(({ lines: _lines, ...t }) => ({
+        ...t,
+        planId,
+        status: "posted" as const,
+        source: "ynab" as const,
+        createdBy: user.id,
+        deletedAt: null,
+        ...stamp,
+      })),
+      [
+        "accountId",
+        "date",
+        "amount",
+        "payeeId",
+        "payeeRaw",
+        "memo",
+        "cleared",
+        "needsReview",
+        "transferTransactionId",
+        "deletedAt",
+      ],
     ),
     ...(transactionIds.length + removedTransactions.length > 0
       ? [
@@ -188,16 +312,70 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
     ...put(s.transactionLines, lines, ["transactionId", "categoryId", "amount", "memo", "month"]),
     ...(lines.length > 0 ? sharedLinesFollow(db, ids(lines), now) : []),
     ...markDeleted(s.transactions, removedTransactions),
-    ...put(s.scheduledTransactions, input.scheduled.map(({ lines: _lines, ...t }) => ({ ...t, planId, createdBy: user.id, deletedAt: null, ...stamp })), [
-      "accountId", "transferAccountId", "frequency", "firstDate", "nextDate", "amount", "payeeId", "memo", "deletedAt",
-    ]),
-    ...(scheduledIds.length > 0 ? [db.delete(s.scheduledTransactionLines).where(and(eq(s.scheduledTransactionLines.planId, planId), among(s.scheduledTransactionLines.scheduledId, scheduledIds)))] : []),
-    ...inserts(db, s.scheduledTransactionLines, input.scheduled.flatMap((t) => t.lines.map((l) => ({ ...l, scheduledId: t.id, planId, ...stamp })))),
+    ...put(
+      s.scheduledTransactions,
+      input.scheduled.map(({ lines: _lines, ...t }) => ({
+        ...t,
+        planId,
+        createdBy: user.id,
+        deletedAt: null,
+        ...stamp,
+      })),
+      [
+        "accountId",
+        "transferAccountId",
+        "frequency",
+        "firstDate",
+        "nextDate",
+        "amount",
+        "payeeId",
+        "memo",
+        "deletedAt",
+      ],
+    ),
+    ...(scheduledIds.length > 0
+      ? [
+          db
+            .delete(s.scheduledTransactionLines)
+            .where(
+              and(
+                eq(s.scheduledTransactionLines.planId, planId),
+                among(s.scheduledTransactionLines.scheduledId, scheduledIds),
+              ),
+            ),
+        ]
+      : []),
+    ...inserts(
+      db,
+      s.scheduledTransactionLines,
+      input.scheduled.flatMap((t) => t.lines.map((l) => ({ ...l, scheduledId: t.id, planId, ...stamp }))),
+    ),
     ...markDeleted(s.scheduledTransactions, removed.scheduled),
-    ...inserts(db, s.assignments, input.assignments.map((a) => ({ ...a, planId, ...stamp })), { target: [s.assignments.planId, s.assignments.month, s.assignments.categoryId], columns: ["amount", "updatedAt"] }),
-    ...(removed.assignments.length > 0 ? [db.delete(s.assignments).where(atMonthCategory(s.assignments, removed.assignments))] : []),
-    ...inserts(db, s.monthNotes, input.monthNotes.map((n) => ({ ...n, planId, ...stamp })), { target: [s.monthNotes.planId, s.monthNotes.month], columns: ["notes", "updatedAt"] }),
-    ...(removed.monthNotes.length > 0 ? [db.delete(s.monthNotes).where(and(eq(s.monthNotes.planId, planId), inArray(s.monthNotes.month, removed.monthNotes)))] : []),
+    ...inserts(
+      db,
+      s.assignments,
+      input.assignments.map((a) => ({ ...a, planId, ...stamp })),
+      {
+        target: [s.assignments.planId, s.assignments.month, s.assignments.categoryId],
+        columns: ["amount", "updatedAt"],
+      },
+    ),
+    ...(removed.assignments.length > 0
+      ? [db.delete(s.assignments).where(atMonthCategory(s.assignments, removed.assignments))]
+      : []),
+    ...inserts(
+      db,
+      s.monthNotes,
+      input.monthNotes.map((n) => ({ ...n, planId, ...stamp })),
+      { target: [s.monthNotes.planId, s.monthNotes.month], columns: ["notes", "updatedAt"] },
+    ),
+    ...(removed.monthNotes.length > 0
+      ? [
+          db
+            .delete(s.monthNotes)
+            .where(and(eq(s.monthNotes.planId, planId), inArray(s.monthNotes.month, removed.monthNotes))),
+        ]
+      : []),
     ...markDeleted(s.categories, removed.categories),
     ...markDeleted(s.categoryGroups, removed.groups),
 
@@ -209,38 +387,99 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
     ...mark(s.transactionLines, matching.transactions, s.transactionLines.transactionId),
     ...mark(s.scheduledTransactions, matching.scheduled),
     ...mark(s.scheduledTransactionLines, matching.scheduled, s.scheduledTransactionLines.scheduledId),
-    ...(matching.assignments.length > 0 ? [db.update(s.assignments).set({ updatedAt: now }).where(atMonthCategory(s.assignments, matching.assignments))] : []),
-    ...(matching.monthNotes.length > 0 ? [db.update(s.monthNotes).set({ updatedAt: now }).where(and(eq(s.monthNotes.planId, planId), among(s.monthNotes.month, matching.monthNotes)))] : []),
+    ...(matching.assignments.length > 0
+      ? [db.update(s.assignments).set({ updatedAt: now }).where(atMonthCategory(s.assignments, matching.assignments))]
+      : []),
+    ...(matching.monthNotes.length > 0
+      ? [
+          db
+            .update(s.monthNotes)
+            .set({ updatedAt: now })
+            .where(and(eq(s.monthNotes.planId, planId), among(s.monthNotes.month, matching.monthNotes))),
+        ]
+      : []),
 
-    ...inserts(db, s.planMonths, totals.planMonths.map((r) => ({ ...r, planId })), { target: [s.planMonths.planId, s.planMonths.month], columns: ["income", "uncategorised", "uncategorisedAvailable", "uncategorisedCount", "assigned", "overspentIn", "fundsToDate"] }),
-    ...inserts(db, s.categoryMonths, totals.categoryMonths.map((r) => ({ ...r, planId })), { target: [s.categoryMonths.planId, s.categoryMonths.month, s.categoryMonths.categoryId], columns: ["assigned", "activity", "available", "overspent"] }),
-    ...(totals.removedCategoryMonths.length > 0 ? [db.delete(s.categoryMonths).where(atMonthCategory(s.categoryMonths, totals.removedCategoryMonths))] : []),
+    ...inserts(
+      db,
+      s.planMonths,
+      totals.planMonths.map((r) => ({ ...r, planId })),
+      {
+        target: [s.planMonths.planId, s.planMonths.month],
+        columns: [
+          "income",
+          "uncategorised",
+          "uncategorisedAvailable",
+          "uncategorisedCount",
+          "assigned",
+          "overspentIn",
+          "fundsToDate",
+        ],
+      },
+    ),
+    ...inserts(
+      db,
+      s.categoryMonths,
+      totals.categoryMonths.map((r) => ({ ...r, planId })),
+      {
+        target: [s.categoryMonths.planId, s.categoryMonths.month, s.categoryMonths.categoryId],
+        columns: ["assigned", "activity", "available", "overspent"],
+      },
+    ),
+    ...(totals.removedCategoryMonths.length > 0
+      ? [db.delete(s.categoryMonths).where(atMonthCategory(s.categoryMonths, totals.removedCategoryMonths))]
+      : []),
     // These read the whole plan several times over, so an update that found nothing to change goes without.
     ...(changesPlan(input)
       ? [
           accountTotalsStatement(db, planId),
           // Writes a row D1 refuses, which undoes the whole batch, when the totals or a transfer don't add up.
-          ...[...totalsQueries(planId), unpairedTransfers(planId)].map((query) => db.insert(s.importUsage).select(sql`SELECT NULL, 0 WHERE (${query}) > 0`)),
+          ...[...totalsQueries(planId), unpairedTransfers(planId)].map((query) =>
+            db.insert(s.importUsage).select(sql`SELECT NULL, 0 WHERE (${query}) > 0`),
+          ),
         ]
       : []),
 
     db
       .update(s.ynabImports)
-      .set({ stamps, ...(input.finish ? { figures: input.finish.figures, ynabPlanName: input.finish.ynabPlanName, ynabPlanId: input.finish.ynabPlanId, lastUpdateAt: now } : {}) })
+      .set({
+        stamps,
+        ...(input.finish
+          ? {
+              figures: input.finish.figures,
+              ynabPlanName: input.finish.ynabPlanName,
+              ynabPlanId: input.finish.ynabPlanId,
+              lastUpdateAt: now,
+            }
+          : {}),
+      })
       .where(eq(s.ynabImports.planId, planId)),
   ];
 
   const summary = input.finish ? summaryOf(input.finish.counts) : null;
   if (summary) {
     statements.push(
-      db.insert(s.activityLog).values({ id: newId(now), householdId: plan.householdId, planId, actorUserId: user.id, at: now, action: "import.ynab.update", summary, undo: { changes: [] }, undoable: false }),
+      db.insert(s.activityLog).values({
+        id: newId(now),
+        householdId: plan.householdId,
+        planId,
+        actorUserId: user.id,
+        at: now,
+        action: "import.ynab.update",
+        summary,
+        undo: { changes: [] },
+        undoable: false,
+      }),
     );
   }
   let rowsWritten: number;
   try {
     rowsWritten = await runBatch(db, statements);
   } catch (err) {
-    if (isConstraint(err, "import_usage")) throw invalid("import_totals", "The update doesn't add up to what Allot has, so nothing was changed. Update again.");
+    if (isConstraint(err, "import_usage"))
+      throw invalid(
+        "import_totals",
+        "The update doesn't add up to what Allot has, so nothing was changed. Update again.",
+      );
     throw err;
   }
   await countRows(db, rowsWritten, now);
@@ -250,17 +489,42 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
 /** Whether an update changes any row's content. `matching` only marks rows as being the same as in YNAB. */
 function changesPlan({ removed, totals, ...input }: UpdateInput): boolean {
   const { accounts, groups, categories, payees, transactions, scheduled, assignments, monthNotes } = input;
-  const rows = [accounts, groups, categories, payees, transactions, scheduled, assignments, monthNotes, ...Object.values(removed), ...Object.values(totals)];
+  const rows = [
+    accounts,
+    groups,
+    categories,
+    payees,
+    transactions,
+    scheduled,
+    assignments,
+    monthNotes,
+    ...Object.values(removed),
+    ...Object.values(totals),
+  ];
   return rows.some((list) => list.length > 0);
 }
 
-type Marked = typeof s.accounts | typeof s.categoryGroups | typeof s.categories | typeof s.payees | typeof s.transactions | typeof s.transactionLines | typeof s.scheduledTransactions | typeof s.scheduledTransactionLines;
+type Marked =
+  | typeof s.accounts
+  | typeof s.categoryGroups
+  | typeof s.categories
+  | typeof s.payees
+  | typeof s.transactions
+  | typeof s.transactionLines
+  | typeof s.scheduledTransactions
+  | typeof s.scheduledTransactionLines;
 
-const planChanged = (plan: s.Plan) => conflict("import_changed", `${plan.name} was changed while it was updating from YNAB. Update again.`);
+const planChanged = (plan: s.Plan) =>
+  conflict("import_changed", `${plan.name} was changed while it was updating from YNAB. Update again.`);
 
 /** "Updated from YNAB: 12 transactions added, 3 changed and 1 removed". Null when nothing changed. */
 function summaryOf(counts: { added: number; changed: number; removed: number; other: number }): string | null {
-  const parts = (["added", "changed", "removed"] as const).filter((k) => counts[k] > 0).map((k, i) => `${counts[k].toLocaleString("en-CA")}${i === 0 ? (counts[k] === 1 ? " transaction" : " transactions") : ""} ${k}`);
+  const parts = (["added", "changed", "removed"] as const)
+    .filter((k) => counts[k] > 0)
+    .map(
+      (k, i) =>
+        `${counts[k].toLocaleString("en-CA")}${i === 0 ? (counts[k] === 1 ? " transaction" : " transactions") : ""} ${k}`,
+    );
   if (parts.length === 0) return counts.other > 0 ? "Updated the plan from YNAB, with no transactions changed" : null;
   return `Updated from YNAB: ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`}`;
 }
@@ -292,32 +556,60 @@ const unpairedTransfers = (planId: string) => sql`
 
 /** Every row is whole and points inside this plan. */
 async function check(db: Db, planId: string, input: UpdateInput) {
-  for (const rows of [input.accounts, input.groups, input.categories, input.payees, input.transactions, input.scheduled]) unique(rows.map((r) => r.id));
+  for (const rows of [
+    input.accounts,
+    input.groups,
+    input.categories,
+    input.payees,
+    input.transactions,
+    input.scheduled,
+  ])
+    unique(rows.map((r) => r.id));
   unique([...input.transactions, ...input.scheduled].flatMap((t) => t.lines.map((l) => l.id)));
   const sent = <T extends { id: string }>(rows: readonly T[]) => new Set(rows.map((r) => r.id));
   const accounts = sent(input.accounts);
   const categories = sent(input.categories);
   const payees = sent(input.payees);
   const groups = sent(input.groups);
-  const outside = (set: ReadonlySet<string>, ids: (string | null)[]) => ids.filter((x): x is string => x !== null && !set.has(x));
+  const outside = (set: ReadonlySet<string>, ids: (string | null)[]) =>
+    ids.filter((x): x is string => x !== null && !set.has(x));
 
   for (const t of input.transactions) {
     const where = `${t.date}, ${t.amount} cents`;
     checkLines(t.amount, t.lines, where);
-    if (t.transferTransactionId === t.id) throw invalid("import_transfer_to_itself", `A transfer on ${where} points at itself.`);
-    if (t.lines.some((l) => l.month !== monthOf(t.date))) throw invalid("import_line_month", `A line on ${where} is in another month.`);
+    if (t.transferTransactionId === t.id)
+      throw invalid("import_transfer_to_itself", `A transfer on ${where} points at itself.`);
+    if (t.lines.some((l) => l.month !== monthOf(t.date)))
+      throw invalid("import_line_month", `A line on ${where} is in another month.`);
   }
   for (const t of input.scheduled) checkLines(t.amount, t.lines, `${t.nextDate}, ${t.amount} cents`);
 
   const rows = [...input.transactions, ...input.scheduled];
-  const accountIds = outside(accounts, [...rows.map((t) => t.accountId), ...input.scheduled.map((t) => t.transferAccountId)]);
-  const categoryIds = outside(categories, [...rows.flatMap((t) => t.lines.map((l) => l.categoryId)), ...input.assignments.map((a) => a.categoryId), ...input.totals.categoryMonths.map((r) => r.categoryId)]);
-  const payeeIds = outside(payees, rows.map((t) => t.payeeId));
+  const accountIds = outside(accounts, [
+    ...rows.map((t) => t.accountId),
+    ...input.scheduled.map((t) => t.transferAccountId),
+  ]);
+  const categoryIds = outside(categories, [
+    ...rows.flatMap((t) => t.lines.map((l) => l.categoryId)),
+    ...input.assignments.map((a) => a.categoryId),
+    ...input.totals.categoryMonths.map((r) => r.categoryId),
+  ]);
+  const payeeIds = outside(
+    payees,
+    rows.map((t) => t.payeeId),
+  );
   const refs = await references(db, planId, { accountIds, categoryIds, payeeIds });
   for (const x of accountIds) refs.account(x, "an update");
   for (const x of categoryIds) refs.category(x, "an update");
   for (const x of payeeIds) refs.payee(x, "an update");
-  const groupIds = [...new Set(outside(groups, input.categories.map((c) => c.groupId)))];
+  const groupIds = [
+    ...new Set(
+      outside(
+        groups,
+        input.categories.map((c) => c.groupId),
+      ),
+    ),
+  ];
 
   // An ID that's another plan's row would leave that row alone, but point this plan's rows at it.
   const [bad] = await db.all<{ n: number }>(sql`
@@ -334,6 +626,10 @@ async function check(db: Db, planId: string, input: UpdateInput) {
     const [tab] = await db.all<{ n: number }>(sql`
       SELECT count(*) AS n FROM transaction_lines l JOIN shared_items i ON i.line_id = l.id AND i.tab_id IS NOT NULL
       WHERE l.transaction_id IN (SELECT value FROM json_each(${JSON.stringify(touched)}))`);
-    if (tab?.n) throw conflict("shared_on_tab", "A transaction in the update is shared and on a tab. Take it off the tab on the Settle up screen first.");
+    if (tab?.n)
+      throw conflict(
+        "shared_on_tab",
+        "A transaction in the update is shared and on a tab. Take it off the tab on the Settle up screen first.",
+      );
   }
 }

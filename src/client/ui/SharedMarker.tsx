@@ -3,7 +3,8 @@ import { useReadOnly } from "../lib/connection";
 import type { SharedState } from "../lib/sharing";
 import { cx } from "./cx";
 
-const base = "inline-flex flex-none cursor-default items-center gap-1 rounded-control text-small whitespace-nowrap transition-colors";
+const base =
+  "inline-flex flex-none cursor-default items-center gap-1 rounded-control text-small whitespace-nowrap transition-colors";
 
 const LABELS: Record<SharedState, string> = { to_share: "Shared", on_tab: "On a tab", settled: "Settled" };
 
@@ -27,7 +28,11 @@ export function SharedMarker({
   if (state === "on_tab" || state === "settled") {
     return (
       <span
-        title={state === "on_tab" ? "On a tab. Take it off the tab on the Settle up screen to untick it." : "Settled. Undo the settlement to change it."}
+        title={
+          state === "on_tab"
+            ? "On a tab. Take it off the tab on the Settle up screen to untick it."
+            : "Settled. Undo the settlement to change it."
+        }
         className={cx(base, size, state === "on_tab" ? "border-[1.5px] border-wheat text-ink" : "px-0! text-slate")}
       >
         {state === "settled" && <Tick />}
@@ -64,7 +69,14 @@ export function SharedMarker({
 function Tick() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 flex-none">
-      <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3 8.5 6.5 12 13 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

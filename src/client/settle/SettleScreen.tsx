@@ -37,7 +37,15 @@ type Tab = SettleView["tabs"][number];
 /** The most items one press adds, which is what the server takes. */
 const ADD_LIMIT = 200;
 
-export function SettleScreen({ planId, tabId, onOpenTab }: { planId: string; tabId: string | undefined; onOpenTab: (id: string) => void }) {
+export function SettleScreen({
+  planId,
+  tabId,
+  onOpenTab,
+}: {
+  planId: string;
+  tabId: string | undefined;
+  onOpenTab: (id: string) => void;
+}) {
   usePageTitle("Settle up");
   const settle = useQuery(settleQuery(planId));
   if (settle.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
@@ -46,7 +54,11 @@ export function SettleScreen({ planId, tabId, onOpenTab }: { planId: string; tab
       <Panel>
         <h1 className="font-display text-hero font-bold">Settle up</h1>
         <p className="mt-3 text-slate">{settle.error.message}</p>
-        <Link to="/plans/$planId/settings/$section" params={{ planId, section: "shared-expenses" }} className="mt-4 inline-block font-semibold underline">
+        <Link
+          to="/plans/$planId/settings/$section"
+          params={{ planId, section: "shared-expenses" }}
+          className="mt-4 inline-block font-semibold underline"
+        >
           Open Settings
         </Link>
       </Panel>
@@ -57,7 +69,17 @@ export function SettleScreen({ planId, tabId, onOpenTab }: { planId: string; tab
   return <OpenTab planId={planId} v={v} tab={tab} onOpenTab={onOpenTab} />;
 }
 
-function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView; tab: Tab | null; onOpenTab: (id: string) => void }) {
+function OpenTab({
+  planId,
+  v,
+  tab,
+  onOpenTab,
+}: {
+  planId: string;
+  v: SettleView;
+  tab: Tab | null;
+  onOpenTab: (id: string) => void;
+}) {
   const writes = useSettleWrites(planId);
   const navigate = useNavigate();
   const wide = useWide();
@@ -75,7 +97,10 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
   const totals = useMemo(() => tabTotals(v, tab?.items ?? [], planId), [v, tab, planId]);
   const ready = v.toShare.filter((i) => i.sharedCategoryId !== null).slice(0, ADD_LIMIT);
   const list = { v, me, sharedName, onOpen: setEditing, buttonRoom: v.toShare.length > 0 };
-  const withWaiting = owesText(other.personName, owedWith(v, [...items, ...v.toShare], planId), currency).replace(/^You/, "you");
+  const withWaiting = owesText(other.personName, owedWith(v, [...items, ...v.toShare], planId), currency).replace(
+    /^You/,
+    "you",
+  );
 
   const add = (added: SettleItem[]) => {
     // With no tab open, adding them all opens a new one, which is named first.
@@ -83,7 +108,9 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
     void writes.move.run({ itemIds: added.map((i) => i.id), tabId: tab.id }).catch(() => {});
   };
   /** As in the rows to approve: an outline on a phone, where it's pressed most, and quieter on a wider screen. */
-  const rowButton = wide ? ({ variant: "secondary", className: "min-h-6! px-2! py-0!" } as const) : ({ variant: "outline" } as const);
+  const rowButton = wide
+    ? ({ variant: "secondary", className: "min-h-6! px-2! py-0!" } as const)
+    : ({ variant: "outline" } as const);
 
   return (
     <main className="flex w-full flex-col gap-[18px] sm:gap-3">
@@ -133,8 +160,15 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
               </p>
             </div>
             {ready.length > 0 && (
-              <Button saves variant="primary" size="small" isDisabled={writes.move.pending || writes.addAll.pending} onPress={() => add(ready)}>
-                Add {ready.length > 1 && ready.length === v.toShare.length ? `all ${ready.length}` : ready.length} to {tab?.name ?? "a new tab"}
+              <Button
+                saves
+                variant="primary"
+                size="small"
+                isDisabled={writes.move.pending || writes.addAll.pending}
+                onPress={() => add(ready)}
+              >
+                Add {ready.length > 1 && ready.length === v.toShare.length ? `all ${ready.length}` : ready.length} to{" "}
+                {tab?.name ?? "a new tab"}
               </Button>
             )}
           </div>
@@ -147,13 +181,26 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
               // Without a category, the row's "Needs a category" asks for one. On a phone it's the button at the end.
               if (item.sharedCategoryId === null) {
                 return wide ? null : (
-                  <Button saves {...rowButton} size="small" aria-label={`Categorize ${what}`} onPress={() => setEditing(item)}>
+                  <Button
+                    saves
+                    {...rowButton}
+                    size="small"
+                    aria-label={`Categorize ${what}`}
+                    onPress={() => setEditing(item)}
+                  >
                     Categorize
                   </Button>
                 );
               }
               return tab ? (
-                <Button saves {...rowButton} size="small" aria-label={`Add ${what} to ${tab.name}`} isDisabled={writes.move.pending} onPress={() => add([item])}>
+                <Button
+                  saves
+                  {...rowButton}
+                  size="small"
+                  aria-label={`Add ${what} to ${tab.name}`}
+                  isDisabled={writes.move.pending}
+                  onPress={() => add([item])}
+                >
                   Add
                 </Button>
               ) : null;
@@ -175,11 +222,18 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
             <h2 className="font-display text-subtitle font-bold">
               {items.length} on {tab.name}
             </h2>
-            {items.length > 1 && <p className="text-small text-slate max-sm:hidden">Since {dayLabel(items[0]!.date, today)}.</p>}
+            {items.length > 1 && (
+              <p className="text-small text-slate max-sm:hidden">Since {dayLabel(items[0]!.date, today)}.</p>
+            )}
             {totals.categories.length > 0 && <ViewSwitch byCategory={byCategory} onChange={setByCategory} />}
           </div>
           {byCategory && totals.categories.length > 0 ? (
-            <CategoryTable totals={totals} otherName={other.personName} sharedName={sharedName} buttonRoom={list.buttonRoom} />
+            <CategoryTable
+              totals={totals}
+              otherName={other.personName}
+              sharedName={sharedName}
+              buttonRoom={list.buttonRoom}
+            />
           ) : (
             <ItemList {...list} tone="plain" items={items} />
           )}
@@ -188,10 +242,29 @@ function OpenTab({ planId, v, tab, onOpenTab }: { planId: string; v: SettleView;
       {v.settled.length > 0 && <RecentlySettled v={v} me={me} writes={writes} />}
 
       <AppDialog isOpen={settling !== null} onClose={() => setSettling(null)} title="Settle up" size="large">
-        {settling && <SettleDialog planId={planId} tabId={settling} v={v} me={me} writes={writes} onSettled={(settlementId) => void navigate({ to: "/plans/$planId/settle/$settlementId", params: { planId, settlementId } })} onClose={() => setSettling(null)} />}
+        {settling && (
+          <SettleDialog
+            planId={planId}
+            tabId={settling}
+            v={v}
+            me={me}
+            writes={writes}
+            onSettled={(settlementId) =>
+              void navigate({ to: "/plans/$planId/settle/$settlementId", params: { planId, settlementId } })
+            }
+            onClose={() => setSettling(null)}
+          />
+        )}
       </AppDialog>
-      <AppDialog isOpen={editing !== null} onClose={() => setEditing(null)} title={editing?.description || "Shared item"} size="medium">
-        {editing && <ItemForm item={editing} v={v} me={me} tab={tab} writes={writes} onClose={() => setEditing(null)} />}
+      <AppDialog
+        isOpen={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing?.description || "Shared item"}
+        size="medium"
+      >
+        {editing && (
+          <ItemForm item={editing} v={v} me={me} tab={tab} writes={writes} onClose={() => setEditing(null)} />
+        )}
       </AppDialog>
       <NameDialog
         name={naming ? naming.name : null}
@@ -235,13 +308,24 @@ function TabHeader({ tab, totals, otherName, toShare, menu, onSettle }: TabHeade
       Settle up
     </Button>
   );
-  const words = !first ? `Nothing to settle with ${otherName}` : owedToMe === 0 ? `You and ${otherName} are all square` : owedToMe > 0 ? `${otherName} owes you` : `You owe ${otherName}`;
+  const words = !first
+    ? `Nothing to settle with ${otherName}`
+    : owedToMe === 0
+      ? `You and ${otherName} are all square`
+      : owedToMe > 0
+        ? `${otherName} owes you`
+        : `You owe ${otherName}`;
   return (
     <StickyHeader
       label="Who owes whom"
       line={
         <>
-          {!first && toShare === 0 && <p>Transactions you mark as shared appear here. Add them to a tab, then settle the tab when one of you pays the other.</p>}
+          {!first && toShare === 0 && (
+            <p>
+              Transactions you mark as shared appear here. Add them to a tab, then settle the tab when one of you pays
+              the other.
+            </p>
+          )}
           {first && (
             <p className="roomy:hidden">
               {owedToMe >= 0 ? (
@@ -266,8 +350,14 @@ function TabHeader({ tab, totals, otherName, toShare, menu, onSettle }: TabHeade
     >
       <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
         {/* On a phone the amount goes to the right, where an account has its balance. */}
-        <h1 className={cx(headingClass, "max-sm:flex max-sm:flex-1 max-sm:items-baseline max-sm:justify-between max-sm:gap-3")}>
-          <span>{words}</span> {first && owedToMe !== 0 && <Money amount={cents(Math.abs(owedToMe))} className="font-extrabold" />}
+        <h1
+          className={cx(
+            headingClass,
+            "max-sm:flex max-sm:flex-1 max-sm:items-baseline max-sm:justify-between max-sm:gap-3",
+          )}
+        >
+          <span>{words}</span>{" "}
+          {first && owedToMe !== 0 && <Money amount={cents(Math.abs(owedToMe))} className="font-extrabold" />}
         </h1>
         {wide && menu}
       </div>
@@ -288,7 +378,17 @@ function TabHeader({ tab, totals, otherName, toShare, menu, onSettle }: TabHeade
   );
 }
 
-function TabMenu({ tab, onNew, onRename, onRemove }: { tab: Tab | null; onNew: () => void; onRename: () => void; onRemove: () => void }) {
+function TabMenu({
+  tab,
+  onNew,
+  onRename,
+  onRemove,
+}: {
+  tab: Tab | null;
+  onNew: () => void;
+  onRename: () => void;
+  onRemove: () => void;
+}) {
   return (
     <ActionMenu
       label="Change the tabs"
@@ -307,7 +407,9 @@ function TabMenu({ tab, onNew, onRename, onRemove }: { tab: Tab | null; onNew: (
     >
       <ActionItem onAction={onNew}>Open a new tab</ActionItem>
       {tab && <ActionItem onAction={onRename}>Rename {tab.name}</ActionItem>}
-      {tab && !tab.isDefault && tab.items.length === 0 && <ActionItem onAction={onRemove}>Remove {tab.name}</ActionItem>}
+      {tab && !tab.isDefault && tab.items.length === 0 && (
+        <ActionItem onAction={onRemove}>Remove {tab.name}</ActionItem>
+      )}
     </ActionMenu>
   );
 }
@@ -354,9 +456,15 @@ function RecentlySettled({ v, me, writes }: { v: SettleView; me: Plan; writes: S
               params={{ planId: me.id, settlementId: settlement.id }}
               className="group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7"
             >
-              <span className="tabular w-[100px] flex-none max-sm:w-auto">{dayLabel(todayIn(timeZone, settlement.settledAt), today)}</span>
-              <span {...clipped()} className="min-w-0 flex-1 truncate group-hover:underline">{settlement.tabName}</span>
-              <span className="flex-none">{owedText(other, cents(me.id === v.planA.id ? settlement.netA : -settlement.netA || 0), currency)}</span>
+              <span className="tabular w-[100px] flex-none max-sm:w-auto">
+                {dayLabel(todayIn(timeZone, settlement.settledAt), today)}
+              </span>
+              <span {...clipped()} className="min-w-0 flex-1 truncate group-hover:underline">
+                {settlement.tabName}
+              </span>
+              <span className="flex-none">
+                {owedText(other, cents(me.id === v.planA.id ? settlement.netA : -settlement.netA || 0), currency)}
+              </span>
             </Link>
             <Button
               saves

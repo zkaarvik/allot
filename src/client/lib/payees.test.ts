@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { matchPayees, payeeNamed } from "./payees";
 
-const payees = ["Starbucks", "Best Buy", "Save-On-Foods", "BC Hydro", "Costco", "Costco Gas", "Burger Star"].map((name) => ({ id: name, name }));
+const payees = ["Starbucks", "Best Buy", "Save-On-Foods", "BC Hydro", "Costco", "Costco Gas", "Burger Star"].map(
+  (name) => ({ id: name, name }),
+);
 const names = (typed: string, limit?: number) => matchPayees(payees, typed, limit).map((p) => p.name);
 
 describe("matchPayees", () => {

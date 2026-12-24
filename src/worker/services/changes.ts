@@ -21,7 +21,10 @@ export const changeTables = {
   scheduled_transaction_lines: { table: s.scheduledTransactionLines, key: ["id"] },
   assignments: { table: s.assignments, key: ["planId", "month", "categoryId"] },
   month_notes: { table: s.monthNotes, key: ["planId", "month"] },
-  shared_category_mappings: { table: s.sharedCategoryMappings, key: ["planId", "kind", "categoryId", "sharedCategoryId"] },
+  shared_category_mappings: {
+    table: s.sharedCategoryMappings,
+    key: ["planId", "kind", "categoryId", "sharedCategoryId"],
+  },
   shared_items: { table: s.sharedItems, key: ["id"] },
   tabs: { table: s.tabs, key: ["id"] },
   settlements: { table: s.settlements, key: ["id"] },
@@ -50,7 +53,10 @@ export function deleted<T extends TableName>(table: T, row: RowOf<T>): RowChange
 }
 
 /** Rows of one table in a change set, by key. A null value means the change deletes that row. */
-export function changedRows<T extends TableName>(changes: readonly RowChange[], table: T): Map<string, RowOf<T> | null> {
+export function changedRows<T extends TableName>(
+  changes: readonly RowChange[],
+  table: T,
+): Map<string, RowOf<T> | null> {
   const rows = new Map<string, RowOf<T> | null>();
   for (const change of changes) {
     if (change.table !== table) continue;
@@ -119,7 +125,9 @@ function rulesOf(name: TableName) {
     const config = getTableConfig(changeTables[name].table as SQLiteTable);
     const names = Object.keys(changeTables) as TableName[];
     const pointedAt = config.foreignKeys.map((f) => f.reference().foreignTable);
-    const unique = config.indexes.filter((x) => x.config.unique).flatMap((x) => x.config.columns.map((c) => (c as SQLiteColumn).name));
+    const unique = config.indexes
+      .filter((x) => x.config.unique)
+      .flatMap((x) => x.config.columns.map((c) => (c as SQLiteColumn).name));
     found = {
       pointsAt: new Set(names.filter((n) => pointedAt.includes(changeTables[n].table as SQLiteTable))),
       unique: new Set(Object.entries(columns(name)).flatMap(([key, c]) => (unique.includes(c.name) ? [key] : []))),
@@ -129,7 +137,8 @@ function rulesOf(name: TableName) {
   return found;
 }
 
-const kindOf = (change: RowChange): Kind => (change.before === null ? "create" : change.after === null ? "delete" : "update");
+const kindOf = (change: RowChange): Kind =>
+  change.before === null ? "create" : change.after === null ? "delete" : "update";
 
 /** Whether a change can be made before a group it comes after, with no row pointing at one that isn't there. */
 function canGoBefore(table: TableName, kind: Kind, group: Group): boolean {
@@ -165,7 +174,13 @@ export function statementsFor(db: Db, changes: readonly RowChange[]): BatchItem<
     let home: Group | null = null;
     for (let i = groups.length - 1; i >= 0 && !alone; i--) {
       const group = groups[i]!;
-      if (group.table === table && group.kind === kind && !group.alone && !group.keys.has(key) && group.changes.length < ROWS_PER_STATEMENT) {
+      if (
+        group.table === table &&
+        group.kind === kind &&
+        !group.alone &&
+        !group.keys.has(key) &&
+        group.changes.length < ROWS_PER_STATEMENT
+      ) {
         home = group;
         break;
       }
@@ -176,22 +191,35 @@ export function statementsFor(db: Db, changes: readonly RowChange[]): BatchItem<
       home.keys.add(key);
     } else groups.push({ table, kind, changes: [change], keys: new Set([key]), alone });
   }
-  return groups.flatMap((g) => (g.changes.length === 1 ? [statementFor(db, g.changes[0]!)] : groupStatement(db, g, (key) => times.get(`${g.table}|${key}`)! > 1)));
+  return groups.flatMap((g) =>
+    g.changes.length === 1
+      ? [statementFor(db, g.changes[0]!)]
+      : groupStatement(db, g, (key) => times.get(`${g.table}|${key}`)! > 1),
+  );
 }
 
 /** One statement for a group's rows. `repeated` says whether a row is changed more than once in the change set. */
-function groupStatement(db: Db, { table: name, kind, changes }: Group, repeated: (key: string) => boolean): BatchItem<"sqlite">[] {
+function groupStatement(
+  db: Db,
+  { table: name, kind, changes }: Group,
+  repeated: (key: string) => boolean,
+): BatchItem<"sqlite">[] {
   const cols = columns(name);
   const table = changeTables[name].table as SQLiteTable;
   const keys: readonly string[] = changeTables[name].key;
   const quoted = (column: string) => `"${cols[column]!.name}"`;
-  const stored = (column: string, value: unknown) => (value === null || value === undefined ? null : cols[column]!.mapToDriverValue(value));
+  const stored = (column: string, value: unknown) =>
+    value === null || value === undefined ? null : cols[column]!.mapToDriverValue(value);
   const from = (rows: unknown[][]) => sql`json_each(${JSON.stringify(rows)})`;
   const read = (list: readonly string[]) => list.map((_, i) => `value ->> ${i}`).join(", ");
 
   if (kind === "delete") {
     const rows = changes.map((c) => keys.map((k) => stored(k, (c.before as Values)[k])));
-    return [db.delete(table).where(sql`(${sql.raw(keys.map(quoted).join(", "))}) IN (SELECT ${sql.raw(read(keys))} FROM ${from(rows)})`)];
+    return [
+      db
+        .delete(table)
+        .where(sql`(${sql.raw(keys.map(quoted).join(", "))}) IN (SELECT ${sql.raw(read(keys))} FROM ${from(rows)})`),
+    ];
   }
   if (kind === "create") {
     const all = Object.keys(cols);
@@ -207,12 +235,18 @@ function groupStatement(db: Db, { table: name, kind, changes }: Group, repeated:
       !keys.includes(k) &&
       changes.some((c) => {
         const after = (c.after as Values)[k];
-        return after !== undefined && (after !== (c.before as Values)[k] || repeated(rowKey(name, c.before as RowOf<TableName>)));
+        return (
+          after !== undefined &&
+          (after !== (c.before as Values)[k] || repeated(rowKey(name, c.before as RowOf<TableName>)))
+        );
       }),
   );
   if (set.length === 0) return [];
   const rows = changes.map((c) => {
-    const row = { ...(c.before as Values), ...Object.fromEntries(Object.entries(c.after as Values).filter(([, v]) => v !== undefined)) };
+    const row = {
+      ...(c.before as Values),
+      ...Object.fromEntries(Object.entries(c.after as Values).filter(([, v]) => v !== undefined)),
+    };
     return [...keys, ...set].map((k) => stored(k, row[k]));
   });
   const names = [...keys.map((_, i) => `k${i}`), ...set.map((_, i) => `v${i}`)];
@@ -232,16 +266,29 @@ function groupStatement(db: Db, { table: name, kind, changes }: Group, repeated:
  * The rows these changes are about, as they're stored now, by table and key: for undo's "has this changed
  * since?" check. One query a table, however many rows, since a request can make only 50 on Cloudflare's free plan.
  */
-export async function storedRows(db: Db, changes: readonly RowChange[]): Promise<(change: RowChange) => RowOf<TableName> | null> {
+export async function storedRows(
+  db: Db,
+  changes: readonly RowChange[],
+): Promise<(change: RowChange) => RowOf<TableName> | null> {
   const stored = new Map<string, RowOf<TableName>>();
   for (const name of new Set(changes.map((c) => c.table))) {
     const { table, key } = changeTables[name];
     const cols = columns(name);
     const keys = [...changedRows(changes, name).keys()].map((k) => k.split("|"));
-    const own = sql.join(key.map((k) => cols[k] as SQLiteColumn), sql`, `);
-    const wanted = sql.join(key.map((_, i) => sql.raw(`value ->> ${i}`)), sql`, `);
-    const rows = await db.select().from(table as SQLiteTable).where(sql`(${own}) IN (SELECT ${wanted} FROM json_each(${JSON.stringify(keys)}))`);
+    const own = sql.join(
+      key.map((k) => cols[k] as SQLiteColumn),
+      sql`, `,
+    );
+    const wanted = sql.join(
+      key.map((_, i) => sql.raw(`value ->> ${i}`)),
+      sql`, `,
+    );
+    const rows = await db
+      .select()
+      .from(table as SQLiteTable)
+      .where(sql`(${own}) IN (SELECT ${wanted} FROM json_each(${JSON.stringify(keys)}))`);
     for (const row of rows as RowOf<TableName>[]) stored.set(`${name}|${rowKey(name, row)}`, row);
   }
-  return (change) => stored.get(`${change.table}|${rowKey(change.table, (change.after ?? change.before) as RowOf<TableName>)}`) ?? null;
+  return (change) =>
+    stored.get(`${change.table}|${rowKey(change.table, (change.after ?? change.before) as RowOf<TableName>)}`) ?? null;
 }

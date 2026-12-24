@@ -51,12 +51,22 @@ interface Table {
 }
 
 function tablesOf(db: DatabaseSync): Table[] {
-  const all = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' ORDER BY name").all() as { name: string }[];
+  const all = db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' ORDER BY name",
+    )
+    .all() as { name: string }[];
   return all
     .filter((t) => !NOT_ALLOTS.has(t.name))
     .map(({ name }) => {
-      const columns = db.prepare('SELECT name, pk, "notnull" AS required FROM pragma_table_info(?)').all(name) as { name: string; pk: number; required: number }[];
-      const points = db.prepare('SELECT "from" AS "column", "table" AS "to" FROM pragma_foreign_key_list(?)').all(name) as { column: string; to: string }[];
+      const columns = db.prepare('SELECT name, pk, "notnull" AS required FROM pragma_table_info(?)').all(name) as {
+        name: string;
+        pk: number;
+        required: number;
+      }[];
+      const points = db
+        .prepare('SELECT "from" AS "column", "table" AS "to" FROM pragma_foreign_key_list(?)')
+        .all(name) as { column: string; to: string }[];
       return {
         name,
         columns: columns.map((c) => c.name),
@@ -77,7 +87,8 @@ export function inOrder(tables: Table[]): { table: Table; later: string[] }[] {
   while (left.size > 0) {
     const names = new Set([...left].map((t) => t.name));
     const waiting = (t: Table) => t.points.filter((p) => names.has(p.to));
-    const next = [...left].find((t) => waiting(t).length === 0) ?? [...left].find((t) => waiting(t).every((p) => p.optional));
+    const next =
+      [...left].find((t) => waiting(t).length === 0) ?? [...left].find((t) => waiting(t).every((p) => p.optional));
     if (!next) throw new Stop(`Can't work out an order to load ${[...names].join(", ")} in.`);
     order.push({ table: next, later: waiting(next).map((p) => p.column) });
     left.delete(next);
@@ -93,13 +104,21 @@ export function stepsFor(db: DatabaseSync): Step[] {
     const { name, columns, key } = table;
     const insert = `INSERT INTO ${quoted(name)} (${columns.map(quoted).join(", ")}) SELECT ${columns.map((_, i) => `value ->> ${i}`).join(", ")} FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`;
     const add = (rows: string[]) => {
-      if (rows.length > 0) steps.push({ table: name, body: { sql: insert, params: [`[${rows.join(",")}]`] }, most: rows.length * (1 + table.indexes) });
+      if (rows.length > 0)
+        steps.push({
+          table: name,
+          body: { sql: insert, params: [`[${rows.join(",")}]`] },
+          most: rows.length * (1 + table.indexes),
+        });
     };
-    const without = (left: string[]) => `json_array(${columns.map((c) => (later.includes(c) ? "NULL" : left.includes(c) ? "''" : quoted(c))).join(", ")})`;
+    const without = (left: string[]) =>
+      `json_array(${columns.map((c) => (later.includes(c) ? "NULL" : left.includes(c) ? "''" : quoted(c))).join(", ")})`;
 
     let page: string[] = [];
     let size = 0;
-    for (const { at, row } of db.prepare(`SELECT rowid AS at, ${without([])} AS row FROM ${quoted(name)} ORDER BY rowid`).iterate() as Iterable<{ at: number; row: string }>) {
+    for (const { at, row } of db
+      .prepare(`SELECT rowid AS at, ${without([])} AS row FROM ${quoted(name)} ORDER BY rowid`)
+      .iterate() as Iterable<{ at: number; row: string }>) {
       const more = bytes(row);
       if (page.length === MOST_ROWS || size + more > MOST_BYTES) {
         add(page);
@@ -112,29 +131,58 @@ export function stepsFor(db: DatabaseSync): Step[] {
         continue;
       }
       // Too long for one command: the row without its long texts, then each of those a piece at a time.
-      const lengths = db.prepare(`SELECT ${columns.map((c) => `CASE WHEN typeof(${quoted(c)}) = 'text' THEN length(${quoted(c)}) ELSE 0 END`).join(", ")} FROM ${quoted(name)} WHERE rowid = ?`);
+      const lengths = db.prepare(
+        `SELECT ${columns.map((c) => `CASE WHEN typeof(${quoted(c)}) = 'text' THEN length(${quoted(c)}) ELSE 0 END`).join(", ")} FROM ${quoted(name)} WHERE rowid = ?`,
+      );
       lengths.setReturnArrays(true);
-      const long = (lengths.get(at) as unknown as number[]).flatMap((length, i) => (length > PIECE / 10 && !key.includes(columns[i]!) ? [columns[i]!] : []));
-      add([(db.prepare(`SELECT ${without(long)} AS row FROM ${quoted(name)} WHERE rowid = ?`).get(at) as { row: string }).row]);
+      const long = (lengths.get(at) as unknown as number[]).flatMap((length, i) =>
+        length > PIECE / 10 && !key.includes(columns[i]!) ? [columns[i]!] : [],
+      );
+      add([
+        (db.prepare(`SELECT ${without(long)} AS row FROM ${quoted(name)} WHERE rowid = ?`).get(at) as { row: string })
+          .row,
+      ]);
       for (const column of long) {
-        const { text, id } = db.prepare(`SELECT ${quoted(column)} AS text, json_array(${key.map(quoted).join(", ")}) AS id FROM ${quoted(name)} WHERE rowid = ?`).get(at) as { text: string; id: string };
+        const { text, id } = db
+          .prepare(
+            `SELECT ${quoted(column)} AS text, json_array(${key.map(quoted).join(", ")}) AS id FROM ${quoted(name)} WHERE rowid = ?`,
+          )
+          .get(at) as { text: string; id: string };
         // Split the way SQLite's length() counts, which the check below relies on.
         // oxlint-disable-next-line typescript/no-misused-spread
         const characters = [...text];
         for (let from = 0; from < characters.length; from += PIECE) {
           const piece = JSON.stringify(characters.slice(from, from + PIECE).join(""));
           // The length says whether this piece is in already.
-          steps.push({ table: name, body: { sql: `${update(table, column, `${quoted(column)} || `)} AND length(${quoted(name)}.${quoted(column)}) = ${from}`, params: [`[${withKey(piece, id)}]`] }, most: 1 + table.indexes });
+          steps.push({
+            table: name,
+            body: {
+              sql: `${update(table, column, `${quoted(column)} || `)} AND length(${quoted(name)}.${quoted(column)}) = ${from}`,
+              params: [`[${withKey(piece, id)}]`],
+            },
+            most: 1 + table.indexes,
+          });
         }
       }
     }
     add(page);
 
     for (const column of later) {
-      const rows = db.prepare(`SELECT json_array(${[column, ...key].map(quoted).join(", ")}) AS row FROM ${quoted(name)} WHERE ${quoted(column)} IS NOT NULL ORDER BY rowid`).all() as { row: string }[];
+      const rows = db
+        .prepare(
+          `SELECT json_array(${[column, ...key].map(quoted).join(", ")}) AS row FROM ${quoted(name)} WHERE ${quoted(column)} IS NOT NULL ORDER BY rowid`,
+        )
+        .all() as { row: string }[];
       for (let i = 0; i < rows.length; i += MOST_ROWS) {
         const some = rows.slice(i, i + MOST_ROWS).map((r) => r.row);
-        last.push({ table: name, body: { sql: `${update(table, column)} AND ${quoted(name)}.${quoted(column)} IS NULL`, params: [`[${some.join(",")}]`] }, most: some.length * (1 + table.indexes) });
+        last.push({
+          table: name,
+          body: {
+            sql: `${update(table, column)} AND ${quoted(name)}.${quoted(column)} IS NULL`,
+            params: [`[${some.join(",")}]`],
+          },
+          most: some.length * (1 + table.indexes),
+        });
       }
     }
   }
@@ -193,20 +241,30 @@ export async function upload(tools: Tools, copy: DatabaseSync, backup: string, l
   const steps = stepsFor(copy);
   const digest = createHash("sha256").update(JSON.stringify(steps)).digest("hex");
   let progress: UploadProgress;
-  if (there && before?.databaseId === there.uuid) progress = before.digest === digest ? before : { ...before, digest, next: 0, checked: false };
+  if (there && before?.databaseId === there.uuid)
+    progress = before.digest === digest ? before : { ...before, digest, next: 0, checked: false };
   else {
     // Later days carry on with whatever tables it was made with. The deploy brings them up to date.
     refuseOldCopy(copy);
     const databaseId = there?.uuid ?? (read(["d1", "create", "--name", name]) as { uuid: string }).uuid;
     if (!there) say(`Created the "${name}" database.`);
-    progress = { databaseId, migrated: false, digest, next: 0, day: utcDay(now()), written: before?.day === utcDay(now()) ? before.written : 0, checked: false };
+    progress = {
+      databaseId,
+      migrated: false,
+      digest,
+      next: 0,
+      day: utcDay(now()),
+      written: before?.day === utcDay(now()) ? before.written : 0,
+      checked: false,
+    };
   }
   save(progress);
   const { databaseId } = progress;
   const id = ["d1", "migrations"];
   if (!progress.migrated) {
     read([...id, "apply", databaseId]);
-    if ((read([...id, "list", databaseId]) as unknown[]).length > 0) throw new Stop("The new database didn't get its tables. Run this again.");
+    if ((read([...id, "list", databaseId]) as unknown[]).length > 0)
+      throw new Stop("The new database didn't get its tables. Run this again.");
     progress = { ...progress, migrated: true };
     save(progress);
   }
@@ -217,17 +275,23 @@ export async function upload(tools: Tools, copy: DatabaseSync, backup: string, l
     let importedOn = "";
     let shown = Math.floor((progress.next / steps.length) * 10);
     const most = steps.slice(progress.next).reduce((sum, s) => sum + s.most, 0);
-    if (most > 0) say(`Up to ${most.toLocaleString("en-CA")} rows to write, indexes included${limit && most > limit ? `: about ${Math.ceil(most / limit)} days` : ""}.`);
+    if (most > 0)
+      say(
+        `Up to ${most.toLocaleString("en-CA")} rows to write, indexes included${limit && most > limit ? `: about ${Math.ceil(most / limit)} days` : ""}.`,
+      );
     while (progress.next < steps.length) {
       const step = steps[progress.next]!;
       const day = utcDay(now());
       if (progress.day !== day) progress = { ...progress, day, written: 0 };
       if (live && limit !== null && importedOn !== day) {
-        const { results } = await query(tools, live, { sql: `SELECT rows_written AS n FROM import_usage WHERE day = '${day}'` });
+        const { results } = await query(tools, live, {
+          sql: `SELECT rows_written AS n FROM import_usage WHERE day = '${day}'`,
+        });
         imported = Number(results[0]?.["n"] ?? 0);
         importedOn = day;
       }
-      if (limit !== null && progress.written + imported + step.most > limit) return pause(tools, steps.length, progress.next);
+      if (limit !== null && progress.written + imported + step.most > limit)
+        return pause(tools, steps.length, progress.next);
       const { meta } = await query(tools, databaseId, step.body);
       progress = { ...progress, next: progress.next + 1, written: progress.written + meta.rows_written };
       save(progress);
@@ -241,7 +305,9 @@ export async function upload(tools: Tools, copy: DatabaseSync, backup: string, l
       if (different.length > 0) {
         // Sends everything again next time, which puts back what's missing.
         save({ ...progress, next: 0 });
-        throw new Stop(`Some rows on Cloudflare aren't the same as here: ${different.join(", ")}. Run this again to send what's missing. If it stops here again, delete the new database, then start over:\n  npx cf d1 delete ${databaseId}`);
+        throw new Stop(
+          `Some rows on Cloudflare aren't the same as here: ${different.join(", ")}. Run this again to send what's missing. If it stops here again, delete the new database, then start over:\n  npx cf d1 delete ${databaseId}`,
+        );
       }
       save({ ...progress, checked: true });
     }
@@ -249,21 +315,34 @@ export async function upload(tools: Tools, copy: DatabaseSync, backup: string, l
     if (isDailyLimit(error)) return pause(tools, steps.length, progress.next);
     throw error;
   }
-  say(`Every row is on Cloudflare and the same as here. Allot doesn't use it yet. To switch to it:\n  npm run deploy -- --database ${name}`);
+  say(
+    `Every row is on Cloudflare and the same as here. Allot doesn't use it yet. To switch to it:\n  npm run deploy -- --database ${name}`,
+  );
   return true;
 }
 
 function pause({ say, now }: Tools, steps: number, next: number): false {
-  const at = new Date(nextUtcDay(now())).toLocaleString("en-CA", { weekday: "long", hour: "numeric", minute: "2-digit" });
-  say(`${Math.floor((next / steps) * 100)}% is sent, and that's all for today. Run the same command again after ${at} to carry on.`);
+  const at = new Date(nextUtcDay(now())).toLocaleString("en-CA", {
+    weekday: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  say(
+    `${Math.floor((next / steps) * 100)}% is sent, and that's all for today. Run the same command again after ${at} to carry on.`,
+  );
   return false;
 }
 
 /** The new database gets today's tables, so the copy has to have them too. */
 function refuseOldCopy(copy: DatabaseSync) {
   const has = (copy.prepare("SELECT name FROM d1_migrations").all() as { name: string }[]).map((m) => m.name).sort();
-  const wants = readdirSync(join(root, "migrations")).filter((f) => f.endsWith(".sql")).sort();
-  if (has.join() !== wants.join()) throw new Stop("This copy was restored by another version of Allot. Delete its folder, restore the backup again, then upload it.");
+  const wants = readdirSync(join(root, "migrations"))
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+  if (has.join() !== wants.join())
+    throw new Stop(
+      "This copy was restored by another version of Allot. Delete its folder, restore the backup again, then upload it.",
+    );
 }
 
 /** The tables whose rows aren't the same in both, down to every value. */
@@ -275,7 +354,9 @@ async function compare(tools: Tools, copy: DatabaseSync, databaseId: string): Pr
     let same = true;
     let at = 0;
     for (;;) {
-      const { results } = await query(tools, databaseId, { sql: `${rows} WHERE rowid > ${at} ORDER BY rowid LIMIT ${MOST_ROWS}` });
+      const { results } = await query(tools, databaseId, {
+        sql: `${rows} WHERE rowid > ${at} ORDER BY rowid LIMIT ${MOST_ROWS}`,
+      });
       for (const r of results as { at: number; row: string }[]) {
         // Each row has its key in it, so no two are alike.
         same = here.delete(r.row) && same;
@@ -289,18 +370,33 @@ async function compare(tools: Tools, copy: DatabaseSync, databaseId: string): Pr
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { "rows-per-day": { type: "string", default: String(ROWS_PER_DAY) } } });
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { "rows-per-day": { type: "string", default: String(ROWS_PER_DAY) } },
+  });
   const [backup] = positionals;
-  if (!backup || !isBackupName(backup)) throw new Stop("Say which backup, like this: npm run backup:upload -- 2026-12-27T1100Z");
+  if (!backup || !isBackupName(backup))
+    throw new Stop("Say which backup, like this: npm run backup:upload -- 2026-12-27T1100Z");
   const perDay = values["rows-per-day"];
-  if (perDay !== "none" && !/^\d+$/.test(perDay)) throw new Stop("--rows-per-day takes a number, or none on Cloudflare's paid plan.");
+  if (perDay !== "none" && !/^\d+$/.test(perDay))
+    throw new Stop("--rows-per-day takes a number, or none on Cloudflare's paid plan.");
   if (perDay !== "none" && Number(perDay) < 10_000) throw new Stop("--rows-per-day has to be at least 10,000.");
   const folder = restoredFolder(backup);
-  if (!existsSync(folder)) throw new Stop(`There's no ${relative(root, folder)}. Restore the backup to this computer first:\n  npm run backup:restore -- ${backup} --key <file>`);
+  if (!existsSync(folder))
+    throw new Stop(
+      `There's no ${relative(root, folder)}. Restore the backup to this computer first:\n  npm run backup:restore -- ${backup} --key <file>`,
+    );
 
   const copy = new DatabaseSync(databaseFile(folder), { readOnly: true });
   try {
-    const tools: Tools = { read: readCf, say: (message) => console.log(message), now: Date.now, wait, progress: () => readProgress(backup), save: (progress) => saveProgress(backup, progress) };
+    const tools: Tools = {
+      read: readCf,
+      say: (message) => console.log(message),
+      now: Date.now,
+      wait,
+      progress: () => readProgress(backup),
+      save: (progress) => saveProgress(backup, progress),
+    };
     await upload(tools, copy, backup, perDay === "none" ? null : Number(perDay));
   } finally {
     copy.close();

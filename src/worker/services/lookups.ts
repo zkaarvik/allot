@@ -26,7 +26,11 @@ export async function categoryInPlan(db: Db, planId: string, categoryId: string)
 
 export async function groupInPlan(db: Db, planId: string, groupId: string): Promise<s.CategoryGroup> {
   const group = await db.query.categoryGroups.findFirst({
-    where: and(eq(s.categoryGroups.id, groupId), eq(s.categoryGroups.planId, planId), isNull(s.categoryGroups.deletedAt)),
+    where: and(
+      eq(s.categoryGroups.id, groupId),
+      eq(s.categoryGroups.planId, planId),
+      isNull(s.categoryGroups.deletedAt),
+    ),
   });
   if (!group) throw notFound("group_not_found", "This category group isn't in the plan.");
   return group;
@@ -34,7 +38,11 @@ export async function groupInPlan(db: Db, planId: string, groupId: string): Prom
 
 export async function transactionInPlan(db: Db, planId: string, transactionId: string): Promise<s.Transaction> {
   const transaction = await db.query.transactions.findFirst({
-    where: and(eq(s.transactions.id, transactionId), eq(s.transactions.planId, planId), isNull(s.transactions.deletedAt)),
+    where: and(
+      eq(s.transactions.id, transactionId),
+      eq(s.transactions.planId, planId),
+      isNull(s.transactions.deletedAt),
+    ),
   });
   if (!transaction) throw notFound("transaction_not_found", "This transaction isn't in the plan.");
   return transaction;
@@ -52,7 +60,9 @@ export async function payeeNamed(
 ): Promise<{ payeeId: string | null; changes: RowChange[] }> {
   const trimmed = name?.trim();
   if (!trimmed) return { payeeId: null, changes: [] };
-  const existing = await db.query.payees.findFirst({ where: and(eq(s.payees.planId, planId), eq(s.payees.name, trimmed)) });
+  const existing = await db.query.payees.findFirst({
+    where: and(eq(s.payees.planId, planId), eq(s.payees.name, trimmed)),
+  });
   if (existing) return { payeeId: existing.id, changes: [] };
   const payee = { id: newId(now), planId, name: trimmed, ynabId: null, ...stamp(now) };
   return { payeeId: payee.id, changes: [created("payees", payee)] };
@@ -108,7 +118,11 @@ export function newCategory(
 }
 
 /** The rows whose position changes when they're put in `ids` order, numbered from 0. */
-export function reorder<T extends { id: string; sort: number; updatedAt: number }>(rows: T[], ids: string[], now: number): [T, T][] {
+export function reorder<T extends { id: string; sort: number; updatedAt: number }>(
+  rows: T[],
+  ids: string[],
+  now: number,
+): [T, T][] {
   const known = new Set(rows.map((r) => r.id));
   if (ids.length !== rows.length || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
     throw invalid("order_mismatch", "The order has to list each item once. Reload and try again.");

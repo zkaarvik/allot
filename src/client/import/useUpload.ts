@@ -6,8 +6,22 @@ import { sendUpload, type StartOptions, startUpload, UploadPaused, type UploadPr
 export type UploadState =
   | { status: "idle" }
   | { status: "running"; upload: SavedUpload; progress: UploadProgress | null; kept: boolean }
-  | { status: "paused"; upload: SavedUpload; progress: UploadProgress | null; kept: boolean; resumesAt: number; ownLimit: boolean }
-  | { status: "stopped"; upload: SavedUpload; progress: UploadProgress | null; kept: boolean; error: unknown; started: boolean };
+  | {
+      status: "paused";
+      upload: SavedUpload;
+      progress: UploadProgress | null;
+      kept: boolean;
+      resumesAt: number;
+      ownLimit: boolean;
+    }
+  | {
+      status: "stopped";
+      upload: SavedUpload;
+      progress: UploadProgress | null;
+      kept: boolean;
+      error: unknown;
+      started: boolean;
+    };
 
 /** Past the reset, so the server's clock and Cloudflare's count have moved on too. */
 const RESUME_AFTER_MS = 60_000;
@@ -57,14 +71,18 @@ export function useUpload(planId: string, onStarted: () => void, onEnded: (uploa
         show({ status: "idle" });
         ended.current(upload);
       } catch (error) {
-        if (error instanceof UploadPaused) show({ status: "paused", upload, progress, kept, resumesAt: error.resumesAt, ownLimit: error.ownLimit });
+        if (error instanceof UploadPaused)
+          show({ status: "paused", upload, progress, kept, resumesAt: error.resumesAt, ownLimit: error.ownLimit });
         else show({ status: "stopped", upload, progress, kept, error, started });
       }
     },
     [planId],
   );
 
-  const begin = useCallback((upload: SavedUpload, start: Partial<StartOptions>) => run(upload, { start, kept: false }), [run]);
+  const begin = useCallback(
+    (upload: SavedUpload, start: Partial<StartOptions>) => run(upload, { start, kept: false }),
+    [run],
+  );
   const carryOn = useCallback((upload: SavedUpload, kept = true) => run(upload, { kept }), [run]);
 
   // Timers stop while a computer sleeps, so this looks at the clock instead of waiting out the whole time.

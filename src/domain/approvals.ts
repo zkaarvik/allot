@@ -44,7 +44,8 @@ export function suggestedCategories(history: readonly PayeeHistory[]): Map<strin
     if (
       !current ||
       row.uses > current.uses ||
-      (row.uses === current.uses && (row.lastDate > current.lastDate || (row.lastDate === current.lastDate && row.categoryId < current.categoryId)))
+      (row.uses === current.uses &&
+        (row.lastDate > current.lastDate || (row.lastDate === current.lastDate && row.categoryId < current.categoryId)))
     ) {
       best.set(row.payeeId, row);
     }

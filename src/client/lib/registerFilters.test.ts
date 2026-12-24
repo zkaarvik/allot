@@ -9,7 +9,14 @@ describe("registerFiltersSchema", () => {
   });
 
   it("leaves out what it doesn't know, keeping the rest", () => {
-    const parsed = registerFiltersSchema.parse({ q: "costco", status: "lost", from: "yesterday", min: -5, range: "all", categories: "c1" });
+    const parsed = registerFiltersSchema.parse({
+      q: "costco",
+      status: "lost",
+      from: "yesterday",
+      min: -5,
+      range: "all",
+      categories: "c1",
+    });
     expect(parsed).toEqual({ q: "costco" });
   });
 });
@@ -23,7 +30,10 @@ describe("filterQuery", () => {
 
   it("works out a range's dates from today", () => {
     expect(filterQuery({ range: "last-month" }, today)).toEqual({ from: "2026-11-01", to: "2026-11-30" });
-    expect(filterQuery({ range: "custom", from: "2026-02-01", to: "2026-01-01" }, today)).toEqual({ from: "2026-01-01", to: "2026-02-01" });
+    expect(filterQuery({ range: "custom", from: "2026-02-01", to: "2026-01-01" }, today)).toEqual({
+      from: "2026-01-01",
+      to: "2026-02-01",
+    });
   });
 
   it("puts amounts the wrong way round in order", () => {
@@ -40,7 +50,16 @@ describe("filterQuery", () => {
 describe("panelFilterCount", () => {
   it("counts each filter once, without the search and Shared", () => {
     expect(panelFilterCount({ q: "x", shared: "to_share" })).toBe(0);
-    expect(panelFilterCount({ categories: ["a", "b"], min: 0, max: 100, range: "this-year", status: "cleared", accounts: ["a"] })).toBe(5);
+    expect(
+      panelFilterCount({
+        categories: ["a", "b"],
+        min: 0,
+        max: 100,
+        range: "this-year",
+        status: "cleared",
+        accounts: ["a"],
+      }),
+    ).toBe(5);
     expect(panelFilterCount({ accounts: ["a"] }, "c")).toBe(0);
   });
 });

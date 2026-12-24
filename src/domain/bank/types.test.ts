@@ -108,7 +108,9 @@ describe("withProviderTxnIds", () => {
   });
 
   it("ignores spacing and case in the description", () => {
-    expect(ids([txn({ description: "Tim  Hortons #1234 " })])).toEqual(ids([txn({ description: "TIM HORTONS #1234" })]));
+    expect(ids([txn({ description: "Tim  Hortons #1234 " })])).toEqual(
+      ids([txn({ description: "TIM HORTONS #1234" })]),
+    );
   });
 
   it("gives a posted transaction a different ID from the pending one it replaces", () => {

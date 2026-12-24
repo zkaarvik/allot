@@ -80,7 +80,8 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
       await queryClient.resetQueries({ queryKey: meQuery.queryKey });
     } catch (error) {
       // Set up in another tab, or sent twice: the plan is there to open.
-      if (error instanceof ApiError && error.code === "already_set_up") return queryClient.resetQueries({ queryKey: meQuery.queryKey });
+      if (error instanceof ApiError && error.code === "already_set_up")
+        return queryClient.resetQueries({ queryKey: meQuery.queryKey });
       setProblem(errorMessage(error));
       setSaving(false);
     }
@@ -93,7 +94,9 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
           <h1 className="font-display text-hero font-bold">Set up your plan</h1>
           <p className="mt-1 text-slate">
             Signed in as <span className="break-all">{email}</span>.
-            {joining && joining.people.length > 0 && ` You're joining ${list(joining.people)}. Everyone here can open every plan.`}
+            {joining &&
+              joining.people.length > 0 &&
+              ` You're joining ${list(joining.people)}. Everyone here can open every plan.`}
           </p>
         </div>
         <p>You can import from YNAB on the next screen.</p>
@@ -103,7 +106,10 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
             label="Your plan"
             value={planId}
             onChange={setPlanId}
-            options={[{ id: NEW_PLAN, name: "Make a new plan" }, ...waitingPlans.map((p) => ({ id: p.id, name: p.name }))]}
+            options={[
+              { id: NEW_PLAN, name: "Make a new plan" },
+              ...waitingPlans.map((p) => ({ id: p.id, name: p.name })),
+            ]}
           />
         )}
         {planId === NEW_PLAN && (
@@ -120,8 +126,18 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
         )}
         {!joining && (
           <>
-            <ChoiceSelect label="Country your banks are in" value={bankCountry} onChange={setBankCountry} options={countryChoices()} />
-            <ChoiceSelect label="Time zone" value={timeZone} onChange={setTimeZone} options={timeZoneChoices(timeZone)} />
+            <ChoiceSelect
+              label="Country your banks are in"
+              value={bankCountry}
+              onChange={setBankCountry}
+              options={countryChoices()}
+            />
+            <ChoiceSelect
+              label="Time zone"
+              value={timeZone}
+              onChange={setTimeZone}
+              options={timeZoneChoices(timeZone)}
+            />
           </>
         )}
         <Problem message={problem} />

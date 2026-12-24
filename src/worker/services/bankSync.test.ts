@@ -24,7 +24,15 @@ const NOW = Date.UTC(2026, 11, 15, 21);
 async function setup(options: { activeFrom?: string } = {}) {
   const householdId = ulid();
   const planId = ulid();
-  const user: s.User = { id: ulid(), householdId, email: `${ulid().toLowerCase()}@allot.test`, name: "Sam", defaultPlanId: planId, createdAt: NOW, updatedAt: NOW };
+  const user: s.User = {
+    id: ulid(),
+    householdId,
+    email: `${ulid().toLowerCase()}@allot.test`,
+    name: "Sam",
+    defaultPlanId: planId,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
   await db.batch([
     db.insert(s.households).values({ id: householdId, name: "Test household" }),
     db.insert(s.plans).values({ id: planId, householdId, name: "Sam's plan", personName: "Sam" }),
@@ -33,14 +41,35 @@ async function setup(options: { activeFrom?: string } = {}) {
   const ctx: WriteContext = { db, user, planId, now: NOW };
   const group = (await createGroup(ctx, { name: "Everyday" })).value;
   const groceries = (await createCategory(ctx, { groupId: group.id, name: "Groceries" })).value.id;
-  const chequing = (await createAccount(ctx, { name: "Scotiabank chequing", kind: "chequing", startingBalance: cents(100_000), date: "2026-11-01" })).value.id;
+  const chequing = (
+    await createAccount(ctx, {
+      name: "Scotiabank chequing",
+      kind: "chequing",
+      startingBalance: cents(100_000),
+      date: "2026-11-01",
+    })
+  ).value.id;
 
   const connectionId = ulid();
   const connectionAccountId = ulid();
   await db.batch([
-    db.insert(s.connections).values({ id: connectionId, planId, provider: "fake", providerItemId: `item-${connectionId}`, institutionName: "TD" }),
-    db.insert(s.connectionAccounts).values({ id: connectionAccountId, connectionId, providerAccountId: "scotia-chq", name: "Scotiabank Chequing", mask: "4021" }),
-    db.insert(s.accountSources).values({ id: ulid(), accountId: chequing, connectionAccountId, activeFrom: options.activeFrom ?? "2026-12-01" }),
+    db.insert(s.connections).values({
+      id: connectionId,
+      planId,
+      provider: "fake",
+      providerItemId: `item-${connectionId}`,
+      institutionName: "TD",
+    }),
+    db.insert(s.connectionAccounts).values({
+      id: connectionAccountId,
+      connectionId,
+      providerAccountId: "scotia-chq",
+      name: "Scotiabank Chequing",
+      mask: "4021",
+    }),
+    db
+      .insert(s.accountSources)
+      .values({ id: ulid(), accountId: chequing, connectionAccountId, activeFrom: options.activeFrom ?? "2026-12-01" }),
   ]);
   const sync = { db, connectionId, now: NOW };
   return { ctx, planId, chequing, groceries, connectionId, connectionAccountId, sync };
@@ -58,7 +87,10 @@ const txn = (providerTxnId: string, over: Partial<BankTxn> = {}): BankTxn => ({
 });
 
 async function rowsIn(accountId: string) {
-  return db.query.transactions.findMany({ where: eq(s.transactions.accountId, accountId), orderBy: s.transactions.date });
+  return db.query.transactions.findMany({
+    where: eq(s.transactions.accountId, accountId),
+    orderBy: s.transactions.date,
+  });
 }
 
 async function linesOf(transactionId: string) {
@@ -72,12 +104,21 @@ async function expectConsistent(planId: string) {
 describe("applyBankPage", () => {
   it("adds new transactions to approve, with a payee, and saves the cursor in the same batch", async () => {
     const { planId, chequing, connectionId, sync } = await setup();
-    const result = await applyBankPage(sync, { added: [txn("a"), txn("b", { amount: 250_000, description: "PAYROLL ACME", merchantName: undefined })], nextCursor: "c1" });
+    const result = await applyBankPage(sync, {
+      added: [txn("a"), txn("b", { amount: 250_000, description: "PAYROLL ACME", merchantName: undefined })],
+      nextCursor: "c1",
+    });
     expect(result).toMatchObject({ inserted: 2, skipped: 0 });
 
     const rows = (await rowsIn(chequing)).filter((r) => r.source === "bank");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ needsReview: true, status: "posted", cleared: "cleared", externalId: "a", payeeRaw: "SAVE ON FOODS #912" });
+    expect(rows[0]).toMatchObject({
+      needsReview: true,
+      status: "posted",
+      cleared: "cleared",
+      externalId: "a",
+      payeeRaw: "SAVE ON FOODS #912",
+    });
     const payee = await db.query.payees.findFirst({ where: eq(s.payees.id, rows[0]!.payeeId!) });
     expect(payee?.name).toBe("Save-On-Foods");
     expect((await linesOf(rows[0]!.id))[0]).toMatchObject({ categoryId: null, amount: -4217, month: "2026-12" });
@@ -85,7 +126,12 @@ describe("applyBankPage", () => {
     const connection = await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) });
     expect(connection).toMatchObject({ cursor: "c1", lastSyncedAt: NOW });
     const entry = await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, result.activityId!) });
-    expect(entry).toMatchObject({ action: "bank.sync", summary: "TD: 2 new transactions", undoable: false, actorUserId: null });
+    expect(entry).toMatchObject({
+      action: "bank.sync",
+      summary: "TD: 2 new transactions",
+      undoable: false,
+      actorUserId: null,
+    });
     await expectConsistent(planId);
   });
 
@@ -102,23 +148,53 @@ describe("applyBankPage", () => {
     await applyBankPage(sync, { added: [txn("p1", { pending: true, amount: -3000 })] });
     const pending = (await rowsIn(chequing)).find((r) => r.externalId === "p1")!;
     expect(pending).toMatchObject({ status: "pending", cleared: "uncleared" });
-    await updateTransaction(ctx, pending.id, { accountId: chequing, date: pending.date, payee: "Save-On-Foods", memo: "Party food", lines: [{ categoryId: groceries, amount: cents(-3000) }] });
+    await updateTransaction(ctx, pending.id, {
+      accountId: chequing,
+      date: pending.date,
+      payee: "Save-On-Foods",
+      memo: "Party food",
+      lines: [{ categoryId: groceries, amount: cents(-3000) }],
+    });
 
-    const result = await applyBankPage(sync, { added: [txn("posted1", { pendingProviderTxnId: "p1", amount: -3450, date: "2026-12-11" })] });
+    const result = await applyBankPage(sync, {
+      added: [txn("posted1", { pendingProviderTxnId: "p1", amount: -3450, date: "2026-12-11" })],
+    });
     expect(result).toMatchObject({ posted: 1, inserted: 0 });
     const posted = await db.query.transactions.findFirst({ where: eq(s.transactions.id, pending.id) });
-    expect(posted).toMatchObject({ status: "posted", cleared: "cleared", amount: -3450, date: "2026-12-11", externalId: "posted1", pendingExternalId: "p1", memo: "Party food" });
+    expect(posted).toMatchObject({
+      status: "posted",
+      cleared: "cleared",
+      amount: -3450,
+      date: "2026-12-11",
+      externalId: "posted1",
+      pendingExternalId: "p1",
+      memo: "Party food",
+    });
     expect(await linesOf(pending.id)).toMatchObject([{ categoryId: groceries, amount: -3450 }]);
     await expectConsistent(planId);
   });
 
   it("matches a transaction a person entered, keeping it approved and categorized", async () => {
     const { ctx, planId, chequing, groceries, connectionAccountId, sync } = await setup();
-    const entered = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-08", payee: "Save-On", lines: [{ categoryId: groceries, amount: cents(-4217) }] })).value;
+    const entered = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-08",
+        payee: "Save-On",
+        lines: [{ categoryId: groceries, amount: cents(-4217) }],
+      })
+    ).value;
     const result = await applyBankPage(sync, { added: [txn("a")] });
     expect(result).toMatchObject({ matched: 1, inserted: 0 });
     const row = await db.query.transactions.findFirst({ where: eq(s.transactions.id, entered.id) });
-    expect(row).toMatchObject({ source: "manual", externalId: "a", connectionAccountId, date: "2026-12-10", cleared: "cleared", needsReview: false });
+    expect(row).toMatchObject({
+      source: "manual",
+      externalId: "a",
+      connectionAccountId,
+      date: "2026-12-10",
+      cleared: "cleared",
+      needsReview: false,
+    });
     expect(await linesOf(entered.id)).toMatchObject([{ categoryId: groceries, month: "2026-12" }]);
     await expectConsistent(planId);
   });
@@ -126,15 +202,34 @@ describe("applyBankPage", () => {
   it("matches an entry with the payee a rule gives, whatever the bank's text", async () => {
     const { ctx, planId, chequing, groceries, sync } = await setup();
     await createRule(ctx, { match: "contains", pattern: "sq *blue", payee: "Corner Café", categoryId: groceries });
-    const entered = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-10", payee: "Corner Café", lines: [{ categoryId: groceries, amount: cents(-900) }] })).value;
-    expect(await applyBankPage(sync, { added: [txn("a", { amount: -900, description: "SQ *BLUE 4412", merchantName: undefined })] })).toMatchObject({ matched: 1, inserted: 0 });
-    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, entered.id) })).toMatchObject({ externalId: "a" });
+    const entered = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-10",
+        payee: "Corner Café",
+        lines: [{ categoryId: groceries, amount: cents(-900) }],
+      })
+    ).value;
+    expect(
+      await applyBankPage(sync, {
+        added: [txn("a", { amount: -900, description: "SQ *BLUE 4412", merchantName: undefined })],
+      }),
+    ).toMatchObject({ matched: 1, inserted: 0 });
+    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, entered.id) })).toMatchObject({
+      externalId: "a",
+    });
     await expectConsistent(planId);
   });
 
   it("removes what the bank created and keeps, unlinked, what it matched", async () => {
     const { ctx, planId, chequing, groceries, sync } = await setup();
-    const entered = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-09", lines: [{ categoryId: groceries, amount: cents(-1999) }] })).value;
+    const entered = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-09",
+        lines: [{ categoryId: groceries, amount: cents(-1999) }],
+      })
+    ).value;
     await applyBankPage(sync, { added: [txn("a", { pending: true }), txn("m", { amount: -1999 })] });
     const result = await applyBankPage(sync, { added: [], removed: [{ providerTxnId: "a" }, { providerTxnId: "m" }] });
     expect(result).toMatchObject({ removed: 1, unmatched: 1 });
@@ -144,7 +239,12 @@ describe("applyBankPage", () => {
     const removed = rows.find((r) => r.externalId === "a");
     expect(removed?.deletedAt).toBe(NOW);
     expect(result.vanishedPending).toEqual([removed?.id]);
-    expect(rows.find((r) => r.id === entered.id)).toMatchObject({ deletedAt: null, connectionAccountId: null, externalId: null, needsReview: true });
+    expect(rows.find((r) => r.id === entered.id)).toMatchObject({
+      deletedAt: null,
+      connectionAccountId: null,
+      externalId: null,
+      needsReview: true,
+    });
     await expectConsistent(planId);
   });
 
@@ -156,17 +256,44 @@ describe("applyBankPage", () => {
     const [payee] = await db.insert(s.payees).values({ id: ulid(), planId, name: "Save-On-Foods" }).returning();
     const ynabTxn = ulid();
     await db.batch([
-      db.insert(s.transactions).values({ id: ynabTxn, planId, accountId: chequing, date: "2026-12-04", amount: -4217, payeeId: payee!.id, source: "ynab", externalId: "ynab-t1", cleared: "cleared" }),
-      db.insert(s.transactionLines).values({ id: ulid(), transactionId: ynabTxn, planId, categoryId: null, amount: -4217, month: "2026-12" }),
-      db.insert(s.ynabImports).values({ planId, ynabPlanName: "Sam", importedAt: NOW, importedBy: userId, figures: "{}", acceptedAt: NOW, acceptedBy: userId, cutOverDate: "2026-12-17" }),
+      db.insert(s.transactions).values({
+        id: ynabTxn,
+        planId,
+        accountId: chequing,
+        date: "2026-12-04",
+        amount: -4217,
+        payeeId: payee!.id,
+        source: "ynab",
+        externalId: "ynab-t1",
+        cleared: "cleared",
+      }),
+      db
+        .insert(s.transactionLines)
+        .values({ id: ulid(), transactionId: ynabTxn, planId, categoryId: null, amount: -4217, month: "2026-12" }),
+      db.insert(s.ynabImports).values({
+        planId,
+        ynabPlanName: "Sam",
+        importedAt: NOW,
+        importedBy: userId,
+        figures: "{}",
+        acceptedAt: NOW,
+        acceptedBy: userId,
+        cutOverDate: "2026-12-17",
+      }),
     ]);
     await db.insert(s.planRevisions).values({ planId, revision: 1_000, createdAt: NOW });
     const rebuild = await rebuildStatements(db, planId, "2026-12");
     await db.batch(rebuild as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
-    const result = await applyBankPage(sync, { added: [txn("early", { date: "2026-12-02", amount: -100 }), txn("a", { date: "2026-12-06" })] });
+    const result = await applyBankPage(sync, {
+      added: [txn("early", { date: "2026-12-02", amount: -100 }), txn("a", { date: "2026-12-06" })],
+    });
     expect(result).toMatchObject({ skipped: 1, matched: 1, inserted: 0 });
-    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, ynabTxn) })).toMatchObject({ externalId: "a", source: "ynab", date: "2026-12-06" });
+    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, ynabTxn) })).toMatchObject({
+      externalId: "a",
+      source: "ynab",
+      date: "2026-12-06",
+    });
     await expectConsistent(planId);
   });
 
@@ -174,16 +301,47 @@ describe("applyBankPage", () => {
     const { planId, chequing, sync } = await setup();
     const id = ulid();
     await db.batch([
-      db.insert(s.transactions).values({ id, planId, accountId: chequing, date: "2026-12-04", amount: -4217, source: "ynab", externalId: "ynab-t1", cleared: "reconciled" }),
-      db.insert(s.transactionLines).values({ id: ulid(), transactionId: id, planId, categoryId: null, amount: -4217, month: "2026-12" }),
+      db.insert(s.transactions).values({
+        id,
+        planId,
+        accountId: chequing,
+        date: "2026-12-04",
+        amount: -4217,
+        source: "ynab",
+        externalId: "ynab-t1",
+        cleared: "reconciled",
+      }),
+      db
+        .insert(s.transactionLines)
+        .values({ id: ulid(), transactionId: id, planId, categoryId: null, amount: -4217, month: "2026-12" }),
       db.insert(s.planRevisions).values({ planId, revision: 1_000, createdAt: NOW }),
     ]);
     await db.batch((await rebuildStatements(db, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     const row = () => db.query.transactions.findFirst({ where: eq(s.transactions.id, id) });
-    expect(await applyBankPage(sync, { added: [txn("p", { date: "2026-12-05", pending: true })] })).toMatchObject({ matched: 1, inserted: 0 });
-    expect(await row()).toMatchObject({ externalId: "p", date: "2026-12-05", amount: -4217, status: "pending", cleared: "reconciled" });
-    expect(await applyBankPage(sync, { added: [txn("a", { date: "2026-12-06", amount: -4300, pendingProviderTxnId: "p" })], removed: [{ providerTxnId: "p" }] })).toMatchObject({ posted: 1, inserted: 0 });
-    expect(await row()).toMatchObject({ externalId: "a", date: "2026-12-06", amount: -4300, status: "posted", cleared: "cleared" });
+    expect(await applyBankPage(sync, { added: [txn("p", { date: "2026-12-05", pending: true })] })).toMatchObject({
+      matched: 1,
+      inserted: 0,
+    });
+    expect(await row()).toMatchObject({
+      externalId: "p",
+      date: "2026-12-05",
+      amount: -4217,
+      status: "pending",
+      cleared: "reconciled",
+    });
+    expect(
+      await applyBankPage(sync, {
+        added: [txn("a", { date: "2026-12-06", amount: -4300, pendingProviderTxnId: "p" })],
+        removed: [{ providerTxnId: "p" }],
+      }),
+    ).toMatchObject({ posted: 1, inserted: 0 });
+    expect(await row()).toMatchObject({
+      externalId: "a",
+      date: "2026-12-06",
+      amount: -4300,
+      status: "posted",
+      cleared: "cleared",
+    });
     await expectConsistent(planId);
 
     // Reconciled again: a new date keeps it so, a new amount doesn't, and the bank can take it away.
@@ -200,9 +358,14 @@ describe("applyBankPage", () => {
 
   it("removes a push batch's pending transactions that its coverage no longer shows, and flags posted ones", async () => {
     const { planId, chequing, sync } = await setup();
-    await applyBankPage(sync, { added: [txn("p", { pending: true, date: "2026-12-05" }), txn("q", { date: "2026-12-06", amount: -1 })] });
+    await applyBankPage(sync, {
+      added: [txn("p", { pending: true, date: "2026-12-05" }), txn("q", { date: "2026-12-06", amount: -1 })],
+    });
     // Approved since; approving changes no monthly totals.
-    await db.update(s.transactions).set({ needsReview: false }).where(and(eq(s.transactions.accountId, chequing), eq(s.transactions.externalId, "q")));
+    await db
+      .update(s.transactions)
+      .set({ needsReview: false })
+      .where(and(eq(s.transactions.accountId, chequing), eq(s.transactions.externalId, "q")));
     // Changed outside the app, so the stored balances are worked out again.
     await db.batch([accountTotalsStatement(db, planId)]);
     const result = await applyBankPage(sync, {
@@ -227,7 +390,12 @@ describe("applyBankPage", () => {
         if (key !== "batch") return Reflect.get(target, key) as unknown;
         return async (statements: D1PreparedStatement[]) => {
           if (entered === null) {
-            const input = { accountId: chequing, date: "2026-12-10", payee: "Save-On", lines: [{ categoryId: groceries, amount: cents(-4217) }] };
+            const input = {
+              accountId: chequing,
+              date: "2026-12-10",
+              payee: "Save-On",
+              lines: [{ categoryId: groceries, amount: cents(-4217) }],
+            };
             entered = (await createTransaction(ctx, input)).value.id;
           }
           return target.batch(statements).catch((err: unknown) => {

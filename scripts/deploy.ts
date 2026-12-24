@@ -50,7 +50,9 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
   signIn(tools);
   // Everything that can stop the deploy or needs an answer comes before anything changes, as far as it can.
   const isNew = !(read(["workers", "list"]) as { name: string }[]).some((w) => w.name === NAME);
-  let set = new Set(isNew ? [] : (read(["workers", "secrets", "list", "--worker", NAME]) as { name: string }[]).map((s) => s.name));
+  let set = new Set(
+    isNew ? [] : (read(["workers", "secrets", "list", "--worker", NAME]) as { name: string }[]).map((s) => s.name),
+  );
   const chosenDatabase = await chooseDatabase(tools, isNew ? null : liveDatabaseId(read), options.database);
   let databaseId = chosenDatabase.id;
   const served = isNew ? null : servedAt(worker(read));
@@ -73,7 +75,13 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
       databaseId ??= createDatabase(tools);
       if (chosen.on) createBucket(tools);
       say("\nPutting Allot on Cloudflare without an address first, to find out its free one. Nobody can open it yet.");
-      const secrets = missingSecrets(tools, set, { ACCESS_TEAM_DOMAIN: "none", ACCESS_AUD: "none" }, chosen, chosenDatabase.tokenKey);
+      const secrets = missingSecrets(
+        tools,
+        set,
+        { ACCESS_TEAM_DOMAIN: "none", ACCESS_AUD: "none" },
+        chosen,
+        chosenDatabase.tokenKey,
+      );
       release(tools, databaseId, null, secrets, chosen);
       set = new Set(Object.keys(secrets));
       backups = { ...chosen, publicKey: null };
@@ -86,7 +94,13 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
   const chosen = await agree();
   databaseId ??= createDatabase(tools);
   if (chosen.on) createBucket(tools);
-  const secrets = missingSecrets(tools, set, access && { ACCESS_TEAM_DOMAIN: access.teamDomain, ACCESS_AUD: access.aud ?? createAccess(tools, address, access) }, chosen, chosenDatabase.tokenKey);
+  const secrets = missingSecrets(
+    tools,
+    set,
+    access && { ACCESS_TEAM_DOMAIN: access.teamDomain, ACCESS_AUD: access.aud ?? createAccess(tools, address, access) },
+    chosen,
+    chosenDatabase.tokenKey,
+  );
 
   // A free address is given every time, or the deploy would turn it off. An address on a domain is only given
   // the first time: without one, cf leaves the Worker's domains as they are.
@@ -97,11 +111,22 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
 }
 
 /** Builds, applies the migrations and deploys. The build holds the database's ID and the address, and what's deployed is that build. */
-function release({ read, run, withSecretsFile }: Tools, databaseId: string, address: string | null, secrets: Record<string, string>, backups: Backups) {
-  run("vite", ["build"], { ALLOT_D1_DATABASE_ID: databaseId, ...(address ? { ALLOT_ADDRESS: address } : {}), ...(backups.on ? { ALLOT_BACKUPS: "1" } : {}) });
+function release(
+  { read, run, withSecretsFile }: Tools,
+  databaseId: string,
+  address: string | null,
+  secrets: Record<string, string>,
+  backups: Backups,
+) {
+  run("vite", ["build"], {
+    ALLOT_D1_DATABASE_ID: databaseId,
+    ...(address ? { ALLOT_ADDRESS: address } : {}),
+    ...(backups.on ? { ALLOT_BACKUPS: "1" } : {}),
+  });
   run("cf", ["d1", "migrations", "apply", databaseId]);
   // Answering no to cf's question also counts as success, so look at what's left.
-  if ((read(["d1", "migrations", "list", databaseId]) as unknown[]).length > 0) throw new Stop("The database isn't up to date, so nothing was deployed.");
+  if ((read(["d1", "migrations", "list", databaseId]) as unknown[]).length > 0)
+    throw new Stop("The database isn't up to date, so nothing was deployed.");
   if (Object.keys(secrets).length === 0) run("cf", ["deploy", "--prebuilt"]);
   else withSecretsFile(secrets, (path) => run("cf", ["deploy", "--prebuilt", "--secrets-file", path]));
 }
@@ -120,7 +145,10 @@ const isFree = (address: string) => address.endsWith(".workers.dev");
 const servedAt = (w: Worker) => w.references.domains[0]?.hostname ?? (w.subdomain.enabled ? freeAddress(w) : null);
 
 function freeAddress({ subdomain }: Worker): string {
-  if (!subdomain.url) throw new Stop("Cloudflare didn't say what Allot's workers.dev address is. Open Workers & Pages in the Cloudflare dashboard, check that you have a subdomain there, then deploy again.");
+  if (!subdomain.url)
+    throw new Stop(
+      "Cloudflare didn't say what Allot's workers.dev address is. Open Workers & Pages in the Cloudflare dashboard, check that you have a subdomain there, then deploy again.",
+    );
   return new URL(subdomain.url).hostname;
 }
 
@@ -137,16 +165,25 @@ function signIn({ read, run, say }: Tools) {
 
 /** Where Allot will be opened: an address on one of the account's domains, or FREE. */
 async function askAddress({ read, ask, say }: Tools): Promise<string> {
-  const domains = (read(["zones", "list", "--status", "active", "--per-page", "50"]) as { name: string }[]).map((z) => z.name);
+  const domains = (read(["zones", "list", "--status", "active", "--per-page", "50"]) as { name: string }[]).map(
+    (z) => z.name,
+  );
   if (domains.length === 0) {
     say("This Cloudflare account has no domain of its own, so Allot will use a free workers.dev address.");
     return FREE;
   }
   for (;;) {
-    const answer = await ask(`What address should Allot have? For example ${NAME}.${domains[0]}, or leave it empty for a free workers.dev address: `);
-    const address = answer.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
+    const answer = await ask(
+      `What address should Allot have? For example ${NAME}.${domains[0]}, or leave it empty for a free workers.dev address: `,
+    );
+    const address = answer
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/$/, "");
     if (!address) return FREE;
-    if (/^[a-z0-9.-]+$/.test(address) && domains.some((d) => address === d || address.endsWith(`.${d}`))) return address;
+    if (/^[a-z0-9.-]+$/.test(address) && domains.some((d) => address === d || address.endsWith(`.${d}`)))
+      return address;
     say(`That isn't on a domain in this account. Yours: ${domains.join(", ")}`);
   }
 }
@@ -161,7 +198,9 @@ interface AccessApplication {
 }
 
 /** The Access application to use: one that's there (`aud`), or a new one for these people. */
-type AccessChoice = { teamDomain: string; aud: string } | { teamDomain: string; aud: null; emails: string[]; addEmailCodes: boolean };
+type AccessChoice =
+  | { teamDomain: string; aud: string }
+  | { teamDomain: string; aud: null; emails: string[]; addEmailCodes: boolean };
 
 /**
  * Finds the Access application that protects the address, or asks whether to set one up. Nothing is
@@ -171,16 +210,22 @@ async function chooseAccess(tools: Tools, address: string, teamDomain: string): 
   const { read, ask, say } = tools;
   const applications = read(["zero-trust", "access", "applications", "list"]) as AccessApplication[];
   // An exact match: the application that lets Plaid's webhooks past sign-in is for a path on the same address.
-  const found = applications.find((a) => a.type === "self_hosted" && (a.domain === address || a.self_hosted_domains?.includes(address)));
+  const found = applications.find(
+    (a) => a.type === "self_hosted" && (a.domain === address || a.self_hosted_domains?.includes(address)),
+  );
   if (found) {
     refuseOpenToAll(found);
     say(`Cloudflare Access already protects ${address} (the "${found.name}" application), so Allot will use that.`);
     return { teamDomain, aud: found.aud };
   }
 
-  say(`\nAllot needs Cloudflare Access, which asks people to sign in and lets in only those you choose. Nothing protects ${address} yet.`);
+  say(
+    `\nAllot needs Cloudflare Access, which asks people to sign in and lets in only those you choose. Nothing protects ${address} yet.`,
+  );
   if (!isYes(await ask("Set up Access for it now? (y/N) "))) {
-    const aud = (await ask("If you've set up Access another way, paste the application's AUD tag. Leave it empty to stop here: ")).trim();
+    const aud = (
+      await ask("If you've set up Access another way, paste the application's AUD tag. Leave it empty to stop here: ")
+    ).trim();
     if (!aud) throw new Stop("Allot needs Cloudflare Access, so it isn't online yet.");
     const chosen = applications.find((a) => a.aud === aud);
     if (!chosen) throw new Stop("No Access application in this account has that AUD tag, so Allot isn't online yet.");
@@ -193,8 +238,12 @@ async function chooseAccess(tools: Tools, address: string, teamDomain: string): 
   const methods = read(["zero-trust", "identity-providers", "list"]) as { type: string }[];
   const addEmailCodes = methods.every((m) => m.type === "cloudflare");
   say(`\nAccess will let in only: ${emails.join(", ")}`);
-  if (addEmailCodes) say("They'll sign in with a code sent by email. That adds email codes to your whole Zero Trust team, so its other applications can offer them too.");
-  if (!isYes(await ask("Is that right? (y/N) "))) throw new Stop("Allot isn't online yet. Deploy again to choose who can open it.");
+  if (addEmailCodes)
+    say(
+      "They'll sign in with a code sent by email. That adds email codes to your whole Zero Trust team, so its other applications can offer them too.",
+    );
+  if (!isYes(await ask("Is that right? (y/N) ")))
+    throw new Stop("Allot isn't online yet. Deploy again to choose who can open it.");
   return { teamDomain, aud: null, emails, addEmailCodes };
 }
 
@@ -204,7 +253,10 @@ function accessTeam(read: Tools["read"]): string {
   try {
     team = read(["zero-trust", "organization", "get"]) as { auth_domain?: string } | null;
   } catch (error) {
-    throw new Stop(`${TURN_ON_ZERO_TRUST}\n\nWhat Cloudflare said: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Stop(
+      `${TURN_ON_ZERO_TRUST}\n\nWhat Cloudflare said: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
   }
   if (!team?.auth_domain) throw new Stop(TURN_ON_ZERO_TRUST);
   return team.auth_domain;
@@ -218,14 +270,23 @@ const TURN_ON_ZERO_TRUST = `Couldn't find a Zero Trust team, which Cloudflare Ac
 /** Everyone Access lets in can open and change every plan, so an application open to anyone isn't used. */
 function refuseOpenToAll(application: AccessApplication) {
   if (application.policies?.some((p) => p.decision !== "deny" && p.include?.some((rule) => "everyone" in rule))) {
-    throw new Stop(`The "${application.name}" Access application lets anyone in, and whoever gets in can change every plan. Limit it to your household's emails, then deploy again.`);
+    throw new Stop(
+      `The "${application.name}" Access application lets anyone in, and whoever gets in can change every plan. Limit it to your household's emails, then deploy again.`,
+    );
   }
 }
 
 async function askEmails({ ask, say }: Tools): Promise<string[]> {
   for (;;) {
     const answer = await ask("Emails of everyone who should be able to open Allot, separated by commas: ");
-    const emails = [...new Set(answer.split(/[\s,;]+/).filter(Boolean).map((e) => e.toLowerCase()))];
+    const emails = [
+      ...new Set(
+        answer
+          .split(/[\s,;]+/)
+          .filter(Boolean)
+          .map((e) => e.toLowerCase()),
+      ),
+    ];
     if (emails.length === 0) throw new Stop("Access needs at least one email, so Allot isn't online yet.");
     const wrong = emails.filter((e) => !/^[^@]+@[^@]+\.[^@]+$/.test(e));
     if (wrong.length === 0) return emails;
@@ -234,8 +295,19 @@ async function askEmails({ ask, say }: Tools): Promise<string[]> {
 }
 
 /** Makes the Access application, and gives its AUD tag. */
-function createAccess({ read, say }: Tools, address: string, { emails, addEmailCodes }: { emails: string[]; addEmailCodes: boolean }): string {
-  if (addEmailCodes) read(["zero-trust", "identity-providers", "create", "--body", JSON.stringify({ name: "Email code", type: "onetimepin", config: {} })]);
+function createAccess(
+  { read, say }: Tools,
+  address: string,
+  { emails, addEmailCodes }: { emails: string[]; addEmailCodes: boolean },
+): string {
+  if (addEmailCodes)
+    read([
+      "zero-trust",
+      "identity-providers",
+      "create",
+      "--body",
+      JSON.stringify({ name: "Email code", type: "onetimepin", config: {} }),
+    ]);
   const application = {
     name: "Allot",
     type: "self_hosted",
@@ -244,7 +316,14 @@ function createAccess({ read, say }: Tools, address: string, { emails, addEmailC
     session_duration: "730h",
     policies: [{ name: "Allot household", decision: "allow", include: emails.map((email) => ({ email: { email } })) }],
   };
-  const made = read(["zero-trust", "access", "applications", "create", "--body", JSON.stringify(application)]) as AccessApplication;
+  const made = read([
+    "zero-trust",
+    "access",
+    "applications",
+    "create",
+    "--body",
+    JSON.stringify(application),
+  ]) as AccessApplication;
   say(`Set up Cloudflare Access for ${address}.`);
   return made.aud;
 }
@@ -272,7 +351,10 @@ async function chooseDatabase(tools: Tools, live: string | null, wanted?: string
   }
 
   const [database, another] = all.filter((d) => d.name === wanted);
-  if (!database) throw new Stop(`This Cloudflare account has no Allot database named "${wanted}". It has: ${all.map((d) => d.name).join(", ") || "none"}.`);
+  if (!database)
+    throw new Stop(
+      `This Cloudflare account has no Allot database named "${wanted}". It has: ${all.map((d) => d.name).join(", ") || "none"}.`,
+    );
   if (another) throw new Stop(`This Cloudflare account has more than one database named "${wanted}".`);
   if (database === current) return { id: database.uuid, tokenKey: null };
 
@@ -280,11 +362,23 @@ async function chooseDatabase(tools: Tools, live: string | null, wanted?: string
   let tokenKey: string | null = null;
   if (backup) {
     const uploaded = tools.uploaded(backup);
-    if (!uploaded) throw new Stop(`"${wanted}" has to be switched to on the computer it was uploaded from, which has the key its bank links need.`);
-    if (!uploaded.checked) throw new Stop(`"${wanted}" isn't all there yet. To carry on: npm run backup:upload -- ${backup}`);
+    if (!uploaded)
+      throw new Stop(
+        `"${wanted}" has to be switched to on the computer it was uploaded from, which has the key its bank links need.`,
+      );
+    if (!uploaded.checked)
+      throw new Stop(`"${wanted}" isn't all there yet. To carry on: npm run backup:upload -- ${backup}`);
     tokenKey = uploaded.tokenKey;
   } else refuseOldDatabase(read, database);
-  if (current && !isYes(await ask(`Allot uses "${current.name}" now. Anything entered there that isn't in "${wanted}" won't show after switching. Switch? (y/N) `))) throw new Stop("Nothing was deployed.");
+  if (
+    current &&
+    !isYes(
+      await ask(
+        `Allot uses "${current.name}" now. Anything entered there that isn't in "${wanted}" won't show after switching. Switch? (y/N) `,
+      ),
+    )
+  )
+    throw new Stop("Nothing was deployed.");
   return {
     id: database.uuid,
     tokenKey,
@@ -296,14 +390,18 @@ function firstDatabase(read: Read, all: Database[], live: string | null): string
   const found = all.filter((d) => d.name === NAME);
   if (found.length > 1) throw new Stop(`This Cloudflare account has more than one database named "${NAME}".`);
   // Going back to an older database has to be somebody's choice.
-  if (live && all.length > 0) throw new Stop(`The database Allot was using is gone. To use another one, run npm run deploy -- --database <name>. There's ${all.map((d) => d.name).join(", ")}.`);
+  if (live && all.length > 0)
+    throw new Stop(
+      `The database Allot was using is gone. To use another one, run npm run deploy -- --database <name>. There's ${all.map((d) => d.name).join(", ")}.`,
+    );
   if (!found[0]) return null;
   refuseOldDatabase(read, found[0]);
   return found[0].uuid;
 }
 
 async function agreeToDatabase({ ask }: Tools) {
-  if (!isYes(await ask(`This Cloudflare account has no database named "${NAME}". Create an empty one? (y/N) `))) throw new Stop("Nothing was deployed.");
+  if (!isYes(await ask(`This Cloudflare account has no database named "${NAME}". Create an empty one? (y/N) `)))
+    throw new Stop("Nothing was deployed.");
 }
 
 /** Makes the production database, and gives its ID. */
@@ -318,7 +416,9 @@ function createDatabase({ read, say }: Tools): string {
  * that has recorded the name already, so it would skip the new one and be left without most tables.
  */
 function refuseOldDatabase(read: Read, { name, uuid: id }: Database) {
-  const [answer] = read(["d1", "query", id, "--sql", "SELECT name FROM sqlite_master WHERE type = 'table'"]) as { results: { name: string }[] }[];
+  const [answer] = read(["d1", "query", id, "--sql", "SELECT name FROM sqlite_master WHERE type = 'table'"]) as {
+    results: { name: string }[];
+  }[];
   const tables = new Set(answer?.results.map((t) => t.name));
   if (tables.has("d1_migrations") && tables.has("households") && !tables.has("transactions")) {
     throw new Stop(
@@ -349,19 +449,30 @@ async function chooseBackups(tools: Tools, set: Set<string>, askedFor: boolean):
     return { on, publicKey: null, keyMade: false };
   }
   if (!askedFor) {
-    say("\nAllot can back itself up every week, encrypted, to Cloudflare R2, and keep each backup for a year. R2 is free for this much, but has to be turned on for the account first, and Cloudflare asks for payment details.");
+    say(
+      "\nAllot can back itself up every week, encrypted, to Cloudflare R2, and keep each backup for a year. R2 is free for this much, but has to be turned on for the account first, and Cloudflare asks for payment details.",
+    );
     if (!isYes(await ask("Set up weekly backups? (y/N) "))) return { on: false, publicKey: "none", keyMade: false };
   }
   const bucket = findBucket(tools);
   if (bucket === "no R2") throw new Stop(TURN_ON_R2);
 
-  say("\nBackups are encrypted to an age key pair. Allot only gets the public key, so nobody can open one without the private key.");
-  if (bucket === "there" && set.has(BACKUP_KEY)) say("This replaces the key Allot has now. Backups made until today still need the private key they were made with, so keep it.");
+  say(
+    "\nBackups are encrypted to an age key pair. Allot only gets the public key, so nobody can open one without the private key.",
+  );
+  if (bucket === "there" && set.has(BACKUP_KEY))
+    say(
+      "This replaces the key Allot has now. Backups made until today still need the private key they were made with, so keep it.",
+    );
   for (;;) {
     const key = (await ask("Paste a public key (age1…), or leave this empty to make a new pair: ")).trim();
     if (!key) return { on: true, publicKey: await tools.backupKey(), keyMade: true };
     if (isPublicKey(key)) return { on: true, publicKey: key, keyMade: false };
-    say(key.toUpperCase().startsWith("AGE-SECRET-KEY-") ? "That's the private key, which Allot must not have. Paste the public one, which starts with age1." : "That isn't an age public key, which starts with age1.");
+    say(
+      key.toUpperCase().startsWith("AGE-SECRET-KEY-")
+        ? "That's the private key, which Allot must not have. Paste the public one, which starts with age1."
+        : "That isn't an age public key, which starts with age1.",
+    );
   }
 }
 
@@ -387,7 +498,9 @@ Without it no backup can ever be opened, and nobody can get it back for you.`;
 
 function findBucket({ read }: Tools): "there" | "missing" | "no R2" {
   try {
-    const { buckets } = read(["r2", "buckets", "list", "--name-contains", BACKUP_BUCKET]) as { buckets: { name: string }[] };
+    const { buckets } = read(["r2", "buckets", "list", "--name-contains", BACKUP_BUCKET]) as {
+      buckets: { name: string }[];
+    };
     return buckets.some((b) => b.name === BACKUP_BUCKET) ? "there" : "missing";
   } catch (error) {
     // Cloudflare's error 10042: "Please enable R2 through the Cloudflare Dashboard."
@@ -414,12 +527,27 @@ function createBucket(tools: Tools) {
   }
   const { rules = [] } = read(["r2", "buckets", "lifecycle", "get", BACKUP_BUCKET]) as { rules?: { id: string }[] };
   if (rules.some((r) => r.id === YEAR_RULE.id)) return;
-  read(["r2", "buckets", "lifecycle", "replace", BACKUP_BUCKET, "--force", "--body", JSON.stringify({ rules: [...rules, YEAR_RULE] })]);
+  read([
+    "r2",
+    "buckets",
+    "lifecycle",
+    "replace",
+    BACKUP_BUCKET,
+    "--force",
+    "--body",
+    JSON.stringify({ rules: [...rules, YEAR_RULE] }),
+  ]);
   say("Backups will be deleted after a year.");
 }
 
 /** The secrets to send: Access's settings if they were chosen now, and any other the Worker doesn't have. Another that's set is never replaced. */
-function missingSecrets({ say }: Tools, set: Set<string>, access: Record<string, string> | null, backups: Backups, tokenKey: string | null): Record<string, string> {
+function missingSecrets(
+  { say }: Tools,
+  set: Set<string>,
+  access: Record<string, string> | null,
+  backups: Backups,
+  tokenKey: string | null,
+): Record<string, string> {
   const secrets = { ...access };
   // A restored database's bank links were encrypted with the key in its backup.
   if (tokenKey) secrets["TOKEN_ENC_KEY"] = tokenKey;
@@ -443,7 +571,8 @@ function terminalTools(): Tools {
     read: readCf,
     run(command, args, env = {}) {
       const done = spawnSync(bin(command), args, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
-      if (done.status !== 0) throw new Stop(`${command} ${args[0]} didn't finish, so the deploy stopped there. It's safe to run again.`);
+      if (done.status !== 0)
+        throw new Stop(`${command} ${args[0]} didn't finish, so the deploy stopped there. It's safe to run again.`);
     },
     async ask(question) {
       if (!process.stdin.isTTY) throw new Stop(`This needs an answer, so run it in a terminal: ${question}`);
@@ -480,7 +609,9 @@ function terminalTools(): Tools {
 
 if (import.meta.main) {
   try {
-    const { values } = parseArgs({ options: { backups: { type: "boolean", default: false }, database: { type: "string" } } });
+    const { values } = parseArgs({
+      options: { backups: { type: "boolean", default: false }, database: { type: "string" } },
+    });
     // Backup names have capitals and database names don't.
     await deploy(terminalTools(), { ...values, database: values.database?.toLowerCase() });
   } catch (error) {

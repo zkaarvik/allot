@@ -43,18 +43,39 @@ export const settleCountQuery = (planId: string) =>
 export function useSettleWrites(planId: string) {
   const options = { toastErrors: true };
   return {
-    move: usePlanWrite(planId, (json: { itemIds: string[]; tabId: string | null }, key) => call(settleApi.move.$post({ param: { planId }, json }, keyHeader(key))), options),
-    addAll: usePlanWrite(planId, (name: string, key) => call(settleApi["add-all"].$post({ param: { planId }, json: { name } }, keyHeader(key)))),
-    createTab: usePlanWrite(planId, (name: string, key) => call(settleApi.tabs.$post({ param: { planId }, json: { name } }, keyHeader(key)))),
+    move: usePlanWrite(
+      planId,
+      (json: { itemIds: string[]; tabId: string | null }, key) =>
+        call(settleApi.move.$post({ param: { planId }, json }, keyHeader(key))),
+      options,
+    ),
+    addAll: usePlanWrite(planId, (name: string, key) =>
+      call(settleApi["add-all"].$post({ param: { planId }, json: { name } }, keyHeader(key))),
+    ),
+    createTab: usePlanWrite(planId, (name: string, key) =>
+      call(settleApi.tabs.$post({ param: { planId }, json: { name } }, keyHeader(key))),
+    ),
     updateTab: usePlanWrite(planId, ({ tabId, ...json }: { tabId: string; name?: string; remove?: boolean }, key) =>
       call(settleApi.tabs[":tabId"].$patch({ param: { planId, tabId }, json }, keyHeader(key))),
     ),
     settle: usePlanWrite(planId, ({ tabId, netA }: { tabId: string; netA: number }, key) =>
       call(settleApi.tabs[":tabId"].settle.$post({ param: { planId, tabId }, json: { netA } }, keyHeader(key))),
     ),
-    undoSettlement: usePlanWrite(planId, (settlementId: string, key) => call(settleApi.settlements[":settlementId"].undo.$post({ param: { planId, settlementId } }, keyHeader(key))), options),
-    updateItem: usePlanWrite(planId, ({ itemId, ...json }: { itemId: string; payerShareBps?: number; sharedAmount?: number; sharedCategoryId?: string | null }, key) =>
-      call(planApi.shared[":itemId"].$patch({ param: { planId, itemId }, json }, keyHeader(key))),
+    undoSettlement: usePlanWrite(
+      planId,
+      (settlementId: string, key) =>
+        call(settleApi.settlements[":settlementId"].undo.$post({ param: { planId, settlementId } }, keyHeader(key))),
+      options,
+    ),
+    updateItem: usePlanWrite(
+      planId,
+      (
+        {
+          itemId,
+          ...json
+        }: { itemId: string; payerShareBps?: number; sharedAmount?: number; sharedCategoryId?: string | null },
+        key,
+      ) => call(planApi.shared[":itemId"].$patch({ param: { planId, itemId }, json }, keyHeader(key))),
     ),
   };
 }

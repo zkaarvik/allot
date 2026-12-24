@@ -85,10 +85,13 @@ const variable = (layout: LayoutName) => `--cols-${layout}` as const;
 const fieldsVariable = (layout: LayoutName) => `--cols-${layout}-fields` as const;
 
 /** The widths for a row that's changed in place: the same ones, but with room for each field. */
-export const fieldWidths = (tracks: readonly Track[], widths: readonly number[]) => widths.map((w, i) => Math.max(w, tracks[i]?.field ?? 0));
+export const fieldWidths = (tracks: readonly Track[], widths: readonly number[]) =>
+  widths.map((w, i) => Math.max(w, tracks[i]?.field ?? 0));
 
 /** For a row that's changed in place: its grid reads the widths with room for the fields. Without any, the usual ones apply. */
-export const fieldsStyle = Object.fromEntries((Object.keys(LAYOUTS) as LayoutName[]).map((l) => [variable(l), `var(${fieldsVariable(l)})`])) as CSSProperties;
+export const fieldsStyle = Object.fromEntries(
+  (Object.keys(LAYOUTS) as LayoutName[]).map((l) => [variable(l), `var(${fieldsVariable(l)})`]),
+) as CSSProperties;
 
 export function showWidths(layout: LayoutName, widths: readonly number[]) {
   const { style } = document.documentElement;

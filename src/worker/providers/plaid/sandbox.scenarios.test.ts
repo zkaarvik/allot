@@ -46,7 +46,8 @@ const { connections } = api.plans[":planId"];
 const bankLink = connections[":connectionId"];
 
 /** Asks the dev route to link a Sandbox bank, as Plaid Link would. */
-const sandboxLink = (institutionId: string, options: { user?: "user_good"; password?: string } = {}) => api.dev.plaid.link.$post({ json: { planId, institutionId, ...options } });
+const sandboxLink = (institutionId: string, options: { user?: "user_good"; password?: string } = {}) =>
+  api.dev.plaid.link.$post({ json: { planId, institutionId, ...options } });
 
 /** Links a Sandbox bank that takes its login. */
 async function linkBank(institutionId: string) {
@@ -68,7 +69,11 @@ async function everythingAtPlaid(token: string): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   let cursor: string | undefined;
   for (let pages = 0; pages < 50; pages++) {
-    const page = await client.call("/transactions/sync", { access_token: token, count: 500, ...(cursor ? { cursor } : {}) }, syncSchema);
+    const page = await client.call(
+      "/transactions/sync",
+      { access_token: token, count: 500, ...(cursor ? { cursor } : {}) },
+      syncSchema,
+    );
     for (const t of [...page.added, ...page.modified]) ids.set(t.transaction_id, t.account_id);
     for (const r of page.removed) ids.delete(r.transaction_id);
     cursor = page.next_cursor;
@@ -81,7 +86,11 @@ async function everythingAtPlaid(token: string): Promise<Map<string, string>> {
 async function bankIdsIn(accountId: string): Promise<Set<string>> {
   const rows = await db.query.transactions.findMany({
     columns: { externalId: true },
-    where: and(eq(s.transactions.accountId, accountId), isNotNull(s.transactions.connectionAccountId), isNull(s.transactions.deletedAt)),
+    where: and(
+      eq(s.transactions.accountId, accountId),
+      isNotNull(s.transactions.connectionAccountId),
+      isNull(s.transactions.deletedAt),
+    ),
   });
   return new Set(rows.map((r) => r.externalId!));
 }
@@ -93,7 +102,11 @@ async function expectMatchesPlaid() {
     const expected = new Set([...atPlaid].filter(([, a]) => a === bankAccountId).map(([id]) => id));
     const rows = await db.query.transactions.findMany({
       columns: { externalId: true },
-      where: and(eq(s.transactions.accountId, accountId), isNotNull(s.transactions.connectionAccountId), isNull(s.transactions.deletedAt)),
+      where: and(
+        eq(s.transactions.accountId, accountId),
+        isNotNull(s.transactions.connectionAccountId),
+        isNull(s.transactions.deletedAt),
+      ),
     });
     expect(new Set(rows.map((r) => r.externalId!)), bankAccountId).toEqual(expected);
     expect(rows, `${bankAccountId}: a bank transaction stored twice`).toHaveLength(expected.size);
@@ -101,15 +114,17 @@ async function expectMatchesPlaid() {
   expect(await rebuildStatements(db, planId, monthOf(todayIn(DEFAULT_TIME_ZONE, Date.now())))).toEqual([]);
 }
 
-const sameIds = (a: Map<string, string>, b: Map<string, string>) => a.size === b.size && [...a.keys()].every((id) => b.has(id));
+const sameIds = (a: Map<string, string>, b: Map<string, string>) =>
+  a.size === b.size && [...a.keys()].every((id) => b.has(id));
 
 describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () => {
-
   beforeAll(async () => {
     client = createPlaidClient(plaidSettings(developmentEnv)!, { log: () => {} });
     await seedDevData(db);
     planId = ulid();
-    await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Sandbox scenarios", personName: "Sam" });
+    await db
+      .insert(s.plans)
+      .values({ id: planId, householdId: DEV_SEED.household.id, name: "Sandbox scenarios", personName: "Sam" });
   });
 
   afterAll(async () => {
@@ -134,8 +149,20 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
     const fed = new Map<string, string>();
     for (const bank of [checking, card]) {
       const kind = bank === card ? "credit_card" : "chequing";
-      const account = (await createAccount({ db, user, planId, now: Date.now() }, { name: bank.name, kind, startingBalance: cents(0), date: "2020-01-01" })).value;
-      expect((await connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId: bank.connectionAccountId }, json: { accountId: account.id, activeFrom: "2020-01-02" } })).status).toBe(200);
+      const account = (
+        await createAccount(
+          { db, user, planId, now: Date.now() },
+          { name: bank.name, kind, startingBalance: cents(0), date: "2020-01-01" },
+        )
+      ).value;
+      expect(
+        (
+          await connections.accounts[":connectionAccountId"].feeds.$put({
+            param: { planId, connectionAccountId: bank.connectionAccountId },
+            json: { accountId: account.id, activeFrom: "2020-01-02" },
+          })
+        ).status,
+      ).toBe(200);
       fed.set(bank.providerAccountId, account.id);
     }
     const connectionId = linked.connectionId;
@@ -163,7 +190,9 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
     await expectMatchesPlaid();
 
     // Balances are stored for every bank account, the card's as owed.
-    const bankAccounts = await db.query.connectionAccounts.findMany({ where: eq(s.connectionAccounts.connectionId, platypus.connectionId) });
+    const bankAccounts = await db.query.connectionAccounts.findMany({
+      where: eq(s.connectionAccounts.connectionId, platypus.connectionId),
+    });
     expect(bankAccounts.every((a) => a.balanceAt !== null)).toBe(true);
     expect(bankAccounts.find((a) => a.type === "credit")!.balanceCurrent).toBeLessThan(0);
   });
@@ -178,38 +207,49 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
     await expectMatchesPlaid();
   });
 
-  it("after a refresh, new and posted transactions arrive and Allot still matches Plaid", { timeout: 180_000 }, async (ctx) => {
-    // user_transactions_dynamic: a refresh adds transactions and posts pending ones, though not
-    // every time. Wait for Plaid to have them first; if it has nothing new, there's nothing to check.
-    const before = await everythingAtPlaid(platypus.token);
-    await client.call("/transactions/refresh", { access_token: platypus.token }, syncSchema.pick({}));
-    let atPlaid = before;
-    for (let tries = 0; tries < 30 && sameIds(atPlaid, before); tries++) {
-      await wait(4000);
-      atPlaid = await everythingAtPlaid(platypus.token);
-    }
-    if (sameIds(atPlaid, before)) {
-      console.warn("Skipped: Plaid's Sandbox had nothing new two minutes after the refresh. Run it again.");
-      ctx.skip();
-    }
+  it(
+    "after a refresh, new and posted transactions arrive and Allot still matches Plaid",
+    { timeout: 180_000 },
+    async (ctx) => {
+      // user_transactions_dynamic: a refresh adds transactions and posts pending ones, though not
+      // every time. Wait for Plaid to have them first; if it has nothing new, there's nothing to check.
+      const before = await everythingAtPlaid(platypus.token);
+      await client.call("/transactions/refresh", { access_token: platypus.token }, syncSchema.pick({}));
+      let atPlaid = before;
+      for (let tries = 0; tries < 30 && sameIds(atPlaid, before); tries++) {
+        await wait(4000);
+        atPlaid = await everythingAtPlaid(platypus.token);
+      }
+      if (sameIds(atPlaid, before)) {
+        console.warn("Skipped: Plaid's Sandbox had nothing new two minutes after the refresh. Run it again.");
+        ctx.skip();
+      }
 
-    const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
-    assert(!sync.background);
-    expect(sync.error).toBeNull();
-    await expectMatchesPlaid();
-  });
+      const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
+      assert(!sync.background);
+      expect(sync.error).toBeNull();
+      await expectMatchesPlaid();
+    },
+  );
 
   it("a lapsed login stops the sync with login_required, and update mode gives a sign-in session", async () => {
-    expect((await api.dev.plaid.break.$post({ json: { connectionId: platypus.connectionId, what: "reset_login" } })).status).toBe(200);
+    expect(
+      (await api.dev.plaid.break.$post({ json: { connectionId: platypus.connectionId, what: "reset_login" } })).status,
+    ).toBe(200);
     const sync = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId: platypus.connectionId } }));
     expect(sync).toMatchObject({ status: "login_required", error: { kind: "login_required" } });
     expect((await connection(platypus.connectionId)).statusDetail).toMatch(/^ITEM_LOGIN_REQUIRED \(/);
 
-    const session = await bankLink["link-session"].$post({ param: { planId, connectionId: platypus.connectionId }, json: { newAccounts: false } });
+    const session = await bankLink["link-session"].$post({
+      param: { planId, connectionId: platypus.connectionId },
+      json: { newAccounts: false },
+    });
     expect(session.status).toBe(200);
     expect((await parseResponse(session)).token).toMatch(/^link-sandbox-/);
     // Without signing in through Plaid Link, finishing update mode still finds the login lapsed.
-    expect((await bankLink.relinked.$post({ param: { planId, connectionId: platypus.connectionId } })).status).toBe(502);
+    expect((await bankLink.relinked.$post({ param: { planId, connectionId: platypus.connectionId } })).status).toBe(
+      502,
+    );
   });
 
   it("a login Plaid doesn't know marks the link revoked", async () => {
@@ -247,7 +287,9 @@ describe.skipIf(!running)("Plaid Sandbox scenarios", { timeout: 120_000 }, () =>
     expect((await bankIdsIn(accountId)).size).toBe(before);
 
     // Plaid no longer knows the login.
-    const err = await client.call("/item/get", { access_token: platypus.token }, syncSchema.pick({})).catch((e: unknown) => e);
+    const err = await client
+      .call("/item/get", { access_token: platypus.token }, syncSchema.pick({}))
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PlaidApiError);
     expect((err as PlaidApiError).body.error_code).toMatch(/ITEM_NOT_FOUND|INVALID_ACCESS_TOKEN/);
     madeTokens.delete(platypus.token);

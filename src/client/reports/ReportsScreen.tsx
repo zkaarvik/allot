@@ -40,7 +40,17 @@ import {
 } from "../lib/reports";
 import { usePlanPair } from "../lib/sharing";
 import { useToday } from "../lib/thisMonth";
-import { type Change, changeText, comparedMonths, type Comparison, COMPARISON_LABELS, FEWEST_MONTHS, mainCauses, savedText, whatChanged } from "../lib/whatChanged";
+import {
+  type Change,
+  changeText,
+  comparedMonths,
+  type Comparison,
+  COMPARISON_LABELS,
+  FEWEST_MONTHS,
+  mainCauses,
+  savedText,
+  whatChanged,
+} from "../lib/whatChanged";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
@@ -49,7 +59,21 @@ import { MultiPicker } from "../ui/MultiPicker";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { ChangeList, MonthHistory } from "./ChangeList";
-import { ASSETS_SCALE, DEBTS_SCALE, INCOME, IncomeSpending, Legend, NetWorth, OTHER, SERIES, type Series, SeriesLegend, SINGLE, SPENDING, StackedByMonth } from "./charts";
+import {
+  ASSETS_SCALE,
+  DEBTS_SCALE,
+  INCOME,
+  IncomeSpending,
+  Legend,
+  NetWorth,
+  OTHER,
+  SERIES,
+  type Series,
+  SeriesLegend,
+  SINGLE,
+  SPENDING,
+  StackedByMonth,
+} from "./charts";
 import { RangeDate } from "./RangeDate";
 import { RankedList, shareOf } from "./RankedList";
 
@@ -90,9 +114,20 @@ interface Context {
   exporter: ReactNode;
 }
 
-const upToToday = ({ from, to }: { from: string; to: string }, today: string) => ({ from, to: to > today ? today : to });
+const upToToday = ({ from, to }: { from: string; to: string }, today: string) => ({
+  from,
+  to: to > today ? today : to,
+});
 
-export function ReportsScreen({ planId, search, setSearch }: { planId: string; search: ReportSearch; setSearch: (change: Partial<ReportSearch>) => void }) {
+export function ReportsScreen({
+  planId,
+  search,
+  setSearch,
+}: {
+  planId: string;
+  search: ReportSearch;
+  setSearch: (change: Partial<ReportSearch>) => void;
+}) {
   const wide = useWide();
   const lookups = useQuery(lookupsQuery(planId));
   const today = useToday();
@@ -127,7 +162,15 @@ export function ReportsScreen({ planId, search, setSearch }: { planId: string; s
     axisMonth,
     onTable: setTable,
     exporter: wide && table && table.rows.length > 0 && (
-      <Button size="small" onPress={() => downloadCsv(`${title.toLowerCase().replace(/\s+/g, "-")}-${dates.from}-to-${dates.to}.csv`, toCsv(table.full ?? table, minorUnits(currency)))}>
+      <Button
+        size="small"
+        onPress={() =>
+          downloadCsv(
+            `${title.toLowerCase().replace(/\s+/g, "-")}-${dates.from}-to-${dates.to}.csv`,
+            toCsv(table.full ?? table, minorUnits(currency)),
+          )
+        }
+      >
         Export CSV
       </Button>
     ),
@@ -181,7 +224,8 @@ export function ReportsScreen({ planId, search, setSearch }: { planId: string; s
 const changeColour = (amount: number) => (amount > 0 ? "text-inflow" : "text-negative");
 
 /** An amount's look: quiet at zero, so the months with something in them stand out. */
-const amountLook = (amount: number, signed: boolean, strong: boolean) => cx(amount === 0 ? "text-slate" : signed && changeColour(amount), strong && amount !== 0 && "font-semibold");
+const amountLook = (amount: number, signed: boolean, strong: boolean) =>
+  cx(amount === 0 ? "text-slate" : signed && changeColour(amount), strong && amount !== 0 && "font-semibold");
 
 function DataTable({ table, currency }: { table: ReportTable; currency: CurrencyCode }) {
   return (
@@ -189,7 +233,14 @@ function DataTable({ table, currency }: { table: ReportTable; currency: Currency
       <thead className="text-slate">
         <tr>
           {table.columns.map((c, i) => (
-            <th key={c} className={cx("py-1.5 pr-3 whitespace-nowrap", table.strong === i ? "font-semibold" : "font-normal", table.rows.some((row) => typeof row[i] === "number") ? "text-right" : "text-left")}>
+            <th
+              key={c}
+              className={cx(
+                "py-1.5 pr-3 whitespace-nowrap",
+                table.strong === i ? "font-semibold" : "font-normal",
+                table.rows.some((row) => typeof row[i] === "number") ? "text-right" : "text-left",
+              )}
+            >
               {c}
             </th>
           ))}
@@ -199,8 +250,17 @@ function DataTable({ table, currency }: { table: ReportTable; currency: Currency
         {table.rows.map((row, r) => (
           <tr key={r} className="border-t border-rule">
             {row.map((cell, i) => (
-              <td key={i} className={cx("py-1.5 pr-3", typeof cell === "number" ? "tabular text-right whitespace-nowrap" : "text-left whitespace-nowrap", typeof cell === "number" && amountLook(cell, table.signed?.includes(i) ?? false, table.strong === i))}>
-                {typeof cell === "number" ? formatMoney(cents(cell), currency, table.signed?.includes(i) ? { sign: "always" } : {}) : cell}
+              <td
+                key={i}
+                className={cx(
+                  "py-1.5 pr-3",
+                  typeof cell === "number" ? "tabular text-right whitespace-nowrap" : "text-left whitespace-nowrap",
+                  typeof cell === "number" && amountLook(cell, table.signed?.includes(i) ?? false, table.strong === i),
+                )}
+              >
+                {typeof cell === "number"
+                  ? formatMoney(cents(cell), currency, table.signed?.includes(i) ? { sign: "always" } : {})
+                  : cell}
               </td>
             ))}
           </tr>
@@ -210,17 +270,47 @@ function DataTable({ table, currency }: { table: ReportTable; currency: Currency
   );
 }
 
-function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: string; to: string }; sharing: boolean; wide: boolean }) {
+function Filters({
+  ctx,
+  dates,
+  sharing,
+  wide,
+}: {
+  ctx: Context;
+  dates: { from: string; to: string };
+  sharing: boolean;
+  wide: boolean;
+}) {
   const { search, setSearch, lookups } = ctx;
-  const accountOptions = lookups.accounts.map((a) => ({ id: a.id, name: a.name, note: a.closed ? "closed" : a.onBudget ? undefined : "tracking" }));
+  const accountOptions = lookups.accounts.map((a) => ({
+    id: a.id,
+    name: a.name,
+    note: a.closed ? "closed" : a.onBudget ? undefined : "tracking",
+  }));
   const groupName = new Map(lookups.groups.map((g) => [g.id, g.name]));
   const categoryOptions = lookups.categories
     .filter((c) => c.role === "spending" && !c.deleted)
-    .sort((a, b) => lookups.groups.findIndex((g) => g.id === a.groupId) - lookups.groups.findIndex((g) => g.id === b.groupId))
+    .sort(
+      (a, b) =>
+        lookups.groups.findIndex((g) => g.id === a.groupId) - lookups.groups.findIndex((g) => g.id === b.groupId),
+    )
     .map((c) => ({ id: c.id, name: c.name, note: groupName.get(c.groupId) }));
   return (
-    <div role="group" aria-label="Filters" className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:items-center">
-      {!wide && <ChoiceSelect slim label="Report" value={search.report} onChange={(id) => setSearch({ report: id as ReportKind })} options={REPORTS} className="col-span-2" />}
+    <div
+      role="group"
+      aria-label="Filters"
+      className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:items-center"
+    >
+      {!wide && (
+        <ChoiceSelect
+          slim
+          label="Report"
+          value={search.report}
+          onChange={(id) => setSearch({ report: id as ReportKind })}
+          options={REPORTS}
+          className="col-span-2"
+        />
+      )}
       {search.report === "changes" ? (
         <>
           <MonthSelect ctx={ctx} month={monthOf(dates.from)} />
@@ -239,7 +329,13 @@ function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: s
           className={cx("min-w-0", search.range === "custom" && "max-sm:col-span-2")}
           label="Dates"
           value={search.range}
-          onChange={(id) => setSearch(id === "custom" ? { range: "custom", from: dates.from, to: dates.to } : { range: id as RangePreset, from: undefined, to: undefined })}
+          onChange={(id) =>
+            setSearch(
+              id === "custom"
+                ? { range: "custom", from: dates.from, to: dates.to }
+                : { range: id as RangePreset, from: undefined, to: undefined },
+            )
+          }
           options={Object.entries(RANGE_LABELS).map(([id, name]) => ({ id, name }))}
           slim
         />
@@ -251,10 +347,24 @@ function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: s
         </>
       )}
       {USES.accounts.has(search.report) && (
-        <MultiPicker slim label="Accounts" all="All accounts" options={accountOptions} value={search.accounts ?? []} onChange={(accounts) => setSearch({ accounts })} />
+        <MultiPicker
+          slim
+          label="Accounts"
+          all="All accounts"
+          options={accountOptions}
+          value={search.accounts ?? []}
+          onChange={(accounts) => setSearch({ accounts })}
+        />
       )}
       {USES.categories.has(search.report) && (
-        <MultiPicker slim label="Categories" all="All categories" options={categoryOptions} value={search.categories ?? []} onChange={(categories) => setSearch({ categories })} />
+        <MultiPicker
+          slim
+          label="Categories"
+          all="All categories"
+          options={categoryOptions}
+          value={search.categories ?? []}
+          onChange={(categories) => setSearch({ categories })}
+        />
       )}
       {USES.by.has(search.report) && (
         <ChoiceSelect
@@ -270,7 +380,11 @@ function Filters({ ctx, dates, sharing, wide }: { ctx: Context; dates: { from: s
         />
       )}
       {sharing && USES.mine.has(search.report) && (
-        <Checkbox className="max-sm:col-span-2 sm:ml-1.5 sm:text-small sm:leading-6" isSelected={search.mine ?? false} onChange={(mine) => setSearch({ mine: mine || undefined })}>
+        <Checkbox
+          className="max-sm:col-span-2 sm:ml-1.5 sm:text-small sm:leading-6"
+          isSelected={search.mine ?? false}
+          onChange={(mine) => setSearch({ mine: mine || undefined })}
+        >
           My share only
         </Checkbox>
       )}
@@ -287,15 +401,29 @@ function MonthSelect({ ctx, month }: { ctx: Context; month: Month }) {
   const lastMonth = addMonths(thisMonth, -1);
   const { firstDate } = ctx.lookups;
   const earliest = addMonths(thisMonth, 1 - MONTHS_OFFERED);
-  const offered = monthRange(firstDate && monthOf(firstDate) > earliest ? monthOf(firstDate) : earliest, thisMonth).reverse();
+  const offered = monthRange(
+    firstDate && monthOf(firstDate) > earliest ? monthOf(firstDate) : earliest,
+    thisMonth,
+  ).reverse();
   return (
     <ChoiceSelect
       slim
       className="min-w-0"
       label="Month"
       value={month}
-      onChange={(id) => ctx.setSearch(id === thisMonth ? { range: "this-month", from: undefined, to: undefined } : id === lastMonth ? { range: "last-month", from: undefined, to: undefined } : { range: "custom", ...monthDates(id) })}
-      options={(offered.includes(month) ? offered : [...offered, month]).map((id) => ({ id, name: id === thisMonth ? "This month" : id === lastMonth ? "Last month" : monthLabel(id) }))}
+      onChange={(id) =>
+        ctx.setSearch(
+          id === thisMonth
+            ? { range: "this-month", from: undefined, to: undefined }
+            : id === lastMonth
+              ? { range: "last-month", from: undefined, to: undefined }
+              : { range: "custom", ...monthDates(id) },
+        )
+      }
+      options={(offered.includes(month) ? offered : [...offered, month]).map((id) => ({
+        id,
+        name: id === thisMonth ? "This month" : id === lastMonth ? "Last month" : monthLabel(id),
+      }))}
     />
   );
 }
@@ -321,14 +449,21 @@ function useSpending(ctx: Context) {
   const names = nameMaps(ctx.lookups);
   const chosen = new Set(search.categories ?? []);
   const rows = (spending.data?.rows ?? []).filter((r) => chosen.size === 0 || chosen.has(r.categoryId));
-  const keyOf = (categoryId: string) => (search.by === "group" ? (names.category.get(categoryId)?.groupId ?? "none") : categoryId);
-  const nameOf = (key: string) => (search.by === "group" ? (names.group.get(key) ?? "No group") : (names.category.get(key)?.name ?? "A deleted category"));
+  const keyOf = (categoryId: string) =>
+    search.by === "group" ? (names.category.get(categoryId)?.groupId ?? "none") : categoryId;
+  const nameOf = (key: string) =>
+    search.by === "group"
+      ? (names.group.get(key) ?? "No group")
+      : (names.category.get(key)?.name ?? "A deleted category");
   return { spending, rows, keyOf, nameOf, names, mine, chosen };
 }
 
 function SpendingReport({ ctx }: { ctx: Context }) {
   const { spending, rows, keyOf, nameOf, names, mine, chosen } = useSpending(ctx);
-  const earlier = useQuery({ ...spendingQuery(ctx.planId, { ...(ctx.earlier ?? ctx.query), ...mine }), enabled: ctx.earlier !== null });
+  const earlier = useQuery({
+    ...spendingQuery(ctx.planId, { ...(ctx.earlier ?? ctx.query), ...mine }),
+    enabled: ctx.earlier !== null,
+  });
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, number>();
   for (const r of rows) totals.set(keyOf(r.categoryId), (totals.get(keyOf(r.categoryId)) ?? 0) + r.amount);
@@ -352,22 +487,49 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   const before = earlier.data?.rows ?? [];
   const waiting = spending.isPending || spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
-    ctx.earlier === null || earlier.isError ? undefined : waiting ? COMPARING : before.length === 0 ? undefined : (
-      <Comparison ctx={ctx} now={total} before={before.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)).reduce((t, r) => t + r.amount, 0)} />
+    ctx.earlier === null || earlier.isError ? undefined : waiting ? (
+      COMPARING
+    ) : before.length === 0 ? undefined : (
+      <Comparison
+        ctx={ctx}
+        now={total}
+        before={before.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)).reduce((t, r) => t + r.amount, 0)}
+      />
     );
   return (
     <Loading busy={spending.isFetching}>
-      <Heading action={ctx.exporter} title={`${formatMoney(cents(total), ctx.currency)} spent`} compare={compare} note={ctx.search.mine ? "Your share only." : undefined} />
+      <Heading
+        action={ctx.exporter}
+        title={`${formatMoney(cents(total), ctx.currency)} spent`}
+        compare={compare}
+        note={ctx.search.mine ? "Your share only." : undefined}
+      />
       {list.length === 0 ? (
         <Empty>{spending.isPending ? "Adding it up…" : "No spending in these dates."}</Empty>
       ) : (
         <RankedList
-          rows={list.map(([key, v]) => ({ id: key, name: nameOf(key), note: byGroup ? undefined : names.group.get(names.category.get(key)?.groupId ?? ""), amount: v }))}
+          rows={list.map(([key, v]) => ({
+            id: key,
+            name: nameOf(key),
+            note: byGroup ? undefined : names.group.get(names.category.get(key)?.groupId ?? ""),
+            amount: v,
+          }))}
           currency={ctx.currency}
           label={byGroup ? "Spending by group" : "Spending by category"}
           open={open}
-          onPress={(key) => (byGroup ? ctx.setSearch({ by: undefined, categories: ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id) }) : setOpen(open === key ? null : key))}
-          details={byGroup ? undefined : (row) => <Lines ctx={ctx} filter={{ categoryId: row.id }} title={`Spending in ${row.name}`} />}
+          onPress={(key) =>
+            byGroup
+              ? ctx.setSearch({
+                  by: undefined,
+                  categories: ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id),
+                })
+              : setOpen(open === key ? null : key)
+          }
+          details={
+            byGroup
+              ? undefined
+              : (row) => <Lines ctx={ctx} filter={{ categoryId: row.id }} title={`Spending in ${row.name}`} />
+          }
         />
       )}
     </Loading>
@@ -384,7 +546,14 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const lastYear = comparison === "last-year";
   const { compared, shown } = comparedMonths(comparison, month, lookups.firstDate);
   const enough = compared.length > 0;
-  const spent = useQuery({ ...sameDaysQuery(ctx.planId, { ...ctx.query, from: `${shown[0] ?? month}-01`, ...(search.mine ? { mine: "true" as const } : {}) }), enabled: enough });
+  const spent = useQuery({
+    ...sameDaysQuery(ctx.planId, {
+      ...ctx.query,
+      from: `${shown[0] ?? month}-01`,
+      ...(search.mine ? { mine: "true" as const } : {}),
+    }),
+    enabled: enough,
+  });
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const names = nameMaps(lookups);
@@ -392,38 +561,87 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const chosen = new Set(search.categories ?? []);
   // Another month's figures, shown while this one's load, would all read as nothing spent.
   const rows = spent.isPlaceholderData ? [] : (spent.data?.rows ?? []);
-  const changes = whatChanged(rows.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)), { compared, shown }, month);
+  const changes = whatChanged(
+    rows.filter((r) => chosen.size === 0 || chosen.has(r.categoryId)),
+    { compared, shown },
+    month,
+  );
   const { standOut, smaller, irregular, saved, total, settled } = changes;
   const [openSaved, setOpenSaved] = useState<string | null>(null);
   const listed = all ? [...standOut, ...smaller] : standOut;
   const table: ReportTable = {
     columns: ["Category", "Group", "Kind", "Amount", lastYear ? monthLabel(addMonths(month, -12)) : "Usual", "Change"],
-    rows: [...[...standOut, ...smaller, ...irregular].map((c) => ({ ...c, kind: "Spending" })), ...saved.map((c) => ({ ...c, kind: "Savings" }))].map((c) => [nameOf(c.categoryId), names.group.get(names.category.get(c.categoryId)?.groupId ?? "") ?? "", c.kind, c.now, c.usual, c.change]),
+    rows: [
+      ...[...standOut, ...smaller, ...irregular].map((c) => ({ ...c, kind: "Spending" })),
+      ...saved.map((c) => ({ ...c, kind: "Savings" })),
+    ].map((c) => [
+      nameOf(c.categoryId),
+      names.group.get(names.category.get(c.categoryId)?.groupId ?? "") ?? "",
+      c.kind,
+      c.now,
+      c.usual,
+      c.change,
+    ]),
   };
   useReportTable(ctx, table);
 
-  if (!enough && lastYear) return <Empty>The plan doesn&rsquo;t have all of {monthLabel(addMonths(month, -12))} to compare with. Choose a later month, or compare with the last 6 months.</Empty>;
-  if (!enough) return <Empty>What&rsquo;s usual needs {FEWEST_MONTHS} full months before this one. Choose a later month, or come back when there are more.</Empty>;
+  if (!enough && lastYear)
+    return (
+      <Empty>
+        The plan doesn&rsquo;t have all of {monthLabel(addMonths(month, -12))} to compare with. Choose a later month, or
+        compare with the last 6 months.
+      </Empty>
+    );
+  if (!enough)
+    return (
+      <Empty>
+        What&rsquo;s usual needs {FEWEST_MONTHS} full months before this one. Choose a later month, or come back when
+        there are more.
+      </Empty>
+    );
   if (spent.isError) return <p role="alert">{spent.error.message}</p>;
   if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
 
   const money = (amount: number) => formatMoney(cents(amount), currency);
   const press = (id: string) => setOpen(open === id ? null : id);
-  const settledText = (amount: number) => `Settling up ${amount < 0 ? "took" : "added"} ${money(Math.abs(amount))} ${amount < 0 ? "off" : "to"}`;
+  const settledText = (amount: number) =>
+    `Settling up ${amount < 0 ? "took" : "added"} ${money(Math.abs(amount))} ${amount < 0 ? "off" : "to"}`;
   const whole = endsMonth(to);
   const yearAgo = addMonths(month, -12);
   /** The months whose transactions an open row lists: last year's too, when that's what it's compared with. */
   const listedMonths = [
     { month, dates: { from, to } },
-    ...(lastYear ? [{ month: yearAgo, dates: { from: `${yearAgo}-01`, to: whole ? addDays(`${addMonths(yearAgo, 1)}-01`, -1) : `${yearAgo}-${to.slice(8)}` } }] : []),
+    ...(lastYear
+      ? [
+          {
+            month: yearAgo,
+            dates: {
+              from: `${yearAgo}-01`,
+              to: whole ? addDays(`${addMonths(yearAgo, 1)}-01`, -1) : `${yearAgo}-${to.slice(8)}`,
+            },
+          },
+        ]
+      : []),
   ];
   const hasLines = (m: Month, categoryId: string, savings: boolean) =>
-    rows.some((r) => r.month === m && r.categoryId === categoryId && (savings ? r.saved !== 0 : r.amount !== 0 || r.purchases > 0 || r.settled !== 0));
+    rows.some(
+      (r) =>
+        r.month === m &&
+        r.categoryId === categoryId &&
+        (savings ? r.saved !== 0 : r.amount !== 0 || r.purchases > 0 || r.settled !== 0),
+    );
   const details = (c: Change, savings = false) => (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         <div className={cx("w-full", comparison === "6-months" ? "sm:w-[24rem]" : "sm:w-[40rem]")}>
-          <MonthHistory change={c} months={[...shown, month]} currency={currency} label={`${nameOf(c.categoryId)} by month`} lineName={lastYear ? "Last year" : "Usually"} neutral={savings} />
+          <MonthHistory
+            change={c}
+            months={[...shown, month]}
+            currency={currency}
+            label={`${nameOf(c.categoryId)} by month`}
+            lineName={lastYear ? "Last year" : "Usually"}
+            neutral={savings}
+          />
         </div>
         <div>
           {!savings && <p>{changeText(c, comparison, money)}</p>}
@@ -445,25 +663,49 @@ function ChangesReport({ ctx }: { ctx: Context }) {
     </div>
   );
   const causes = mainCauses(changes).map((c) => nameOf(c.categoryId));
-  const against = lastYear ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12)) : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
+  const against = lastYear
+    ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12))
+    : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
   const than = lastYear ? "last year" : "usual";
   return (
     <Loading busy={spent.isFetching}>
       <Heading
         action={ctx.exporter}
-        title={total === 0 ? `The same as ${than}` : `${money(Math.abs(total))} ${total > 0 ? "more" : "less"} than ${than}`}
+        title={
+          total === 0 ? `The same as ${than}` : `${money(Math.abs(total))} ${total > 0 ? "more" : "less"} than ${than}`
+        }
         compare={causes.length > 0 && `Mostly ${causes.join(" and ")}.`}
         note={`${periodLabel({ from, to }, today)}, against ${against}${search.mine ? ", your share only" : ""}.${settled === 0 ? "" : ` ${settledText(settled)} this month’s spending.`}`}
       />
       {listed.length > 0 ? (
-        <ChangeList changes={listed} nameOf={nameOf} currency={currency} lastYear={lastYear} label="Changes by category" open={open} onPress={press} details={details} />
+        <ChangeList
+          changes={listed}
+          nameOf={nameOf}
+          currency={currency}
+          lastYear={lastYear}
+          label="Changes by category"
+          open={open}
+          onPress={press}
+          details={details}
+        />
       ) : (
-        irregular.length === 0 && smaller.length === 0 && saved.length === 0 && <Empty>{rows.length === 0 ? "No spending in these months." : lastYear ? "Every category is the same as last year." : "Every category is at its usual."}</Empty>
+        irregular.length === 0 &&
+        smaller.length === 0 &&
+        saved.length === 0 && (
+          <Empty>
+            {rows.length === 0
+              ? "No spending in these months."
+              : lastYear
+                ? "Every category is the same as last year."
+                : "Every category is at its usual."}
+          </Empty>
+        )
       )}
       {smaller.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-2.5">
           <p className="text-slate">
-            {smaller.length} smaller {smaller.length === 1 ? "change" : "changes"}: {formatMoney(cents(smaller.reduce((t, c) => t + c.change, 0)), currency, { sign: "always" })} in all
+            {smaller.length} smaller {smaller.length === 1 ? "change" : "changes"}:{" "}
+            {formatMoney(cents(smaller.reduce((t, c) => t + c.change, 0)), currency, { sign: "always" })} in all
           </p>
           <Button size="small" onPress={() => setAll(!all)}>
             {all ? "Hide smaller changes" : "Show smaller changes"}
@@ -473,9 +715,17 @@ function ChangesReport({ ctx }: { ctx: Context }) {
       {irregular.length > 0 && (
         <section aria-label="Not in most months" className="mt-6">
           <h2 className="text-subtitle font-bold">Not in most months</h2>
-          <p className="mb-2 text-small text-slate">{money(irregular.reduce((t, c) => t + c.now, 0))} in categories with no usual amount, so it isn&rsquo;t counted above.</p>
+          <p className="mb-2 text-small text-slate">
+            {money(irregular.reduce((t, c) => t + c.now, 0))} in categories with no usual amount, so it isn&rsquo;t
+            counted above.
+          </p>
           <RankedList
-            rows={irregular.map((c) => ({ id: c.categoryId, name: nameOf(c.categoryId), note: names.group.get(names.category.get(c.categoryId)?.groupId ?? ""), amount: c.now }))}
+            rows={irregular.map((c) => ({
+              id: c.categoryId,
+              name: nameOf(c.categoryId),
+              note: names.group.get(names.category.get(c.categoryId)?.groupId ?? ""),
+              amount: c.now,
+            }))}
             currency={currency}
             label="Spending not in most months"
             open={open}
@@ -487,7 +737,10 @@ function ChangesReport({ ctx }: { ctx: Context }) {
       {saved.length > 0 && (
         <section aria-label="Saved and withdrawn" className="mt-6">
           <h2 className="text-subtitle font-bold">Saved and withdrawn</h2>
-          <p className="mb-2 text-small text-slate">Moving money to and from tracking accounts isn&rsquo;t spending, so it isn&rsquo;t counted above. Payments on a debt are.</p>
+          <p className="mb-2 text-small text-slate">
+            Moving money to and from tracking accounts isn&rsquo;t spending, so it isn&rsquo;t counted above. Payments
+            on a debt are.
+          </p>
           <ChangeList
             changes={saved}
             nameOf={nameOf}
@@ -515,7 +768,19 @@ function useReportTable(ctx: Context, table: ReportTable) {
   }, [key, onTable]);
 }
 
-function Heading({ title, compare, note, figures, action }: { title: string; compare?: ReactNode; note?: string | undefined; figures?: { name: string; amount: string }[]; action?: ReactNode }) {
+function Heading({
+  title,
+  compare,
+  note,
+  figures,
+  action,
+}: {
+  title: string;
+  compare?: ReactNode;
+  note?: string | undefined;
+  figures?: { name: string; amount: string }[];
+  action?: ReactNode;
+}) {
   return (
     <div className="mb-2 flex items-start justify-between gap-3">
       <div className="min-w-0">
@@ -549,7 +814,8 @@ function Comparison({ ctx, now, before }: { ctx: Context; now: number; before: n
   const percent = before > 0 ? Math.round((Math.abs(now - before) / before) * 100) : 0;
   return (
     <>
-      <span className="font-semibold">{formatMoney(cents(Math.abs(now - before)), ctx.currency)}</span> {now > before ? "more" : "less"} than {period}
+      <span className="font-semibold">{formatMoney(cents(Math.abs(now - before)), ctx.currency)}</span>{" "}
+      {now > before ? "more" : "less"} than {period}
       {percent > 0 && `, ${now > before ? "up" : "down"} ${percent}%`}
     </>
   );
@@ -572,8 +838,18 @@ function TrendReport({ ctx }: { ctx: Context }) {
   const ranked = [...totals.entries()].filter(([, v]) => v !== 0).sort((a, b) => b[1] - a[1]);
   const named = ranked.slice(0, ranked.length > MAX_SERIES + 1 ? MAX_SERIES : MAX_SERIES + 1).map(([k]) => k);
   const index = new Map(months.map((m, i) => [m, i]));
-  const series: (Series & { values: number[] })[] = named.map((key, i) => ({ id: key, name: nameOf(key), color: named.length === 1 ? SINGLE : SERIES[i]!, values: months.map(() => 0) }));
-  const other: Series & { values: number[] } = { id: "other", name: "Other", color: OTHER, values: months.map(() => 0) };
+  const series: (Series & { values: number[] })[] = named.map((key, i) => ({
+    id: key,
+    name: nameOf(key),
+    color: named.length === 1 ? SINGLE : SERIES[i]!,
+    values: months.map(() => 0),
+  }));
+  const other: Series & { values: number[] } = {
+    id: "other",
+    name: "Other",
+    color: OTHER,
+    values: months.map(() => 0),
+  };
   for (const r of rows) {
     const i = index.get(r.month);
     if (i === undefined) continue;
@@ -590,12 +866,20 @@ function TrendReport({ ctx }: { ctx: Context }) {
 
   const table: ReportTable = {
     columns: ["Month", ...all.map((s) => s.name), "Total"],
-    rows: months.map((m, i) => [monthLabel(m), ...all.map((s) => s.values[i]!), all.reduce((t, s) => t + s.values[i]!, 0)]).reverse(),
+    rows: months
+      .map((m, i) => [monthLabel(m), ...all.map((s) => s.values[i]!), all.reduce((t, s) => t + s.values[i]!, 0)])
+      .reverse(),
     strong: all.length + 1,
     // Every category, also those the chart adds up as Other.
     full: {
       columns: ["Month", ...ranked.map(([key]) => nameOf(key)), "Total"],
-      rows: months.map((m, i) => [monthLabel(m), ...ranked.map(([key]) => values.get(key)![i]!), all.reduce((t, s) => t + s.values[i]!, 0)]).reverse(),
+      rows: months
+        .map((m, i) => [
+          monthLabel(m),
+          ...ranked.map(([key]) => values.get(key)![i]!),
+          all.reduce((t, s) => t + s.values[i]!, 0),
+        ])
+        .reverse(),
     },
   };
   useReportTable(ctx, table);
@@ -610,16 +894,35 @@ function TrendReport({ ctx }: { ctx: Context }) {
   // How the latest full month went, against that average.
   const latest = full.at(-1);
   const over = latest && average !== null && full.length > 1 ? total([latest]) - average : null;
-  const note = average === null ? "No full month to average yet" : full.length === 1 ? "The only full month in these dates" : `Average of ${full.length} full months`;
+  const note =
+    average === null
+      ? "No full month to average yet"
+      : full.length === 1
+        ? "The only full month in these dates"
+        : `Average of ${full.length} full months`;
   return (
     <Loading busy={spending.isFetching}>
       <Heading
         action={ctx.exporter}
-        title={average === null ? `${formatMoney(cents(total(months)), ctx.currency)} spent` : `${formatMoney(cents(average), ctx.currency)} ${full.length === 1 ? `in ${monthLabel(full[0]!)}` : "a month"}`}
+        title={
+          average === null
+            ? `${formatMoney(cents(total(months)), ctx.currency)} spent`
+            : `${formatMoney(cents(average), ctx.currency)} ${full.length === 1 ? `in ${monthLabel(full[0]!)}` : "a month"}`
+        }
         compare={
-          latest && over !== null && (
+          latest &&
+          over !== null && (
             <>
-              {monthLabel(latest)} was {over === 0 ? "right on" : <><span className="font-semibold">{formatMoney(cents(Math.abs(over)), ctx.currency)}</span> {over > 0 ? "above" : "below"}</>} average
+              {monthLabel(latest)} was{" "}
+              {over === 0 ? (
+                "right on"
+              ) : (
+                <>
+                  <span className="font-semibold">{formatMoney(cents(Math.abs(over)), ctx.currency)}</span>{" "}
+                  {over > 0 ? "above" : "below"}
+                </>
+              )}{" "}
+              average
             </>
           )
         }
@@ -647,9 +950,14 @@ function TrendReport({ ctx }: { ctx: Context }) {
 }
 
 function CashflowReport({ ctx }: { ctx: Context }) {
-  const spending = useQuery(spendingQuery(ctx.planId, { ...ctx.query, ...(ctx.search.mine ? { mine: "true" as const } : {}) }));
+  const spending = useQuery(
+    spendingQuery(ctx.planId, { ...ctx.query, ...(ctx.search.mine ? { mine: "true" as const } : {}) }),
+  );
   const income = useQuery(incomeQuery(ctx.planId, ctx.query));
-  const months = fromFirstUsed(ctx.months, new Set([...(income.data?.rows ?? []), ...(spending.data?.rows ?? [])].map((r) => r.month)));
+  const months = fromFirstUsed(
+    ctx.months,
+    new Set([...(income.data?.rows ?? []), ...(spending.data?.rows ?? [])].map((r) => r.month)),
+  );
   const index = new Map(months.map((m, i) => [m, i]));
   const inflow = months.map(() => 0);
   const outflow = months.map(() => 0);
@@ -677,7 +985,13 @@ function CashflowReport({ ctx }: { ctx: Context }) {
         note="Settle-up money isn't income."
       />
       <div className="flex flex-col gap-3">
-        <Legend items={[{ name: "Income", color: INCOME }, { name: "Spending", color: SPENDING }, { name: "Net", color: "var(--color-ink)", kind: "line" }]} />
+        <Legend
+          items={[
+            { name: "Income", color: INCOME },
+            { name: "Spending", color: SPENDING },
+            { name: "Net", color: "var(--color-ink)", kind: "line" },
+          ]}
+        />
         <IncomeSpending
           data={months.map((month, i) => ({ month, income: inflow[i]!, spending: outflow[i]!, net: net[i]! }))}
           monthLabel={ctx.axisMonth}
@@ -696,7 +1010,10 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const worth = useQuery(netWorthQuery(ctx.planId, { ...ctx.query, from: `${before}-01` }));
   const today = useToday();
   // A month before the first in this range is only for the change, so it can't be where the chart starts.
-  const months = fromFirstUsed(ctx.months, new Set((worth.data?.rows ?? []).filter((r) => r.balance !== 0).map((r) => r.month)));
+  const months = fromFirstUsed(
+    ctx.months,
+    new Set((worth.data?.rows ?? []).filter((r) => r.balance !== 0).map((r) => r.month)),
+  );
   const index = new Map(months.map((m, i) => [m, i]));
   const assets = months.map(() => 0);
   const debts = months.map(() => 0);
@@ -709,7 +1026,8 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const net = months.map((_, i) => assets[i]! + debts[i]!);
   const earlier = (worth.data?.rows ?? []).filter((r) => r.month === before);
   // Months left out at the start held nothing. Otherwise the plan's first month has nothing to compare with.
-  const opening = months.length < ctx.months.length ? 0 : earlier.length > 0 ? earlier.reduce((t, r) => t + r.balance, 0) : null;
+  const opening =
+    months.length < ctx.months.length ? 0 : earlier.length > 0 ? earlier.reduce((t, r) => t + r.balance, 0) : null;
   const change = net.map((n, i) => (i > 0 ? n - net[i - 1]! : opening === null ? "" : n - opening));
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
@@ -723,7 +1041,8 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
-  const endOf = (month: string) => (month === monthOf(to) && !endsMonth(to) ? dayLabel(to, today) : `End of ${monthLabel(month)}`);
+  const endOf = (month: string) =>
+    month === monthOf(to) && !endsMonth(to) ? dayLabel(to, today) : `End of ${monthLabel(month)}`;
   return (
     <Loading busy={worth.isFetching}>
       <Heading
@@ -732,7 +1051,13 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
         note={`${endOf(months[months.length - 1]!)}: ${formatMoney(cents(last - first), ctx.currency, { sign: "always" })} since ${monthLabel(months[0]!)}.`}
       />
       <div className="flex flex-col gap-3">
-        <Legend items={[{ name: "Assets", color: ASSETS_SCALE, kind: "scale" }, { name: "Debts", color: DEBTS_SCALE, kind: "scale" }, { name: "Net worth", color: "var(--color-ink)", kind: "line" }]} />
+        <Legend
+          items={[
+            { name: "Assets", color: ASSETS_SCALE, kind: "scale" },
+            { name: "Debts", color: DEBTS_SCALE, kind: "scale" },
+            { name: "Net worth", color: "var(--color-ink)", kind: "line" },
+          ]}
+        />
         <NetWorth
           data={months.map((month, i) => ({ month, assets: assets[i]!, debts: debts[i]!, net: net[i]! }))}
           monthLabel={ctx.axisMonth}
@@ -767,10 +1092,19 @@ function IncomeReport({ ctx }: { ctx: Context }) {
   const before = earlier.data?.rows ?? [];
   const waiting = income.isPending || income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
-    ctx.earlier === null || earlier.isError ? undefined : waiting ? COMPARING : before.length === 0 ? undefined : <Comparison ctx={ctx} now={total} before={before.reduce((t, r) => t + r.amount, 0)} />;
+    ctx.earlier === null || earlier.isError ? undefined : waiting ? (
+      COMPARING
+    ) : before.length === 0 ? undefined : (
+      <Comparison ctx={ctx} now={total} before={before.reduce((t, r) => t + r.amount, 0)} />
+    );
   return (
     <Loading busy={income.isFetching}>
-      <Heading action={ctx.exporter} title={`${formatMoney(cents(total), ctx.currency)} in`} compare={compare} note="Starting balances and settle-up money aren't income." />
+      <Heading
+        action={ctx.exporter}
+        title={`${formatMoney(cents(total), ctx.currency)} in`}
+        compare={compare}
+        note="Starting balances and settle-up money aren't income."
+      />
       {list.length === 0 ? (
         <Empty>{income.isPending ? "Adding it up…" : "No income in these dates."}</Empty>
       ) : (
@@ -832,14 +1166,22 @@ function Lines({
               {lines.data.lines.slice(0, all ? undefined : LISTED).map((l) => (
                 <tr key={l.lineId} className="border-t border-rule">
                   <td className="tabular py-1 pr-3 whitespace-nowrap text-slate">{dayLabel(l.date, today)}</td>
-                  <td className="py-1 pr-3">{l.payee ?? (l.transferAccount ? `Transfer: ${l.transferAccount}` : "")}</td>
+                  <td className="py-1 pr-3">
+                    {l.payee ?? (l.transferAccount ? `Transfer: ${l.transferAccount}` : "")}
+                  </td>
                   <td className="hidden py-1 pr-3 sm:table-cell">
-                    <Link to="/plans/$planId/accounts/$accountId" params={{ planId: ctx.planId, accountId: l.accountId }} className="underline-offset-2 hover:underline">
+                    <Link
+                      to="/plans/$planId/accounts/$accountId"
+                      params={{ planId: ctx.planId, accountId: l.accountId }}
+                      className="underline-offset-2 hover:underline"
+                    >
                       {l.account}
                     </Link>
                   </td>
                   <td className="hidden py-1 pr-3 text-slate md:table-cell">{l.memo ?? ""}</td>
-                  <td className="tabular py-1 text-right whitespace-nowrap">{formatMoney(cents(l.amount), ctx.currency)}</td>
+                  <td className="tabular py-1 text-right whitespace-nowrap">
+                    {formatMoney(cents(l.amount), ctx.currency)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -849,7 +1191,9 @@ function Lines({
               {lines.data.more ? `Show the latest ${lines.data.lines.length}` : `Show all ${lines.data.lines.length}`}
             </Button>
           )}
-          {all && lines.data.more && <p className="mt-2 text-small text-slate">Showing the latest 500. Narrow the dates to see the rest.</p>}
+          {all && lines.data.more && (
+            <p className="mt-2 text-small text-slate">Showing the latest 500. Narrow the dates to see the rest.</p>
+          )}
         </>
       )}
     </section>

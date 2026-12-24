@@ -1,7 +1,8 @@
 import { Button as AriaButton, ToggleButton, type ToggleButtonProps } from "react-aria-components";
 import { cx } from "./cx";
 
-const chip = "inline-flex min-h-[34px] cursor-default items-center rounded-control px-3 text-[0.875rem] transition-colors";
+const chip =
+  "inline-flex min-h-[34px] cursor-default items-center rounded-control px-3 text-[0.875rem] transition-colors";
 
 interface CategoryChipProps {
   /** The category's name, or null when the transaction still needs one. */
@@ -17,9 +18,7 @@ export function CategoryChip({ category, onPress, className }: CategoryChipProps
       onPress={onPress}
       className={cx(
         chip,
-        category === null
-          ? "bg-needs font-semibold text-needs-text"
-          : "bg-raised text-ink data-hovered:bg-raised/70",
+        category === null ? "bg-needs font-semibold text-needs-text" : "bg-raised text-ink data-hovered:bg-raised/70",
         className,
       )}
     >
@@ -64,7 +63,14 @@ export function SharedToggle({ surface = "panel", className, ...props }: SharedT
 function Tick() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="-ml-0.5 size-3.5 flex-none">
-      <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3 8.5 6.5 12 13 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

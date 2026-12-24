@@ -14,7 +14,9 @@ async function sharingPlans(allot: Allot) {
       settlement: [{ sharedCategoryId: shared, categoryId: plan.groceries }],
     };
     await parseResponse(allot.api.sharing.plans[":planId"].mappings.$put({ param, json }));
-    await parseResponse(allot.api.sharing.plans[":planId"]["settlement-account"].$put({ param, json: { accountId: plan.accountId } }));
+    await parseResponse(
+      allot.api.sharing.plans[":planId"]["settlement-account"].$put({ param, json: { accountId: plan.accountId } }),
+    );
   }
   return { mine, theirs, name };
 }
@@ -53,7 +55,10 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
   await page.getByRole("button", { name: "Shared, Costco" }).click();
   await expect(page.getByRole("button", { name: "Shared, Costco" })).toHaveText("Shared");
 
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Settle up/ }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: /^Settle up/ })
+    .click();
   const waiting = page.getByRole("region", { name: "Not on a tab" });
   await expect(waiting.getByText("Once it's added, Jamie owes you $50.00.")).toBeVisible();
   await waiting.getByRole("button", { name: `Add 1 to ${tabName}` }).click();
@@ -72,10 +77,20 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
   await page.goto(`/plans/${theirs.id}`);
   const owes = page.getByRole("link", { name: "$50.00 you owe for Groceries. Open Settle up" });
   await expect(owes).toBeVisible();
-  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: theirs.id, categoryId: theirs.groceries }, json: { hidden: true } }));
+  await parseResponse(
+    allot.planApi.categories[":categoryId"].$patch({
+      param: { planId: theirs.id, categoryId: theirs.groceries },
+      json: { hidden: true },
+    }),
+  );
   await page.reload();
   await expect(owes).toBeVisible();
-  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: theirs.id, categoryId: theirs.groceries }, json: { hidden: false } }));
+  await parseResponse(
+    allot.planApi.categories[":categoryId"].$patch({
+      param: { planId: theirs.id, categoryId: theirs.groceries },
+      json: { hidden: false },
+    }),
+  );
 
   // The plan says what's coming back to the category, and the marker opens Settle up.
   await page.goto(`/plans/${mine.id}`);
@@ -93,14 +108,19 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy image" }).click();
   await expect(page.getByText("Copied the image.")).toBeVisible();
-  const copied = await page.evaluate("navigator.clipboard.read().then(([item]) => item.getType('image/png')).then(createImageBitmap).then((image) => image.width)");
+  const copied = await page.evaluate(
+    "navigator.clipboard.read().then(([item]) => item.getType('image/png')).then(createImageBitmap).then((image) => image.width)",
+  );
   expect(copied).toBe(1200);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save image" }).click();
   expect((await download).suggestedFilename()).toMatch(/^allot-.+\.png$/);
   // It can be opened again from Settle up.
   await page.getByRole("main").getByRole("link", { name: "Settle up" }).click();
-  await page.getByRole("region", { name: "Recently settled" }).getByRole("link", { name: `${tabName} Jamie owed you $50.00` }).click();
+  await page
+    .getByRole("region", { name: "Recently settled" })
+    .getByRole("link", { name: `${tabName} Jamie owed you $50.00` })
+    .click();
   const past = page.getByRole("region", { name: "What was settled" });
   await expect(past.getByRole("table").getByRole("cell", { name: "$100.00" })).toBeVisible();
   await expect(past.getByRole("region", { name: "In Jamie's plan" }).getByText("−$50.00").first()).toBeVisible();
@@ -119,7 +139,10 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
 
   // Undo takes it out of both.
   await page.goto(`/plans/${mine.id}/settle`);
-  await page.getByRole("region", { name: "Recently settled" }).getByRole("button", { name: `Undo settling ${tabName}` }).click();
+  await page
+    .getByRole("region", { name: "Recently settled" })
+    .getByRole("button", { name: `Undo settling ${tabName}` })
+    .click();
   await expect(page.getByText("Jamie owes you $50.00")).toBeVisible();
   await page.goto(`/plans/${theirs.id}/accounts/${theirs.accountId}`);
   await expect(page.getByText("$1,000.00", { exact: true }).first()).toBeVisible();
@@ -147,7 +170,9 @@ test("choose a category and split for an item, add it to a second tab, and take 
   // The new tab opens, and its name goes in the address.
   const tabs = page.getByRole("navigation", { name: "Open tabs" });
   await expect(tabs.getByRole("link", { name: "Japan trip" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("region", { name: "On Japan trip" }).getByText("Nothing on Japan trip yet")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "On Japan trip" }).getByText("Nothing on Japan trip yet"),
+  ).toBeVisible();
 
   // The item has no shared category, so its button opens it; Jamie owes all of it.
   await page.getByRole("button", { name: "Needs a category: Earls Kitchen" }).click();
@@ -165,7 +190,10 @@ test("choose a category and split for an item, add it to a second tab, and take 
   await expect(page.getByRole("heading", { name: "Nothing to settle with Jamie" })).toBeVisible();
   await tabs.getByRole("link", { name: "Japan trip" }).click();
 
-  await page.getByRole("region", { name: "On Japan trip" }).getByRole("button", { name: /^Change Earls Kitchen/ }).click();
+  await page
+    .getByRole("region", { name: "On Japan trip" })
+    .getByRole("button", { name: /^Change Earls Kitchen/ })
+    .click();
   await page.getByRole("button", { name: "Take off the tab" }).click();
   await expect(page.getByRole("region", { name: "Not on a tab" }).getByText("Earls Kitchen")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nothing to settle with Jamie" })).toBeVisible();
@@ -176,7 +204,12 @@ test("what either plan is missing is chosen while settling up", async ({ page, a
   const { id: shared, name } = await newSharedCategory(allot, mine, "Meals");
   // Robin's plan needs only an account; Jamie's needs a category too.
   const param = { planId: mine.id };
-  await parseResponse(allot.api.sharing.plans[":planId"].mappings.$put({ param, json: { import: [{ categoryId: mine.diningOut, sharedCategoryId: shared }] } }));
+  await parseResponse(
+    allot.api.sharing.plans[":planId"].mappings.$put({
+      param,
+      json: { import: [{ categoryId: mine.diningOut, sharedCategoryId: shared }] },
+    }),
+  );
   const share = async (amount: number) => {
     await allot.spend(mine, "Earls Kitchen", amount / 100, mine.diningOut);
     const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param, query: {} }));

@@ -12,7 +12,8 @@ import { createTransaction } from "./transactions";
 import { undoActivity } from "./undo";
 import { db, expectConsistent, NOW, setup, TODAY, txn } from "../test/bankPlan";
 
-const linesOf = (transactionId: string) => db.query.transactionLines.findMany({ where: eq(s.transactionLines.transactionId, transactionId) });
+const linesOf = (transactionId: string) =>
+  db.query.transactionLines.findMany({ where: eq(s.transactionLines.transactionId, transactionId) });
 const row = (id: string) => db.query.transactions.findFirst({ where: eq(s.transactions.id, id) });
 
 describe("approving", () => {
@@ -29,22 +30,41 @@ describe("approving", () => {
   it("suggests the payee's usual category, approves with it, and keeps the totals right", async () => {
     const { ctx, planId, chequing, groceries, dining, sync } = await setup();
     // Save-On-Foods was Groceries twice and Dining out once; a split doesn't count.
-    for (const [date, categoryId] of [["2026-11-03", groceries], ["2026-11-10", groceries], ["2026-11-20", dining]] as const) {
-      await createTransaction(ctx, { accountId: chequing, date, payee: "Save-On-Foods", lines: [{ categoryId, amount: cents(-2000) }] });
+    for (const [date, categoryId] of [
+      ["2026-11-03", groceries],
+      ["2026-11-10", groceries],
+      ["2026-11-20", dining],
+    ] as const) {
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date,
+        payee: "Save-On-Foods",
+        lines: [{ categoryId, amount: cents(-2000) }],
+      });
     }
     await createTransaction(ctx, {
       accountId: chequing,
       date: "2026-11-25",
       payee: "Save-On-Foods",
-      lines: [{ categoryId: dining, amount: cents(-1000) }, { categoryId: dining, amount: cents(-1000) }],
+      lines: [
+        { categoryId: dining, amount: cents(-1000) },
+        { categoryId: dining, amount: cents(-1000) },
+      ],
     });
-    await applyBankPage(sync, { added: [txn("a"), txn("b", { amount: -1500, description: "NEW PLACE", merchantName: "New Place" })], nextCursor: "c1" });
+    await applyBankPage(sync, {
+      added: [txn("a"), txn("b", { amount: -1500, description: "NEW PLACE", merchantName: "New Place" })],
+      nextCursor: "c1",
+    });
 
     const waiting = await approvals(db, planId, { accountId: chequing, today: TODAY });
     expect(waiting.total).toBe(2);
     const saveOn = waiting.transactions.find((t) => t.payee === "Save-On-Foods")!;
     const newPlace = waiting.transactions.find((t) => t.payee === "New Place")!;
-    expect(saveOn).toMatchObject({ needsCategory: true, suggestedCategoryId: groceries, payeeRaw: "SAVE ON FOODS #912" });
+    expect(saveOn).toMatchObject({
+      needsCategory: true,
+      suggestedCategoryId: groceries,
+      payeeRaw: "SAVE ON FOODS #912",
+    });
     expect(newPlace).toMatchObject({ needsCategory: true, suggestedCategoryId: null });
 
     // The register lists approved transactions only: the ones to approve are pinned above it.
@@ -70,7 +90,11 @@ describe("approving", () => {
   it("approves several at once, and tracking accounts need no category", async () => {
     const { ctx, planId, chequing, rrsp, groceries, sync } = await setup();
     await applyBankPage(sync, {
-      added: [txn("a"), txn("b", { amount: -900 }), txn("r", { providerAccountId: "td-rrsp", amount: 12_000, description: "GROWTH" })],
+      added: [
+        txn("a"),
+        txn("b", { amount: -900 }),
+        txn("r", { providerAccountId: "td-rrsp", amount: 12_000, description: "GROWTH" }),
+      ],
       nextCursor: "c1",
     });
     const all = await approvals(db, planId, { today: TODAY });
@@ -79,7 +103,10 @@ describe("approving", () => {
     expect(tracked.needsCategory).toBe(false);
     const inChequing = all.transactions.filter((t) => t.accountId === chequing);
 
-    const result = await approve(ctx, [...inChequing.map((t) => ({ transactionId: t.id, categoryId: groceries })), { transactionId: tracked.id }]);
+    const result = await approve(ctx, [
+      ...inChequing.map((t) => ({ transactionId: t.id, categoryId: groceries })),
+      { transactionId: tracked.id },
+    ]);
     expect(result.summary).toBe("Approved 3 transactions in 2 accounts");
     expect((await approvals(db, planId, { today: TODAY })).total).toBe(0);
     await expectConsistent(planId);
@@ -89,8 +116,19 @@ describe("approving", () => {
     const { ctx, planId, chequing, visa, sync } = await setup();
     await applyBankPage(sync, {
       added: [
-        txn("pay-out", { amount: -50_000, date: "2026-12-10", description: "SCOTIABANK VISA PAYMENT", merchantName: undefined }),
-        txn("pay-in", { providerAccountId: "td-visa", amount: 50_000, date: "2026-12-11", description: "PAYMENT THANK YOU", merchantName: undefined }),
+        txn("pay-out", {
+          amount: -50_000,
+          date: "2026-12-10",
+          description: "SCOTIABANK VISA PAYMENT",
+          merchantName: undefined,
+        }),
+        txn("pay-in", {
+          providerAccountId: "td-visa",
+          amount: 50_000,
+          date: "2026-12-11",
+          description: "PAYMENT THANK YOU",
+          merchantName: undefined,
+        }),
         txn("coffee", { amount: -500, date: "2026-12-11" }),
       ],
       nextCursor: "c1",
@@ -106,11 +144,18 @@ describe("approving", () => {
     expect(result.summary).toBe("Made a transfer of $500.00 from Scotiabank chequing to Scotiabank Visa");
     expect(await row(out.id)).toMatchObject({ transferTransactionId: into.id, needsReview: false, date: "2026-12-10" });
     // The transfer takes the date the money left; the bank's link stays.
-    expect(await row(into.id)).toMatchObject({ transferTransactionId: out.id, needsReview: false, date: "2026-12-10", externalId: "pay-in" });
+    expect(await row(into.id)).toMatchObject({
+      transferTransactionId: out.id,
+      needsReview: false,
+      date: "2026-12-10",
+      externalId: "pay-in",
+    });
     expect((await linesOf(into.id)).map((l) => l.categoryId)).toEqual([null]);
     await expectConsistent(planId);
 
-    await expect(pairAsTransfer(ctx, { transactionId: into.id, otherTransactionId: out.id })).rejects.toMatchObject({ code: "is_transfer" });
+    await expect(pairAsTransfer(ctx, { transactionId: into.id, otherTransactionId: out.id })).rejects.toMatchObject({
+      code: "is_transfer",
+    });
     await undoActivity({ db, user: ctx.user, now: NOW }, result.activityId);
     expect(await row(into.id)).toMatchObject({ transferTransactionId: null, needsReview: true, date: "2026-12-11" });
     await expectConsistent(planId);
@@ -121,14 +166,21 @@ describe("approving", () => {
     await applyBankPage(sync, {
       added: [
         txn("out", { amount: -20_000, description: "RRSP CONTRIBUTION", merchantName: undefined }),
-        txn("in", { providerAccountId: "td-rrsp", amount: 20_000, description: "CONTRIBUTION", merchantName: undefined }),
+        txn("in", {
+          providerAccountId: "td-rrsp",
+          amount: 20_000,
+          description: "CONTRIBUTION",
+          merchantName: undefined,
+        }),
       ],
       nextCursor: "c1",
     });
     const waiting = await approvals(db, planId, { today: TODAY });
     const out = waiting.transactions.find((t) => t.amount < 0)!;
     const into = waiting.transactions.find((t) => t.accountId === rrsp)!;
-    await expect(pairAsTransfer(ctx, { transactionId: out.id, otherTransactionId: into.id })).rejects.toMatchObject({ code: "category_required" });
+    await expect(pairAsTransfer(ctx, { transactionId: out.id, otherTransactionId: into.id })).rejects.toMatchObject({
+      code: "category_required",
+    });
     await pairAsTransfer(ctx, { transactionId: out.id, otherTransactionId: into.id, categoryId: groceries });
     expect((await linesOf(out.id)).map((l) => l.categoryId)).toEqual([groceries]);
     expect((await linesOf(into.id)).map((l) => l.categoryId)).toEqual([null]);
@@ -137,30 +189,61 @@ describe("approving", () => {
 
   it("offers the one from YNAB a bank transaction may be, and joins them, with Undo", async () => {
     const { ctx, planId, chequing, groceries, sync } = await setup();
-    const rent = (await createTransaction(ctx, { accountId: chequing, date: "2026-11-30", payee: "Landlord", lines: [{ categoryId: groceries, amount: cents(-150_000) }] })).value.id;
+    const rent = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-11-30",
+        payee: "Landlord",
+        lines: [{ categoryId: groceries, amount: cents(-150_000) }],
+      })
+    ).value.id;
     await db.update(s.transactions).set({ source: "ynab", externalId: "ynab-1" }).where(eq(s.transactions.id, rent));
-    await applyBankPage(sync, { added: [txn("rent", { date: "2026-12-01", amount: -150_000, description: "E-TRANSFER 0042", merchantName: undefined }), txn("other", { amount: -999 })], nextCursor: "c1" });
+    await applyBankPage(sync, {
+      added: [
+        txn("rent", { date: "2026-12-01", amount: -150_000, description: "E-TRANSFER 0042", merchantName: undefined }),
+        txn("other", { amount: -999 }),
+      ],
+      nextCursor: "c1",
+    });
 
     const waiting = await approvals(db, planId, { today: TODAY, accountId: chequing });
     expect(waiting.total).toBe(2);
     const bank = waiting.transactions.find((t) => t.amount === -150_000)!;
-    expect(bank).toMatchObject({ suggestedSame: { id: rent, date: "2026-11-30", payee: "Landlord" }, suggestedTransfer: null });
+    expect(bank).toMatchObject({
+      suggestedSame: { id: rent, date: "2026-11-30", payee: "Landlord" },
+      suggestedTransfer: null,
+    });
     const other = waiting.transactions.find((t) => t.amount === -999)!;
     expect(other.suggestedSame).toBeNull();
-    await expect(joinSame(ctx, { transactionId: other.id, sameAsId: rent })).rejects.toMatchObject({ code: "amounts_differ" });
-    await expect(joinSame(ctx, { transactionId: rent, sameAsId: bank.id })).rejects.toMatchObject({ code: "not_from_bank" });
+    await expect(joinSame(ctx, { transactionId: other.id, sameAsId: rent })).rejects.toMatchObject({
+      code: "amounts_differ",
+    });
+    await expect(joinSame(ctx, { transactionId: rent, sameAsId: bank.id })).rejects.toMatchObject({
+      code: "not_from_bank",
+    });
 
     const row = (id: string) => db.query.transactions.findFirst({ where: eq(s.transactions.id, id) });
     const before = await row(rent);
     const joined = await joinSame(ctx, { transactionId: bank.id, sameAsId: rent });
     // YNAB's keeps its payee, category and approval; the line moves to the bank's month.
-    expect(await row(rent)).toMatchObject({ externalId: "rent", date: "2026-12-01", payeeRaw: "E-TRANSFER 0042", needsReview: false, payeeId: before!.payeeId, deletedAt: null });
-    expect(await db.query.transactionLines.findFirst({ where: eq(s.transactionLines.transactionId, rent) })).toMatchObject({ month: "2026-12", categoryId: groceries });
+    expect(await row(rent)).toMatchObject({
+      externalId: "rent",
+      date: "2026-12-01",
+      payeeRaw: "E-TRANSFER 0042",
+      needsReview: false,
+      payeeId: before!.payeeId,
+      deletedAt: null,
+    });
+    expect(
+      await db.query.transactionLines.findFirst({ where: eq(s.transactionLines.transactionId, rent) }),
+    ).toMatchObject({ month: "2026-12", categoryId: groceries });
     expect((await row(bank.id))!.deletedAt).not.toBeNull();
     await expectConsistent(planId);
 
     // What the bank says next reaches the one that stayed, and sending it again adds nothing.
-    expect(await applyBankPage(sync, { added: [txn("rent", { date: "2026-12-01", amount: -150_000 })], nextCursor: "c2" })).toMatchObject({ inserted: 0, duplicates: 1 });
+    expect(
+      await applyBankPage(sync, { added: [txn("rent", { date: "2026-12-01", amount: -150_000 })], nextCursor: "c2" }),
+    ).toMatchObject({ inserted: 0, duplicates: 1 });
     await undoActivity({ db, user: ctx.user, now: NOW }, joined.activityId);
     expect(await row(rent)).toMatchObject({ externalId: "ynab-1", date: "2026-11-30", connectionAccountId: null });
     expect(await row(bank.id)).toMatchObject({ externalId: "rent", deletedAt: null });
@@ -169,27 +252,63 @@ describe("approving", () => {
 
   it("offers an entry named something else, which stays for its own transaction when it isn't the same", async () => {
     const { ctx, planId, chequing, dining, sync } = await setup();
-    const nandos = (await createTransaction(ctx, { accountId: chequing, date: "2026-12-12", payee: "Nando's", lines: [{ categoryId: dining, amount: cents(-2000) }] })).value.id;
-    await applyBankPage(sync, { added: [txn("gas", { date: "2026-12-10", amount: -2000, description: "SHELL C01234", merchantName: "Shell" })], nextCursor: "c1" });
+    const nandos = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-12",
+        payee: "Nando's",
+        lines: [{ categoryId: dining, amount: cents(-2000) }],
+      })
+    ).value.id;
+    await applyBankPage(sync, {
+      added: [txn("gas", { date: "2026-12-10", amount: -2000, description: "SHELL C01234", merchantName: "Shell" })],
+      nextCursor: "c1",
+    });
     const waiting = await approvals(db, planId, { today: TODAY, accountId: chequing });
     expect(waiting.transactions).toMatchObject([{ payee: "Shell", suggestedSame: { id: nandos, payee: "Nando's" } }]);
 
-    expect(await applyBankPage(sync, { added: [txn("lunch", { date: "2026-12-13", amount: -2000, description: "NANDO'S VANCOUVER", merchantName: "Nando's" })], nextCursor: "c2" })).toMatchObject({ matched: 1, inserted: 0 });
-    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, nandos) })).toMatchObject({ externalId: "lunch" });
-    expect((await approvals(db, planId, { today: TODAY, accountId: chequing })).transactions).toMatchObject([{ payee: "Shell", suggestedSame: null }]);
+    expect(
+      await applyBankPage(sync, {
+        added: [
+          txn("lunch", {
+            date: "2026-12-13",
+            amount: -2000,
+            description: "NANDO'S VANCOUVER",
+            merchantName: "Nando's",
+          }),
+        ],
+        nextCursor: "c2",
+      }),
+    ).toMatchObject({ matched: 1, inserted: 0 });
+    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, nandos) })).toMatchObject({
+      externalId: "lunch",
+    });
+    expect((await approvals(db, planId, { today: TODAY, accountId: chequing })).transactions).toMatchObject([
+      { payee: "Shell", suggestedSame: null },
+    ]);
     await expectConsistent(planId);
   });
 
   it("notes a pending transaction the bank removed until it's dismissed", async () => {
     const { ctx, planId, chequing, sync } = await setup();
-    await applyBankPage(sync, { added: [txn("hold", { pending: true, amount: -20_000, description: "HOTEL HOLD", merchantName: "Harbour Hotel" })], nextCursor: "c1" });
+    await applyBankPage(sync, {
+      added: [
+        txn("hold", { pending: true, amount: -20_000, description: "HOTEL HOLD", merchantName: "Harbour Hotel" }),
+      ],
+      nextCursor: "c1",
+    });
     await applyBankPage(sync, { added: [], removed: [{ providerTxnId: "hold" }], nextCursor: "c2" });
 
     const waiting = await approvals(db, planId, { accountId: chequing, today: TODAY });
     expect(waiting.total).toBe(0);
-    expect(waiting.vanished).toEqual([expect.objectContaining({ amount: -20_000, payee: "Harbour Hotel", date: "2026-12-10" })]);
+    expect(waiting.vanished).toEqual([
+      expect.objectContaining({ amount: -20_000, payee: "Harbour Hotel", date: "2026-12-10" }),
+    ]);
 
-    const result = await dismissVanished(ctx, waiting.vanished.map((v) => v.id));
+    const result = await dismissVanished(
+      ctx,
+      waiting.vanished.map((v) => v.id),
+    );
     expect(result.summary).toBe("Dismissed the note about a removed pending transaction of −$200.00");
     expect((await approvals(db, planId, { accountId: chequing, today: TODAY })).vanished).toEqual([]);
     await expectConsistent(planId);

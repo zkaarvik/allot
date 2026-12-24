@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { decodeFile, fileParts, guessDateOrder, guessMapping, isOfx, parseAmount, parseCsv, parseDate, parseOfx, readCsv } from "./file";
+import {
+  decodeFile,
+  fileParts,
+  guessDateOrder,
+  guessMapping,
+  isOfx,
+  parseAmount,
+  parseCsv,
+  parseDate,
+  parseOfx,
+  readCsv,
+} from "./file";
 
 describe("amounts", () => {
   it.each([
@@ -28,7 +39,9 @@ describe("amounts", () => {
     ["1,234", 123400],
   ])("reads %s", (text, cents) => expect(parseAmount(text, "CAD")).toBe(cents));
 
-  it.each(["", "abc", "12.345", "1,23.00", "12..0", "REF1234", "1.23,45", "12,3456"])("refuses %j", (text) => expect(parseAmount(text, "CAD")).toBeNull());
+  it.each(["", "abc", "12.345", "1,23.00", "12..0", "REF1234", "1.23,45", "12,3456"])("refuses %j", (text) =>
+    expect(parseAmount(text, "CAD")).toBeNull(),
+  );
 
   it("reads amounts in the plan's currency's minor unit", () => {
     expect(parseAmount("¥1,200", "JPY")).toBe(1200);
@@ -61,10 +74,13 @@ describe("decodeFile", () => {
     ["UTF-16 with no byte-order mark", utf16(text)],
     ["big-endian UTF-16 with no byte-order mark", utf16(text, true)],
     ["Windows-1252", windows1252(text)],
-  ])("reads %s", (_name, bytes) => expect(parseCsv(decodeFile(bytes))[1]).toEqual(["2026-12-01", "CAFÉ MÉTRO", "-5.00"]));
+  ])("reads %s", (_name, bytes) =>
+    expect(parseCsv(decodeFile(bytes))[1]).toEqual(["2026-12-01", "CAFÉ MÉTRO", "-5.00"]),
+  );
 
   it("reads the accents in an OFX file written in Windows-1252", () => {
-    const ofx = "OFXHEADER:100\r\nENCODING:USASCII\r\nCHARSET:1252\r\n\r\n<OFX><STMTRS><ACCTID>1<BANKTRANLIST><STMTTRN><DTPOSTED>20261201<TRNAMT>-5.00<FITID>1<NAME>CAFÉ MÉTRO</STMTTRN></BANKTRANLIST></STMTRS></OFX>";
+    const ofx =
+      "OFXHEADER:100\r\nENCODING:USASCII\r\nCHARSET:1252\r\n\r\n<OFX><STMTRS><ACCTID>1<BANKTRANLIST><STMTTRN><DTPOSTED>20261201<TRNAMT>-5.00<FITID>1<NAME>CAFÉ MÉTRO</STMTTRN></BANKTRANLIST></STMTRS></OFX>";
     expect(parseOfx(decodeFile(windows1252(ofx)), "CAD")[0]?.file.transactions[0]?.description).toBe("CAFÉ MÉTRO");
   });
 
@@ -74,7 +90,10 @@ describe("decodeFile", () => {
 describe("fileParts", () => {
   const on = (day: number, id: number) => ({ date: `2026-12-0${day}`, id });
   it("goes oldest first and keeps each day whole", () => {
-    expect(fileParts([on(3, 1), on(2, 2), on(2, 3), on(1, 4), on(1, 5)], 3)).toEqual([[on(1, 4), on(1, 5)], [on(2, 2), on(2, 3), on(3, 1)]]);
+    expect(fileParts([on(3, 1), on(2, 2), on(2, 3), on(1, 4), on(1, 5)], 3)).toEqual([
+      [on(1, 4), on(1, 5)],
+      [on(2, 2), on(2, 3), on(3, 1)],
+    ]);
     expect(fileParts([], 3)).toEqual([]);
   });
   it("splits only a day larger than a part", () => {
@@ -119,10 +138,20 @@ describe("CSV", () => {
 
   it("reads a TD file with no header: date, description, money out, money in, balance", () => {
     const rows = parseCsv(
-      ["12/01/2026,TIM HORTONS #2241,4.25,,1995.75", "12/02/2026,PAYROLL DEPOSIT ACME,,2500.00,4495.75", "12/02/2026,TIM HORTONS #2241,4.25,,4491.50"].join("\n"),
+      [
+        "12/01/2026,TIM HORTONS #2241,4.25,,1995.75",
+        "12/02/2026,PAYROLL DEPOSIT ACME,,2500.00,4495.75",
+        "12/02/2026,TIM HORTONS #2241,4.25,,4491.50",
+      ].join("\n"),
     );
     const mapping = guessMapping(rows, "CAD")!;
-    expect(mapping).toEqual({ hasHeader: false, date: 0, dateOrder: "mdy", description: [1], amount: { kind: "two", out: 2, in: 3 } });
+    expect(mapping).toEqual({
+      hasHeader: false,
+      date: 0,
+      dateOrder: "mdy",
+      description: [1],
+      amount: { kind: "two", out: 2, in: 3 },
+    });
     const file = readCsv(rows, mapping, "CAD");
     expect(file.problems).toEqual([]);
     expect(file.transactions.map((t) => [t.date, t.amount, t.description])).toEqual([
@@ -145,7 +174,12 @@ describe("CSV", () => {
       ].join("\n"),
     );
     const mapping = guessMapping(rows, "CAD")!;
-    expect(mapping).toMatchObject({ hasHeader: true, date: 2, description: [4, 5], amount: { kind: "one", column: 6, flip: false } });
+    expect(mapping).toMatchObject({
+      hasHeader: true,
+      date: 2,
+      description: [4, 5],
+      amount: { kind: "one", column: 6, flip: false },
+    });
     expect(readCsv(rows, mapping, "CAD").transactions.map((t) => [t.date, t.amount, t.description])).toEqual([
       ["2026-12-03", -4217, "SAVE ON FOODS #905 NEW WESTMINSTER"],
       ["2026-12-04", 10000, "e-Transfer received Ilona"],
@@ -153,7 +187,15 @@ describe("CSV", () => {
   });
 
   it("flips a card's amounts where spending is positive, and lists rows it can't read", () => {
-    const rows = parseCsv(["Date,Description,Amount", "05 Dec 2026,AMAZON.CA,28.26", "06 Dec 2026,PAYMENT RECEIVED - THANK YOU,-500.00", "soon,LATE ROW,1.00", "07 Dec 2026,NO AMOUNT,"].join("\n"));
+    const rows = parseCsv(
+      [
+        "Date,Description,Amount",
+        "05 Dec 2026,AMAZON.CA,28.26",
+        "06 Dec 2026,PAYMENT RECEIVED - THANK YOU,-500.00",
+        "soon,LATE ROW,1.00",
+        "07 Dec 2026,NO AMOUNT,",
+      ].join("\n"),
+    );
     const mapping = { ...guessMapping(rows, "CAD")!, amount: { kind: "one" as const, column: 2, flip: true } };
     const file = readCsv(rows, mapping, "CAD");
     expect(file.transactions.map((t) => t.amount)).toEqual([-2826, 50000]);
@@ -197,12 +239,18 @@ DATA:OFXSGML
     expect(card).toMatchObject({ id: "371111112222", mask: "2222", kind: "card" });
     expect(card!.file.transactions).toHaveLength(1);
 
-    const xml = sgml.replace(/<(TRNAMT|FITID|NAME|MEMO|DTPOSTED|TRNTYPE|ACCTID|BALAMT|DTASOF)>([^<\n]*)/g, "<$1>$2</$1>");
+    const xml = sgml.replace(
+      /<(TRNAMT|FITID|NAME|MEMO|DTPOSTED|TRNTYPE|ACCTID|BALAMT|DTASOF)>([^<\n]*)/g,
+      "<$1>$2</$1>",
+    );
     expect(parseOfx(xml, "CAD")[0]!.file.transactions.map((t) => t.amount)).toEqual([-4217, 10000, -425]);
   });
 
   it("decodes escaped characters once", () => {
-    const [bank] = parseOfx(sgml.replace("E-TRANSFER &amp; MORE", "A &amp;lt; B &lt;C&gt; D&apos;S &quot;E&quot;"), "CAD");
+    const [bank] = parseOfx(
+      sgml.replace("E-TRANSFER &amp; MORE", "A &amp;lt; B &lt;C&gt; D&apos;S &quot;E&quot;"),
+      "CAD",
+    );
     expect(bank!.file.transactions[1]!.description).toBe(`A &lt; B <C> D'S "E"`);
   });
 });

@@ -22,7 +22,13 @@ async function read(db: D1Database, key: string): Promise<string | null> {
 async function write(db: D1Database, key: string, value: string | null) {
   await table(db);
   if (value === null) await db.prepare("DELETE FROM fake_state WHERE key = ?").bind(key).run();
-  else await db.prepare("INSERT INTO fake_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+  else
+    await db
+      .prepare(
+        "INSERT INTO fake_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(key, value)
+      .run();
 }
 
 /** The Fake bank's today: the real date in the household's time zone until the clock is moved. */

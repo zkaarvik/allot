@@ -70,7 +70,11 @@ function rejectionMessage(cause: unknown): string {
   if (code === "ERR_JWT_CLAIM_VALIDATION_FAILED" && claim === "iss") {
     return "The Cloudflare Access token is from a different Zero Trust team. Check that the Worker's ACCESS_TEAM_DOMAIN secret is your team domain.";
   }
-  if (code === "ERR_JWKS_NO_MATCHING_KEY" || code === "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" || code?.startsWith("ERR_JWKS")) {
+  if (
+    code === "ERR_JWKS_NO_MATCHING_KEY" ||
+    code === "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" ||
+    code?.startsWith("ERR_JWKS")
+  ) {
     return "Allot couldn't check the Cloudflare Access token against the signing keys of the team in ACCESS_TEAM_DOMAIN. Check that this secret is your team domain.";
   }
   if (cause instanceof TypeError) {
@@ -81,7 +85,10 @@ function rejectionMessage(cause: unknown): string {
 
 /** Accepts the team domain with or without "https://" and a trailing slash. */
 export function normalizeTeamDomain(value: string): string {
-  return value.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  return value
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
 }
 
 /** Reads the Access settings from the environment, or returns null when they're missing. */

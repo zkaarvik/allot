@@ -17,9 +17,13 @@ export function Issues({ title, issues, tone }: { title: string; issues: ImportI
             <p className={tone === "error" ? "text-negative" : undefined}>
               {issue.message}
               {/* Something about the whole plan, such as its currency, has no rows to count. */}
-              {issue.examples.length > 0 && <span className="tabular text-small text-slate"> ({number(issue.count)})</span>}
+              {issue.examples.length > 0 && (
+                <span className="tabular text-small text-slate"> ({number(issue.count)})</span>
+              )}
             </p>
-            {issue.examples.length > 0 && <p className="text-small text-slate">For example: {issue.examples.join("; ")}</p>}
+            {issue.examples.length > 0 && (
+              <p className="text-small text-slate">For example: {issue.examples.join("; ")}</p>
+            )}
           </li>
         ))}
       </ul>

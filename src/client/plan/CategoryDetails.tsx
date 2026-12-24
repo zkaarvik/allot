@@ -46,7 +46,19 @@ interface CategoryDetailsProps {
   onClose: () => void;
 }
 
-export function CategoryDetails({ id, planId, month, category, groupName, categories, waiting, onMove, onAssign, menu, onClose }: CategoryDetailsProps) {
+export function CategoryDetails({
+  id,
+  planId,
+  month,
+  category,
+  groupName,
+  categories,
+  waiting,
+  onMove,
+  onAssign,
+  menu,
+  onClose,
+}: CategoryDetailsProps) {
   const headingId = useId();
   const readOnly = useReadOnly();
   const today = useThisMonth();
@@ -54,16 +66,28 @@ export function CategoryDetails({ id, planId, month, category, groupName, catego
   const pot: Pot = { kind: "category", category };
   const spending = category.role === "spending";
   return (
-    <Panel id={id} aria-labelledby={headingId} className="flex flex-col gap-3 max-sm:gap-4 max-sm:bg-transparent max-sm:p-0">
+    <Panel
+      id={id}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3 max-sm:gap-4 max-sm:bg-transparent max-sm:p-0"
+    >
       <Heading id={headingId} name={category.name} groupName={groupName} menu={menu} onClose={onClose} />
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <span className="block text-small text-slate">{available < 0 ? "Overspent" : "Available"}</span>
-          <Money amount={available} tone="balance" className="block font-display text-[1.625rem] leading-tight font-extrabold" />
+          <Money
+            amount={available}
+            tone="balance"
+            className="block font-display text-[1.625rem] leading-tight font-extrabold"
+          />
         </div>
         <MoveMoney
-          request={available < 0 ? { fixed: pot, direction: "to", amount: negate(available) } : { fixed: pot, direction: "from", amount: available }}
+          request={
+            available < 0
+              ? { fixed: pot, direction: "to", amount: negate(available) }
+              : { fixed: pot, direction: "from", amount: available }
+          }
           categories={categories}
           waiting={waiting}
           onMove={onMove}
@@ -76,11 +100,16 @@ export function CategoryDetails({ id, planId, month, category, groupName, catego
 
       {/* These add up to what's available. */}
       <dl className="text-small">
-        <Figure label={`Carried from ${monthName(addMonths(month, -1), today)}`} amount={cents(category.available - category.assigned - category.activity)} />
+        <Figure
+          label={`Carried from ${monthName(addMonths(month, -1), today)}`}
+          amount={cents(category.available - category.assigned - category.activity)}
+        />
         <Figure label="Assigned" amount={cents(category.assigned)} signed />
         <Figure label="Spent" amount={cents(category.activity)} signed />
       </dl>
-      {category.owed !== 0 && <OwedLink planId={planId} category={category} className="-mt-1.5 self-start text-small" />}
+      {category.owed !== 0 && (
+        <OwedLink planId={planId} category={category} className="-mt-1.5 self-start text-small" />
+      )}
 
       {spending && <SpentByMonth planId={planId} month={month} category={category} />}
 
@@ -96,14 +125,23 @@ export function CategoryDetails({ id, planId, month, category, groupName, catego
                     onPress={() => onAssign(option.amount)}
                     className={cx(
                       "flex min-h-7 w-full cursor-default items-center gap-2 rounded-control border px-2 text-left max-sm:min-h-11 max-sm:px-3 outline-none transition-colors data-focus-visible:outline-2 data-focus-visible:outline-focus",
-                      current ? "border-rule" : "border-edge/60 bg-raised data-disabled:opacity-50 data-hovered:border-edge-strong data-pressed:scale-[0.99]",
+                      current
+                        ? "border-rule"
+                        : "border-edge/60 bg-raised data-disabled:opacity-50 data-hovered:border-edge-strong data-pressed:scale-[0.99]",
                     )}
                   >
                     <span className="min-w-0 flex-1">{option.label}</span>
                     {current && (
                       <span title="Current" className="flex-none text-slate">
                         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5">
-                          <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                          <path
+                            d="M3 8.5 6.5 12 13 4.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
                         </svg>
                         <span className="sr-only">Current</span>
                       </span>
@@ -160,7 +198,19 @@ export function CategoryDetailsLoading({ id, planId, month, category, groupName,
   );
 }
 
-function Heading({ id, name, groupName, menu, onClose }: { id: string; name: string; groupName: string; menu?: ReactNode; onClose: () => void }) {
+function Heading({
+  id,
+  name,
+  groupName,
+  menu,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  groupName: string;
+  menu?: ReactNode;
+  onClose: () => void;
+}) {
   return (
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
@@ -170,7 +220,11 @@ function Heading({ id, name, groupName, menu, onClose }: { id: string; name: str
         <p className="text-small text-slate">{groupName}</p>
       </div>
       {menu}
-      <AriaButton aria-label="Close the details" onPress={onClose} className="grid size-7 flex-none place-items-center rounded-tab outline-none max-sm:-mr-2.5 max-sm:size-11 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5">
+      <AriaButton
+        aria-label="Close the details"
+        onPress={onClose}
+        className="grid size-7 flex-none place-items-center rounded-tab outline-none max-sm:-mr-2.5 max-sm:size-11 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-ink/5"
+      >
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
           <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
@@ -207,12 +261,23 @@ function Figure({ label, amount, signed = false }: { label: string; amount: Cent
  * more spent, where a slot's green is more left. Read for every category at once, so opening another one's details
  * shows its months right away.
  */
-function SpentByMonth({ planId, month, category }: { planId: string; month: Month; category: { id: string; averageSpent: number | null } }) {
+function SpentByMonth({
+  planId,
+  month,
+  category,
+}: {
+  planId: string;
+  month: Month;
+  category: { id: string; averageSpent: number | null };
+}) {
   const first = addMonths(month, 1 - MONTHS);
   const spending = useQuery(spendingQuery(planId, { from: monthDates(first).from, to: monthDates(month).to }));
   // While another month's figures load, the ones it has are for other months.
   const rows = spending.isPlaceholderData ? undefined : spending.data?.rows;
-  const months = monthRange(first, month).map((m) => ({ month: m, amount: cents(rows?.find((r) => r.month === m && r.categoryId === category.id)?.amount ?? 0) }));
+  const months = monthRange(first, month).map((m) => ({
+    month: m,
+    amount: cents(rows?.find((r) => r.month === m && r.categoryId === category.id)?.amount ?? 0),
+  }));
   const average = cents(category.averageSpent ?? 0);
   const most = Math.max(1, average, ...months.map((m) => m.amount));
   const share = (amount: number) => `${(Math.max(0, amount) / most) * 100}%`;
@@ -231,12 +296,22 @@ function SpentByMonth({ planId, month, category }: { planId: string; month: Mont
                 </span>
                 <span aria-hidden="true" className="relative flex items-center self-stretch">
                   <span className="h-2.5 w-full overflow-hidden rounded-round bg-well">
-                    <span className={cx("block h-full rounded-round", m.month === month ? "bg-slate" : "bg-edge")} style={{ width: share(m.amount) }} />
+                    <span
+                      className={cx("block h-full rounded-round", m.month === month ? "bg-slate" : "bg-edge")}
+                      style={{ width: share(m.amount) }}
+                    />
                   </span>
                   {/* As tall as the row, so the rows' pieces make one line. */}
-                  {rows && average > 0 && <span className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink" style={{ left: share(average) }} />}
+                  {rows && average > 0 && (
+                    <span
+                      className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink"
+                      style={{ left: share(average) }}
+                    />
+                  )}
                 </span>
-                <span className={cx("text-right", m.month === month ? "font-semibold" : "text-slate")}>{rows && <Money amount={m.amount} />}</span>
+                <span className={cx("text-right", m.month === month ? "font-semibold" : "text-slate")}>
+                  {rows && <Money amount={m.amount} />}
+                </span>
               </li>
             ))}
           </ul>
@@ -276,7 +351,13 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
           // A day's date shows once, on its first transaction.
           const sameDay = lines[i - 1]?.date === line.date;
           return (
-            <li key={line.lineId} className={cx("flex min-h-7 items-center gap-2 border-t first:border-t-0 max-sm:min-h-11", sameDay ? "border-transparent" : "border-rule")}>
+            <li
+              key={line.lineId}
+              className={cx(
+                "flex min-h-7 items-center gap-2 border-t first:border-t-0 max-sm:min-h-11",
+                sameDay ? "border-transparent" : "border-rule",
+              )}
+            >
               <span className="tabular w-12 flex-none text-slate">
                 <span className={cx(sameDay && "sr-only")}>{dayLabel(line.date, today)}</span>
               </span>
@@ -296,7 +377,12 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
         })}
       </ul>
       {lines.length > LISTED && (
-        <Link to="/plans/$planId/accounts" params={{ planId }} search={{ ...filters, view: "all" }} className={`mt-1 inline-block max-sm:py-2.5 font-semibold underline underline-offset-2 ${link}`}>
+        <Link
+          to="/plans/$planId/accounts"
+          params={{ planId }}
+          search={{ ...filters, view: "all" }}
+          className={`mt-1 inline-block max-sm:py-2.5 font-semibold underline underline-offset-2 ${link}`}
+        >
           {query.data?.more ? "See all" : `See all ${lines.length}`}
         </Link>
       )}

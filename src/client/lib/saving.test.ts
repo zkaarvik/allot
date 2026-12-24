@@ -5,9 +5,14 @@ import { watchSaving } from "./saving";
 import { dismissToast, showToast, undoToast, whenSaved } from "./toast";
 
 /** A change that saves, or fails, when told to. */
-function change(client: QueryClient, options: { retry?: typeof retryWrite; onSuccess?: () => void } = { retry: retryWrite }) {
+function change(
+  client: QueryClient,
+  options: { retry?: typeof retryWrite; onSuccess?: () => void } = { retry: retryWrite },
+) {
   let finish = { save: () => {}, fail: () => {} };
-  const answer = new Promise<void>((resolve, reject) => (finish = { save: resolve, fail: () => reject(new Error("no")) }));
+  const answer = new Promise<void>(
+    (resolve, reject) => (finish = { save: resolve, fail: () => reject(new Error("no")) }),
+  );
   const done = client
     .getMutationCache()
     .build(client, { mutationFn: () => answer, ...options })
@@ -28,7 +33,10 @@ describe("Undo while a change is being saved", () => {
 
   it("does nothing until it's saved, and then undoes the new one", async () => {
     const undoNew = vi.fn();
-    const saving = change(client, { retry: retryWrite, onSuccess: () => showToast({ message: "The new one", undo: undoNew }) });
+    const saving = change(client, {
+      retry: retryWrite,
+      onSuccess: () => showToast({ message: "The new one", undo: undoNew }),
+    });
     undoToast();
     expect(undo).not.toHaveBeenCalled();
     saving.save();

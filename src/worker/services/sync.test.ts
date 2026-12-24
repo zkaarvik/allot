@@ -8,7 +8,17 @@ import { DEV_SEED, seedDevData } from "../devSeed";
 import { setFakeSwitch, setFakeToday } from "../providers/fake/state";
 import type { SyncParams } from "../workflows/start";
 import { workflowStarter } from "../workflows/start";
-import { applySyncPage, completeLink, fetchSyncPage, finishSync, linkAccount, listConnections, requestSync, syncConnection, withoutOtherCurrencies } from "./connections";
+import {
+  applySyncPage,
+  completeLink,
+  fetchSyncPage,
+  finishSync,
+  linkAccount,
+  listConnections,
+  requestSync,
+  syncConnection,
+  withoutOtherCurrencies,
+} from "./connections";
 import { accountList } from "../queries/lists";
 import { createAccount } from "./accounts";
 import { runDailySync } from "./dailySync";
@@ -24,7 +34,9 @@ let plan: s.Plan;
 beforeEach(async () => {
   await seedDevData(db);
   const planId = ulid();
-  await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
+  await db
+    .insert(s.plans)
+    .values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
   plan = (await db.query.plans.findFirst({ where: eq(s.plans.id, planId) }))!;
   await setFakeToday(env.DB, "2026-11-02");
 });
@@ -34,7 +46,12 @@ async function linkRbc() {
   const ctx = { env: developmentEnv, db, plan, userId: sam.id, now };
   const linked = await completeLink(ctx, "fake", { publicToken: "fake-public-rbc", institutionId: "rbc" });
   const user = (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!;
-  const account = (await createAccount({ db, user, planId: plan.id, now }, { name: "Chequing", kind: "chequing", startingBalance: cents(0), date: "2026-08-01" })).value;
+  const account = (
+    await createAccount(
+      { db, user, planId: plan.id, now },
+      { name: "Chequing", kind: "chequing", startingBalance: cents(0), date: "2026-08-01" },
+    )
+  ).value;
   await linkAccount(ctx, linked.accounts[0]!.connectionAccountId, { accountId: account.id, activeFrom: "2026-08-02" });
   return { connectionId: linked.connectionId, accountId: account.id };
 }
@@ -43,7 +60,11 @@ const syncCtx = { env: developmentEnv, db, userId: null, now };
 /** Plaid set up, as in production with keys (the calls here never reach Plaid). */
 const withPlaid: Env = { ...developmentEnv, PLAID_CLIENT_ID: "client", PLAID_SECRET: "secret" };
 const bankRows = async (accountId: string) =>
-  (await db.query.transactions.findMany({ where: and(eq(s.transactions.accountId, accountId), isNotNull(s.transactions.connectionAccountId)) })).length;
+  (
+    await db.query.transactions.findMany({
+      where: and(eq(s.transactions.accountId, accountId), isNotNull(s.transactions.connectionAccountId)),
+    })
+  ).length;
 
 /** A stand-in for the Workflow binding: records instances, refuses an ID twice as Cloudflare does. */
 function stubWorkflow() {
@@ -64,32 +85,54 @@ describe("taking over from YNAB", () => {
     const linked = await completeLink(ctx, "fake", { publicToken: "fake-public-rbc", institutionId: "rbc" });
     const [first, second] = linked.accounts as [(typeof linked.accounts)[number], (typeof linked.accounts)[number]];
     const user = (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!;
-    const account = async (name: string) => (await createAccount({ db, user, planId: plan.id, now }, { name, kind: "chequing", startingBalance: cents(0), date: "2026-08-01" })).value.id;
+    const account = async (name: string) =>
+      (
+        await createAccount(
+          { db, user, planId: plan.id, now },
+          { name, kind: "chequing", startingBalance: cents(0), date: "2026-08-01" },
+        )
+      ).value.id;
     const chequing = await account("Chequing");
     const cash = await account("Cash");
     await db.update(s.accounts).set({ ynabId: "y-chq" }).where(eq(s.accounts.id, chequing));
     const bankFrom = async (id: string) => (await accountList(db, plan.id)).find((a) => a.id === id)!.bankFrom;
     expect(await bankFrom(chequing)).toBeNull();
-    await db.insert(s.ynabImports).values({ planId: plan.id, ynabPlanName: "Y", importedAt: now, importedBy: sam.id, figures: "{}", acceptedAt: now, acceptedBy: sam.id, cutOverDate: "2026-10-20" });
+    await db.insert(s.ynabImports).values({
+      planId: plan.id,
+      ynabPlanName: "Y",
+      importedAt: now,
+      importedBy: sam.id,
+      figures: "{}",
+      acceptedAt: now,
+      acceptedBy: sam.id,
+      cutOverDate: "2026-10-20",
+    });
     expect(await bankFrom(chequing)).toBe("2026-10-06");
     expect(await bankFrom(cash)).toBeNull();
 
     // Synced while it fed nothing, so its transactions were passed over.
     await db.update(s.connections).set({ cursor: "somewhere" }).where(eq(s.connections.id, linked.connectionId));
-    const cursor = async () => (await db.query.connections.findFirst({ where: eq(s.connections.id, linked.connectionId) }))!.cursor;
-    expect(await linkAccount(ctx, second.connectionAccountId, { accountId: cash, activeFrom: "2026-11-02" })).toMatchObject({ activeFrom: "2026-11-02" });
+    const cursor = async () =>
+      (await db.query.connections.findFirst({ where: eq(s.connections.id, linked.connectionId) }))!.cursor;
+    expect(
+      await linkAccount(ctx, second.connectionAccountId, { accountId: cash, activeFrom: "2026-11-02" }),
+    ).toMatchObject({ activeFrom: "2026-11-02" });
     expect(await cursor()).toBe("somewhere");
-    expect(await linkAccount(ctx, first.connectionAccountId, { accountId: chequing, activeFrom: "2026-11-02" })).toMatchObject({ activeFrom: "2026-10-06" });
+    expect(
+      await linkAccount(ctx, first.connectionAccountId, { accountId: chequing, activeFrom: "2026-11-02" }),
+    ).toMatchObject({ activeFrom: "2026-10-06" });
     expect(await cursor()).toBeNull();
     expect(await bankFrom(chequing)).toBeNull();
 
     // Every page: the first holds the oldest 100, which may all be from before the start.
-    for (let hasMore = true; hasMore; ) {
+    for (let hasMore = true; hasMore;) {
       const fetched = await fetchSyncPage(syncCtx, linked.connectionId);
       if (fetched.kind !== "page") throw new Error("No page.");
       ({ hasMore } = await applySyncPage(syncCtx, linked.connectionId, fetched));
     }
-    const rows = await db.query.transactions.findMany({ where: and(eq(s.transactions.accountId, chequing), isNotNull(s.transactions.connectionAccountId)) });
+    const rows = await db.query.transactions.findMany({
+      where: and(eq(s.transactions.accountId, chequing), isNotNull(s.transactions.connectionAccountId)),
+    });
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.date >= "2026-10-06")).toBe(true);
   });
@@ -153,7 +196,16 @@ describe("starting syncs", () => {
     for (const [provider, status] of rows) {
       const id = ulid();
       ids.push(id);
-      await db.insert(s.connections).values({ id, planId: plan.id, provider, providerItemId: `item-${id}`, institutionName: "Bank", status, createdAt: now, updatedAt: now });
+      await db.insert(s.connections).values({
+        id,
+        planId: plan.id,
+        provider,
+        providerItemId: `item-${id}`,
+        institutionName: "Bank",
+        status,
+        createdAt: now,
+        updatedAt: now,
+      });
     }
     const { workflow, created } = stubWorkflow();
     expect(await runDailySync(withPlaid, workflow)).toEqual({ started: 1, alreadyStarted: 0, failed: 0 });
@@ -162,7 +214,11 @@ describe("starting syncs", () => {
 
     // Without Plaid's keys nothing starts, even with Plaid links in the table.
     const none = stubWorkflow();
-    expect(await runDailySync({ ...withPlaid, PLAID_CLIENT_ID: "none", PLAID_SECRET: "none" }, none.workflow)).toEqual({ started: 0, alreadyStarted: 0, failed: 0 });
+    expect(await runDailySync({ ...withPlaid, PLAID_CLIENT_ID: "none", PLAID_SECRET: "none" }, none.workflow)).toEqual({
+      started: 0,
+      alreadyStarted: 0,
+      failed: 0,
+    });
     expect(none.created).toHaveLength(0);
   });
 });
@@ -178,7 +234,12 @@ describe("bank accounts in another currency", () => {
     const banks = (await listConnections(db, plan)).find((c) => c.id === linked.connectionId)!.accounts;
     const user = (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!;
     const newAccount = async (name: string) =>
-      (await createAccount({ db, user, planId: plan.id, now }, { name, kind: "chequing", startingBalance: cents(0), date: "2026-08-01" })).value.id;
+      (
+        await createAccount(
+          { db, user, planId: plan.id, now },
+          { name, kind: "chequing", startingBalance: cents(0), date: "2026-08-01" },
+        )
+      ).value.id;
     return { ctx, connectionId: linked.connectionId, banks, newAccount };
   }
 
@@ -189,7 +250,12 @@ describe("bank accounts in another currency", () => {
       ["Scotiabank U.S. Savings", "USD"],
     ]);
     const usd = banks.find((b) => b.otherCurrency)!;
-    await expect(linkAccount(ctx, usd.connectionAccountId, { accountId: await newAccount("U.S. savings"), activeFrom: "2026-08-02" })).rejects.toMatchObject({
+    await expect(
+      linkAccount(ctx, usd.connectionAccountId, {
+        accountId: await newAccount("U.S. savings"),
+        activeFrom: "2026-08-02",
+      }),
+    ).rejects.toMatchObject({
       code: "other_currency",
       message: "Scotiabank U.S. Savings is in U.S. dollars. Allot can only follow bank accounts in Canadian dollars.",
     });
@@ -202,7 +268,14 @@ describe("bank accounts in another currency", () => {
     await linkAccount(ctx, chq.connectionAccountId, { accountId: chequing, activeFrom: "2026-08-02" });
     // Fed before Allot knew its currency, as a link made before this change would be.
     const usSavings = await newAccount("U.S. savings");
-    await db.insert(s.accountSources).values({ id: ulid(), accountId: usSavings, connectionAccountId: usd.connectionAccountId, activeFrom: "2026-08-02", createdAt: now, updatedAt: now });
+    await db.insert(s.accountSources).values({
+      id: ulid(),
+      accountId: usSavings,
+      connectionAccountId: usd.connectionAccountId,
+      activeFrom: "2026-08-02",
+      createdAt: now,
+      updatedAt: now,
+    });
 
     const result = await syncConnection(syncCtx, connectionId);
     expect(result.status).toBe("ok");
@@ -212,8 +285,22 @@ describe("bank accounts in another currency", () => {
   });
 
   it("leaves out only what's in another currency, and transactions that don't say stay", () => {
-    const t = (id: string, currency?: string) => ({ providerTxnId: id, providerAccountId: "a", date: "2026-11-01", amount: -100, description: id, pending: false, ...(currency ? { currency } : {}) });
-    const page = { added: [t("cad", "CAD"), t("usd", "USD"), t("unsaid")], modified: [t("eur", "EUR")], removed: [{ providerTxnId: "gone" }], nextCursor: "n", hasMore: false };
+    const t = (id: string, currency?: string) => ({
+      providerTxnId: id,
+      providerAccountId: "a",
+      date: "2026-11-01",
+      amount: -100,
+      description: id,
+      pending: false,
+      ...(currency ? { currency } : {}),
+    });
+    const page = {
+      added: [t("cad", "CAD"), t("usd", "USD"), t("unsaid")],
+      modified: [t("eur", "EUR")],
+      removed: [{ providerTxnId: "gone" }],
+      nextCursor: "n",
+      hasMore: false,
+    };
     const { page: kept, left } = withoutOtherCurrencies(page, "CAD");
     expect(left).toBe(2);
     expect(kept.added.map((x) => x.providerTxnId)).toEqual(["cad", "unsaid"]);
@@ -225,7 +312,8 @@ describe("bank accounts in another currency", () => {
 
 describe("the same login linked twice", () => {
   const ctx = () => ({ env: developmentEnv, db, plan, userId: sam.id, now });
-  const link = (masks: string[]) => completeLink(ctx(), "fake", { publicToken: "fake-public-rbc", institutionId: "rbc", accountMasks: masks });
+  const link = (masks: string[]) =>
+    completeLink(ctx(), "fake", { publicToken: "fake-public-rbc", institutionId: "rbc", accountMasks: masks });
 
   it("refuses a second link with an account already linked, before anything is exchanged", async () => {
     // Earlier tests leave RBC links in the household: start from none.
@@ -234,7 +322,8 @@ describe("the same login linked twice", () => {
     const before = (await db.query.connections.findMany()).length;
     await expect(link(["7710"])).rejects.toMatchObject({
       code: "connection_exists",
-      message: "RBC is already linked, with the account ending 7710. If it stopped syncing, use Sign in again on Bank links instead of linking it again.",
+      message:
+        "RBC is already linked, with the account ending 7710. If it stopped syncing, use Sign in again on Bank links instead of linking it again.",
     });
     expect((await db.query.connections.findMany()).length).toBe(before);
   });
@@ -245,7 +334,9 @@ describe("the same login linked twice", () => {
     await expect(link(["9999"])).resolves.toMatchObject({ institutionName: "RBC" });
     await db.update(s.connections).set({ status: "removed" }).where(eq(s.connections.id, first.connectionId));
     // Without masks (the Fake dialog) there's nothing to compare, so it links.
-    await expect(completeLink(ctx(), "fake", { publicToken: "fake-public-rbc", institutionId: "rbc" })).resolves.toBeDefined();
+    await expect(
+      completeLink(ctx(), "fake", { publicToken: "fake-public-rbc", institutionId: "rbc" }),
+    ).resolves.toBeDefined();
     await expect(link(["4021", "7710"])).rejects.toMatchObject({ code: "connection_exists" });
   });
 });

@@ -77,7 +77,17 @@ export function guessTarget<T extends Named>(shared: Named, pickable: T[], impor
  * categories are first set up. Personal ones (health, clothing, a phone of your own) stay off: easier to tick one
  * than to notice one that shouldn't be shared.
  */
-export const LIKELY_SHARED = ["Rent", "Mortgage", "Utilities", "Electric", "Water", "Internet", "Groceries", "Dining out", "Household"];
+export const LIKELY_SHARED = [
+  "Rent",
+  "Mortgage",
+  "Utilities",
+  "Electric",
+  "Water",
+  "Internet",
+  "Groceries",
+  "Dining out",
+  "Household",
+];
 
 /** The ids of `candidates` that match a LIKELY_SHARED name, each found as bestMatch finds a mapping. */
 export function likelyShared<T extends Named>(candidates: T[]): Set<string> {

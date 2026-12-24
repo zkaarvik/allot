@@ -1,6 +1,16 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { amountText, cents, formatMoney, fromDecimal, isPlanCurrency, MINUS, minorUnits, negate, planCurrencies } from "./money";
+import {
+  amountText,
+  cents,
+  formatMoney,
+  fromDecimal,
+  isPlanCurrency,
+  MINUS,
+  minorUnits,
+  negate,
+  planCurrencies,
+} from "./money";
 
 describe("cents", () => {
   it("rejects fractions of a cent", () => {
@@ -67,7 +77,14 @@ describe("other currencies", () => {
   });
 
   it("knows each currency's minor unit, from ISO 4217", () => {
-    expect([minorUnits("CAD"), minorUnits("USD"), minorUnits("JPY"), minorUnits("KRW"), minorUnits("BHD"), minorUnits("CLF")]).toEqual([2, 2, 0, 0, 3, 4]);
+    expect([
+      minorUnits("CAD"),
+      minorUnits("USD"),
+      minorUnits("JPY"),
+      minorUnits("KRW"),
+      minorUnits("BHD"),
+      minorUnits("CLF"),
+    ]).toEqual([2, 2, 0, 0, 3, 4]);
   });
 
   it("writes an amount as plain digits for a field", () => {

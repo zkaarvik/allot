@@ -18,7 +18,19 @@ import { AmountField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
 /** Compares an account with its bank, then marks what the bank has cleared as reconciled (product plan §5.3). */
-export function ReconcileDialog({ planId, account, accounts, isOpen, onClose }: { planId: string; account: AccountSummary; accounts: AccountSummary[]; isOpen: boolean; onClose: () => void }) {
+export function ReconcileDialog({
+  planId,
+  account,
+  accounts,
+  isOpen,
+  onClose,
+}: {
+  planId: string;
+  account: AccountSummary;
+  accounts: AccountSummary[];
+  isOpen: boolean;
+  onClose: () => void;
+}) {
   return (
     <AppDialog isOpen={isOpen} onClose={onClose} title={`Reconcile ${account.name}`} size="medium">
       {isOpen && <Loaded planId={planId} account={account} accounts={accounts} onClose={onClose} />}
@@ -93,12 +105,19 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
       className="flex flex-col gap-4"
     >
       <p className="text-slate">
-        Type the balance your bank shows. If it matches the cleared balance here, your cleared transactions are marked reconciled.
-        {view.lastReconciledAt !== null && ` Last reconciled ${day(view.lastReconciledAt)}${view.lastReconciledBalance === null ? "" : ` at ${money(cents(view.lastReconciledBalance))}`}.`}
+        Type the balance your bank shows. If it matches the cleared balance here, your cleared transactions are marked
+        reconciled.
+        {view.lastReconciledAt !== null &&
+          ` Last reconciled ${day(view.lastReconciledAt)}${view.lastReconciledBalance === null ? "" : ` at ${money(cents(view.lastReconciledBalance))}`}.`}
       </p>
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
-          <AmountField label={owed ? "Amount owed, from the bank" : "Balance from the bank"} value={text} onChange={setText} autoFocus />
+          <AmountField
+            label={owed ? "Amount owed, from the bank" : "Balance from the bank"}
+            value={text}
+            onChange={setText}
+            autoFocus
+          />
           {view.bank && (
             <p className="text-small text-slate">
               {view.bank.name} gave {money(cents(sign * view.bank.balance || 0))}
@@ -115,7 +134,15 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
           </div>
           <div className={figure}>
             <dt className="text-slate">Difference</dt>
-            <dd aria-live="polite">{difference === null ? <span className="text-slate">Type a balance</span> : matches ? <span className="font-semibold text-inflow">The balances match</span> : <Money amount={difference} className="font-semibold" />}</dd>
+            <dd aria-live="polite">
+              {difference === null ? (
+                <span className="text-slate">Type a balance</span>
+              ) : matches ? (
+                <span className="font-semibold text-inflow">The balances match</span>
+              ) : (
+                <Money amount={difference} className="font-semibold" />
+              )}
+            </dd>
           </div>
         </dl>
       </div>
@@ -124,7 +151,10 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
 
       {view.toApprove > 0 && (
         <p className="text-small text-slate">
-          {view.toApprove === 1 ? "1 cleared transaction to approve" : `${view.toApprove} cleared transactions to approve`} won't be marked.
+          {view.toApprove === 1
+            ? "1 cleared transaction to approve"
+            : `${view.toApprove} cleared transactions to approve`}{" "}
+          won't be marked.
         </p>
       )}
       {problem && (
@@ -137,7 +167,8 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
         <div className="flex flex-col items-start gap-2 rounded-control bg-raised px-3 py-2.5">
           <p className="text-small text-slate">
             An adjustment of {money(difference)} makes the balances match.
-            {account.onBudget && (difference < 0 ? " The money comes out of Waiting for a job." : " The money goes to Waiting for a job.")}
+            {account.onBudget &&
+              (difference < 0 ? " The money comes out of Waiting for a job." : " The money goes to Waiting for a job.")}
           </p>
           <Button saves variant="outline" size="small" isDisabled={reconcile.pending} onPress={() => void save(true)}>
             Adjust and reconcile
@@ -147,7 +178,11 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
       <div className="flex justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
         <Button saves variant="primary" type="submit" isDisabled={reconcile.pending || !matches}>
-          {view.toReconcile === 0 ? "Reconcile" : view.toReconcile === 1 ? "Reconcile 1 transaction" : `Reconcile ${view.toReconcile.toLocaleString("en-CA")} transactions`}
+          {view.toReconcile === 0
+            ? "Reconcile"
+            : view.toReconcile === 1
+              ? "Reconcile 1 transaction"
+              : `Reconcile ${view.toReconcile.toLocaleString("en-CA")} transactions`}
         </Button>
       </div>
     </form>
@@ -155,27 +190,52 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
 }
 
 /** What isn't cleared yet, to mark as cleared when it's on the statement. */
-function NotCleared({ planId, accountId, accounts, today }: { planId: string; accountId: string; accounts: AccountSummary[]; today: string }) {
+function NotCleared({
+  planId,
+  accountId,
+  accounts,
+  today,
+}: {
+  planId: string;
+  accountId: string;
+  accounts: AccountSummary[];
+  today: string;
+}) {
   const open = useInfiniteQuery(registerQuery(planId, accountId, { status: "uncleared" }));
   const setCleared = useSetCleared(planId);
   const rows = open.data?.pages.flatMap((p) => p.transactions) ?? [];
   if (rows.length === 0) return null;
-  const name = (t: (typeof rows)[number]) => (t.transferAccountId ? `Transfer ${t.amount < 0 ? "to" : "from"} ${accounts.find((a) => a.id === t.transferAccountId)?.name ?? "another account"}` : (t.payee ?? "No payee"));
+  const name = (t: (typeof rows)[number]) =>
+    t.transferAccountId
+      ? `Transfer ${t.amount < 0 ? "to" : "from"} ${accounts.find((a) => a.id === t.transferAccountId)?.name ?? "another account"}`
+      : (t.payee ?? "No payee");
   return (
     <section aria-label="Not cleared">
       <h3 className="text-small font-semibold text-slate">Not cleared yet</h3>
       <ul className="mt-1 max-h-[240px] overflow-y-auto">
         {rows.map((t) => (
-          <li key={t.id} className="grid grid-cols-[70px_minmax(0,1fr)_auto_36px] items-center gap-2 border-t border-rule first:border-t-0">
+          <li
+            key={t.id}
+            className="grid grid-cols-[70px_minmax(0,1fr)_auto_36px] items-center gap-2 border-t border-rule first:border-t-0"
+          >
             <span className="tabular text-slate">{dayLabel(t.date, today)}</span>
             <span className="truncate">{name(t)}</span>
             <Money amount={cents(t.amount)} tone="flow" className="text-right font-semibold" />
-            <ClearedToggle cleared={t.cleared} description={`${name(t)}, ${dayLabel(t.date, today)}`} onChange={(value) => setCleared(t.id, value)} />
+            <ClearedToggle
+              cleared={t.cleared}
+              description={`${name(t)}, ${dayLabel(t.date, today)}`}
+              onChange={(value) => setCleared(t.id, value)}
+            />
           </li>
         ))}
         {open.hasNextPage && (
           <li className="border-t border-rule py-1">
-            <Button variant="quiet" size="small" isDisabled={open.isFetchingNextPage} onPress={() => void open.fetchNextPage()}>
+            <Button
+              variant="quiet"
+              size="small"
+              isDisabled={open.isFetchingNextPage}
+              onPress={() => void open.fetchNextPage()}
+            >
               Show earlier transactions
             </Button>
           </li>

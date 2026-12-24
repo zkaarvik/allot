@@ -18,19 +18,33 @@ let planId: string;
 beforeEach(async () => {
   await seedDevData(db);
   planId = ulid();
-  await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
+  await db
+    .insert(s.plans)
+    .values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
 });
 
-const monthOfPlan = (month: string = THIS_MONTH) => parseResponse(planApi.months[":month"].$get({ param: { planId, month } }));
+const monthOfPlan = (month: string = THIS_MONTH) =>
+  parseResponse(planApi.months[":month"].$get({ param: { planId, month } }));
 
 const assign = (categoryId: string, amount: number, month: string = THIS_MONTH) =>
   planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId, month, categoryId }, json: { amount } });
 
 async function basics() {
-  const chequing = (await parseResponse(planApi.accounts.$post({ param: { planId }, json: { name: "Chequing", kind: "chequing", startingBalance: 200000, date: `${THIS_MONTH}-01` } }))).value.id;
+  const chequing = (
+    await parseResponse(
+      planApi.accounts.$post({
+        param: { planId },
+        json: { name: "Chequing", kind: "chequing", startingBalance: 200000, date: `${THIS_MONTH}-01` },
+      }),
+    )
+  ).value.id;
   const group = (await parseResponse(planApi.groups.$post({ param: { planId }, json: { name: "Everyday" } }))).value.id;
-  const groceries = (await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId: group, name: "Groceries" } }))).value.id;
-  const dining = (await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId: group, name: "Dining out" } }))).value.id;
+  const groceries = (
+    await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId: group, name: "Groceries" } }))
+  ).value.id;
+  const dining = (
+    await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId: group, name: "Dining out" } }))
+  ).value.id;
   return { chequing, group, groceries, dining };
 }
 
@@ -50,8 +64,18 @@ describe("the plan API", () => {
   it("counts transactions that need a category, and keeps them out of Waiting for a job until month end", async () => {
     const { chequing } = await basics();
     const date = `${THIS_MONTH}-01`;
-    await parseResponse(planApi.transactions.$post({ param: { planId }, json: { accountId: chequing, date, lines: [{ categoryId: null, amount: -1899 }] } }));
-    await parseResponse(planApi.transactions.$post({ param: { planId }, json: { accountId: chequing, date, lines: [{ categoryId: null, amount: -4521 }] } }));
+    await parseResponse(
+      planApi.transactions.$post({
+        param: { planId },
+        json: { accountId: chequing, date, lines: [{ categoryId: null, amount: -1899 }] },
+      }),
+    );
+    await parseResponse(
+      planApi.transactions.$post({
+        param: { planId },
+        json: { accountId: chequing, date, lines: [{ categoryId: null, amount: -4521 }] },
+      }),
+    );
     const month = await monthOfPlan();
     expect(month.needCategory).toEqual({ count: 2, total: -6420 });
     expect(month).toMatchObject({ uncategorised: -6420, uncategorisedAvailable: -6420, waiting: 200000 });
@@ -84,36 +108,83 @@ describe("the plan API", () => {
       { categoryId: groceries, amount: -8000 },
       { categoryId: null, amount: -1500 },
     ];
-    await parseResponse(planApi.transactions.$post({ param: { planId }, json: { accountId: chequing, date: `${THIS_MONTH}-02`, payee: "Costco", lines } }));
+    await parseResponse(
+      planApi.transactions.$post({
+        param: { planId },
+        json: { accountId: chequing, date: `${THIS_MONTH}-02`, payee: "Costco", lines },
+      }),
+    );
     const accounts = (await parseResponse(planApi.accounts.$get({ param: { planId } }))).accounts;
-    expect(accounts).toEqual([expect.objectContaining({ name: "Chequing", balance: 190500, clearedBalance: 200000, toApprove: 0 })]);
+    expect(accounts).toEqual([
+      expect.objectContaining({ name: "Chequing", balance: 190500, clearedBalance: 200000, toApprove: 0 }),
+    ]);
 
-    const page = await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, limit: "1" } }));
+    const page = await parseResponse(
+      planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, limit: "1" } }),
+    );
     expect(page.transactions).toHaveLength(1);
     expect(page.transactions[0]).toMatchObject({ payee: "Costco", amount: -9500 });
     expect(page.transactions[0]!.lines).toHaveLength(2);
-    const next = await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, cursor: page.nextCursor! } }));
+    const next = await parseResponse(
+      planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, cursor: page.nextCursor! } }),
+    );
     expect(next.transactions.map((t) => t.payee)).toEqual(["Starting balance"]);
     expect(next.nextCursor).toBeNull();
   });
 
   it("shows a transfer's other account and category on both sides", async () => {
     const { chequing, groceries } = await basics();
-    const tfsa = (await parseResponse(planApi.accounts.$post({ param: { planId }, json: { name: "TFSA", kind: "investment", onBudget: false, startingBalance: 0 } }))).value.id;
-    await parseResponse(planApi.transfers.$post({ param: { planId }, json: { fromAccountId: chequing, toAccountId: tfsa, amount: 50000, date: `${THIS_MONTH}-03`, categoryId: groceries } }));
+    const tfsa = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param: { planId },
+          json: { name: "TFSA", kind: "investment", onBudget: false, startingBalance: 0 },
+        }),
+      )
+    ).value.id;
+    await parseResponse(
+      planApi.transfers.$post({
+        param: { planId },
+        json: {
+          fromAccountId: chequing,
+          toAccountId: tfsa,
+          amount: 50000,
+          date: `${THIS_MONTH}-03`,
+          categoryId: groceries,
+        },
+      }),
+    );
 
-    const [out] = (await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, limit: "1" } }))).transactions;
-    expect(out).toMatchObject({ amount: -50000, transferAccountId: tfsa, lines: [expect.objectContaining({ categoryId: groceries })] });
-    const into = (await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: tfsa } }))).transactions.find((t) => t.amount === 50000);
-    expect(into).toMatchObject({ transferAccountId: chequing, transferCategoryId: groceries, lines: [expect.objectContaining({ categoryId: null })] });
+    const [out] = (
+      await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: chequing, limit: "1" } }))
+    ).transactions;
+    expect(out).toMatchObject({
+      amount: -50000,
+      transferAccountId: tfsa,
+      lines: [expect.objectContaining({ categoryId: groceries })],
+    });
+    const into = (
+      await parseResponse(planApi.transactions.$get({ param: { planId }, query: { accountId: tfsa } }))
+    ).transactions.find((t) => t.amount === 50000);
+    expect(into).toMatchObject({
+      transferAccountId: chequing,
+      transferCategoryId: groceries,
+      lines: [expect.objectContaining({ categoryId: null })],
+    });
   });
 
   it("undoes a change from the activity list", async () => {
     const { groceries } = await basics();
     await parseResponse(assign(groceries, 60000));
     const [latest] = (await parseResponse(planApi.activity.$get({ param: { planId }, query: {} }))).entries;
-    expect(latest).toMatchObject({ summary: expect.stringContaining("Assigned $600.00 to Groceries"), actor: "Sam", canUndo: true });
-    expect((await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: latest!.id } })).status).toBe(200);
+    expect(latest).toMatchObject({
+      summary: expect.stringContaining("Assigned $600.00 to Groceries"),
+      actor: "Sam",
+      canUndo: true,
+    });
+    expect(
+      (await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: latest!.id } })).status,
+    ).toBe(200);
     expect((await monthOfPlan()).waiting).toBe(200000);
     const [undo, original] = (await parseResponse(planApi.activity.$get({ param: { planId }, query: {} }))).entries;
     expect(undo!.canUndo).toBe(false);
@@ -124,8 +195,18 @@ describe("the plan API", () => {
     const { chequing, groceries } = await basics();
     await parseResponse(assign(groceries, 100));
     await parseResponse(assign(groceries, 0));
-    const made = await parseResponse(planApi.transactions.$post({ param: { planId }, json: { accountId: chequing, date: `${THIS_MONTH}-03`, lines: [{ categoryId: groceries, amount: -1234 }] } }));
-    await parseResponse(planApi.transactions[":transactionId"].cleared.$put({ param: { planId, transactionId: made.value.id }, json: { cleared: true } }));
+    const made = await parseResponse(
+      planApi.transactions.$post({
+        param: { planId },
+        json: { accountId: chequing, date: `${THIS_MONTH}-03`, lines: [{ categoryId: groceries, amount: -1234 }] },
+      }),
+    );
+    await parseResponse(
+      planApi.transactions[":transactionId"].cleared.$put({
+        param: { planId, transactionId: made.value.id },
+        json: { cleared: true },
+      }),
+    );
     const entries = (await parseResponse(planApi.activity.$get({ param: { planId }, query: { limit: "4" } }))).entries;
     expect(entries.map((e) => [e.action, e.subject, e.mine])).toEqual([
       ["transaction.cleared", `cleared:${made.value.id}`, true],
@@ -152,7 +233,9 @@ describe("safe retries", () => {
     const { groceries } = await basics();
     const { activityId } = await parseResponse(assign(groceries, 100));
     const headers = { "Idempotency-Key": "undo-retry-0001" };
-    const first = await parseResponse(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, { headers }));
+    const first = await parseResponse(
+      planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, { headers }),
+    );
     const second = await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, { headers });
     expect(second.status).toBe(200);
     expect(await parseResponse(second)).toEqual(first);
@@ -160,7 +243,10 @@ describe("safe retries", () => {
 
   it("refuses a malformed Idempotency-Key", async () => {
     await basics();
-    const res = await planApi.groups.$post({ param: { planId }, json: { name: "Bills" } }, { headers: { "Idempotency-Key": "no spaces allowed" } });
+    const res = await planApi.groups.$post(
+      { param: { planId }, json: { name: "Bills" } },
+      { headers: { "Idempotency-Key": "no spaces allowed" } },
+    );
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: { code: "idempotency_key_invalid" } });
   });
@@ -168,16 +254,26 @@ describe("safe retries", () => {
 
 describe("errors", () => {
   it("answers bad input with 422 and the field that's wrong", async () => {
-    const res = await planApi.accounts.$post({ param: { planId }, json: { name: "Visa", kind: "credit_card", startingBalance: 12.5 } });
+    const res = await planApi.accounts.$post({
+      param: { planId },
+      json: { name: "Visa", kind: "credit_card", startingBalance: 12.5 },
+    });
     expect(res.status).toBe(422);
-    expect(await res.json()).toMatchObject({ error: { code: "invalid_input", message: expect.stringContaining("startingBalance") } });
+    expect(await res.json()).toMatchObject({
+      error: { code: "invalid_input", message: expect.stringContaining("startingBalance") },
+    });
   });
 
   it("passes a service's own error through with its status", async () => {
     const { chequing } = await basics();
-    const res = await planApi.transfers.$post({ param: { planId }, json: { fromAccountId: chequing, toAccountId: chequing, amount: 100, date: `${THIS_MONTH}-01` } });
+    const res = await planApi.transfers.$post({
+      param: { planId },
+      json: { fromAccountId: chequing, toAccountId: chequing, amount: 100, date: `${THIS_MONTH}-01` },
+    });
     expect(res.status).toBe(422);
-    expect(await res.json()).toMatchObject({ error: { code: "same_account", message: "Choose two different accounts." } });
+    expect(await res.json()).toMatchObject({
+      error: { code: "same_account", message: "Choose two different accounts." },
+    });
   });
 
   it("hides another household's plan", async () => {
@@ -217,16 +313,23 @@ describe("what's waiting for a job", () => {
     const expectWaiting = async (amount: number) => {
       const rows = await db.select().from(s.assignments).where(eq(s.assignments.planId, planId));
       expect(200000 - rows.reduce((total, r) => total + r.amount, 0)).toBe(amount);
-      for (const month of [-15, 0, 1, 20]) expect((await monthOfPlan(addMonths(THIS_MONTH, month))).waiting).toBe(amount);
+      for (const month of [-15, 0, 1, 20])
+        expect((await monthOfPlan(addMonths(THIS_MONTH, month))).waiting).toBe(amount);
     };
-    const assignIn = (month: number, categoryId: string, amount: number) => parseResponse(assign(categoryId, amount, addMonths(THIS_MONTH, month)));
+    const assignIn = (month: number, categoryId: string, amount: number) =>
+      parseResponse(assign(categoryId, amount, addMonths(THIS_MONTH, month)));
     await expectWaiting(200000);
     await assignIn(0, groceries, 10000);
     await assignIn(-14, dining, 2000);
     await assignIn(14, groceries, 30000);
     await expectWaiting(158000);
 
-    await parseResponse(planApi.months[":month"].moves.$post({ param: { planId, month: THIS_MONTH }, json: { fromCategoryId: groceries, toCategoryId: dining, amount: 4000 } }));
+    await parseResponse(
+      planApi.months[":month"].moves.$post({
+        param: { planId, month: THIS_MONTH },
+        json: { fromCategoryId: groceries, toCategoryId: dining, amount: 4000 },
+      }),
+    );
     await expectWaiting(158000);
     const last = await assignIn(14, groceries, 0);
     await expectWaiting(188000);

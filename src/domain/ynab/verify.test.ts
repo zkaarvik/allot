@@ -31,9 +31,21 @@ function figures(months: MonthCase[]): { ynab: YnabFigures; ours: AllotFigures }
     ynab: {
       accounts: [],
       categoryMonths: [],
-      paymentCategoryMonths: months.map((m) => ({ month: m.month, name: "Visa", assigned: c(0), activity: c(0), available: c(m.payment) })),
+      paymentCategoryMonths: months.map((m) => ({
+        month: m.month,
+        name: "Visa",
+        assigned: c(0),
+        activity: c(0),
+        available: c(m.payment),
+      })),
       uncategorisedMonths: months.map((m) => ({ month: m.month, activity: c(0), available: c(m.ynabUncategorised) })),
-      months: months.map((m) => ({ month: m.month, income: c(0), assigned: c(m.assigned), activity: c(0), toBeBudgeted: c(m.rta) })),
+      months: months.map((m) => ({
+        month: m.month,
+        income: c(0),
+        assigned: c(m.assigned),
+        activity: c(0),
+        toBeBudgeted: c(m.rta),
+      })),
     },
     ours: {
       accounts: [],
@@ -44,7 +56,12 @@ function figures(months: MonthCase[]): { ynab: YnabFigures; ours: AllotFigures }
         assigned: c(m.assigned),
         uncategorisedAvailable: c(m.needsCategory),
       })),
-      cardMonths: months.map((m) => ({ accountId: "visa", month: m.month, change: c(m.visa), uncategorised: c(m.visaUncategorised) })),
+      cardMonths: months.map((m) => ({
+        accountId: "visa",
+        month: m.month,
+        change: c(m.visa),
+        uncategorised: c(m.visaUncategorised),
+      })),
     },
   };
 }
@@ -67,7 +84,9 @@ describe("verifyImport: Waiting for a job", () => {
 
   it("counts what a payment category holds beyond the card's debt as waiting for a job", () => {
     // YNAB's payment category holds $130 for a $100 debt: Allot has the $30 waiting for a job.
-    const report = verify([{ month: "2026-10", fundsToDate: 103000, assigned: 30000, visa: -10000, rta: 70000, payment: 13000 }]);
+    const report = verify([
+      { month: "2026-10", fundsToDate: 103000, assigned: 30000, visa: -10000, rta: 70000, payment: 13000 },
+    ]);
     expect(report.differences).toEqual([]);
   });
 
@@ -96,7 +115,16 @@ describe("verifyImport: Waiting for a job", () => {
   it("allows for card spending with no category, which YNAB never takes from Ready to Assign", () => {
     const report = verify([
       // $64.20 on the Visa with no category: Allot holds it in "Needs a category"; YNAB's debt includes it.
-      { month: "2026-12", fundsToDate: 50000, assigned: 50000, needsCategory: -6420, visa: -6420, visaUncategorised: -6420, rta: 0, ynabUncategorised: -6420 },
+      {
+        month: "2026-12",
+        fundsToDate: 50000,
+        assigned: 50000,
+        needsCategory: -6420,
+        visa: -6420,
+        visaUncategorised: -6420,
+        rta: 0,
+        ynabUncategorised: -6420,
+      },
       // At month end Allot takes it from waiting for a job. YNAB leaves Ready to Assign alone, and the debt stays unfunded.
       { month: "2027-01", fundsToDate: 43580, assigned: 0, rta: 0 },
     ]);
@@ -105,7 +133,14 @@ describe("verifyImport: Waiting for a job", () => {
 
   it("allows for cash spending with no category, which both take from next month", () => {
     const report = verify([
-      { month: "2026-10", fundsToDate: 100000, assigned: 30000, needsCategory: -2000, rta: 70000, ynabUncategorised: -2000 },
+      {
+        month: "2026-10",
+        fundsToDate: 100000,
+        assigned: 30000,
+        needsCategory: -2000,
+        rta: 70000,
+        ynabUncategorised: -2000,
+      },
       { month: "2026-11", fundsToDate: 98000, assigned: 0, rta: 68000 },
     ]);
     expect(report.differences).toEqual([]);
@@ -113,7 +148,13 @@ describe("verifyImport: Waiting for a job", () => {
 
   it("checks only the months Allot has worked out", () => {
     const { ynab, ours } = figures([{ month: "2026-10", fundsToDate: 0, assigned: 0, rta: 0 }]);
-    ynab.months.push({ month: "2026-11", income: cents(0), assigned: cents(0), activity: cents(0), toBeBudgeted: cents(500) });
+    ynab.months.push({
+      month: "2026-11",
+      income: cents(0),
+      assigned: cents(0),
+      activity: cents(0),
+      toBeBudgeted: cents(500),
+    });
     const report = verifyImport(ynab, accounts, ours);
     expect(report).toMatchObject({ ok: true, monthsNotChecked: ["2026-11"], checked: { months: 1 } });
   });
@@ -128,7 +169,9 @@ describe("verifyImport: accounts and categories", () => {
       { month: "2026-10", categoryId: "groceries", assigned: cents(500), activity: cents(-200), available: cents(300) },
       { month: "2026-10", categoryId: "dining", assigned: cents(0), activity: cents(0), available: cents(50) },
     ];
-    ours.categoryMonths = [{ month: "2026-10", categoryId: "groceries", assigned: cents(500), activity: cents(-200), available: cents(300) }];
+    ours.categoryMonths = [
+      { month: "2026-10", categoryId: "groceries", assigned: cents(500), activity: cents(-200), available: cents(300) },
+    ];
     const report = verifyImport(ynab, accounts, ours);
     expect(report.ok).toBe(false);
     expect(report.checked).toEqual({ accounts: 1, categoryMonths: 2, months: 1 });

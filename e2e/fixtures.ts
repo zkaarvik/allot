@@ -39,7 +39,10 @@ ${[
   ["-6.25", "2", "STARBUCKS 4553 VANCOUVER"],
   ["-18.40", "3", "SAVE ON FOODS #912"],
 ]
-  .map(([amount, id, name]) => `<STMTTRN><TRNTYPE>OTHER<DTPOSTED>${today.replaceAll("-", "")}<TRNAMT>${amount}<FITID>${id}<NAME>${name}</STMTTRN>`)
+  .map(
+    ([amount, id, name]) =>
+      `<STMTTRN><TRNTYPE>OTHER<DTPOSTED>${today.replaceAll("-", "")}<TRNAMT>${amount}<FITID>${id}<NAME>${name}</STMTTRN>`,
+  )
   .join("\n")}
 </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
 
@@ -48,10 +51,18 @@ async function signedIn(page: Page): Promise<Allot> {
     headers: { Origin: APP_URL },
     // Sent by Playwright, so that it carries the page's cookies.
     fetch: async (input: string | URL | Request, init?: RequestInit) => {
-      const answer = await page.request.fetch(input as string, { method: init?.method, headers: Object.fromEntries(new Headers(init?.headers)), data: init?.body });
+      const answer = await page.request.fetch(input as string, {
+        method: init?.method,
+        headers: Object.fromEntries(new Headers(init?.headers)),
+        data: init?.body,
+      });
       // As a list, because `headers()` joins two cookies in a way `Response` refuses.
       const headers = answer.headersArray().map(({ name, value }): [string, string] => [name, value]);
-      return new Response(new Uint8Array(await answer.body()), { status: answer.status(), statusText: answer.statusText(), headers });
+      return new Response(new Uint8Array(await answer.body()), {
+        status: answer.status(),
+        statusText: answer.statusText(),
+        headers,
+      });
     },
   });
   const planApi = api.plans[":planId"];
@@ -65,17 +76,35 @@ async function signedIn(page: Page): Promise<Allot> {
       const name = `${personName}'s plan ${Math.random().toString(36).slice(2, 7)}`;
       const { plan } = await parseResponse(api.plans.$post({ json: { name, personName, currency: "CAD" } }));
       const param = { planId: plan.id };
-      const category = async (name: string) => (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
-      const accountId = (await parseResponse(planApi.accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 1000_00, date: today } }))).value.id;
+      const category = async (name: string) =>
+        (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
+      const accountId = (
+        await parseResponse(
+          planApi.accounts.$post({
+            param,
+            json: { name: "Chequing", kind: "chequing", startingBalance: 1000_00, date: today },
+          }),
+        )
+      ).value.id;
       const groupId = (await parseResponse(planApi.groups.$post({ param, json: { name: "Everyday" } }))).value.id;
       const groceries = await category("Groceries");
       const diningOut = await category("Dining out");
       // Recognizes one of the statement's two shops; the other needs a category.
-      await parseResponse(planApi.rules.$post({ param, json: { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries } }));
+      await parseResponse(
+        planApi.rules.$post({
+          param,
+          json: { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries },
+        }),
+      );
       return { id: plan.id, name, accountId, groceries, diningOut };
     },
     async spend(plan, payee, dollars, categoryId) {
-      const json = { accountId: plan.accountId, date: today, payee, lines: [{ categoryId, amount: -Math.round(dollars * 100) }] };
+      const json = {
+        accountId: plan.accountId,
+        date: today,
+        payee,
+        lines: [{ categoryId, amount: -Math.round(dollars * 100) }],
+      };
       await parseResponse(planApi.transactions.$post({ param: { planId: plan.id }, json }));
     },
   };
@@ -84,7 +113,12 @@ async function signedIn(page: Page): Promise<Allot> {
 /** Puts the statement's three transactions in the plan's account, waiting to be approved. */
 export async function importStatement(allot: Allot, plan: TestPlan) {
   const [account] = parseOfx(statement, "CAD");
-  await parseResponse(allot.planApi.import.file.$post({ param: { planId: plan.id }, json: { accountId: plan.accountId, transactions: account!.file.transactions } }));
+  await parseResponse(
+    allot.planApi.import.file.$post({
+      param: { planId: plan.id },
+      json: { accountId: plan.accountId, transactions: account!.file.transactions },
+    }),
+  );
 }
 
 /** Robin's plan and Jamie's, which share expenses. */

@@ -12,13 +12,17 @@ describe("rangeDates", () => {
     expect(rangeDates({ range: "all" }, today, "2016-03-04")).toEqual({ from: "2016-03-04", to: "2026-12-31" });
   });
   it("puts a custom range the right way round", () => {
-    expect(rangeDates({ range: "custom", from: "2026-06-30", to: "2026-01-01" }, today, null)).toEqual({ from: "2026-01-01", to: "2026-06-30" });
+    expect(rangeDates({ range: "custom", from: "2026-06-30", to: "2026-01-01" }, today, null)).toEqual({
+      from: "2026-01-01",
+      to: "2026-06-30",
+    });
   });
 });
 
 describe("reportDates", () => {
   const today = "2026-12-18";
-  const custom = (from: string, to: string, first: string | null = "2016-03-04") => reportDates({ range: "custom", from, to }, today, first);
+  const custom = (from: string, to: string, first: string | null = "2016-03-04") =>
+    reportDates({ range: "custom", from, to }, today, first);
   it("keeps a custom range from the plan's first month to today", () => {
     expect(custom("2024-02-10", "2025-06-30")).toEqual({ from: "2024-02-10", to: "2025-06-30" });
     expect(custom("0002-01-01", "2026-12-31")).toEqual({ from: "2016-03-01", to: today });
@@ -53,18 +57,42 @@ describe("the months a report by month counts", () => {
 describe("earlierDates", () => {
   const first = "2016-03-04";
   it("compares the same days, earlier", () => {
-    expect(earlierDates("this-month", { from: "2026-12-01", to: "2026-12-21" }, first)).toEqual({ from: "2026-11-01", to: "2026-11-21" });
-    expect(earlierDates("3-months", { from: "2026-10-01", to: "2026-12-21" }, first)).toEqual({ from: "2026-07-01", to: "2026-09-21" });
-    expect(earlierDates("12-months", { from: "2026-01-01", to: "2026-12-21" }, first)).toEqual({ from: "2025-01-01", to: "2025-12-21" });
-    expect(earlierDates("this-year", { from: "2026-01-01", to: "2026-03-04" }, first)).toEqual({ from: "2025-01-01", to: "2025-03-04" });
-    expect(earlierDates("last-year", { from: "2025-01-01", to: "2025-12-31" }, first)).toEqual({ from: "2024-01-01", to: "2024-12-31" });
+    expect(earlierDates("this-month", { from: "2026-12-01", to: "2026-12-21" }, first)).toEqual({
+      from: "2026-11-01",
+      to: "2026-11-21",
+    });
+    expect(earlierDates("3-months", { from: "2026-10-01", to: "2026-12-21" }, first)).toEqual({
+      from: "2026-07-01",
+      to: "2026-09-21",
+    });
+    expect(earlierDates("12-months", { from: "2026-01-01", to: "2026-12-21" }, first)).toEqual({
+      from: "2025-01-01",
+      to: "2025-12-21",
+    });
+    expect(earlierDates("this-year", { from: "2026-01-01", to: "2026-03-04" }, first)).toEqual({
+      from: "2025-01-01",
+      to: "2025-03-04",
+    });
+    expect(earlierDates("last-year", { from: "2025-01-01", to: "2025-12-31" }, first)).toEqual({
+      from: "2024-01-01",
+      to: "2024-12-31",
+    });
   });
   it("compares whole months with whole ones, and stops at a shorter month's end", () => {
-    expect(earlierDates("last-month", { from: "2026-11-01", to: "2026-11-30" }, first)).toEqual({ from: "2026-10-01", to: "2026-10-31" });
-    expect(earlierDates("this-month", { from: "2026-03-01", to: "2026-03-30" }, first)).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(earlierDates("last-month", { from: "2026-11-01", to: "2026-11-30" }, first)).toEqual({
+      from: "2026-10-01",
+      to: "2026-10-31",
+    });
+    expect(earlierDates("this-month", { from: "2026-03-01", to: "2026-03-30" }, first)).toEqual({
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
   });
   it("takes as many days just before, for dates that start partway through a month", () => {
-    expect(earlierDates("custom", { from: "2026-12-11", to: "2026-12-20" }, first)).toEqual({ from: "2026-12-01", to: "2026-12-10" });
+    expect(earlierDates("custom", { from: "2026-12-11", to: "2026-12-20" }, first)).toEqual({
+      from: "2026-12-01",
+      to: "2026-12-10",
+    });
   });
   it("has nothing to compare with before the plan began", () => {
     expect(earlierDates("this-month", { from: "2026-12-01", to: "2026-12-21" }, "2026-11-02")).toBeNull();
@@ -89,12 +117,34 @@ describe("periodLabel", () => {
 
 describe("toCsv", () => {
   it("writes amounts as plain decimals and quotes what needs it", () => {
-    const csv = toCsv({ columns: ["Payee", "Income"], rows: [["Acme, Inc.", 123456], ['The "Best"', -5]] }, 2);
+    const csv = toCsv(
+      {
+        columns: ["Payee", "Income"],
+        rows: [
+          ["Acme, Inc.", 123456],
+          ['The "Best"', -5],
+        ],
+      },
+      2,
+    );
     expect(csv).toBe('Payee,Income\r\n"Acme, Inc.",1234.56\r\n"The ""Best""",-0.05\r\n');
     expect(toCsv({ columns: ["A"], rows: [[1200]] }, 0)).toBe("A\r\n1200\r\n");
   });
 
   it("keeps a payee that looks like a formula as text, and amounts as numbers", () => {
-    expect(toCsv({ columns: ["Payee", "Spent"], rows: [["=1+1", -500], ["+1 604", 0], ["A-1", 0], ["-5%", 0]] }, 2)).toBe("Payee,Spent\r\n'=1+1,-5.00\r\n'+1 604,0.00\r\nA-1,0.00\r\n-5%,0.00\r\n");
+    expect(
+      toCsv(
+        {
+          columns: ["Payee", "Spent"],
+          rows: [
+            ["=1+1", -500],
+            ["+1 604", 0],
+            ["A-1", 0],
+            ["-5%", 0],
+          ],
+        },
+        2,
+      ),
+    ).toBe("Payee,Spent\r\n'=1+1,-5.00\r\n'+1 604,0.00\r\nA-1,0.00\r\n-5%,0.00\r\n");
   });
 });

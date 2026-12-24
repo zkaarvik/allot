@@ -37,30 +37,59 @@ export interface FileImportContext {
 }
 
 /** The account's file connection and its one bank account, made the first time. */
-async function fileConnection(db: Db, planId: string, account: s.Account, now: number): Promise<{ connectionId: string; connectionAccountId: string }> {
+async function fileConnection(
+  db: Db,
+  planId: string,
+  account: s.Account,
+  now: number,
+): Promise<{ connectionId: string; connectionAccountId: string }> {
   const providerItemId = `file:${account.id}`;
-  const find = () => db.query.connections.findFirst({ where: and(eq(s.connections.provider, "file"), eq(s.connections.providerItemId, providerItemId)) });
+  const find = () =>
+    db.query.connections.findFirst({
+      where: and(eq(s.connections.provider, "file"), eq(s.connections.providerItemId, providerItemId)),
+    });
   let connection = await find();
   if (!connection) {
     const id = newId(now);
     await db.batch([
       db
         .insert(s.connections)
-        .values({ id, planId, provider: "file", providerItemId, institutionName: "File import", status: "ok", ...stamp(now) })
+        .values({
+          id,
+          planId,
+          provider: "file",
+          providerItemId,
+          institutionName: "File import",
+          status: "ok",
+          ...stamp(now),
+        })
         .onConflictDoNothing(),
       db
         .insert(s.connectionAccounts)
-        .values({ id: newId(now), connectionId: id, providerAccountId: FILE_ACCOUNT, name: account.name, ...stamp(now) })
+        .values({
+          id: newId(now),
+          connectionId: id,
+          providerAccountId: FILE_ACCOUNT,
+          name: account.name,
+          ...stamp(now),
+        })
         .onConflictDoNothing(),
     ]);
     connection = await find();
   }
   const bankAccount = connection
     ? await db.query.connectionAccounts.findFirst({
-        where: and(eq(s.connectionAccounts.connectionId, connection.id), eq(s.connectionAccounts.providerAccountId, FILE_ACCOUNT)),
+        where: and(
+          eq(s.connectionAccounts.connectionId, connection.id),
+          eq(s.connectionAccounts.providerAccountId, FILE_ACCOUNT),
+        ),
       })
     : undefined;
-  if (!connection || !bankAccount) throw conflict("file_import_busy", "Another import into this account started at the same moment. Import the file again.");
+  if (!connection || !bankAccount)
+    throw conflict(
+      "file_import_busy",
+      "Another import into this account started at the same moment. Import the file again.",
+    );
   return { connectionId: connection.id, connectionAccountId: bankAccount.id };
 }
 
@@ -74,9 +103,13 @@ export async function importFile(ctx: FileImportContext, input: FileImportInput)
   const plan = await db.query.plans.findFirst({ columns: { id: true, name: true }, where: eq(s.plans.id, planId) });
   if (plan) await refuseWhileFollowing(db, plan, "its transactions come from there and not from a file");
   const account = await accountInPlan(db, planId, input.accountId);
-  if (account.closed) throw invalid("account_closed", `${account.name} is closed. Open it again to import a file into it.`);
+  if (account.closed)
+    throw invalid("account_closed", `${account.name} is closed. Open it again to import a file into it.`);
   if (input.transactions.some((t) => t.providerAccountId !== FILE_ACCOUNT)) {
-    throw invalid("file_account", `Every transaction in a file import is for the account chosen, written as "${FILE_ACCOUNT}".`);
+    throw invalid(
+      "file_account",
+      `Every transaction in a file import is for the account chosen, written as "${FILE_ACCOUNT}".`,
+    );
   }
   const source = await fileConnection(db, planId, account, now);
 
@@ -94,5 +127,8 @@ export async function importFile(ctx: FileImportContext, input: FileImportInput)
   }
   // Banks' files hold posted transactions; a pending one would be removed by nothing.
   const added = input.transactions.map((t) => ({ ...t, pending: false, pendingProviderTxnId: undefined }));
-  return applyBankPage({ db, connectionId: source.connectionId, source: "file", now, userId: ctx.userId, feeds: [feed] }, { added });
+  return applyBankPage(
+    { db, connectionId: source.connectionId, source: "file", now, userId: ctx.userId, feeds: [feed] },
+    { added },
+  );
 }

@@ -26,7 +26,14 @@ import { Popover } from "../ui/Popover";
 function Chevron() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-      <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M4 6l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -60,11 +67,30 @@ export function CategoryPicker(props: CategoryPickerProps) {
   const available = useAvailable();
   if (wide) return <TypedPicker {...props} available={available} />;
   const { label, hideLabel, groups, value, onChange, className } = props;
-  return <CategoryField label={label} hideLabel={hideLabel} groups={groups} value={value} onChange={onChange} className={className} />;
+  return (
+    <CategoryField
+      label={label}
+      hideLabel={hideLabel}
+      groups={groups}
+      value={value}
+      onChange={onChange}
+      className={className}
+    />
+  );
 }
 
 /** The picker on a wider screen. Exported for its tests. */
-export function TypedPicker({ groups, available, value, onChange, label, hideLabel, compact, autoFocus, className }: CategoryPickerProps & { available: ReadonlyMap<string, number> }) {
+export function TypedPicker({
+  groups,
+  available,
+  value,
+  onChange,
+  label,
+  hideLabel,
+  compact,
+  autoFocus,
+  className,
+}: CategoryPickerProps & { available: ReadonlyMap<string, number> }) {
   // A flat list, each category with its group beside it. (React Aria's list sections crash React's
   // development render logging, so groups aren't separate sections.)
   const options = groups.flatMap((g) =>
@@ -97,7 +123,12 @@ export function TypedPicker({ groups, available, value, onChange, label, hideLab
           autoFocus={autoFocus}
           className={cx(compact ? compactInputClass : inputClass, compact ? "pr-8" : "pr-10")}
         />
-        <AriaButton className={cx("absolute inset-y-0 right-0 grid place-items-center text-slate outline-none", compact ? "w-8" : "w-10")}>
+        <AriaButton
+          className={cx(
+            "absolute inset-y-0 right-0 grid place-items-center text-slate outline-none",
+            compact ? "w-8" : "w-10",
+          )}
+        >
           <Chevron />
         </AriaButton>
       </div>
@@ -139,7 +170,13 @@ function itemToPick(state: ComboBoxState | null, selectedName: string, keyboardK
  * The picker's list. Pointing at an item highlights it, as a preview for a click; it doesn't change
  * what Tab, Enter or a click away would choose.
  */
-function PickerList<T extends object>({ keyboardKeyRef, children }: { keyboardKeyRef: RefObject<string | null>; children: (item: T) => ReactElement }) {
+function PickerList<T extends object>({
+  keyboardKeyRef,
+  children,
+}: {
+  keyboardKeyRef: RefObject<string | null>;
+  children: (item: T) => ReactElement;
+}) {
   const state = useContext(ComboBoxStateContext);
   // While the pointer is in the list, the item under it is the only highlight; moving the pointer out
   // or pressing a key shows what Tab would choose again.
@@ -163,7 +200,9 @@ function PickerList<T extends object>({ keyboardKeyRef, children }: { keyboardKe
       <ListBox<T>
         className={cx(
           "max-h-[300px] overflow-y-auto outline-none",
-          pointing ? "[&_[data-focused]:not([data-hovered])]:bg-transparent" : "[&_[data-hovered]:not([data-focused])]:bg-transparent",
+          pointing
+            ? "[&_[data-focused]:not([data-hovered])]:bg-transparent"
+            : "[&_[data-hovered]:not([data-focused])]:bg-transparent",
         )}
         renderEmptyState={() => <p className="px-2.5 py-2 text-small text-slate">No category has that name.</p>}
       >
@@ -315,7 +354,15 @@ interface AccountSelectProps {
 }
 
 /** Chooses one of the plan's accounts: budget accounts first, then tracking accounts. */
-export function AccountSelect({ accounts, value, onChange, label, isDisabled, compact = false, className }: AccountSelectProps) {
+export function AccountSelect({
+  accounts,
+  value,
+  onChange,
+  label,
+  isDisabled,
+  compact = false,
+  className,
+}: AccountSelectProps) {
   return (
     <Select
       selectedKey={value || null}
@@ -325,7 +372,12 @@ export function AccountSelect({ accounts, value, onChange, label, isDisabled, co
       className={cx("flex min-w-0 flex-col gap-1", className)}
     >
       <Label className={compact ? "sr-only" : labelClass}>{label}</Label>
-      <AriaButton className={cx(compact ? compactInputClass : inputClass, "flex items-center justify-between gap-2 text-left data-disabled:opacity-60 data-focus-visible:border-ink")}>
+      <AriaButton
+        className={cx(
+          compact ? compactInputClass : inputClass,
+          "flex items-center justify-between gap-2 text-left data-disabled:opacity-60 data-focus-visible:border-ink",
+        )}
+      >
         <SelectValue className="truncate data-placeholder:text-slate" />
         <Chevron />
       </AriaButton>
@@ -343,16 +395,44 @@ export function AccountSelect({ accounts, value, onChange, label, isDisabled, co
   );
 }
 
-export function DateField({ value, onChange, label = "Date" }: { value: string; onChange: (date: string) => void; label?: string }) {
+export function DateField({
+  value,
+  onChange,
+  label = "Date",
+}: {
+  value: string;
+  onChange: (date: string) => void;
+  label?: string;
+}) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
       <span className={labelClass}>{label}</span>
-      <input type="date" required value={value} onChange={(e) => onChange(e.target.value)} className={cx(inputClass, "tabular min-w-0")} />
+      <input
+        type="date"
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cx(inputClass, "tabular min-w-0")}
+      />
     </label>
   );
 }
 
-export function AmountField({ label, value, onChange, hideLabel, autoFocus, large = false }: { label: string; value: string; onChange: (text: string) => void; hideLabel?: boolean; autoFocus?: boolean; /** What a form starts with, such as a purchase at the till. */ large?: boolean }) {
+export function AmountField({
+  label,
+  value,
+  onChange,
+  hideLabel,
+  autoFocus,
+  large = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  hideLabel?: boolean;
+  autoFocus?: boolean;
+  /** What a form starts with, such as a purchase at the till. */ large?: boolean;
+}) {
   const currency = useCurrency();
   return (
     <TextField value={value} onChange={onChange} className="flex min-w-0 flex-col gap-1">
@@ -364,9 +444,12 @@ export function AmountField({ label, value, onChange, hideLabel, autoFocus, larg
         // "0.00" in dollars, "0" in yen.
         placeholder={amountText(cents(0), currency)}
         onFocus={(e) => e.currentTarget.select()}
-        className={cx(inputClass, "tabular text-right", large ? "font-display text-[1.5rem] font-bold" : "font-semibold")}
+        className={cx(
+          inputClass,
+          "tabular text-right",
+          large ? "font-display text-[1.5rem] font-bold" : "font-semibold",
+        )}
       />
     </TextField>
   );
 }
-

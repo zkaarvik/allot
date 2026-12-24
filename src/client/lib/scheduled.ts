@@ -35,17 +35,36 @@ export const repeatNames: Record<ScheduleFrequency, string> = {
   yearly: "Every year",
   everyOtherYear: "Every two years",
 };
-export const repeatOptions = (Object.keys(repeatNames) as ScheduleFrequency[]).map((id) => ({ id, name: repeatNames[id] }));
+export const repeatOptions = (Object.keys(repeatNames) as ScheduleFrequency[]).map((id) => ({
+  id,
+  name: repeatNames[id],
+}));
 
 export function useScheduledWrites(planId: string) {
   const fromMenu = { toastErrors: true };
   const one = (scheduledId: string) => ({ param: { planId, scheduledId } });
   return {
-    create: usePlanWrite(planId, (json: ScheduleBody, key) => call(scheduledApi.$post({ param: { planId }, json }, keyHeader(key)))),
-    update: usePlanWrite(planId, ({ id, body }: { id: string; body: ScheduleBody }, key) => call(scheduledApi[":scheduledId"].$put({ ...one(id), json: body }, keyHeader(key)))),
-    remove: usePlanWrite(planId, (id: string, key) => call(scheduledApi[":scheduledId"].$delete(one(id), keyHeader(key))), fromMenu),
-    enter: usePlanWrite(planId, (id: string, key) => call(scheduledApi[":scheduledId"].enter.$post(one(id), keyHeader(key))), fromMenu),
-    skip: usePlanWrite(planId, (id: string, key) => call(scheduledApi[":scheduledId"].skip.$post(one(id), keyHeader(key))), fromMenu),
+    create: usePlanWrite(planId, (json: ScheduleBody, key) =>
+      call(scheduledApi.$post({ param: { planId }, json }, keyHeader(key))),
+    ),
+    update: usePlanWrite(planId, ({ id, body }: { id: string; body: ScheduleBody }, key) =>
+      call(scheduledApi[":scheduledId"].$put({ ...one(id), json: body }, keyHeader(key))),
+    ),
+    remove: usePlanWrite(
+      planId,
+      (id: string, key) => call(scheduledApi[":scheduledId"].$delete(one(id), keyHeader(key))),
+      fromMenu,
+    ),
+    enter: usePlanWrite(
+      planId,
+      (id: string, key) => call(scheduledApi[":scheduledId"].enter.$post(one(id), keyHeader(key))),
+      fromMenu,
+    ),
+    skip: usePlanWrite(
+      planId,
+      (id: string, key) => call(scheduledApi[":scheduledId"].skip.$post(one(id), keyHeader(key))),
+      fromMenu,
+    ),
   };
 }
 

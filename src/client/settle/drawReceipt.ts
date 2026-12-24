@@ -152,7 +152,9 @@ function paper(ctx: CanvasRenderingContext2D, height: number) {
 export async function drawReceipt(canvas: HTMLCanvasElement, r: Receipt): Promise<Blob> {
   // A canvas doesn't wait for fonts. One that can't load leaves the system's in its place.
   const letters = JSON.stringify(r);
-  await Promise.allSettled([`800 46px ${DISPLAY}`, `400 13px ${SANS}`].map((font) => document.fonts.load(font, letters)));
+  await Promise.allSettled(
+    [`800 46px ${DISPLAY}`, `400 13px ${SANS}`].map((font) => document.fonts.load(font, letters)),
+  );
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This browser can't draw the image.");
   const height = paint(ctx, r, false);
@@ -163,5 +165,10 @@ export async function drawReceipt(canvas: HTMLCanvasElement, r: Receipt): Promis
   ctx.fillRect(0, 0, RECEIPT_WIDTH, height);
   paper(ctx, height);
   paint(ctx, r, true);
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("This browser can't make the image."))), "image/png"));
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("This browser can't make the image."))),
+      "image/png",
+    ),
+  );
 }

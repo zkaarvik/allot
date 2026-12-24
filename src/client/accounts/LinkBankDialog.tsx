@@ -45,15 +45,38 @@ export interface Linked {
  * Links a bank (technical design §9): Plaid Link, then what each of the bank's accounts feeds. In
  * development the Fake bank is offered too, standing in for Plaid (§9.5).
  */
-export function LinkBankDialog({ planId, forAccount, isOpen, onClose }: { planId: string; /** The account it was opened from, which the bank's closest match is set to feed. */ forAccount?: AccountSummary; isOpen: boolean; onClose: () => void }) {
+export function LinkBankDialog({
+  planId,
+  forAccount,
+  isOpen,
+  onClose,
+}: {
+  planId: string;
+  /** The account it was opened from, which the bank's closest match is set to feed. */ forAccount?: AccountSummary;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
   return (
-    <AppDialog isOpen={isOpen} onClose={onClose} title={forAccount ? `Link ${forAccount.name} to a bank` : "Link a bank"} size="medium">
+    <AppDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={forAccount ? `Link ${forAccount.name} to a bank` : "Link a bank"}
+      size="medium"
+    >
       <LinkFlow planId={planId} forAccount={forAccount} onClose={onClose} />
     </AppDialog>
   );
 }
 
-function LinkFlow({ planId, forAccount, onClose }: { planId: string; forAccount: AccountSummary | undefined; onClose: () => void }) {
+function LinkFlow({
+  planId,
+  forAccount,
+  onClose,
+}: {
+  planId: string;
+  forAccount: AccountSummary | undefined;
+  onClose: () => void;
+}) {
   const providers = useQuery(providersQuery(planId));
   const [linked, setLinked] = useState<Linked | null>(null);
   const [bankToday, setBankToday] = useState<string | null>(null);
@@ -64,14 +87,27 @@ function LinkFlow({ planId, forAccount, onClose }: { planId: string; forAccount:
   if (providers.isError || available.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <p>{providers.isError ? providers.error.message : "Bank syncing isn't set up. You can still enter transactions or import a file from your bank."}</p>
+        <p>
+          {providers.isError
+            ? providers.error.message
+            : "Bank syncing isn't set up. You can still enter transactions or import a file from your bank."}
+        </p>
         <div className="flex justify-end">
           <Button onPress={onClose}>Close</Button>
         </div>
       </div>
     );
   }
-  if (linked) return <ChooseFeeds planId={planId} linked={linked} forAccount={forAccount} bankToday={bankToday ?? realToday} onClose={onClose} />;
+  if (linked)
+    return (
+      <ChooseFeeds
+        planId={planId}
+        linked={linked}
+        forAccount={forAccount}
+        bankToday={bankToday ?? realToday}
+        onClose={onClose}
+      />
+    );
 
   return (
     <div className="flex flex-col gap-5">
@@ -138,7 +174,13 @@ function PlaidStart({ planId, onLinked }: { planId: string; onLinked: (linked: L
 }
 
 function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Linked, today: string) => void }) {
-  const session = useQuery({ queryKey: ["link-session", planId, "fake"], queryFn: () => startLink(planId, "fake"), staleTime: 0, gcTime: 0, retry: false });
+  const session = useQuery({
+    queryKey: ["link-session", planId, "fake"],
+    queryFn: () => startLink(planId, "fake"),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
   const [linking, setLinking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const realToday = useToday();
@@ -157,16 +199,26 @@ function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Li
   }
 
   if (session.isPending) return <p className="text-slate">Opening the Fake bank…</p>;
-  if (session.isError) return <p role="alert" className="text-negative">{session.error.message}</p>;
+  if (session.isError)
+    return (
+      <p role="alert" className="text-negative">
+        {session.error.message}
+      </p>
+    );
   return (
     <div className="flex flex-col gap-3">
       <p className="text-slate">
-        The Fake bank stands in for real banks in development. Its transactions are made up, and its clock is at {dayLabel(bankToday, realToday)}.
+        The Fake bank stands in for real banks in development. Its transactions are made up, and its clock is at{" "}
+        {dayLabel(bankToday, realToday)}.
       </p>
       <ul className="grid gap-2 sm:grid-cols-2" aria-label="Fake banks">
         {session.data.institutions?.map((institution) => (
           <li key={institution.id}>
-            <Button className="w-full justify-start" isDisabled={linking !== null} onPress={() => void choose(institution.id)}>
+            <Button
+              className="w-full justify-start"
+              isDisabled={linking !== null}
+              onPress={() => void choose(institution.id)}
+            >
               {linking === institution.id ? `Linking ${institution.name}…` : institution.name}
             </Button>
           </li>
@@ -185,19 +237,43 @@ function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Li
  * What each bank account feeds to begin with: only the account the dialog was opened from; else the one
  * account from YNAB of its type that no bank feeds yet; else a new one.
  */
-function startingFeeds(accounts: LinkedBankAccount[], forAccount: AccountSummary | undefined, open: AccountSummary[]): Record<string, Feed> {
+function startingFeeds(
+  accounts: LinkedBankAccount[],
+  forAccount: AccountSummary | undefined,
+  open: AccountSummary[],
+): Record<string, Feed> {
   const usable = accounts.filter((a) => !a.otherCurrency);
-  const match = forAccount && (usable.find((a) => suggestedKind(a.type, a.subtype) === forAccount.kind) ?? (usable.length === 1 ? usable[0] : undefined));
+  const match =
+    forAccount &&
+    (usable.find((a) => suggestedKind(a.type, a.subtype) === forAccount.kind) ??
+      (usable.length === 1 ? usable[0] : undefined));
   const fromYnab = (a: LinkedBankAccount) => {
     const kind = suggestedKind(a.type, a.subtype);
     const fits = open.filter((o) => o.bankFrom !== null && o.kind === kind);
     const alone = usable.filter((u) => suggestedKind(u.type, u.subtype) === kind).length === 1;
     return fits.length === 1 && alone ? fits[0]!.id : "new";
   };
-  return Object.fromEntries(accounts.map((a) => [a.connectionAccountId, a.otherCurrency ? "skip" : !forAccount ? fromYnab(a) : a === match ? forAccount.id : "skip"]));
+  return Object.fromEntries(
+    accounts.map((a) => [
+      a.connectionAccountId,
+      a.otherCurrency ? "skip" : !forAccount ? fromYnab(a) : a === match ? forAccount.id : "skip",
+    ]),
+  );
 }
 
-export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: { planId: string; linked: Linked; forAccount?: AccountSummary | undefined; bankToday: string; onClose: () => void }) {
+export function ChooseFeeds({
+  planId,
+  linked,
+  forAccount,
+  bankToday,
+  onClose,
+}: {
+  planId: string;
+  linked: Linked;
+  forAccount?: AccountSummary | undefined;
+  bankToday: string;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery(planId));
   const open = accounts.data?.accounts.filter((a) => !a.closed) ?? [];
@@ -246,7 +322,8 @@ export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-slate">
-        {linked.institutionName} is linked. Choose where each bank account's transactions go. New accounts start at the bank's balance on {dayLabel(bankToday, bankToday)}.
+        {linked.institutionName} is linked. Choose where each bank account's transactions go. New accounts start at the
+        bank's balance on {dayLabel(bankToday, bankToday)}.
       </p>
       <ul className="flex flex-col gap-3" aria-label={`${linked.institutionName} accounts`}>
         {linked.accounts.map((bank) => {
@@ -260,39 +337,43 @@ export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: 
                   {bank.name}
                   {bank.mask && <span className="ml-2 text-small font-normal text-slate">ending {bank.mask}</span>}
                 </span>
-                {bank.balanceCurrent !== null && <BankBalance amount={bank.balanceCurrent} otherCurrency={bank.otherCurrency} className="text-small" />}
+                {bank.balanceCurrent !== null && (
+                  <BankBalance amount={bank.balanceCurrent} otherCurrency={bank.otherCurrency} className="text-small" />
+                )}
               </div>
               {bank.otherCurrency ? (
                 <OtherCurrencyNote code={bank.otherCurrency} />
               ) : (
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <FeedSelect
-                  label={`Where ${bank.name} transactions go`}
-                  value={feed}
-                  onChange={(next) => setChosen((all) => ({ ...all, [bank.connectionAccountId]: next }))}
-                  options={[
-                    { id: "new", name: `A new account, ${bank.name}` },
-                    ...open.filter((a) => a.id === feed || !taken.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
-                    { id: "skip", name: "Don't use" },
-                  ]}
-                />
-                {feed !== "new" && feed !== "skip" && !takesOver && (
-                  <DateField
-                    label="Transactions from"
-                    value={from[bank.connectionAccountId] ?? bankToday}
-                    onChange={(date) => setFrom((all) => ({ ...all, [bank.connectionAccountId]: date }))}
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <FeedSelect
+                    label={`Where ${bank.name} transactions go`}
+                    value={feed}
+                    onChange={(next) => setChosen((all) => ({ ...all, [bank.connectionAccountId]: next }))}
+                    options={[
+                      { id: "new", name: `A new account, ${bank.name}` },
+                      ...open.filter((a) => a.id === feed || !taken.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
+                      { id: "skip", name: "Don't use" },
+                    ]}
                   />
-                )}
-                {takesOver && <p className="text-small text-slate sm:col-span-2">From {dayLabel(takesOver, bankToday)}, matched with what came from YNAB.</p>}
-              </div>
+                  {feed !== "new" && feed !== "skip" && !takesOver && (
+                    <DateField
+                      label="Transactions from"
+                      value={from[bank.connectionAccountId] ?? bankToday}
+                      onChange={(date) => setFrom((all) => ({ ...all, [bank.connectionAccountId]: date }))}
+                    />
+                  )}
+                  {takesOver && (
+                    <p className="text-small text-slate sm:col-span-2">
+                      From {dayLabel(takesOver, bankToday)}, matched with what came from YNAB.
+                    </p>
+                  )}
+                </div>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="text-small text-slate">
-        Transactions you already entered are matched, not added again.
-      </p>
+      <p className="text-small text-slate">Transactions you already entered are matched, not added again.</p>
       {problem && (
         <p role="alert" className="text-negative">
           {problem}
@@ -302,7 +383,11 @@ export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: 
         <Button onPress={onClose} isDisabled={saving}>
           Not now
         </Button>
-        <Button variant="primary" onPress={() => void save()} isDisabled={saving || used.length === 0 || accounts.isPending}>
+        <Button
+          variant="primary"
+          onPress={() => void save()}
+          isDisabled={saving || used.length === 0 || accounts.isPending}
+        >
           {saving ? "Syncing…" : used.length === 1 ? "Link 1 account" : `Link ${used.length} accounts`}
         </Button>
       </div>
@@ -311,9 +396,21 @@ export function ChooseFeeds({ planId, linked, forAccount, bankToday, onClose }: 
 }
 
 /** A bank's balance. One in another currency is shown with its code, never as the plan's money. */
-export function BankBalance({ amount, otherCurrency, className }: { amount: number; otherCurrency: string | null; className?: string }) {
+export function BankBalance({
+  amount,
+  otherCurrency,
+  className,
+}: {
+  amount: number;
+  otherCurrency: string | null;
+  className?: string;
+}) {
   if (!otherCurrency) return <Money amount={cents(amount)} tone="balance" className={className} />;
-  return <span className={cx("tabular-nums text-slate", className)}>{`${formatMoney(cents(amount), otherCurrency)} ${otherCurrency}`}</span>;
+  return (
+    <span
+      className={cx("tabular-nums text-slate", className)}
+    >{`${formatMoney(cents(amount), otherCurrency)} ${otherCurrency}`}</span>
+  );
 }
 
 /** Why a bank account in another currency can't feed an Allot account (product plan §11). */
@@ -321,14 +418,43 @@ export function OtherCurrencyNote({ code }: { code: string }) {
   return <p className="text-small text-slate">In {currencyName(code)}, so it can't be used in this plan.</p>;
 }
 
-export function FeedSelect({ label, value, onChange, options, compact = false }: { label: string; /** A shorter field without its label on show, for a row. */ compact?: boolean; value: Feed; onChange: (value: Feed) => void; options: { id: string; name: string }[] }) {
+export function FeedSelect({
+  label,
+  value,
+  onChange,
+  options,
+  compact = false,
+}: {
+  label: string;
+  /** A shorter field without its label on show, for a row. */ compact?: boolean;
+  value: Feed;
+  onChange: (value: Feed) => void;
+  options: { id: string; name: string }[];
+}) {
   return (
-    <Select selectedKey={value} onSelectionChange={(key) => onChange(String(key))} className="flex min-w-0 flex-col gap-1">
+    <Select
+      selectedKey={value}
+      onSelectionChange={(key) => onChange(String(key))}
+      className="flex min-w-0 flex-col gap-1"
+    >
       <Label className={compact ? "sr-only" : labelClass}>{compact ? label : "Transactions go to"}</Label>
-      <AriaButton aria-label={label} className={cx(compact ? compactInputClass : inputClass, "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink")}>
+      <AriaButton
+        aria-label={label}
+        className={cx(
+          compact ? compactInputClass : inputClass,
+          "flex items-center justify-between gap-2 text-left data-focus-visible:border-ink",
+        )}
+      >
         <SelectValue className="truncate">{({ selectedText }) => selectedText}</SelectValue>
         <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 flex-none">
-          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M4 6l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </AriaButton>
       <Popover

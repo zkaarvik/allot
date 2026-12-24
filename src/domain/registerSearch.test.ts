@@ -11,7 +11,8 @@ describe("searchWords", () => {
   });
 
   it("reads an amount with cents exactly, whatever its sign or symbol", () => {
-    for (const text of ["1250.50", "$1,250.50", "-1250.50", "−$1,250.50", "1250.5"]) expect(amount(text)).toEqual({ from: 125050, to: 125050 });
+    for (const text of ["1250.50", "$1,250.50", "-1250.50", "−$1,250.50", "1250.5"])
+      expect(amount(text)).toEqual({ from: 125050, to: 125050 });
   });
 
   it("matches any cents when only the dollars are typed", () => {

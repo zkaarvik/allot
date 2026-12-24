@@ -8,7 +8,9 @@ export function Logo({ className, short = false }: { className?: string; short?:
         <rect x="2" y="20" width="30" height="10" rx="5" className="fill-ink" />
         <circle cx="17" cy="15" r="9" className="fill-marigold stroke-coin-edge" strokeWidth="2.5" />
       </svg>
-      {!short && <span className="font-display text-[1.5rem] font-extrabold sm:text-[1.125rem] leading-none">allot</span>}
+      {!short && (
+        <span className="font-display text-[1.5rem] font-extrabold sm:text-[1.125rem] leading-none">allot</span>
+      )}
     </span>
   );
 }

@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { activityDays, type EntryLike } from "./rows";
 
-const entry = (id: string, at: number, more: Partial<EntryLike> = {}): EntryLike => ({ id, at, action: "transaction.cleared", actor: "Sam", subject: null, undoneBy: null, ...more });
+const entry = (id: string, at: number, more: Partial<EntryLike> = {}): EntryLike => ({
+  id,
+  at,
+  action: "transaction.cleared",
+  actor: "Sam",
+  subject: null,
+  undoneBy: null,
+  ...more,
+});
 const dayOf = (at: number) => `day ${Math.floor(at / 100)}`;
-const shape = (entries: EntryLike[]) => activityDays(entries, dayOf).map((d) => [d.date, ...d.rows.map((r) => [r.entry, ...r.earlier].map((e) => e.id).join("+"))]);
+const shape = (entries: EntryLike[]) =>
+  activityDays(entries, dayOf).map((d) => [
+    d.date,
+    ...d.rows.map((r) => [r.entry, ...r.earlier].map((e) => e.id).join("+")),
+  ]);
 
 describe("the activity list's rows", () => {
   it("folds changes to the same thing that follow each other, within a day and by one person", () => {
@@ -17,7 +29,10 @@ describe("the activity list's rows", () => {
         entry("b", 110, same),
         entry("a", 90, same),
       ]),
-    ).toEqual([["day 1", "f", "e+d", "c", "b"], ["day 0", "a"]]);
+    ).toEqual([
+      ["day 1", "f", "e+d", "c", "b"],
+      ["day 0", "a"],
+    ]);
   });
 
   it("never folds changes without a subject", () => {
@@ -34,7 +49,10 @@ describe("the activity list's rows", () => {
         entry("a", 130, { subject: "cleared:1" }),
         entry("old", 50, { undoneBy: "undo-old" }),
       ]),
-    ).toEqual([["day 1", "undo-old", "b", "a"], ["day 0", "old"]]);
+    ).toEqual([
+      ["day 1", "undo-old", "b", "a"],
+      ["day 0", "old"],
+    ]);
   });
 
   it("keeps an undo whose change isn't loaded yet", () => {

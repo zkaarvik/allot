@@ -29,7 +29,14 @@ export const Route = createFileRoute("/plans/$planId")({
 });
 
 /** The sections as a phone's header names them. */
-const SECTION_NAMES: Record<Section, string> = { plan: "Plan", accounts: "Accounts", activity: "Activity", reports: "Reports", settle: "Settle up", settings: "Settings" };
+const SECTION_NAMES: Record<Section, string> = {
+  plan: "Plan",
+  accounts: "Accounts",
+  activity: "Activity",
+  reports: "Reports",
+  settle: "Settle up",
+  settings: "Settings",
+};
 
 /**
  * What's around every screen of a plan: the logo, the plan switcher and the sections. They're in
@@ -57,7 +64,8 @@ function PlanLayout() {
   }, [queryClient, planId, loaded, readOnly]);
 
   // Someone who has to be set up first, or in development to choose a user: the home page does both.
-  if (me.error instanceof ApiError && (me.error.code === "unknown_user" || me.error.code.startsWith("dev_user_"))) return <Navigate to="/" replace />;
+  if (me.error instanceof ApiError && (me.error.code === "unknown_user" || me.error.code.startsWith("dev_user_")))
+    return <Navigate to="/" replace />;
   const noPlan = <NoPlan />;
   if (me.data && !plans.some((p) => p.id === planId)) return noPlan;
 
@@ -68,7 +76,17 @@ function PlanLayout() {
   // Bank links, payee rules and the YNAB import are in the menu of Settings too.
   const settingsItem = settingsItemAt(pathname);
   const on: Section =
-    settingsItem !== undefined ? "settings" : at("accounts") ? "accounts" : at("activity") ? "activity" : at("settle") ? "settle" : at("reports") ? "reports" : "plan";
+    settingsItem !== undefined
+      ? "settings"
+      : at("accounts")
+        ? "accounts"
+        : at("activity")
+          ? "activity"
+          : at("settle")
+            ? "settle"
+            : at("reports")
+              ? "reports"
+              : "plan";
   // From the address, like the section: the route's params come later, once the account's screen has loaded, and
   // until then All accounts would look open.
   const accountId = on === "accounts" ? pathname.split("/")[4] || undefined : undefined;
@@ -89,7 +107,12 @@ function PlanLayout() {
     <PlanSettingsFor planId={planId} fallback={noPlan}>
       <div className="sm:flex sm:items-start">
         {wide && <Sidebar sections={sections} plans={plans} accountId={accountId} />}
-        <div className={cx("min-w-0 flex-1 px-4 pb-28 sm:px-5 sm:pt-2.5 lg:max-w-[1440px]", readOnly ? "pt-4" : "pt-[max(1rem,env(safe-area-inset-top))]")}>
+        <div
+          className={cx(
+            "min-w-0 flex-1 px-4 pb-28 sm:px-5 sm:pt-2.5 lg:max-w-[1440px]",
+            readOnly ? "pt-4" : "pt-[max(1rem,env(safe-area-inset-top))]",
+          )}
+        >
           <PhoneHeader planId={planId} plans={plans} place={place} />
           <EnterDue planId={planId} enabled={loaded && !readOnly && !importing} />
           <RememberPlace />

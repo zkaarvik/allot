@@ -34,10 +34,20 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
 
   // Reaching every target is offered only while enough money is waiting.
-  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: plan.id, categoryId: plan.groceries }, json: { monthlyTarget: 1000_00 } }));
+  await parseResponse(
+    allot.planApi.categories[":categoryId"].$patch({
+      param: { planId: plan.id, categoryId: plan.groceries },
+      json: { monthlyTarget: 1000_00 },
+    }),
+  );
   await page.reload();
   await expect(coin.getByRole("button", { name: "Assign $650.00 to reach 1 target" })).toBeVisible();
-  await parseResponse(allot.planApi.categories[":categoryId"].$patch({ param: { planId: plan.id, categoryId: plan.groceries }, json: { monthlyTarget: 1000_01 } }));
+  await parseResponse(
+    allot.planApi.categories[":categoryId"].$patch({
+      param: { planId: plan.id, categoryId: plan.groceries },
+      json: { monthlyTarget: 1000_01 },
+    }),
+  );
   await page.reload();
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
   // The category says only what's missing from its target.
@@ -46,7 +56,10 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
 
   // Cover the overspent category from Groceries.
   await page.getByRole("button", { name: /^Dining out: −\$40\.00 available/ }).click();
-  await page.getByRole("dialog", { name: "Cover Dining out" }).getByRole("option", { name: /Groceries/ }).click();
+  await page
+    .getByRole("dialog", { name: "Cover Dining out" })
+    .getByRole("option", { name: /Groceries/ })
+    .click();
   await expect(page.getByRole("button", { name: /^Dining out: \$0\.00 available/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Groceries: \$310\.00 available/ })).toBeVisible();
 
@@ -55,7 +68,10 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
 });
 
-test("a category's details open beside the plan, follow the category being worked on, and stay from month to month", async ({ page, allot }) => {
+test("a category's details open beside the plan, follow the category being worked on, and stay from month to month", async ({
+  page,
+  allot,
+}) => {
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Costco", 120, plan.groceries);
   await page.goto(`/plans/${plan.id}`);
@@ -136,7 +152,11 @@ test("the arrow keys go from category to category, however one was opened", asyn
   await expect(field(second)).toHaveValue("$25.00");
 
   // From an empty part of a row, and after Escape.
-  const row = page.getByRole("main").locator("div").filter({ has: button(second) }).last();
+  const row = page
+    .getByRole("main")
+    .locator("div")
+    .filter({ has: button(second) })
+    .last();
   await row.click({ position: { x: 250, y: 8 } });
   await page.keyboard.press("ArrowUp");
   await expect(field(first)).toBeFocused();

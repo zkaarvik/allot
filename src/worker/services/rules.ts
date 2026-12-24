@@ -17,7 +17,10 @@ import { categoryInPlan, payeeNamed, stamp } from "./lookups";
 import { itemsOnLines, pairOfPlan, ruleShareContext, ruleSharedItem } from "./sharedItems";
 import { newId, runWrite, type WriteContext } from "./write";
 
-export type UsableRule = Pick<s.PayeeRule, "id" | "match" | "pattern" | "payeeId" | "categoryId" | "shared" | "shareBps">;
+export type UsableRule = Pick<
+  s.PayeeRule,
+  "id" | "match" | "pattern" | "payeeId" | "categoryId" | "shared" | "shareBps"
+>;
 
 /** A plan's rules as matching uses them. A rule's category that was deleted since counts as none. */
 export async function planRules(db: Db, planId: string): Promise<UsableRule[]> {
@@ -78,10 +81,13 @@ async function checkInput(db: Db, planId: string, input: RuleInput) {
   const categoryId = input.categoryId ?? null;
   const shared = input.shared ?? false;
   const shareBps = shared ? (input.shareBps ?? null) : null;
-  if (!payeeName && !categoryId && !shared) throw invalid("rule_empty", "Choose a payee name, a category, shared, or more than one.");
+  if (!payeeName && !categoryId && !shared)
+    throw invalid("rule_empty", "Choose a payee name, a category, shared, or more than one.");
   if (categoryId) await categoryInPlan(db, planId, categoryId);
-  if (shared && !(await pairOfPlan(db, planId))) throw invalid("not_sharing", "This plan doesn't share expenses with another plan yet. Set it up in Settings.");
-  if (shareBps !== null && !validateShareBps(shareBps)) throw invalid("share_invalid", "A share is between 0% and 100%.");
+  if (shared && !(await pairOfPlan(db, planId)))
+    throw invalid("not_sharing", "This plan doesn't share expenses with another plan yet. Set it up in Settings.");
+  if (shareBps !== null && !validateShareBps(shareBps))
+    throw invalid("share_invalid", "A share is between 0% and 100%.");
   return { pattern, payeeName, categoryId, shared, shareBps };
 }
 
@@ -89,14 +95,21 @@ async function refuseDuplicate(db: Db, planId: string, match: RuleMatch, pattern
   const same = await db.query.payeeRules.findFirst({
     where: and(eq(s.payeeRules.planId, planId), eq(s.payeeRules.match, match), eq(s.payeeRules.pattern, pattern)),
   });
-  if (same && same.id !== except) throw conflict("rule_exists", `There's already a rule for bank text that ${MATCH_WORDS[match]} "${pattern}".`);
+  if (same && same.id !== except)
+    throw conflict("rule_exists", `There's already a rule for bank text that ${MATCH_WORDS[match]} "${pattern}".`);
 }
 
 /**
  * Row changes that use the plan's rules on the transactions waiting to be approved that `rule` now
  * applies to: their payee, and the category of a single line that still needs one.
  */
-async function useOnWaiting(db: Db, planId: string, rules: UsableRule[], rule: UsableRule, now: number): Promise<{ changes: RowChange[]; count: number }> {
+async function useOnWaiting(
+  db: Db,
+  planId: string,
+  rules: UsableRule[],
+  rule: UsableRule,
+  now: number,
+): Promise<{ changes: RowChange[]; count: number }> {
   const waiting = await db
     .select({ t: s.transactions, payee: s.payees.name, onBudget: s.accounts.onBudget })
     .from(s.transactions)
@@ -137,7 +150,8 @@ function describeRule(match: RuleMatch, pattern: string) {
   return `bank text that ${MATCH_WORDS[match]} "${pattern}"`;
 }
 
-const usedOn = (count: number) => (count === 0 ? "" : `, and used it on ${plural(count, "transaction", "transactions")} to approve`);
+const usedOn = (count: number) =>
+  count === 0 ? "" : `, and used it on ${plural(count, "transaction", "transactions")} to approve`;
 
 /** Adds a rule and uses it on the transactions waiting to be approved that it applies to. */
 export function createRule(ctx: WriteContext, input: RuleInput) {
@@ -145,7 +159,17 @@ export function createRule(ctx: WriteContext, input: RuleInput) {
     const { pattern, payeeName, categoryId, shared, shareBps } = await checkInput(db, plan.id, input);
     await refuseDuplicate(db, plan.id, input.match, pattern);
     const payee = await payeeNamed(db, plan.id, payeeName, now);
-    const rule: s.PayeeRule = { id: newId(now), planId: plan.id, match: input.match, pattern, payeeId: payee.payeeId, categoryId, shared, shareBps, ...stamp(now) };
+    const rule: s.PayeeRule = {
+      id: newId(now),
+      planId: plan.id,
+      match: input.match,
+      pattern,
+      payeeId: payee.payeeId,
+      categoryId,
+      shared,
+      shareBps,
+      ...stamp(now),
+    };
     const rules = [...(await planRules(db, plan.id)), rule];
     const used = await useOnWaiting(db, plan.id, rules, rule, now);
     return {
@@ -160,12 +184,23 @@ export function createRule(ctx: WriteContext, input: RuleInput) {
 /** Changes a rule, and uses it on the transactions waiting to be approved that it now applies to. */
 export function updateRule(ctx: WriteContext, ruleId: string, input: RuleInput) {
   return runWrite(ctx, async ({ db, plan, now }) => {
-    const before = await db.query.payeeRules.findFirst({ where: and(eq(s.payeeRules.id, ruleId), eq(s.payeeRules.planId, plan.id)) });
+    const before = await db.query.payeeRules.findFirst({
+      where: and(eq(s.payeeRules.id, ruleId), eq(s.payeeRules.planId, plan.id)),
+    });
     if (!before) throw notFound("rule_not_found", "This rule isn't in the plan.");
     const { pattern, payeeName, categoryId, shared, shareBps } = await checkInput(db, plan.id, input);
     await refuseDuplicate(db, plan.id, input.match, pattern, ruleId);
     const payee = await payeeNamed(db, plan.id, payeeName, now);
-    const after: s.PayeeRule = { ...before, match: input.match, pattern, payeeId: payee.payeeId, categoryId, shared, shareBps, updatedAt: now };
+    const after: s.PayeeRule = {
+      ...before,
+      match: input.match,
+      pattern,
+      payeeId: payee.payeeId,
+      categoryId,
+      shared,
+      shareBps,
+      updatedAt: now,
+    };
     const rules = (await planRules(db, plan.id)).map((r) => (r.id === ruleId ? after : r));
     const used = await useOnWaiting(db, plan.id, rules, after, now);
     return {
@@ -180,7 +215,9 @@ export function updateRule(ctx: WriteContext, ruleId: string, input: RuleInput) 
 /** Removes a rule. Transactions it already named or categorized keep that. */
 export function deleteRule(ctx: WriteContext, ruleId: string) {
   return runWrite(ctx, async ({ db, plan }) => {
-    const before = await db.query.payeeRules.findFirst({ where: and(eq(s.payeeRules.id, ruleId), eq(s.payeeRules.planId, plan.id)) });
+    const before = await db.query.payeeRules.findFirst({
+      where: and(eq(s.payeeRules.id, ruleId), eq(s.payeeRules.planId, plan.id)),
+    });
     if (!before) throw notFound("rule_not_found", "This rule isn't in the plan.");
     return {
       value: null,
@@ -192,7 +229,8 @@ export function deleteRule(ctx: WriteContext, ruleId: string) {
 }
 
 /** Payees that aren't real payees, so they get no rule. */
-const NOT_PAYEES = /^(transfer\b|starting balance|reconciliation balance adjustment|manual balance adjustment|balance adjustment$)/i;
+const NOT_PAYEES =
+  /^(transfer\b|starting balance|reconciliation balance adjustment|manual balance adjustment|balance adjustment$)/i;
 /** The most rules one call makes, so its batch stays small. */
 export const FROM_HISTORY_LIMIT = 1000;
 /** A payee needs this many approved transactions before its usual category becomes a rule. */
@@ -234,7 +272,11 @@ export function rulesFromHistory(ctx: WriteContext) {
     for (const h of history) uses.set(h.payeeId, (uses.get(h.payeeId) ?? 0) + h.uses);
     const best = suggestedCategories(history);
 
-    const payees = new Map((await db.select({ id: s.payees.id, name: s.payees.name }).from(s.payees).where(eq(s.payees.planId, plan.id))).map((p) => [p.id, p.name]));
+    const payees = new Map(
+      (
+        await db.select({ id: s.payees.id, name: s.payees.name }).from(s.payees).where(eq(s.payees.planId, plan.id))
+      ).map((p) => [p.id, p.name]),
+    );
     const existing = await planRules(db, plan.id);
     const taken = new Set(existing.map((r) => `${r.match}|${r.pattern}`));
 
@@ -247,10 +289,24 @@ export function rulesFromHistory(ctx: WriteContext) {
       // A rule already covering this payee's name keeps it.
       if (ruleFor(existing, { name })) continue;
       taken.add(`exact|${pattern}`);
-      rules.push({ id: newId(now), planId: plan.id, match: "exact", pattern, payeeId: null, categoryId, shared: false, shareBps: null, ...stamp(now) });
+      rules.push({
+        id: newId(now),
+        planId: plan.id,
+        match: "exact",
+        pattern,
+        payeeId: null,
+        categoryId,
+        shared: false,
+        shareBps: null,
+        ...stamp(now),
+      });
       if (rules.length >= FROM_HISTORY_LIMIT) break;
     }
-    if (rules.length === 0) throw conflict("no_new_rules", "Every payee used more than once already has a rule, so there are no new rules to make.");
+    if (rules.length === 0)
+      throw conflict(
+        "no_new_rules",
+        "Every payee used more than once already has a rule, so there are no new rules to make.",
+      );
     return {
       value: { made: rules.length, more: rules.length >= FROM_HISTORY_LIMIT },
       changes: rules.map((r) => created("payee_rules", r)),

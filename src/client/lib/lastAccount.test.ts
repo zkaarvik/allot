@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { startingAccount } from "./lastAccount";
 
-const account = (id: string, fields: { closed?: boolean; onBudget?: boolean } = {}) => ({ id, closed: false, onBudget: true, ...fields });
+const account = (id: string, fields: { closed?: boolean; onBudget?: boolean } = {}) => ({
+  id,
+  closed: false,
+  onBudget: true,
+  ...fields,
+});
 
 describe("the account a new transaction starts in", () => {
-  const accounts = [account("tfsa", { onBudget: false }), account("old", { closed: true }), account("chequing"), account("visa")];
+  const accounts = [
+    account("tfsa", { onBudget: false }),
+    account("old", { closed: true }),
+    account("chequing"),
+    account("visa"),
+  ];
 
   it("is the last one used", () => {
     expect(startingAccount(accounts, "visa")?.id).toBe("visa");

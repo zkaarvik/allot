@@ -24,7 +24,14 @@ export function PayeeField({ planId, ...props }: PayeeFieldProps) {
 }
 
 /** The field itself, given its payees. Nothing is chosen unless it's clicked or reached with the arrow keys: a new name stays as typed. */
-export function PayeeInput({ payees, value, onChange, onKnown, compact = false, autoFocus }: Omit<PayeeFieldProps, "planId"> & { payees: readonly PayeeOption[] }) {
+export function PayeeInput({
+  payees,
+  value,
+  onChange,
+  onKnown,
+  compact = false,
+  autoFocus,
+}: Omit<PayeeFieldProps, "planId"> & { payees: readonly PayeeOption[] }) {
   // React Aria opens the list whenever the text changes, filling in a chosen name included. With nothing
   // more to offer for that name, the list stays closed.
   const [picked, setPicked] = useState<string | null>(null);
@@ -75,7 +82,17 @@ export function PayeeInput({ payees, value, onChange, onKnown, compact = false, 
  * Here they only do once an arrow key put the highlight there; otherwise Tab moves on and Enter saves
  * the form, with the name as typed.
  */
-function TypedInput({ autoFocus, placeholder, className, onLeave }: { autoFocus?: boolean | undefined; placeholder?: string | undefined; className: string; onLeave: () => void }) {
+function TypedInput({
+  autoFocus,
+  placeholder,
+  className,
+  onLeave,
+}: {
+  autoFocus?: boolean | undefined;
+  placeholder?: string | undefined;
+  className: string;
+  onLeave: () => void;
+}) {
   const state = useContext(ComboBoxStateContext);
   const arrowed = useRef(false);
   return (
@@ -121,7 +138,9 @@ export function useLastCategory<T extends CategoryHolder>(planId: string, update
     const before = filled.current;
     filled.current = answer.categoryId;
     update((draft) =>
-      payeeNamed([payee], draft.payee) && (draft.categoryId === null || draft.categoryId === before) ? { ...draft, categoryId: answer.categoryId } : draft,
+      payeeNamed([payee], draft.payee) && (draft.categoryId === null || draft.categoryId === before)
+        ? { ...draft, categoryId: answer.categoryId }
+        : draft,
     );
     // Filled in while the field has the cursor: typing replaces it, as when tabbing to a filled field.
     requestAnimationFrame(() => {

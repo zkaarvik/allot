@@ -12,7 +12,15 @@ import { useAssignMany, useCategoryWrites } from "../lib/manage";
 import { useShortcuts } from "../lib/shortcuts";
 import { useThisMonth } from "../lib/thisMonth";
 import { useDetailsPlace } from "../lib/useBeside";
-import { type MonthCategory, type MonthView, monthQuery, useAssign, useCreate, useMonthsBeside, useMove } from "../lib/plan";
+import {
+  type MonthCategory,
+  type MonthView,
+  monthQuery,
+  useAssign,
+  useCreate,
+  useMonthsBeside,
+  useMove,
+} from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { Blank } from "../ui/Blank";
 import { Button } from "../ui/Button";
@@ -59,7 +67,8 @@ const leastWidth = "sm:min-w-[350px]";
 /** Each cell's place in the grid. The name and every amount share the first line, whether or not there are details under it. */
 const cell = {
   name: "col-start-1 row-start-1",
-  details: "col-span-2 col-start-1 row-start-2 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1",
+  details:
+    "col-span-2 col-start-1 row-start-2 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1",
   assigned: "col-start-2 row-start-1",
   spent: "hidden sm:@min-[500px]/plan:col-start-3 sm:@min-[500px]/plan:row-start-1 sm:@min-[500px]/plan:block",
   available: "col-start-3 row-start-1 sm:@min-[500px]/plan:col-start-4",
@@ -79,7 +88,10 @@ const fixedName =
  * A row's name with its details (what's owed, a target not reached). They come right after the name, so every row is
  * one line, and in a column of their own where the plan is wide enough. A phone has them under the name, in the row's own grid.
  */
-const nameAndDetails = cx("contents sm:flex sm:min-w-0 sm:items-center @min-[820px]/plan:grid @min-[820px]/plan:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]", fixedName);
+const nameAndDetails = cx(
+  "contents sm:flex sm:min-w-0 sm:items-center @min-[820px]/plan:grid @min-[820px]/plan:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]",
+  fixedName,
+);
 
 /** Details under the name are pulled up close to it, as far as a name of two lines allows. In a row they reach over the foot of the Assigned field, so only their link takes a press. */
 const underName = "-mt-2.5 min-h-8 sm:mt-0 sm:min-h-0 sm:flex-none sm:pr-2";
@@ -90,7 +102,9 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   // The names are the same every month, so they show while a month's figures load.
   const categoryList = useQuery({ ...categoriesQuery(planId), enabled: view.isPending });
   // Income isn't in the plan: it goes to "Waiting for a job".
-  const names = categoryList.data?.groups.filter((g) => g.system !== "income").map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
+  const names = categoryList.data?.groups
+    .filter((g) => g.system !== "income")
+    .map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
   const readOnly = useReadOnly();
   useMonthsBeside(planId, month, view.isSuccess && !view.isFetching && !readOnly ? view.dataUpdatedAt : null);
   const assign = useAssign(planId, month);
@@ -105,7 +119,8 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const beside = place !== "sheet";
   const openGroup = view.data?.groups.find((g) => g.categories.some((c) => c.id === openId));
   const open = openGroup?.categories.find((c) => c.id === openId);
-  const loadingGroup = beside && view.isPending ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
+  const loadingGroup =
+    beside && view.isPending ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
   const loadingOpen = loadingGroup?.categories.find((c) => c.id === openId);
   const actions: RowActions = {
     planId,
@@ -211,7 +226,8 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
         className={cx(
           "flex flex-col gap-[18px] sm:gap-2.5",
           !inColumns && "w-full sm:max-w-[320px]",
-          inColumns && "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
+          inColumns &&
+            "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
         )}
       >
         <div
@@ -223,14 +239,28 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
         >
           {beside && details}
           {loadingGroup && loadingOpen && (
-            <CategoryDetailsLoading id={DETAILS} planId={planId} month={month} category={loadingOpen} groupName={loadingGroup.name} onClose={closeDetails} />
+            <CategoryDetailsLoading
+              id={DETAILS}
+              planId={planId}
+              month={month}
+              category={loadingOpen}
+              groupName={loadingGroup.name}
+              onClose={closeDetails}
+            />
           )}
         </div>
         {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
         {view.isPending && <MonthNotesLoading month={month} />}
         {beside && <AccountList planId={planId} />}
       </aside>
-      {view.data && <EditCategoryDialog planId={planId} category={editing} groups={view.data.groups} onClose={() => setEditing(null)} />}
+      {view.data && (
+        <EditCategoryDialog
+          planId={planId}
+          category={editing}
+          groups={view.data.groups}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {!beside && (
         <Surface open={{ is: Boolean(details), onClose: closeDetails }} aria-label={open?.name ?? "Category"}>
           {details}
@@ -265,11 +295,14 @@ interface NamedGroup {
 }
 
 /** Hidden ones show while they have shared spending to settle, so what's owed is never out of sight. */
-const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) => (!group.hidden && !c.hidden) || Boolean(c.owed);
+const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) =>
+  (!group.hidden && !c.hidden) || Boolean(c.owed);
 
 /** The groups and categories that aren't hidden, and hidden ones with something to settle. */
 const visibleGroups = <G extends NamedGroup>({ groups }: { groups: G[] }) =>
-  groups.map((g): G => ({ ...g, categories: g.categories.filter((c) => categoryShown(g, c)) })).filter((g) => !g.hidden || g.categories.length > 0);
+  groups
+    .map((g): G => ({ ...g, categories: g.categories.filter((c) => categoryShown(g, c)) }))
+    .filter((g) => !g.hidden || g.categories.length > 0);
 
 /** The open category's details, and the name in the plan that opens a category's. */
 const DETAILS = "category-details";
@@ -285,7 +318,10 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
   const categories = visible.flatMap((g) => g.categories);
   const overspent = categories.filter((c) => c.available < 0);
   const groups = view?.groups ?? [];
-  const hiddenCount = groups.reduce((n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length), 0);
+  const hiddenCount = groups.reduce(
+    (n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length),
+    0,
+  );
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
   const wide = useWide();
@@ -298,7 +334,14 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
       {wide ? (
         // One piece that stays at the top: the month with its money waiting, over the columns' names and totals.
         <div data-plan-bar className="sticky top-[var(--status-bar,0px)] z-20 -mt-2.5 bg-mist pt-1.5">
-          <WaitingBar planId={planId} month={month} view={view} overspent={overspent} targets={categories} moveProps={moveProps} />
+          <WaitingBar
+            planId={planId}
+            month={month}
+            view={view}
+            overspent={overspent}
+            targets={categories}
+            moveProps={moveProps}
+          />
           {hasColumns && (
             // Apart from the table, so it can stay at the top of the page; it moves sideways with it.
             <div className={cx("@container/plan", covered && besideDetails)}>
@@ -310,7 +353,15 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
         </div>
       ) : (
         <>
-          <Waiting end={end} planId={planId} month={month} view={view} overspent={overspent} targets={categories} moveProps={moveProps} />
+          <Waiting
+            end={end}
+            planId={planId}
+            month={month}
+            view={view}
+            overspent={overspent}
+            targets={categories}
+            moveProps={moveProps}
+          />
           {hasColumns && <PlanBar end={end} month={month} view={view} firstOver={overspent[0]} moveProps={moveProps} />}
         </>
       )}
@@ -320,7 +371,11 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
           <Sideways table={body} covered={covered}>
             <NeedsCategory planId={planId} view={view} />
             <OwedUnplaced planId={planId} view={view} />
-            <GettingStarted planId={planId} hasCategories={visible.length > 0} addGroup={<AddGroup planId={planId} />} />
+            <GettingStarted
+              planId={planId}
+              hasCategories={visible.length > 0}
+              addGroup={<AddGroup planId={planId} />}
+            />
             {shown.map((group) => (
               <GroupPanel
                 key={group.id}
@@ -344,7 +399,12 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
           </div>
         </>
       ) : (
-        <GroupsLoading table={body} covered={covered} groups={names && (showHidden ? names : visibleGroups({ groups: names }))} openId={openId} />
+        <GroupsLoading
+          table={body}
+          covered={covered}
+          groups={names && (showHidden ? names : visibleGroups({ groups: names }))}
+          openId={openId}
+        />
       )}
       <NameDialog
         name={renaming?.name ?? null}
@@ -362,7 +422,19 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
 const besideDetails = "mr-[276px]";
 
 /** The plan's groups. On a wider screen they scroll sideways when there isn't room for the last of their columns. */
-function Sideways({ table, covered, children, ...props }: { table: RefObject<HTMLDivElement | null>; covered: boolean; children: ReactNode; role?: "group"; "aria-busy"?: boolean; "aria-label"?: string }) {
+function Sideways({
+  table,
+  covered,
+  children,
+  ...props
+}: {
+  table: RefObject<HTMLDivElement | null>;
+  covered: boolean;
+  children: ReactNode;
+  role?: "group";
+  "aria-busy"?: boolean;
+  "aria-label"?: string;
+}) {
   return (
     <div className={cx("@container/plan relative sm:-mt-3", covered && besideDetails)}>
       {/* What gets the focus is brought clear of the names. */}
@@ -371,7 +443,10 @@ function Sideways({ table, covered, children, ...props }: { table: RefObject<HTM
           {children}
         </div>
       </div>
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 hidden w-3 bg-linear-to-l from-ink/15 to-transparent peer-data-more:sm:block" />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 hidden w-3 bg-linear-to-l from-ink/15 to-transparent peer-data-more:sm:block"
+      />
     </div>
   );
 }
@@ -423,7 +498,12 @@ function Words({ action, amount, short }: { action: string; amount: string; shor
 }
 
 /** What can be done about the money waiting, and about the first overspent category: above the plan and in its bar. */
-function moneyActions(waiting: Cents, firstOver: MonthCategory | undefined, moveProps: MoveProps, formatMoney: (amount: Cents) => string) {
+function moneyActions(
+  waiting: Cents,
+  firstOver: MonthCategory | undefined,
+  moveProps: MoveProps,
+  formatMoney: (amount: Cents) => string,
+) {
   const action =
     (key: string, request: MoveRequest, label: string, amount: string): Action =>
     (variant) => (
@@ -436,9 +516,32 @@ function moneyActions(waiting: Cents, firstOver: MonthCategory | undefined, move
   const back = negate(waiting);
   const over = negate(firstOver?.available ?? cents(0));
   return {
-    assign: waiting > 0 ? action("assign", { fixed: { kind: "waiting" }, direction: "from", amount: waiting }, "Assign", ` ${formatMoney(waiting)}`) : null,
-    takeBack: waiting < 0 ? action("take-back", { fixed: { kind: "waiting" }, direction: "to", amount: back }, "Take back", ` ${formatMoney(back)}`) : null,
-    cover: firstOver ? action("cover", { fixed: { kind: "category", category: firstOver }, direction: "to", amount: over }, `Cover ${firstOver.name}`, `, ${formatMoney(over)} over`) : null,
+    assign:
+      waiting > 0
+        ? action(
+            "assign",
+            { fixed: { kind: "waiting" }, direction: "from", amount: waiting },
+            "Assign",
+            ` ${formatMoney(waiting)}`,
+          )
+        : null,
+    takeBack:
+      waiting < 0
+        ? action(
+            "take-back",
+            { fixed: { kind: "waiting" }, direction: "to", amount: back },
+            "Take back",
+            ` ${formatMoney(back)}`,
+          )
+        : null,
+    cover: firstOver
+      ? action(
+          "cover",
+          { fixed: { kind: "category", category: firstOver }, direction: "to", amount: over },
+          `Cover ${firstOver.name}`,
+          `, ${formatMoney(over)} over`,
+        )
+      : null,
   };
 }
 
@@ -460,7 +563,8 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
             isDisabled={assignMany.pending}
             onPress={() => void assignMany.run({ amounts: shortfall.amounts, reason: "targets" }).catch(() => {})}
           >
-            Assign {formatMoney(shortfall.total)} to reach {shortfall.count === 1 ? "1 target" : `${shortfall.count} targets`}
+            Assign {formatMoney(shortfall.total)} to reach{" "}
+            {shortfall.count === 1 ? "1 target" : `${shortfall.count} targets`}
           </Button>
         )
       : null;
@@ -469,9 +573,14 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
     view && view.needCategory.count > 0 && !needsCategoryShown(view)
       ? () => (
           <p key="categorise" className="text-small text-slate">
-            {view.needCategory.count === 1 ? "1 transaction needs" : `${view.needCategory.count} transactions need`} a category (
-            {formatMoney(cents(Math.abs(view.needCategory.total)))}).{" "}
-            <Link to="/plans/$planId/accounts" params={{ planId }} search={{ view: "all" }} className="font-semibold text-ink underline outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2">
+            {view.needCategory.count === 1 ? "1 transaction needs" : `${view.needCategory.count} transactions need`} a
+            category ({formatMoney(cents(Math.abs(view.needCategory.total)))}).{" "}
+            <Link
+              to="/plans/$planId/accounts"
+              params={{ planId }}
+              search={{ view: "all" }}
+              className="font-semibold text-ink underline outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2"
+            >
               Categorize
             </Link>
           </p>
@@ -506,9 +615,20 @@ function useHeldHeight(loading: boolean) {
 /** On a wider screen: the month, the coin with the money waiting, and what to do about it, on one line. */
 function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const section = useHeldHeight(!view);
-  const { assign, takeBack, cover, reachTargets, categorise } = useActions({ planId, month, view, overspent, targets, moveProps });
+  const { assign, takeBack, cover, reachTargets, categorise } = useActions({
+    planId,
+    month,
+    view,
+    overspent,
+    targets,
+    moveProps,
+  });
   return (
-    <section ref={section} aria-label="Waiting for a job" className="flex min-h-13 flex-wrap items-center gap-x-5 gap-y-1 pb-1.5">
+    <section
+      ref={section}
+      aria-label="Waiting for a job"
+      className="flex min-h-13 flex-wrap items-center gap-x-5 gap-y-1 pb-1.5"
+    >
       <MonthNav planId={planId} month={month} />
       {view ? (
         <WaitingCoin planId={planId} view={view} />
@@ -533,7 +653,14 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
   const [showRest, setShowRest] = useState(false);
   const restId = useId();
   const section = useHeldHeight(!view);
-  const { assign, takeBack, cover, reachTargets, categorise } = useActions({ planId, month, view, overspent, targets, moveProps });
+  const { assign, takeBack, cover, reachTargets, categorise } = useActions({
+    planId,
+    month,
+    view,
+    overspent,
+    targets,
+    moveProps,
+  });
   const [first, ...others] = [takeBack, cover, assign, reachTargets].filter((a) => a !== null);
   const rest = categorise ? [categorise, ...others] : others;
   return (
@@ -561,8 +688,19 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
               onPress={() => setShowRest((v) => !v)}
               className="w-10 flex-none px-0! text-slate"
             >
-              <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4 transition-transform", showRest && "rotate-180")}>
-                <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className={cx("size-4 transition-transform", showRest && "rotate-180")}
+              >
+                <path
+                  d="M4 6l4 4 4-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </Button>
           )}
@@ -582,7 +720,10 @@ function Totals({ month, view }: { month: Month; view: MonthView | undefined }) 
   const today = useThisMonth();
   const totals = view ? planTotals(view) : null;
   return (
-    <section aria-label={`Totals for ${monthName(month, today)}`} className={cx(columns, leastWidth, "min-h-10 border-b border-edge bg-mist")}>
+    <section
+      aria-label={`Totals for ${monthName(month, today)}`}
+      className={cx(columns, leastWidth, "min-h-10 border-b border-edge bg-mist")}
+    >
       <span aria-hidden="true" className={cx(fixedName, "flex items-end pb-0.5 text-small text-slate")}>
         Category
       </span>
@@ -618,7 +759,9 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
       className={cx(
         "sticky top-[var(--status-bar,env(safe-area-inset-top))] z-20 -my-1 border-b bg-mist px-[14px] py-1 transition-colors",
         // Covers the strip under a phone's own status bar, where rows would otherwise show above this one.
-        past ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist" : "border-transparent",
+        past
+          ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist"
+          : "border-transparent",
         columns,
       )}
     >
@@ -657,19 +800,38 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
   const totals = categoryTotals(fullGroup.categories);
   const addLabel = `Add a category to ${group.name}`;
   const addForm = adding && (
-    <AddForm field="Category name" onAdd={(name) => create.category(group.id, name)} onClose={() => setAdding(false)} className="py-1.5 sm:px-2.5" />
+    <AddForm
+      field="Category name"
+      onAdd={(name) => create.category(group.id, name)}
+      onClose={() => setAdding(false)}
+      className="py-1.5 sm:px-2.5"
+    />
   );
   return (
     <Panel aria-labelledby={`group-${group.id}`} className={cx(asTable, group.hidden && "opacity-70")}>
       <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
         {/* On a phone the name takes Assigned's place too, so most names fit; the bar still has the plan's total. */}
         <div className={cx(cell.name, fixedName, "flex min-w-0 items-center gap-1 max-sm:col-span-2")}>
-          <h2 id={`group-${group.id}`} className="flex min-w-0 items-baseline font-display text-subtitle font-bold text-ink">
-            {group.system ? group.name : <GroupMenu planId={planId} group={fullGroup} groups={groups} onRename={onRenameGroup} />}
+          <h2
+            id={`group-${group.id}`}
+            className="flex min-w-0 items-baseline font-display text-subtitle font-bold text-ink"
+          >
+            {group.system ? (
+              group.name
+            ) : (
+              <GroupMenu planId={planId} group={fullGroup} groups={groups} onRename={onRenameGroup} />
+            )}
             {group.hidden && <span className="ml-2 font-sans text-small font-semibold text-slate">Hidden</span>}
           </h2>
           {!group.system && group.categories.length > 0 && (
-            <Button saves variant="quiet" size="small" aria-label={addLabel} onPress={() => setAdding(true)} className="w-10 flex-none px-0! text-slate sm:min-h-6! sm:w-6">
+            <Button
+              saves
+              variant="quiet"
+              size="small"
+              aria-label={addLabel}
+              onPress={() => setAdding(true)}
+              className="w-10 flex-none px-0! text-slate sm:min-h-6! sm:w-6"
+            >
               <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
                 <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               </svg>
@@ -736,13 +898,20 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
   const short = cents(Math.max(0, (category.monthlyTarget ?? 0) - category.assigned));
   const details = short > 0 || category.owed !== 0;
   /** Whether using a part of the row opens its details: any part once they have their room, and until then what isn't a control of its own. */
-  const opens = (target: EventTarget) => beside !== null && (beside.always || beside.openId !== null || !(target instanceof Element && target.closest("a, button, input")));
+  const opens = (target: EventTarget) =>
+    beside !== null &&
+    (beside.always || beside.openId !== null || !(target instanceof Element && target.closest("a, button, input")));
   return (
     <div
       // A click anywhere in the row opens its details. Captured, since its buttons keep their clicks to themselves.
       onClickCapture={beside ? (e) => opens(e.target) && beside.onOpen(category.id) : undefined}
       // So does entering its Assigned field from the keyboard; open details follow the focus to any part of a row.
-      onFocus={beside ? (e) => (beside.openId || (beside.always && e.target instanceof HTMLInputElement)) && beside.onOpen(category.id) : undefined}
+      onFocus={
+        beside
+          ? (e) =>
+              (beside.openId || (beside.always && e.target instanceof HTMLInputElement)) && beside.onOpen(category.id)
+          : undefined
+      }
       className={cx(
         columns,
         "min-h-11 sm:min-h-7 sm:border-nav",
@@ -752,7 +921,13 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
       )}
     >
       <span className={cx(nameAndDetails, open && openName)}>
-        <span className={cx(cell.name, "flex min-w-0 items-baseline gap-2 max-sm:items-center sm:pr-2", !details && "@min-[820px]/plan:col-span-2")}>
+        <span
+          className={cx(
+            cell.name,
+            "flex min-w-0 items-baseline gap-2 max-sm:items-center sm:pr-2",
+            !details && "@min-[820px]/plan:col-span-2",
+          )}
+        >
           {beside ? (
             <AriaButton
               id={nameId(category.id)}
@@ -768,7 +943,10 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
             <AriaButton
               aria-haspopup="dialog"
               onPress={() => actions.onDetails(category.id)}
-              className={cx(nameButton, "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal")}
+              className={cx(
+                nameButton,
+                "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal",
+              )}
             >
               <span className="line-clamp-2 wrap-anywhere">{category.name}</span>
             </AriaButton>
@@ -776,8 +954,21 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
           {category.hidden && <span className="flex-none text-small font-semibold text-slate">Hidden</span>}
         </span>
         {details && (
-          <span className={cx(cell.details, underName, "pointer-events-none flex min-w-0 items-center gap-x-3 text-small whitespace-nowrap text-slate max-sm:flex-wrap sm:pl-1.5 sm:@max-[500px]/plan:hidden")}>
-            {category.owed !== 0 && <OwedLink planId={planId} category={category} spare={spareWords} className="pointer-events-auto max-sm:py-1.5" />}
+          <span
+            className={cx(
+              cell.details,
+              underName,
+              "pointer-events-none flex min-w-0 items-center gap-x-3 text-small whitespace-nowrap text-slate max-sm:flex-wrap sm:pl-1.5 sm:@max-[500px]/plan:hidden",
+            )}
+          >
+            {category.owed !== 0 && (
+              <OwedLink
+                planId={planId}
+                category={category}
+                spare={spareWords}
+                className="pointer-events-auto max-sm:py-1.5"
+              />
+            )}
             {short > 0 && (
               <span className={cx(category.owed !== 0 && "hidden @min-[820px]/plan:inline")}>
                 <Money amount={short} /> under<span className={spareWords}> target</span>
@@ -786,7 +977,13 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
           </span>
         )}
       </span>
-      <AssignedField className={cell.assigned} categoryId={category.id} categoryName={category.name} assigned={cents(category.assigned)} onAssign={(amount) => onAssign(category, amount)} />
+      <AssignedField
+        className={cell.assigned}
+        categoryId={category.id}
+        categoryName={category.name}
+        assigned={cents(category.assigned)}
+        onAssign={(amount) => onAssign(category, amount)}
+      />
       <span className={cx(cell.spent, "text-right text-slate")}>
         <Money amount={negate(category.activity)} />
       </span>
@@ -821,7 +1018,13 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
     <Panel aria-labelledby="needs-category" className={asTable}>
       <div className={cx(columns, "min-h-11 sm:min-h-8 sm:bg-mist sm:py-1")}>
         <div className={cx(nameAndDetails, "sm:flex-wrap sm:gap-x-4 @min-[820px]/plan:gap-x-0")}>
-          <h2 id="needs-category" className={cx(cell.name, "col-span-2 min-w-0 font-display text-subtitle font-bold @min-[820px]/plan:col-span-1")}>
+          <h2
+            id="needs-category"
+            className={cx(
+              cell.name,
+              "col-span-2 min-w-0 font-display text-subtitle font-bold @min-[820px]/plan:col-span-1",
+            )}
+          >
             Needs a category
           </h2>
           {count > 0 && (
@@ -830,7 +1033,10 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
               params={{ planId }}
               search={{ view: "all" }}
               // Without room beside the name this has a line of its own: it's something to do, not a note.
-              className={cx("col-span-2 col-start-1 row-start-2 -mt-3 min-h-8 sm:mt-0 sm:min-h-6 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1", "flex items-center justify-self-start rounded-tab text-small whitespace-nowrap font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus")}
+              className={cx(
+                "col-span-2 col-start-1 row-start-2 -mt-3 min-h-8 sm:mt-0 sm:min-h-6 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1",
+                "flex items-center justify-self-start rounded-tab text-small whitespace-nowrap font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus",
+              )}
             >
               Categorize {count}
               <span className="sm:@max-[500px]/plan:sr-only">&nbsp;{count === 1 ? "transaction" : "transactions"}</span>
@@ -853,7 +1059,8 @@ function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
   return view.owedUnplaced.map(({ sharedCategoryId, name, amount }) => (
     <p key={sharedCategoryId} className="flex flex-wrap items-baseline gap-x-3 px-3.5 py-1.5 text-small sm:px-2.5">
       <span>
-        <Money amount={cents(Math.abs(amount))} /> {amount > 0 ? "owed to you" : "you owe"} for {name}, which has no category in this plan.
+        <Money amount={cents(Math.abs(amount))} /> {amount > 0 ? "owed to you" : "you owe"} for {name}, which has no
+        category in this plan.
       </span>
       <Link
         to="/plans/$planId/settings/$section"
@@ -934,13 +1141,29 @@ const unnamed: { id: string; name: null; categories: { id: string; name: null }[
 }));
 
 /** The plan's rows while a month loads: laid out as they will be, with their names, so only the figures change when it arrives. */
-function GroupsLoading({ table, covered, groups = unnamed, openId }: { table: RefObject<HTMLDivElement | null>; covered: boolean; groups?: NamedGroup[] | typeof unnamed; openId: string | undefined }) {
+function GroupsLoading({
+  table,
+  covered,
+  groups = unnamed,
+  openId,
+}: {
+  table: RefObject<HTMLDivElement | null>;
+  covered: boolean;
+  groups?: NamedGroup[] | typeof unnamed;
+  openId: string | undefined;
+}) {
   return (
     <Sideways table={table} covered={covered} role="group" aria-busy aria-label="Loading the plan">
       {groups.map((group) => (
         <Panel key={group.id} className={asTable}>
           <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
-            <h2 className={cx(cell.name, fixedName, "flex min-w-0 items-center font-display text-subtitle font-bold text-ink max-sm:col-span-2")}>
+            <h2
+              className={cx(
+                cell.name,
+                fixedName,
+                "flex min-w-0 items-center font-display text-subtitle font-bold text-ink max-sm:col-span-2",
+              )}
+            >
               <span className="truncate">{group.name ?? <Blank className="w-32" />}</span>
             </h2>
             {group.categories.length > 0 && (
@@ -958,15 +1181,33 @@ function GroupsLoading({ table, covered, groups = unnamed, openId }: { table: Re
             )}
           </div>
           {group.categories.map((category) => (
-            <div key={category.id} className={cx(columns, "min-h-11 sm:min-h-7 sm:border-nav", rowRule(), category.id === openId ? openRow : "sm:bg-mist")}>
-              <span className={cx(cell.name, fixedName, "flex min-w-0 items-center font-medium sm:pr-2", category.id === openId && openName)}>
+            <div
+              key={category.id}
+              className={cx(
+                columns,
+                "min-h-11 sm:min-h-7 sm:border-nav",
+                rowRule(),
+                category.id === openId ? openRow : "sm:bg-mist",
+              )}
+            >
+              <span
+                className={cx(
+                  cell.name,
+                  fixedName,
+                  "flex min-w-0 items-center font-medium sm:pr-2",
+                  category.id === openId && openName,
+                )}
+              >
                 <span className="truncate">{category.name ?? <Blank className="w-36" />}</span>
               </span>
               {/* The field and the slot, empty. On a phone the amount has no box. */}
               <span aria-hidden="true" className={cx(cell.assigned, "pr-1 text-right sm:hidden")}>
                 <Blank className="w-12" />
               </span>
-              <span aria-hidden="true" className={cx(cell.assigned, "h-[22px] rounded-tab border border-edge/60 bg-raised max-sm:hidden")} />
+              <span
+                aria-hidden="true"
+                className={cx(cell.assigned, "h-[22px] rounded-tab border border-edge/60 bg-raised max-sm:hidden")}
+              />
               <span className={cx(cell.spent, "text-right")}>
                 <Blank className="w-12" />
               </span>

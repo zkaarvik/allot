@@ -10,8 +10,23 @@
 import { type EngineLine, isEmptyMonth, type PlanMonth, rebuild } from "../budget";
 import { type Cents, cents } from "../money";
 import { laterMonth, type Month, monthOf } from "../months";
-import { type AllotCategory, type AllotLine, type AllotTransaction, assignedKey, type FollowState } from "./followState";
-import type { ImportAccount, ImportAssignment, ImportCategory, ImportGroup, ImportMonthNote, ImportScheduled, ImportTransaction, MappedPlan } from "./map";
+import {
+  type AllotCategory,
+  type AllotLine,
+  type AllotTransaction,
+  assignedKey,
+  type FollowState,
+} from "./followState";
+import type {
+  ImportAccount,
+  ImportAssignment,
+  ImportCategory,
+  ImportGroup,
+  ImportMonthNote,
+  ImportScheduled,
+  ImportTransaction,
+  MappedPlan,
+} from "./map";
 
 export interface UpdateTransaction extends Omit<ImportTransaction, "source"> {
   lines: (AllotLine & { month: Month })[];
@@ -40,11 +55,27 @@ export interface UpdateRows {
     assignments: { month: Month; categoryId: string }[];
     monthNotes: Month[];
   };
-  matching: { accounts: string[]; groups: string[]; categories: string[]; payees: string[]; transactions: string[]; scheduled: string[]; assignments: { month: Month; categoryId: string }[]; monthNotes: Month[] };
+  matching: {
+    accounts: string[];
+    groups: string[];
+    categories: string[];
+    payees: string[];
+    transactions: string[];
+    scheduled: string[];
+    assignments: { month: Month; categoryId: string }[];
+    monthNotes: Month[];
+  };
 }
 export interface UpdateTotals {
   planMonths: PlanMonth[];
-  categoryMonths: { month: Month; categoryId: string; assigned: Cents; activity: Cents; available: Cents; overspent: Cents }[];
+  categoryMonths: {
+    month: Month;
+    categoryId: string;
+    assigned: Cents;
+    activity: Cents;
+    available: Cents;
+    overspent: Cents;
+  }[];
   removedCategoryMonths: { month: Month; categoryId: string }[];
 }
 /** One request. Each leaves the plan whole, with its totals right, so an update can stop between two. */
@@ -106,22 +137,39 @@ const emptyRows = (): UpdateRows => ({
   assignments: [],
   monthNotes: [],
   removed: { groups: [], categories: [], transactions: [], scheduled: [], assignments: [], monthNotes: [] },
-  matching: { accounts: [], groups: [], categories: [], payees: [], transactions: [], scheduled: [], assignments: [], monthNotes: [] },
+  matching: {
+    accounts: [],
+    groups: [],
+    categories: [],
+    payees: [],
+    transactions: [],
+    scheduled: [],
+    assignments: [],
+    monthNotes: [],
+  },
 });
 
 /** An imported ID's part that doesn't depend on the date (`ids.ts`): a transaction keeps its row when its date changes in YNAB. */
 const lasting = (id: string) => id.slice(10);
 
-const differing = <T extends object>(ours: T, theirs: T, fields: readonly (keyof T)[]) => fields.filter((f) => ours[f] !== theirs[f]);
+const differing = <T extends object>(ours: T, theirs: T, fields: readonly (keyof T)[]) =>
+  fields.filter((f) => ours[f] !== theirs[f]);
 
-const linesText = (lines: readonly { categoryId: string | null; amount: number; memo: string | null }[], part: "categoryId" | "memo" | "amount" | "all") =>
+const linesText = (
+  lines: readonly { categoryId: string | null; amount: number; memo: string | null }[],
+  part: "categoryId" | "memo" | "amount" | "all",
+) =>
   lines
     .map((l) => (part === "all" ? JSON.stringify([l.categoryId, l.amount, l.memo]) : String(l[part])))
     .sort()
     .join("\n");
 
 /** `currentMonth` is the household's: the stored totals run to it, or to the last month with data. */
-export function planUpdate(mapped: MappedPlan, state: FollowState, options: { currentMonth: Month; take?: ReadonlySet<string> }): PlanUpdate {
+export function planUpdate(
+  mapped: MappedPlan,
+  state: FollowState,
+  options: { currentMonth: Month; take?: ReadonlySet<string> },
+): PlanUpdate {
   const take = options.take ?? new Set<string>();
   const kept: Kept[] = [];
   const rows = emptyRows();
@@ -143,14 +191,30 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
     } else if (!ours.edited || take.has(`account:${ours.id}`)) {
       rows.accounts.push({ ...theirs, kind: ours.kind, onBudget: ours.onBudget });
     } else if (fields.some((f) => f !== "sort")) {
-      keep({ key: `account:${ours.id}`, kind: "account", reason: "changed", name: ours.name, fields: fields.filter((f) => f !== "sort").map((f) => (f === "closed" ? "open or closed" : f)) });
+      keep({
+        key: `account:${ours.id}`,
+        kind: "account",
+        reason: "changed",
+        name: ours.name,
+        fields: fields.filter((f) => f !== "sort").map((f) => (f === "closed" ? "open or closed" : f)),
+      });
     }
   }
   for (const ours of state.accounts.values()) {
     if (mappedAccounts.has(ours.id)) continue;
-    if (ours.ynabId === null) keep({ key: `account:${ours.id}`, kind: "account", reason: "added", name: ours.name, canTake: false });
+    if (ours.ynabId === null)
+      keep({ key: `account:${ours.id}`, kind: "account", reason: "added", name: ours.name, canTake: false });
     // Deleted in YNAB, with its transactions. Allot closes accounts rather than deleting them.
-    else if (!ours.closed && !ours.edited) rows.accounts.push({ id: ours.id, ynabId: ours.ynabId, name: ours.name, kind: ours.kind, onBudget: ours.onBudget, sort: ours.sort, closed: true });
+    else if (!ours.closed && !ours.edited)
+      rows.accounts.push({
+        id: ours.id,
+        ynabId: ours.ynabId,
+        name: ours.name,
+        kind: ours.kind,
+        onBudget: ours.onBudget,
+        sort: ours.sort,
+        closed: true,
+      });
   }
 
   // ——— Groups and categories ———
@@ -189,17 +253,27 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
         continue;
       }
       if (fields.some((f) => f !== "sort")) {
-        keep({ key, kind: "category", reason: "changed", name: ours.name, fields: fields.filter((f) => f !== "sort").map((f) => (f === "groupId" ? "group" : f === "hidden" ? "hidden or shown" : f)) });
+        keep({
+          key,
+          kind: "category",
+          reason: "changed",
+          name: ours.name,
+          fields: fields
+            .filter((f) => f !== "sort")
+            .map((f) => (f === "groupId" ? "group" : f === "hidden" ? "hidden or shown" : f)),
+        });
       }
     }
     liveCategories.set(theirs.id, live);
   }
   for (const c of state.categories.values()) {
     if (!mappedCategories.has(c.id) && !c.deleted) liveCategories.set(c.id, c);
-    if (!mappedCategories.has(c.id) && !c.deleted && c.ynabId === null && c.role === "spending") keep({ key: `category:${c.id}`, kind: "category", reason: "added", name: c.name, canTake: false });
+    if (!mappedCategories.has(c.id) && !c.deleted && c.ynabId === null && c.role === "spending")
+      keep({ key: `category:${c.id}`, kind: "category", reason: "added", name: c.name, canTake: false });
   }
   const categoryOf = (id: string | null) => (id !== null && gone.has(id) ? null : id);
-  const accountName = (id: string) => rows.accounts.find((a) => a.id === id)?.name ?? state.accounts.get(id)?.name ?? "";
+  const accountName = (id: string) =>
+    rows.accounts.find((a) => a.id === id)?.name ?? state.accounts.get(id)?.name ?? "";
 
   // ——— Payees: names are unique in a plan ———
   const payeeId = new Map<string, string>();
@@ -229,7 +303,7 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
   // One that was to be renamed, but whose new name was taken, keeps its old one: nobody else may have it.
   const heldNames = new Map([...state.payees.values()].map((p) => [p.name, p.id]));
   // Keeping one can leave another's new name taken in turn, so this goes on until nothing is.
-  for (let before = -1; before !== rows.payees.length; ) {
+  for (let before = -1; before !== rows.payees.length;) {
     before = rows.payees.length;
     const renamed = new Set(rows.payees.map((p) => p.id));
     rows.payees = rows.payees.filter((p) => {
@@ -239,7 +313,10 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
       return false;
     });
   }
-  const names = new Map([...[...state.payees.values()].map((p) => [p.id, p.name] as const), ...rows.payees.map((p) => [p.id, p.name] as const)]);
+  const names = new Map([
+    ...[...state.payees.values()].map((p) => [p.id, p.name] as const),
+    ...rows.payees.map((p) => [p.id, p.name] as const),
+  ]);
   const payeeOf = (id: string | null) => (id === null ? null : (payeeId.get(id) ?? null));
 
   // ——— Transactions, with a transfer's two sides together ———
@@ -261,7 +338,13 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
       id,
       payeeId: payeeOf(t.payeeId),
       transferTransactionId: t.transferTransactionId ? idOf(t.transferTransactionId) : null,
-      lines: (mappedLines.get(t.id) ?? []).map((l) => ({ id: ourLines.get(lasting(l.id)) ?? l.id, categoryId: categoryOf(l.categoryId), amount: l.amount, memo: l.memo, month: l.month })),
+      lines: (mappedLines.get(t.id) ?? []).map((l) => ({
+        id: ourLines.get(lasting(l.id)) ?? l.id,
+        categoryId: categoryOf(l.categoryId),
+        amount: l.amount,
+        memo: l.memo,
+        month: l.month,
+      })),
     });
   }
   const partner = new Map<string, string[]>();
@@ -313,13 +396,23 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
     if (onTab || (mine.some((t) => t.edited) && !take.has(key))) {
       const ours = mine.find((t) => !t.deleted) ?? mine[0]!;
       const theirs = theirTransactions.get(ours.id);
-      const reason: KeptReason = onTab ? "on_tab" : mine.every((t) => t.deleted) ? "deleted" : members.some((id) => theirTransactions.has(id)) ? "changed" : mine.every((t) => t.source === "ynab") ? "removed_in_ynab" : "added";
+      const reason: KeptReason = onTab
+        ? "on_tab"
+        : mine.every((t) => t.deleted)
+          ? "deleted"
+          : members.some((id) => theirTransactions.has(id))
+            ? "changed"
+            : mine.every((t) => t.source === "ynab")
+              ? "removed_in_ynab"
+              : "added";
       const otherSide = ours.transferTransactionId ? state.transactions.get(ours.transferTransactionId) : undefined;
       keep({
         key,
         kind: "transaction",
         reason,
-        name: otherSide ? `Transfer with ${accountName(otherSide.accountId)}` : (names.get(ours.payeeId ?? "") ?? ours.memo ?? ""),
+        name: otherSide
+          ? `Transfer with ${accountName(otherSide.accountId)}`
+          : (names.get(ours.payeeId ?? "") ?? ours.memo ?? ""),
         account: accountName(ours.accountId),
         date: ours.date,
         ours: ours.deleted ? null : ours.amount,
@@ -341,42 +434,90 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
   // ——— Scheduled transactions ———
   const mappedScheduled = new Set(mapped.scheduled.map((t) => t.id));
   for (const t of mapped.scheduled) {
-    const theirs: ImportScheduled = { ...t, payeeId: payeeOf(t.payeeId), lines: t.lines.map((l) => ({ ...l, categoryId: categoryOf(l.categoryId) })) };
+    const theirs: ImportScheduled = {
+      ...t,
+      payeeId: payeeOf(t.payeeId),
+      lines: t.lines.map((l) => ({ ...l, categoryId: categoryOf(l.categoryId) })),
+    };
     const ours = state.scheduled.get(t.id);
     const key = `scheduled:${t.id}`;
-    const fields = ours ? [...differing<Omit<ImportScheduled, "ynabId">>(ours, theirs, ["accountId", "transferAccountId", "frequency", "firstDate", "nextDate", "amount", "payeeId", "memo"]).map((f) => SCHEDULED_FIELDS[f] ?? f), ...lineFields(ours.lines, theirs.lines)] : [];
+    const fields = ours
+      ? [
+          ...differing<Omit<ImportScheduled, "ynabId">>(ours, theirs, [
+            "accountId",
+            "transferAccountId",
+            "frequency",
+            "firstDate",
+            "nextDate",
+            "amount",
+            "payeeId",
+            "memo",
+          ]).map((f) => SCHEDULED_FIELDS[f] ?? f),
+          ...lineFields(ours.lines, theirs.lines),
+        ]
+      : [];
     if (ours && !ours.deleted && fields.length === 0) {
       if (ours.edited) rows.matching.scheduled.push(ours.id);
     } else if (!ours?.edited || take.has(key)) {
       rows.scheduled.push(theirs);
     } else {
-      keep({ key, kind: "scheduled", reason: ours.deleted ? "deleted" : "changed", name: names.get(ours.payeeId ?? "") ?? ours.memo ?? "", account: accountName(ours.accountId), date: ours.nextDate, ours: ours.deleted ? null : ours.amount, theirs: theirs.amount, fields: ours.deleted ? [] : [...new Set(fields)] });
+      keep({
+        key,
+        kind: "scheduled",
+        reason: ours.deleted ? "deleted" : "changed",
+        name: names.get(ours.payeeId ?? "") ?? ours.memo ?? "",
+        account: accountName(ours.accountId),
+        date: ours.nextDate,
+        ours: ours.deleted ? null : ours.amount,
+        theirs: theirs.amount,
+        fields: ours.deleted ? [] : [...new Set(fields)],
+      });
     }
   }
   for (const ours of state.scheduled.values()) {
     if (mappedScheduled.has(ours.id) || ours.deleted) continue;
     const key = `scheduled:${ours.id}`;
     if (!ours.edited || take.has(key)) rows.removed.scheduled.push(ours.id);
-    else keep({ key, kind: "scheduled", reason: ours.ynabId === null ? "added" : "removed_in_ynab", name: names.get(ours.payeeId ?? "") ?? ours.memo ?? "", account: accountName(ours.accountId), date: ours.nextDate, ours: ours.amount });
+    else
+      keep({
+        key,
+        kind: "scheduled",
+        reason: ours.ynabId === null ? "added" : "removed_in_ynab",
+        name: names.get(ours.payeeId ?? "") ?? ours.memo ?? "",
+        account: accountName(ours.accountId),
+        date: ours.nextDate,
+        ours: ours.amount,
+      });
   }
 
   // ——— Assigned amounts ———
   const assigned: { set: ImportAssignment | null; remove: { month: Month; categoryId: string } | null }[] = [];
-  const theirAssigned = new Map(mapped.assignments.filter((a) => !gone.has(a.categoryId)).map((a) => [assignedKey(a.month, a.categoryId), a]));
+  const theirAssigned = new Map(
+    mapped.assignments.filter((a) => !gone.has(a.categoryId)).map((a) => [assignedKey(a.month, a.categoryId), a]),
+  );
   for (const key of new Set([...theirAssigned.keys(), ...state.assignments.keys()])) {
     const ours = state.assignments.get(key);
     const theirs = theirAssigned.get(key);
     const row = (theirs ?? ours)!;
     const at = { month: row.month, categoryId: row.categoryId };
     // One made in Allot has assigned amounts of its own.
-    if (!theirs && !mappedCategories.has(at.categoryId) && state.categories.get(at.categoryId)?.ynabId === null) continue;
+    if (!theirs && !mappedCategories.has(at.categoryId) && state.categories.get(at.categoryId)?.ynabId === null)
+      continue;
     if (ours && theirs && ours.amount === theirs.amount) {
       if (ours.edited) rows.matching.assignments.push(at);
       continue;
     }
     const changedHere = ours ? ours.edited : state.assignedBefore.has(key);
     if (changedHere && !take.has(`assigned:${key}`)) {
-      keep({ key: `assigned:${key}`, kind: "assigned", reason: "changed", name: liveCategories.get(at.categoryId)?.name ?? state.categories.get(at.categoryId)?.name ?? "", month: at.month, ours: ours?.amount ?? cents(0), theirs: theirs?.amount ?? cents(0) });
+      keep({
+        key: `assigned:${key}`,
+        kind: "assigned",
+        reason: "changed",
+        name: liveCategories.get(at.categoryId)?.name ?? state.categories.get(at.categoryId)?.name ?? "",
+        month: at.month,
+        ours: ours?.amount ?? cents(0),
+        theirs: theirs?.amount ?? cents(0),
+      });
     } else {
       assigned.push(theirs ? { set: theirs, remove: null } : { set: null, remove: at });
     }
@@ -399,15 +540,20 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
   // ——— Categories and groups YNAB no longer has, once nothing kept is in them ———
   const updatedIds = new Set(units.flatMap((u) => [...u.transactions.map((t) => t.id), ...u.removed]));
   const inUse = new Set<string | null>();
-  for (const t of state.transactions.values()) if (!t.deleted && !updatedIds.has(t.id)) for (const l of t.lines) inUse.add(l.categoryId);
+  for (const t of state.transactions.values())
+    if (!t.deleted && !updatedIds.has(t.id)) for (const l of t.lines) inUse.add(l.categoryId);
   for (const u of units) for (const t of u.transactions) for (const l of t.lines) inUse.add(l.categoryId);
-  const removedAssigned = new Set(assigned.flatMap((a) => (a.remove ? [assignedKey(a.remove.month, a.remove.categoryId)] : [])));
+  const removedAssigned = new Set(
+    assigned.flatMap((a) => (a.remove ? [assignedKey(a.remove.month, a.remove.categoryId)] : [])),
+  );
   for (const [key, a] of state.assignments) if (!removedAssigned.has(key)) inUse.add(a.categoryId);
   const goneScheduled = new Set([...rows.removed.scheduled, ...rows.scheduled.map((t) => t.id)]);
-  for (const t of state.scheduled.values()) if (!t.deleted && !goneScheduled.has(t.id)) for (const l of t.lines) inUse.add(l.categoryId);
+  for (const t of state.scheduled.values())
+    if (!t.deleted && !goneScheduled.has(t.id)) for (const l of t.lines) inUse.add(l.categoryId);
   const removedCategories: string[] = [];
   for (const c of state.categories.values()) {
-    if (mappedCategories.has(c.id) || c.deleted || c.role === "income" || c.ynabId === null || inUse.has(c.id)) continue;
+    if (mappedCategories.has(c.id) || c.deleted || c.role === "income" || c.ynabId === null || inUse.has(c.id))
+      continue;
     if (c.edited && !take.has(`category:${c.id}`)) {
       keep({ key: `category:${c.id}`, kind: "category", reason: "removed_in_ynab", name: c.name });
       continue;
@@ -422,10 +568,22 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
     if (theirs && state.groups.get(id)?.deleted) groupRows.set(id, theirs);
   }
   rows.groups.push(...groupRows.values());
-  const removedGroups = [...state.groups.values()].filter((g) => !mappedGroups.has(g.id) && !g.deleted && !g.edited && g.system === null && !groupsInUse.has(g.id)).map((g) => g.id);
+  const removedGroups = [...state.groups.values()]
+    .filter((g) => !mappedGroups.has(g.id) && !g.deleted && !g.edited && g.system === null && !groupsInUse.has(g.id))
+    .map((g) => g.id);
 
   counts.other =
-    rows.accounts.length + rows.groups.length + rows.categories.length + rows.payees.length + rows.scheduled.length + rows.monthNotes.length + assigned.length + removedCategories.length + removedGroups.length + rows.removed.scheduled.length + rows.removed.monthNotes.length;
+    rows.accounts.length +
+    rows.groups.length +
+    rows.categories.length +
+    rows.payees.length +
+    rows.scheduled.length +
+    rows.monthNotes.length +
+    assigned.length +
+    removedCategories.length +
+    removedGroups.length +
+    rows.removed.scheduled.length +
+    rows.removed.monthNotes.length;
 
   // ——— Requests ———
   const steps: UpdateRows[] = [rows];
@@ -454,8 +612,21 @@ export function planUpdate(mapped: MappedPlan, state: FollowState, options: { cu
   return { steps: withTotals(steps, state, options.currentMonth), kept, counts };
 }
 
-const TRANSACTION_FIELDS: Partial<Record<keyof UpdateTransaction, string>> = { accountId: "account", payeeId: "payee", payeeRaw: "payee", needsReview: "approved or not", transferTransactionId: "transfer" };
-const SCHEDULED_FIELDS: Record<string, string> = { accountId: "account", transferAccountId: "transfer", frequency: "how often", firstDate: "date", nextDate: "date", payeeId: "payee" };
+const TRANSACTION_FIELDS: Partial<Record<keyof UpdateTransaction, string>> = {
+  accountId: "account",
+  payeeId: "payee",
+  payeeRaw: "payee",
+  needsReview: "approved or not",
+  transferTransactionId: "transfer",
+};
+const SCHEDULED_FIELDS: Record<string, string> = {
+  accountId: "account",
+  transferAccountId: "transfer",
+  frequency: "how often",
+  firstDate: "date",
+  nextDate: "date",
+  payeeId: "payee",
+};
 
 function lineFields(ours: readonly AllotLine[], theirs: readonly AllotLine[]): string[] {
   if (linesText(ours, "all") === linesText(theirs, "all")) return [];
@@ -468,7 +639,17 @@ function lineFields(ours: readonly AllotLine[], theirs: readonly AllotLine[]): s
 }
 
 function transactionFields(ours: AllotTransaction, theirs: UpdateTransaction): string[] {
-  const fields = differing<Omit<UpdateTransaction, "lines">>(ours, theirs, ["accountId", "date", "amount", "payeeId", "payeeRaw", "memo", "cleared", "needsReview", "transferTransactionId"]);
+  const fields = differing<Omit<UpdateTransaction, "lines">>(ours, theirs, [
+    "accountId",
+    "date",
+    "amount",
+    "payeeId",
+    "payeeRaw",
+    "memo",
+    "cleared",
+    "needsReview",
+    "transferTransactionId",
+  ]);
   return [...new Set([...fields.map((f) => TRANSACTION_FIELDS[f] ?? f), ...lineFields(ours.lines, theirs.lines)])];
 }
 
@@ -476,10 +657,21 @@ function transactionFields(ours: AllotTransaction, theirs: UpdateTransaction): s
 function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month): UpdateStep[] {
   const accounts = new Map([...state.accounts.values()].map((a) => [a.id, a.onBudget]));
   const categories = new Map([...state.categories.values()].map((c) => [c.id, c.role]));
-  const linesOf = (t: Pick<UpdateTransaction, "id" | "accountId" | "date" | "transferTransactionId"> & { lines: AllotLine[] }): EngineLine[] =>
-    t.lines.map((l) => ({ transactionId: t.id, accountId: t.accountId, categoryId: l.categoryId, month: monthOf(t.date), amount: l.amount, isTransfer: t.transferTransactionId !== null }));
+  const linesOf = (
+    t: Pick<UpdateTransaction, "id" | "accountId" | "date" | "transferTransactionId"> & { lines: AllotLine[] },
+  ): EngineLine[] =>
+    t.lines.map((l) => ({
+      transactionId: t.id,
+      accountId: t.accountId,
+      categoryId: l.categoryId,
+      month: monthOf(t.date),
+      amount: l.amount,
+      isTransfer: t.transferTransactionId !== null,
+    }));
   const lines = new Map([...state.transactions.values()].filter((t) => !t.deleted).map((t) => [t.id, linesOf(t)]));
-  const assignments = new Map([...state.assignments].map(([key, a]) => [key, { month: a.month, categoryId: a.categoryId, amount: a.amount }]));
+  const assignments = new Map(
+    [...state.assignments].map(([key, a]) => [key, { month: a.month, categoryId: a.categoryId, amount: a.amount }]),
+  );
   const planMonths = new Map(state.planMonths);
   const categoryMonths = new Map(state.categoryMonths);
   const stored = [...planMonths.keys()].sort();
@@ -494,7 +686,14 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
     for (const a of step.removed.assignments) assignments.delete(assignedKey(a.month, a.categoryId));
 
     const totals: UpdateTotals = { planMonths: [], categoryMonths: [], removedCategoryMonths: [] };
-    const moves = step.accounts.length + step.categories.length + step.transactions.length + step.assignments.length + step.removed.transactions.length + step.removed.assignments.length > 0;
+    const moves =
+      step.accounts.length +
+        step.categories.length +
+        step.transactions.length +
+        step.assignments.length +
+        step.removed.transactions.length +
+        step.removed.assignments.length >
+      0;
     if (!moves) return { ...step, totals };
     const next = rebuild(
       {
@@ -508,7 +707,19 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
     );
     for (const row of next.planMonths) {
       const before = planMonths.get(row.month);
-      if (before && differing(before, row, ["income", "uncategorised", "uncategorisedAvailable", "uncategorisedCount", "assigned", "overspentIn", "fundsToDate"]).length === 0) continue;
+      if (
+        before &&
+        differing(before, row, [
+          "income",
+          "uncategorised",
+          "uncategorisedAvailable",
+          "uncategorisedCount",
+          "assigned",
+          "overspentIn",
+          "fundsToDate",
+        ]).length === 0
+      )
+        continue;
       totals.planMonths.push(row);
       planMonths.set(row.month, row);
     }

@@ -34,7 +34,13 @@ const budgets: Record<string, DevBudget> = {
       ["Wealthsimple TFSA", "investment", 12400],
     ],
     groups: {
-      Bills: { Rent: [2150, 2150], "BC Hydro": [85, 85], Internet: [80, 80], Phone: [65, 65], "Car insurance": [180, 180] },
+      Bills: {
+        Rent: [2150, 2150],
+        "BC Hydro": [85, 85],
+        Internet: [80, 80],
+        Phone: [65, 65],
+        "Car insurance": [180, 180],
+      },
       Everyday: { Groceries: [650, 700], "Dining out": [250, 250], Transit: [120, 120], Household: [100, 100] },
       Later: { Gifts: [150, 300], Vacation: [300, 300], "Emergency fund": [400, 400], "Car maintenance": [100, 100] },
     },
@@ -84,9 +90,7 @@ const budgets: Record<string, DevBudget> = {
       Everyday: { Groceries: [400, 400], Coffee: [60, 60], Climbing: [85, 85] },
       Later: { Travel: [250, 250], "Rainy day": [300, 300] },
     },
-    pay: [
-      ["Vancity chequing", -20, 2800],
-    ],
+    pay: [["Vancity chequing", -20, 2800]],
     spending: {
       lastMonth: [
         ["Rent", "Vancity chequing", 1, "Brightside Property Management", 1150],
@@ -128,10 +132,17 @@ export async function seedDevBudgets(db: Db) {
 
     const accounts = new Map<string, string>();
     for (const [name, kind, dollars] of budget.accounts) {
-      const { value } = await createAccount(ctx, { name, kind, startingBalance: toCents(dollars), date: `${lastMonth}-01` });
+      const { value } = await createAccount(ctx, {
+        name,
+        kind,
+        startingBalance: toCents(dollars),
+        date: `${lastMonth}-01`,
+      });
       accounts.set(name, value.id);
     }
-    const income = await db.query.categories.findFirst({ where: and(eq(s.categories.planId, plan.id), eq(s.categories.role, "income")) });
+    const income = await db.query.categories.findFirst({
+      where: and(eq(s.categories.planId, plan.id), eq(s.categories.role, "income")),
+    });
 
     const categories = new Map<string, string>();
     for (const [groupName, members] of Object.entries(budget.groups)) {
@@ -180,10 +191,18 @@ export async function seedDevBudgets(db: Db) {
 export async function resetDevBudgets(db: Db) {
   const ids = DEV_SEED.plans.map((p) => p.id);
   const accountIds = db.select({ id: s.accounts.id }).from(s.accounts).where(inArray(s.accounts.planId, ids));
-  const connectionIds = db.select({ id: s.connections.id }).from(s.connections).where(inArray(s.connections.planId, ids));
+  const connectionIds = db
+    .select({ id: s.connections.id })
+    .from(s.connections)
+    .where(inArray(s.connections.planId, ids));
   // Children first, so foreign keys never point at a removed row.
   await db.batch([
-    db.delete(s.idempotencyKeys).where(inArray(s.idempotencyKeys.userId, DEV_SEED.users.map((u) => u.id))),
+    db.delete(s.idempotencyKeys).where(
+      inArray(
+        s.idempotencyKeys.userId,
+        DEV_SEED.users.map((u) => u.id),
+      ),
+    ),
     db.delete(s.activityLog).where(inArray(s.activityLog.planId, ids)),
     db.delete(s.ynabImports).where(inArray(s.ynabImports.planId, ids)),
     db.delete(s.ynabUploads).where(inArray(s.ynabUploads.planId, ids)),

@@ -67,7 +67,13 @@ export function DevPicker() {
           arrive.mutate();
         }}
       >
-        <Field label="Or arrive with another email" value={email} onChange={setEmail} placeholder="jamie@allot.test" description="An email that's new to Allot gets the setup screen." />
+        <Field
+          label="Or arrive with another email"
+          value={email}
+          onChange={setEmail}
+          placeholder="jamie@allot.test"
+          description="An email that's new to Allot gets the setup screen."
+        />
         <Problem message={arrive.isError ? errorMessage(arrive.error) : null} />
         <Button type="submit" className="self-start" isDisabled={!email.trim() || arrive.isPending}>
           Arrive

@@ -33,7 +33,8 @@ export class BackupDatabase extends WorkflowEntrypoint<Env, BackupParams> {
 
   private async save(event: Readonly<WorkflowEvent<BackupParams>>, step: WorkflowStep) {
     const { backup, attempt, part } = event.payload;
-    let progress: BackupProgress = event.payload.progress ?? (await step.do("start", STEP, () => startBackup(this.env, Date.now())));
+    let progress: BackupProgress =
+      event.payload.progress ?? (await step.do("start", STEP, () => startBackup(this.env, Date.now())));
     for (let n = 1; n <= PAGES_PER_INSTANCE && !progress.done; n++) {
       const reached = progress;
       progress = await step.do(`page ${n}`, STEP, () => saveNextPage(this.env, backup, reached));

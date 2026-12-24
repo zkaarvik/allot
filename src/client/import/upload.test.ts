@@ -44,7 +44,8 @@ describe("sendUpload", () => {
   /** Problems to answer with instead, in turn, for the path given. `lost`: it's done, but the answer never arrives. */
   let problems: { path: string; answer: "dropped" | "lost" | Response }[];
 
-  const refusal = (status: number, code: string, details?: unknown) => Response.json({ error: { code, message: "Refused.", details } }, { status });
+  const refusal = (status: number, code: string, details?: unknown) =>
+    Response.json({ error: { code, message: "Refused.", details } }, { status });
 
   beforeEach(() => {
     [position, uploadId, arrived, problems] = [0, "u1", [], []];
@@ -52,7 +53,11 @@ describe("sendUpload", () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
       const path = new URL(input, "https://allot.test").pathname.split("/").at(-1)!;
-      if (init?.method !== "POST") return Response.json({ upload: position === null ? null : { uploadId, position }, import: position === null ? {} : null });
+      if (init?.method !== "POST")
+        return Response.json({
+          upload: position === null ? null : { uploadId, position },
+          import: position === null ? {} : null,
+        });
       const problem = problems[0]?.path === path ? problems.shift()!.answer : null;
       if (problem === "dropped") throw new TypeError("Failed to fetch");
       if (problem instanceof Response) return problem;
@@ -70,7 +75,10 @@ describe("sendUpload", () => {
 
   /** Sends it, without waiting out the pauses between tries. Answers the error that stopped it, or null. */
   async function send(signal = new AbortController().signal, onProgress: (p: UploadProgress) => void = () => {}) {
-    const ended = sendUpload("p1", upload, signal, onProgress).then(() => null, (error: unknown) => error);
+    const ended = sendUpload("p1", upload, signal, onProgress).then(
+      () => null,
+      (error: unknown) => error,
+    );
     await vi.runAllTimersAsync();
     return ended;
   }
@@ -79,7 +87,13 @@ describe("sendUpload", () => {
     const progress: UploadProgress[] = [];
     expect(await send(undefined, (p) => progress.push(p))).toBeNull();
     expect(arrived).toEqual(["clear", "accounts", "payees", "transactions", "finish"]);
-    expect(progress.map((p) => [p.stage, p.done])).toEqual([["clear", 0], ["accounts", 0], ["payees", 10], ["transactions", 30], ["finish", 100]]);
+    expect(progress.map((p) => [p.stage, p.done])).toEqual([
+      ["clear", 0],
+      ["accounts", 0],
+      ["payees", 10],
+      ["transactions", 30],
+      ["finish", 100],
+    ]);
   });
 
   it("carries on from the server's place, without sending again what has arrived", async () => {

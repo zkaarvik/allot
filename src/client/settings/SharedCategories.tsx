@@ -27,7 +27,8 @@ import { changes, type Mappings, ownIn, savedMappings, settleTarget, suggest } f
 import { Part, Rows } from "./forms";
 
 const NONE = "none";
-const ABOUT = "Choose which of this plan's categories count in each shared category, and which one gets the money when you settle up.";
+const ABOUT =
+  "Choose which of this plan's categories count in each shared category, and which one gets the money when you settle up.";
 
 type Own = { id: string; name: string; group: string };
 type Shared = { id: string; name: string };
@@ -36,7 +37,12 @@ export function SharedCategories({ planId }: { planId: string }) {
   const sharing = useQuery(sharingQuery);
   const categories = useQuery(categoriesQuery(planId));
   const own = useMemo<Own[]>(
-    () => (categories.data?.groups ?? []).filter((g) => !g.system).flatMap((g) => g.categories.filter((c) => c.role === "spending").map((c) => ({ id: c.id, name: c.name, group: g.name }))),
+    () =>
+      (categories.data?.groups ?? [])
+        .filter((g) => !g.system)
+        .flatMap((g) =>
+          g.categories.filter((c) => c.role === "spending").map((c) => ({ id: c.id, name: c.name, group: g.name })),
+        ),
     [categories.data],
   );
   const saved = useMemo(() => savedMappings(sharing.data?.mappings ?? [], planId, own), [sharing.data, planId, own]);
@@ -51,7 +57,9 @@ export function SharedCategories({ planId }: { planId: string }) {
       </Part>
     );
   }
-  return <Mapper planId={planId} own={own} shared={sharing.data.sharedCategories.filter((c) => !c.archived)} saved={saved} />;
+  return (
+    <Mapper planId={planId} own={own} shared={sharing.data.sharedCategories.filter((c) => !c.archived)} saved={saved} />
+  );
 }
 
 /** Whether a shared category has only this plan's category of the same name in it, which settling up goes to too: nothing to look over. */
@@ -59,7 +67,11 @@ function sameHere(category: Shared, own: Own[], saved: Mappings): boolean {
   const inIt = ownIn(saved, category.id, own);
   const only = inIt.length === 1 ? inIt[0] : undefined;
   const plain = (name: string) => plainCategoryName(name).toLowerCase();
-  return only !== undefined && plain(only.name) === plain(category.name) && settleTarget(saved, category.id, own)?.id === only.id;
+  return (
+    only !== undefined &&
+    plain(only.name) === plain(category.name) &&
+    settleTarget(saved, category.id, own)?.id === only.id
+  );
 }
 
 /** The columns, from `sm`: the shared category, this plan's categories in it, and where settling up goes. */
@@ -106,7 +118,10 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
   const startFromPlan = () =>
     run(async () => {
       const likely = likelyShared(own);
-      const names = own.filter((c) => likely.has(c.id)).map((c) => plainCategoryName(c.name)).filter(Boolean);
+      const names = own
+        .filter((c) => likely.has(c.id))
+        .map((c) => plainCategoryName(c.name))
+        .filter(Boolean);
       if (names.length === 0) throw new Error("No categories in this plan look shared. Add shared categories by name.");
       await add(names);
       return `Added ${names.length} shared ${names.length === 1 ? "category" : "categories"}.`;
@@ -134,7 +149,10 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
       <Problem message={problem} />
       {shared.length === 0 ? (
         <Panel className="flex flex-col items-start gap-3">
-          <p className="text-slate">No shared categories yet. Start from the ones couples usually split, such as rent and groceries, or add your own.</p>
+          <p className="text-slate">
+            No shared categories yet. Start from the ones couples usually split, such as rent and groceries, or add your
+            own.
+          </p>
           <Button saves variant="primary" isDisabled={busy} onPress={() => void startFromPlan()}>
             Start from this plan's categories
           </Button>
@@ -142,7 +160,10 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
       ) : (
         <Panel className="pt-1 pb-1">
           {!allSame && (
-            <div aria-hidden="true" className={cx("hidden h-8 items-center border-b border-rule pr-16 text-small text-slate", columns)}>
+            <div
+              aria-hidden="true"
+              className={cx("hidden h-8 items-center border-b border-rule pr-16 text-small text-slate", columns)}
+            >
               <span>Shared category</span>
               <span>Categories in this plan</span>
               <span>Category for settlements</span>
@@ -150,7 +171,14 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
           )}
           <ul>
             {shared.map((category) => (
-              <SharedRow key={category.id} category={category} own={own} shared={shared} saved={saved} onSave={saveMappings} />
+              <SharedRow
+                key={category.id}
+                category={category}
+                own={own}
+                shared={shared}
+                saved={saved}
+                onSave={saveMappings}
+              />
             ))}
           </ul>
           {notShared.length > 0 && (
@@ -165,14 +193,31 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
           label="Add a shared category"
           cue="Add"
           display={<span className="font-semibold">Add a shared category</span>}
-          edit={(close) => <AddForm onAdd={async (name) => (await add([name]), showToast({ message: `Added ${name}.` }))} close={close} />}
+          edit={(close) => (
+            <AddForm
+              onAdd={async (name) => (await add([name]), showToast({ message: `Added ${name}.` }))}
+              close={close}
+            />
+          )}
         />
       </Rows>
     </Part>
   );
 }
 
-function SharedRow({ category, own, shared, saved, onSave }: { category: Shared; own: Own[]; shared: Shared[]; saved: Mappings; onSave: (json: ReturnType<typeof changes>) => Promise<void> }) {
+function SharedRow({
+  category,
+  own,
+  shared,
+  saved,
+  onSave,
+}: {
+  category: Shared;
+  own: Own[];
+  shared: Shared[];
+  saved: Mappings;
+  onSave: (json: ReturnType<typeof changes>) => Promise<void>;
+}) {
   const inIt = ownIn(saved, category.id, own);
   const target = settleTarget(saved, category.id, own);
   const same = sameHere(category, own, saved);
@@ -181,25 +226,29 @@ function SharedRow({ category, own, shared, saved, onSave }: { category: Shared;
       label={`Change ${category.name}`}
       className={cx("flex flex-col items-start gap-0.5", columns, "sm:items-center")}
       cue={target ? "Change" : "Choose"}
-      display={same ? (
-        <>
-          <span className="font-semibold break-words">{category.name}</span>
-          <span className="text-small text-slate sm:col-span-2">Same in this plan</span>
-        </>
-      ) : (
-        <>
-          <span className="font-semibold break-words">{category.name}</span>
-          <span className={cx("min-w-0 break-words", inIt.length === 0 && "text-slate")}>
-            <span className={cx(labelClass, "sm:hidden")}>In this plan: </span>
-            {inIt.length === 0 ? "None" : inIt.map((c) => c.name).join(", ")}
-          </span>
-          <span className={cx("min-w-0 break-words", !target && "font-semibold text-negative")}>
-            <span className={cx(labelClass, "sm:hidden")}>Category for settlements: </span>
-            {target ? target.name : "Choose one"}
-          </span>
-        </>
+      display={
+        same ? (
+          <>
+            <span className="font-semibold break-words">{category.name}</span>
+            <span className="text-small text-slate sm:col-span-2">Same in this plan</span>
+          </>
+        ) : (
+          <>
+            <span className="font-semibold break-words">{category.name}</span>
+            <span className={cx("min-w-0 break-words", inIt.length === 0 && "text-slate")}>
+              <span className={cx(labelClass, "sm:hidden")}>In this plan: </span>
+              {inIt.length === 0 ? "None" : inIt.map((c) => c.name).join(", ")}
+            </span>
+            <span className={cx("min-w-0 break-words", !target && "font-semibold text-negative")}>
+              <span className={cx(labelClass, "sm:hidden")}>Category for settlements: </span>
+              {target ? target.name : "Choose one"}
+            </span>
+          </>
+        )
+      }
+      edit={(close) => (
+        <MappingForm category={category} own={own} shared={shared} saved={saved} onSave={onSave} close={close} />
       )}
-      edit={(close) => <MappingForm category={category} own={own} shared={shared} saved={saved} onSave={onSave} close={close} />}
     />
   );
 }
@@ -224,7 +273,10 @@ function MappingForm({
   const toSave = changes(saved, now);
   const inIt = ownIn(now, category.id, own);
   const only = inIt.length === 1 ? inIt[0] : undefined;
-  const elsewhere = (c: Own) => (now.counts[c.id] && now.counts[c.id] !== category.id ? shared.find((s) => s.id === now.counts[c.id])?.name : undefined);
+  const elsewhere = (c: Own) =>
+    now.counts[c.id] && now.counts[c.id] !== category.id
+      ? shared.find((s) => s.id === now.counts[c.id])?.name
+      : undefined;
   return (
     <RowForm
       title={category.name}
@@ -241,7 +293,11 @@ function MappingForm({
         <legend className={cx(labelClass, "mb-1.5")}>Categories in this plan</legend>
         <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {own.map((c) => (
-            <Checkbox key={c.id} isSelected={now.counts[c.id] === category.id} onChange={(on) => setNow((m) => ({ ...m, counts: { ...m.counts, [c.id]: on ? category.id : null } }))}>
+            <Checkbox
+              key={c.id}
+              isSelected={now.counts[c.id] === category.id}
+              onChange={(on) => setNow((m) => ({ ...m, counts: { ...m.counts, [c.id]: on ? category.id : null } }))}
+            >
               {c.name}
               {elsewhere(c) && <span className="ml-1.5 text-small text-slate">now in {elsewhere(c)}</span>}
             </Checkbox>
@@ -252,7 +308,10 @@ function MappingForm({
         label="Category for settlements"
         value={now.settles[category.id] ?? NONE}
         onChange={(id) => setNow((m) => ({ ...m, settles: { ...m.settles, [category.id]: id === NONE ? null : id } }))}
-        options={[{ id: NONE, name: only ? `${only.name}, the only one in it` : "Not chosen yet" }, ...own.map((c) => ({ id: c.id, name: `${c.name} (${c.group})` }))]}
+        options={[
+          { id: NONE, name: only ? `${only.name}, the only one in it` : "Not chosen yet" },
+          ...own.map((c) => ({ id: c.id, name: `${c.name} (${c.group})` })),
+        ]}
         description={settleTarget(now, category.id, own) ? undefined : "Choose one before settling up."}
         className="max-w-[360px]"
       />
@@ -263,7 +322,13 @@ function MappingForm({
 function AddForm({ onAdd, close }: { onAdd: (name: string) => Promise<void>; close: () => void }) {
   const [name, setName] = useState("");
   return (
-    <RowForm title="Add a shared category" action="Add" changed={name.trim() !== ""} onSave={async () => (name.trim() ? onAdd(name.trim()) : "Type a name, such as Groceries.")} close={close}>
+    <RowForm
+      title="Add a shared category"
+      action="Add"
+      changed={name.trim() !== ""}
+      onSave={async () => (name.trim() ? onAdd(name.trim()) : "Type a name, such as Groceries.")}
+      close={close}
+    >
       <Field label="Shared category" value={name} onChange={setName} placeholder="Groceries" />
     </RowForm>
   );

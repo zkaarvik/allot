@@ -44,10 +44,21 @@ interface ReceiptInput {
 
 /** The dates with a year only where it isn't the year of settling, which the receipt says. */
 function spendingText({ from, to }: { from: string; to: string }, date: string): string {
-  return from === to ? `Spending on ${dayLabel(from, date)}` : `Spending from ${dayLabel(from, date)} to ${dayLabel(to, date)}`;
+  return from === to
+    ? `Spending on ${dayLabel(from, date)}`
+    : `Spending from ${dayLabel(from, date)} to ${dayLabel(to, date)}`;
 }
 
-export function receiptOf({ tabName, date, spending, result, personA, personB, sharedName, currency }: ReceiptInput): Receipt {
+export function receiptOf({
+  tabName,
+  date,
+  spending,
+  result,
+  personA,
+  personB,
+  sharedName,
+  currency,
+}: ReceiptInput): Receipt {
   const { transfer } = result;
   // The figures are from the side of whoever pays, so what they pay is their share less what they paid.
   const side = transfer?.from ?? "B";
@@ -88,5 +99,7 @@ export const receiptText = (r: Receipt): string =>
   [
     `${r.tabName}. ${r.settledOn}.${r.spending ? ` ${r.spending}.` : ""}`,
     `${r.headline}${r.amount ? ` ${r.amount}` : ""}.`,
-    ...[...r.lines, ...(r.total ? [r.total] : [])].map((l) => `${l.label}: ${r.owes} ${l.amount}. ${l.details.join(". ")}.`),
+    ...[...r.lines, ...(r.total ? [r.total] : [])].map(
+      (l) => `${l.label}: ${r.owes} ${l.amount}. ${l.details.join(". ")}.`,
+    ),
   ].join(" ");

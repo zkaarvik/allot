@@ -22,7 +22,9 @@ const bankLink = connections[":connectionId"];
 beforeEach(async () => {
   await seedDevData(db);
   planId = ulid();
-  await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
+  await db
+    .insert(s.plans)
+    .values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
 });
 
 const START = "2026-11-02";
@@ -34,7 +36,10 @@ const START = "2026-11-02";
 async function linkRbc() {
   await setFakeToday(env.DB, START);
   expect((await connections["link-session"].$post({ param: { planId }, json: { provider: "fake" } })).status).toBe(200);
-  const linked = await connections.$post({ param: { planId }, json: { provider: "fake", publicToken: "fake-public-rbc" } });
+  const linked = await connections.$post({
+    param: { planId },
+    json: { provider: "fake", publicToken: "fake-public-rbc" },
+  });
   expect(linked.status).toBe(201);
   const { connectionId, accounts } = await parseResponse(linked);
   const connection = (await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) }))!;
@@ -43,21 +48,41 @@ async function linkRbc() {
   const seed = connection.providerItemId;
   const bankAccounts = fakeAccounts(seed, "rbc", false);
   const opening = balancesOn(seed, bankAccounts, addDays(START, -1), 0);
-  const ctx = { db, user: (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!, planId, now: Date.UTC(2026, 10, 1, 20) };
+  const ctx = {
+    db,
+    user: (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!,
+    planId,
+    now: Date.UTC(2026, 10, 1, 20),
+  };
   const feeds: { accountId: string; providerAccountId: string; connectionAccountId: string }[] = [];
   for (const bank of accounts) {
     const balance = opening.find((b) => b.providerAccountId === bank.providerAccountId)!.current!;
     const kind = bank.name.includes("Savings") ? "savings" : "chequing";
-    const account = (await createAccount(ctx, { name: bank.name, kind, startingBalance: cents(balance), date: addDays(START, -1) })).value;
-    expect((await connections.accounts[":connectionAccountId"].feeds.$put({ param: { planId, connectionAccountId: bank.connectionAccountId }, json: { accountId: account.id, activeFrom: START } })).status).toBe(200);
-    feeds.push({ accountId: account.id, providerAccountId: bank.providerAccountId, connectionAccountId: bank.connectionAccountId });
+    const account = (
+      await createAccount(ctx, { name: bank.name, kind, startingBalance: cents(balance), date: addDays(START, -1) })
+    ).value;
+    expect(
+      (
+        await connections.accounts[":connectionAccountId"].feeds.$put({
+          param: { planId, connectionAccountId: bank.connectionAccountId },
+          json: { accountId: account.id, activeFrom: START },
+        })
+      ).status,
+    ).toBe(200);
+    feeds.push({
+      accountId: account.id,
+      providerAccountId: bank.providerAccountId,
+      connectionAccountId: bank.connectionAccountId,
+    });
   }
   return { connectionId, seed, bankAccounts, feeds };
 }
 
 /** Allot's view of an account from the bank's rows: posted and pending sums, and the bank IDs. */
 async function bankRows(accountId: string) {
-  const rows = await db.query.transactions.findMany({ where: and(eq(s.transactions.accountId, accountId), isNull(s.transactions.deletedAt)) });
+  const rows = await db.query.transactions.findMany({
+    where: and(eq(s.transactions.accountId, accountId), isNull(s.transactions.deletedAt)),
+  });
   const bank = rows.filter((r) => r.connectionAccountId !== null);
   return {
     posted: rows.filter((r) => r.status === "posted").reduce((sum, r) => sum + r.amount, 0),
@@ -78,7 +103,7 @@ describe("a month of Fake bank activity", () => {
     assert(!first.background);
     expect(first.totals.skipped).toBeGreaterThan(50);
 
-    for (let day = START; day < end; ) {
+    for (let day = START; day < end;) {
       day = addDays(day, 1);
       const moved = await parseResponse(api.dev.fake.clock.$post({ json: { date: day, sync: true } }));
       expect(moved.synced).toMatchObject([{ status: "ok" }]);
@@ -121,20 +146,32 @@ describe("a month of Fake bank activity", () => {
 
   it("sets the connection's status when the login breaks, and syncs again once it's fixed", async () => {
     const { connectionId } = await linkRbc();
-    expect((await api.dev.fake.switches.$post({ json: { connectionId, name: "login_broken", on: true } })).status).toBe(200);
+    expect((await api.dev.fake.switches.$post({ json: { connectionId, name: "login_broken", on: true } })).status).toBe(
+      200,
+    );
     const broken = await parseResponse(bankLink.sync.$post({ param: { planId, connectionId } }));
     expect(broken).toMatchObject({ status: "login_required", error: { kind: "login_required" } });
-    expect((await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) }))?.status).toBe("login_required");
+    expect((await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) }))?.status).toBe(
+      "login_required",
+    );
 
     await parseResponse(api.dev.fake.switches.$post({ json: { connectionId, name: "login_broken", on: false } }));
-    expect(await parseResponse(bankLink.sync.$post({ param: { planId, connectionId } }))).toMatchObject({ status: "ok" });
+    expect(await parseResponse(bankLink.sync.$post({ param: { planId, connectionId } }))).toMatchObject({
+      status: "ok",
+    });
   });
 
   it("refuses a provider that isn't available, and the Fake bank outside development", async () => {
-    expect(await (await connections.$post({ param: { planId }, json: { provider: "plaid", publicToken: "x" } })).json()).toMatchObject({ error: { code: "provider_unavailable" } });
+    expect(
+      await (await connections.$post({ param: { planId }, json: { provider: "plaid", publicToken: "x" } })).json(),
+    ).toMatchObject({ error: { code: "provider_unavailable" } });
     const res = await app.request(
       `/api/plans/${planId}/connections`,
-      { method: "POST", headers: { Cookie: `${DEV_USER_COOKIE}=${sam.id}`, "Content-Type": "application/json" }, body: JSON.stringify({ provider: "fake", publicToken: "fake-public-rbc" }) },
+      {
+        method: "POST",
+        headers: { Cookie: `${DEV_USER_COOKIE}=${sam.id}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "fake", publicToken: "fake-public-rbc" }),
+      },
       { ...env, ENVIRONMENT: "production" },
     );
     expect(res.status).not.toBe(201);

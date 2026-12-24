@@ -106,21 +106,42 @@ export async function lastCategory(db: Db, planId: string, payeeId: string): Pro
 /** A line's shared item, if it's ticked shared: its state comes from its tab (technical design §11). */
 export const lineShared = {
   sharedItemId: s.sharedItems.id,
-  sharedState: sql<"to_share" | "on_tab" | "settled" | null>`case when ${s.sharedItems.id} is null then null when ${s.sharedItems.tabId} is null then 'to_share' when ${s.tabs.status} = 'open' then 'on_tab' else 'settled' end`,
+  sharedState: sql<
+    "to_share" | "on_tab" | "settled" | null
+  >`case when ${s.sharedItems.id} is null then null when ${s.sharedItems.tabId} is null then 'to_share' when ${s.tabs.status} = 'open' then 'on_tab' else 'settled' end`,
   sharedAmount: s.sharedItems.sharedAmount,
   payerShareBps: s.sharedItems.payerShareBps,
   sharedCategoryId: s.sharedItems.sharedCategoryId,
 };
 
-type SharedColumns = { sharedItemId: string | null; sharedState: "to_share" | "on_tab" | "settled" | null; sharedAmount: number | null; payerShareBps: number | null; sharedCategoryId: string | null };
+type SharedColumns = {
+  sharedItemId: string | null;
+  sharedState: "to_share" | "on_tab" | "settled" | null;
+  sharedAmount: number | null;
+  payerShareBps: number | null;
+  sharedCategoryId: string | null;
+};
 
 /** Folds the shared columns into one `shared` field, null for a line that isn't shared. */
-export function withShared<T extends SharedColumns>({ sharedItemId, sharedState, sharedAmount, payerShareBps, sharedCategoryId, ...line }: T) {
+export function withShared<T extends SharedColumns>({
+  sharedItemId,
+  sharedState,
+  sharedAmount,
+  payerShareBps,
+  sharedCategoryId,
+  ...line
+}: T) {
   return {
     ...line,
     shared:
       sharedItemId && sharedState
-        ? { id: sharedItemId, state: sharedState, sharedAmount: sharedAmount ?? 0, payerShareBps: payerShareBps ?? 0, sharedCategoryId }
+        ? {
+            id: sharedItemId,
+            state: sharedState,
+            sharedAmount: sharedAmount ?? 0,
+            payerShareBps: payerShareBps ?? 0,
+            sharedCategoryId,
+          }
         : null,
   };
 }
@@ -172,7 +193,10 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
           ? sql`instr(lower(coalesce(${text}, '')), ${variants[0]!}) > 0`
           : sql`exists (select 1 from json_each(${JSON.stringify(variants)}) v where instr(lower(coalesce(${text}, '')), v.value) > 0)`;
       // The amounts are whole numbers, written into the query: eight words' worth of bound values would pass D1's 100.
-      const isAmount = (column: SQL) => (amount ? sql` or abs(${column}) between ${sql.raw(String(amount.from))} and ${sql.raw(String(amount.to))}` : sql``);
+      const isAmount = (column: SQL) =>
+        amount
+          ? sql` or abs(${column}) between ${sql.raw(String(amount.from))} and ${sql.raw(String(amount.to))}`
+          : sql``;
       found.push(sql`(
         ${has(own)}${isAmount(sql`${t.amount}`)}
         or ${t.payeeId} in (select p.id from payees p where p.plan_id = ${planId} and ${has(sql`p.name`)})
@@ -200,7 +224,12 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
   else if (status === "cleared") found.push(ne(t.cleared, "uncleared"));
   else if (status) found.push(eq(t.cleared, status));
   if (shared) {
-    const state = shared === "to_share" ? sql`si.tab_id is null` : shared === "on_tab" ? sql`tb.status = 'open'` : sql`tb.status = 'closed'`;
+    const state =
+      shared === "to_share"
+        ? sql`si.tab_id is null`
+        : shared === "on_tab"
+          ? sql`tb.status = 'open'`
+          : sql`tb.status = 'closed'`;
     found.push(
       sql`${t.id} in (select tl.transaction_id from shared_items si join transaction_lines tl on tl.id = si.line_id left join tabs tb on tb.id = si.tab_id where si.payer_plan_id = ${planId} and ${state})`,
     );
@@ -214,7 +243,16 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
  * this page may reach: it reads one page again after a change, without running into the next. The first
  * page of a filtered register also says how many transactions match.
  */
-export async function register(db: Db, planId: string, options: RegisterFilters & { accountId?: string | undefined; cursor?: string | undefined; through?: string | undefined; limit: number }) {
+export async function register(
+  db: Db,
+  planId: string,
+  options: RegisterFilters & {
+    accountId?: string | undefined;
+    cursor?: string | undefined;
+    through?: string | undefined;
+    limit: number;
+  },
+) {
   const filters = filterConditions(planId, options);
   // Transactions to approve are listed above the register (`queries/approvals.ts`), not in it.
   // Categories and shared lines find few transactions, so those are read rather than the whole plan's.
@@ -223,8 +261,16 @@ export async function register(db: Db, planId: string, options: RegisterFilters 
   // quiet account would never fill it.
   const byAccount = options.accountId !== undefined || (options.accounts?.length ?? 0) > 0;
   const counting = filters.length > 0 && !options.cursor;
-  const matching: (SQL | undefined)[] = [few || byAccount ? checked(s.transactions.planId, planId) : eq(s.transactions.planId, planId), isNull(s.transactions.deletedAt), eq(s.transactions.needsReview, false), ...filters];
-  if (options.accountId) matching.push(few ? checked(s.transactions.accountId, options.accountId) : eq(s.transactions.accountId, options.accountId));
+  const matching: (SQL | undefined)[] = [
+    few || byAccount ? checked(s.transactions.planId, planId) : eq(s.transactions.planId, planId),
+    isNull(s.transactions.deletedAt),
+    eq(s.transactions.needsReview, false),
+    ...filters,
+  ];
+  if (options.accountId)
+    matching.push(
+      few ? checked(s.transactions.accountId, options.accountId) : eq(s.transactions.accountId, options.accountId),
+    );
   const conditions = [...matching];
   // Compared as pairs, which lets SQLite start at the cursor in the index. The same test written with OR
   // reads every newer transaction first.
@@ -251,7 +297,9 @@ export async function register(db: Db, planId: string, options: RegisterFilters 
       transferAccountId: other.accountId,
       transferTransactionId: s.transactions.transferTransactionId,
       /** A transfer's category is on its budget side only, so the tracking side reads it from there. */
-      transferCategoryId: sql<string | null>`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
+      transferCategoryId: sql<
+        string | null
+      >`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
     })
     .from(s.transactions)
     .leftJoin(other, eq(other.id, s.transactions.transferTransactionId))
@@ -278,10 +326,18 @@ export async function register(db: Db, planId: string, options: RegisterFilters 
           .from(s.transactionLines)
           .leftJoin(s.sharedItems, eq(s.sharedItems.lineId, s.transactionLines.id))
           .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
-          .where(inArray(s.transactionLines.transactionId, transactions.map((t) => t.id)));
+          .where(
+            inArray(
+              s.transactionLines.transactionId,
+              transactions.map((t) => t.id),
+            ),
+          );
   const last = transactions.at(-1);
   return {
-    transactions: transactions.map(({ total: _total, ...t }) => ({ ...t, lines: lines.filter((l) => l.transactionId === t.id).map(withShared) })),
+    transactions: transactions.map(({ total: _total, ...t }) => ({
+      ...t,
+      lines: lines.filter((l) => l.transactionId === t.id).map(withShared),
+    })),
     nextCursor: hasMore && last ? `${last.date}|${last.id}` : null,
     /** How many match the filters; null without any, and on later pages. */
     total: counting ? (page[0]?.total ?? 0) : null,
@@ -300,7 +356,12 @@ const activitySubject = sql<string | null>`CASE
 END`;
 
 /** The plan's activity, newest first, with whether each entry can still be undone. */
-export async function activityList(db: Db, planId: string, userId: string, options: { before?: number; limit: number }) {
+export async function activityList(
+  db: Db,
+  planId: string,
+  userId: string,
+  options: { before?: number; limit: number },
+) {
   const undoneBy = alias(s.activityLog, "undone_by_entry");
   const conditions = [eq(s.activityLog.planId, planId)];
   if (options.before !== undefined) conditions.push(lt(s.activityLog.at, options.before));
@@ -323,5 +384,10 @@ export async function activityList(db: Db, planId: string, userId: string, optio
     .where(and(...conditions))
     .orderBy(desc(s.activityLog.at), desc(s.activityLog.id))
     .limit(Math.min(options.limit, 100));
-  return entries.map(({ undoable, actorUserId, ...e }) => ({ ...e, mine: actorUserId === userId, canUndo: undoable && e.undoneBy === null, undone: e.undoneBy !== null }));
+  return entries.map(({ undoable, actorUserId, ...e }) => ({
+    ...e,
+    mine: actorUserId === userId,
+    canUndo: undoable && e.undoneBy === null,
+    undone: e.undoneBy !== null,
+  }));
 }

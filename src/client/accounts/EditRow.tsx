@@ -73,7 +73,10 @@ interface EditRowProps {
 /** The id of the row that adds a transaction, for the row being changed (`useRowEditing`). */
 export const NEW_ROW = "new";
 
-type AddRowProps = Pick<EditRowProps, "planId" | "grid" | "showAccount" | "accounts" | "groups" | "onDone" | "onDirty" | "nudge" | "onHeld" | "onMore"> & {
+type AddRowProps = Pick<
+  EditRowProps,
+  "planId" | "grid" | "showAccount" | "accounts" | "groups" | "onDone" | "onDirty" | "nudge" | "onHeld" | "onMore"
+> & {
   draft: TransactionDraft;
   /** It was added; the next one starts from its date and account. */
   onAdded: (draft: TransactionDraft) => void;
@@ -81,7 +84,17 @@ type AddRowProps = Pick<EditRowProps, "planId" | "grid" | "showAccount" | "accou
 
 /** An empty row for adding a transaction (desktop), first in the register under the names of its columns. Enter adds it and leaves a fresh row for the next. */
 export function AddRow({ draft, onAdded, ...props }: AddRowProps) {
-  return <RowForm {...props} t={null} start={draft} labels={{ payee: "The new transaction", category: { kind: "none" } }} focus="payee" cleared={null} onAdded={onAdded} />;
+  return (
+    <RowForm
+      {...props}
+      t={null}
+      start={draft}
+      labels={{ payee: "The new transaction", category: { kind: "none" } }}
+      focus="payee"
+      cleared={null}
+      onAdded={onAdded}
+    />
+  );
 }
 
 /**
@@ -93,27 +106,55 @@ export function EditRow(props: EditRowProps) {
 }
 
 /** What a split's lines hold, to tell whether they changed. Lines with nothing on them don't count. */
-const linesHeld = (draft: TransactionDraft) => JSON.stringify(draft.split ? filledLines(draft).map((l) => [l.lineId, l.categoryId, l.amount, l.memo]) : null);
+const linesHeld = (draft: TransactionDraft) =>
+  JSON.stringify(draft.split ? filledLines(draft).map((l) => [l.lineId, l.categoryId, l.amount, l.memo]) : null);
 
 /** Whether two drafts are split alike. Starting a split with nothing typed yet isn't a change. */
 const splitAlike = (a: TransactionDraft, b: TransactionDraft) =>
   linesHeld(a) === linesHeld(b) || (a.split !== b.split && filledLines(a.split ? a : b).length === 0);
 
-type RowFormProps = Omit<EditRowProps, "t"> & { t: RegisterTransaction | null; onAdded?: (draft: TransactionDraft) => void };
+type RowFormProps = Omit<EditRowProps, "t"> & {
+  t: RegisterTransaction | null;
+  onAdded?: (draft: TransactionDraft) => void;
+};
 
-function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus, focusLine, cleared, onDone, onDirty, nudge, onHeld, onMore, start, onApprove, onAdded }: RowFormProps) {
+function RowForm({
+  planId,
+  t,
+  labels,
+  grid,
+  showAccount,
+  accounts,
+  groups,
+  focus,
+  focusLine,
+  cleared,
+  onDone,
+  onDirty,
+  nudge,
+  onHeld,
+  onMore,
+  start,
+  onApprove,
+  onAdded,
+}: RowFormProps) {
   const currency = useCurrency();
   // In the row, a split line's amount is as it's typed there; `current` turns it into the draft's own.
   const [initial] = useState<TransactionDraft>(() => {
     const opened = { ...(t ? draftFrom(t, currency) : newDraft("", "")), ...start };
-    return { ...opened, lines: opened.lines.map((l) => ({ ...l, amount: signedLineText(opened.direction, l.amount) })) };
+    return {
+      ...opened,
+      lines: opened.lines.map((l) => ({ ...l, amount: signedLineText(opened.direction, l.amount) })),
+    };
   });
   const [draft, setDraft] = useState(initial);
   const [amountText, setAmountText] = useState(() => signedAmountText(initial));
   const [problem, setProblem] = useState<string | null>(null);
   /** Where the cursor goes in a split: the line's cell that was clicked, or the line just added. */
   const [lineFocus, setLineFocus] = useState<{ key: string; field: Field } | null>(() => {
-    const line = initial.lines.find((l) => l.lineId !== undefined && l.lineId === focusLine) ?? (focus === "category" ? initial.lines[0] : undefined);
+    const line =
+      initial.lines.find((l) => l.lineId !== undefined && l.lineId === focusLine) ??
+      (focus === "category" ? initial.lines[0] : undefined);
     return initial.split && line ? { key: line.key, field: focus } : null;
   });
   const today = useToday();
@@ -165,12 +206,16 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
   const from = accounts.find((a) => a.id === draft.accountId);
   const to = accounts.find((a) => a.id === draft.toAccountId);
   // A transfer has a category only when it moves money between a budget and a tracking account.
-  const pickCategory = transfer ? from !== undefined && to !== undefined && from.onBudget !== to.onBudget : !draft.split && (account?.onBudget ?? true);
+  const pickCategory = transfer
+    ? from !== undefined && to !== undefined && from.onBudget !== to.onBudget
+    : !draft.split && (account?.onBudget ?? true);
   /** The draft with the inline amount applied; a transfer's amount has no direction to change. */
   const current = (): TransactionDraft => {
     if (transfer) return { ...draft, amount: amountText.replace(/^[+\-−–]/, "").trim() };
     const signed = withSignedAmount(draft, amountText);
-    return draft.split ? { ...signed, lines: draft.lines.map((l) => ({ ...l, amount: lineAmountFrom(signed.direction, l.amount) })) } : signed;
+    return draft.split
+      ? { ...signed, lines: draft.lines.map((l) => ({ ...l, amount: lineAmountFrom(signed.direction, l.amount) })) }
+      : signed;
   };
 
   function split() {
@@ -250,13 +295,24 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
         />
         {showAccount &&
           (t ? (
-            <span {...clipped()} className="hidden truncate text-slate roomy:block">{account?.name}</span>
+            <span {...clipped()} className="hidden truncate text-slate roomy:block">
+              {account?.name}
+            </span>
           ) : (
             // Where there's no Account column, it goes under the payee, as in the other rows.
-            <AccountSelect label="Account" compact className="tight:order-last tight:col-start-2 tight:mt-1.5" accounts={accounts.filter((a) => !a.closed)} value={draft.accountId} onChange={(accountId) => set({ accountId })} />
+            <AccountSelect
+              label="Account"
+              compact
+              className="tight:order-last tight:col-start-2 tight:mt-1.5"
+              accounts={accounts.filter((a) => !a.closed)}
+              value={draft.accountId}
+              onChange={(accountId) => set({ accountId })}
+            />
           ))}
         {transfer ? (
-          <span {...clipped()} className="truncate px-2 text-slate">{labels.payee}</span>
+          <span {...clipped()} className="truncate px-2 text-slate">
+            {labels.payee}
+          </span>
         ) : (
           <PayeeField
             planId={planId}
@@ -282,7 +338,13 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
         ) : (
           <span className="truncate px-2 text-slate">{transfer ? "Transfer" : ""}</span>
         )}
-        <TextField aria-label="Memo" value={draft.memo} onChange={(memo) => set({ memo })} autoFocus={focus === "memo" && !lineFocus} className="hidden roomy:block">
+        <TextField
+          aria-label="Memo"
+          value={draft.memo}
+          onChange={(memo) => set({ memo })}
+          autoFocus={focus === "memo" && !lineFocus}
+          className="hidden roomy:block"
+        >
           <Input autoComplete="off" placeholder="Memo" className={field} />
         </TextField>
         <TextField
@@ -290,19 +352,42 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
           aria-describedby={helpId}
           value={amountText}
           onChange={setAmountText}
-          autoFocus={!lineFocus && (focus === "amount" || (focus === "category" && !pickCategory) || (focus === "payee" && transfer))}
+          autoFocus={
+            !lineFocus &&
+            (focus === "amount" || (focus === "category" && !pickCategory) || (focus === "payee" && transfer))
+          }
         >
-          <Input data-amount inputMode="decimal" autoComplete="off" placeholder={draft.split ? "Total" : "Amount"} onFocus={(e) => e.currentTarget.select()} className={cx(field, "tabular text-right font-semibold placeholder:font-normal")} />
+          <Input
+            data-amount
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={draft.split ? "Total" : "Amount"}
+            onFocus={(e) => e.currentTarget.select()}
+            className={cx(field, "tabular text-right font-semibold placeholder:font-normal")}
+          />
         </TextField>
         <span className="justify-self-end">
           {t ? (
             cleared
           ) : isScheduled(draft, today) ? null : (
-            <ClearedToggle cleared={draft.cleared ? "cleared" : "uncleared"} description="the new transaction" onChange={(value) => set({ cleared: value })} />
+            <ClearedToggle
+              cleared={draft.cleared ? "cleared" : "uncleared"}
+              description="the new transaction"
+              onChange={(value) => set({ cleared: value })}
+            />
           )}
         </span>
       </div>
-      {draft.split && <SplitFields lines={draft.lines} groups={groups} grid={grid} showAccount={showAccount} focus={lineFocus} onChange={(lines) => set({ lines })} />}
+      {draft.split && (
+        <SplitFields
+          lines={draft.lines}
+          groups={groups}
+          grid={grid}
+          showAccount={showAccount}
+          focus={lineFocus}
+          onChange={(lines) => set({ lines })}
+        />
+      )}
       <span id={helpId} className="sr-only">
         Start with a plus sign for money in, or a minus sign for money out.
       </span>
@@ -345,7 +430,12 @@ function RowForm({ planId, t, labels, grid, showAccount, accounts, groups, focus
           </Button>
           {onApprove ? (
             <>
-              <Button variant="secondary" size="small" isDisabled={saving.pending || !dirty} onPress={() => void save(false)}>
+              <Button
+                variant="secondary"
+                size="small"
+                isDisabled={saving.pending || !dirty}
+                onPress={() => void save(false)}
+              >
                 Save
               </Button>
               <Button variant="primary" size="small" type="submit" isDisabled={saving.pending}>

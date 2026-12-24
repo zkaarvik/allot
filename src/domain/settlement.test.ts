@@ -1,7 +1,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { cents, negate } from "./money";
-import { combineByTarget, computeSettlement, legAmount, legLines, usualShareOf, type SettlementItem } from "./settlement";
+import {
+  combineByTarget,
+  computeSettlement,
+  legAmount,
+  legLines,
+  usualShareOf,
+  type SettlementItem,
+} from "./settlement";
 
 const $ = (n: number) => cents(Math.round(n * 100)); // dollars → cents
 const sam = (cat: string, amount: number, bps = 5000): SettlementItem => ({
@@ -151,7 +158,12 @@ describe("legs", () => {
       { target: "food", amount: cents(800) },
       { target: "home", amount: cents(-200) },
     ]);
-    expect(combineByTarget([{ target: "a", amount: cents(-1) }, { target: "b", amount: cents(5) }]).map((l) => l.target)).toEqual(["b", "a"]);
+    expect(
+      combineByTarget([
+        { target: "a", amount: cents(-1) },
+        { target: "b", amount: cents(5) },
+      ]).map((l) => l.target),
+    ).toEqual(["b", "a"]);
   });
 });
 

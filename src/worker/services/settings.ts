@@ -16,12 +16,18 @@ import { conflict, invalid, notFound } from "./errors";
 
 /** The household's time zone, where "today" is decided for its plans. */
 export async function householdTimeZone(db: Db, householdId: string): Promise<string> {
-  const household = await db.query.households.findFirst({ columns: { timeZone: true }, where: eq(s.households.id, householdId) });
+  const household = await db.query.households.findFirst({
+    columns: { timeZone: true },
+    where: eq(s.households.id, householdId),
+  });
   return household?.timeZone ?? DEFAULT_TIME_ZONE;
 }
 
 /** What a provider needs from a plan and its household: amounts in the plan's currency, banks in its country. */
-export async function planBankSettings(db: Db, planId: string): Promise<{ currency: string; bankCountry: string; timeZone: string }> {
+export async function planBankSettings(
+  db: Db,
+  planId: string,
+): Promise<{ currency: string; bankCountry: string; timeZone: string }> {
   const [found] = await db
     .select({ currency: s.plans.currency, bankCountry: s.households.bankCountry, timeZone: s.households.timeZone })
     .from(s.plans)
@@ -54,7 +60,11 @@ export async function planHoldsMoney(db: Db, planId: string): Promise<boolean> {
 }
 
 function checkCurrency(currency: string) {
-  if (!isPlanCurrency(currency)) throw invalid("currency_unknown", `${currency} isn't a currency Allot knows. Use an ISO 4217 code, such as CAD or USD.`);
+  if (!isPlanCurrency(currency))
+    throw invalid(
+      "currency_unknown",
+      `${currency} isn't a currency Allot knows. Use an ISO 4217 code, such as CAD or USD.`,
+    );
 }
 
 export interface NewPlan {
@@ -98,7 +108,13 @@ export async function createPlan(db: Db, user: s.User, input: NewPlan, now = Dat
 }
 
 /** Renames a plan, or changes its currency while it holds no money (422 `currency_locked` after). */
-export async function updatePlan(db: Db, user: s.User, plan: s.Plan, input: Partial<NewPlan>, now = Date.now()): Promise<s.Plan> {
+export async function updatePlan(
+  db: Db,
+  user: s.User,
+  plan: s.Plan,
+  input: Partial<NewPlan>,
+  now = Date.now(),
+): Promise<s.Plan> {
   const currency = input.currency ?? plan.currency;
   if (currency !== plan.currency) {
     checkCurrency(currency);
@@ -109,11 +125,24 @@ export async function updatePlan(db: Db, user: s.User, plan: s.Plan, input: Part
       );
     }
   }
-  const after: s.Plan = { ...plan, name: input.name ?? plan.name, personName: input.personName ?? plan.personName, currency, updatedAt: now };
-  const changed = [after.name !== plan.name && `renamed to ${after.name}`, after.personName !== plan.personName && `for ${after.personName}`, currency !== plan.currency && `in ${currencyName(currency)}`].filter(Boolean);
+  const after: s.Plan = {
+    ...plan,
+    name: input.name ?? plan.name,
+    personName: input.personName ?? plan.personName,
+    currency,
+    updatedAt: now,
+  };
+  const changed = [
+    after.name !== plan.name && `renamed to ${after.name}`,
+    after.personName !== plan.personName && `for ${after.personName}`,
+    currency !== plan.currency && `in ${currencyName(currency)}`,
+  ].filter(Boolean);
   if (changed.length === 0) return plan;
   await db.batch([
-    db.update(s.plans).set({ name: after.name, personName: after.personName, currency, updatedAt: now }).where(eq(s.plans.id, plan.id)),
+    db
+      .update(s.plans)
+      .set({ name: after.name, personName: after.personName, currency, updatedAt: now })
+      .where(eq(s.plans.id, plan.id)),
     db.insert(s.activityLog).values({
       id: ulid(now),
       householdId: plan.householdId,
@@ -130,9 +159,17 @@ export async function updatePlan(db: Db, user: s.User, plan: s.Plan, input: Part
 }
 
 /** The household's bank country and time zone. Every plan in the household follows them. */
-export async function updateHousehold(db: Db, user: s.User, input: { bankCountry?: string | undefined; timeZone?: string | undefined; importDailyLimit?: boolean | undefined }, now = Date.now()): Promise<s.Household> {
+export async function updateHousehold(
+  db: Db,
+  user: s.User,
+  input: { bankCountry?: string | undefined; timeZone?: string | undefined; importDailyLimit?: boolean | undefined },
+  now = Date.now(),
+): Promise<s.Household> {
   if (input.bankCountry !== undefined && !isBankCountry(input.bankCountry)) {
-    throw invalid("bank_country_unknown", `Allot can't link banks in ${input.bankCountry}. Choose one of the countries Plaid serves.`);
+    throw invalid(
+      "bank_country_unknown",
+      `Allot can't link banks in ${input.bankCountry}. Choose one of the countries Plaid serves.`,
+    );
   }
   if (input.timeZone !== undefined && !isTimeZone(input.timeZone)) {
     throw invalid("time_zone_unknown", `${input.timeZone} isn't a time zone. Use one like America/Vancouver.`);
@@ -146,6 +183,14 @@ export async function updateHousehold(db: Db, user: s.User, input: { bankCountry
     importDailyLimit: input.importDailyLimit ?? household.importDailyLimit,
     updatedAt: now,
   };
-  await db.update(s.households).set({ bankCountry: after.bankCountry, timeZone: after.timeZone, importDailyLimit: after.importDailyLimit, updatedAt: now }).where(eq(s.households.id, household.id));
+  await db
+    .update(s.households)
+    .set({
+      bankCountry: after.bankCountry,
+      timeZone: after.timeZone,
+      importDailyLimit: after.importDailyLimit,
+      updatedAt: now,
+    })
+    .where(eq(s.households.id, household.id));
   return after;
 }

@@ -24,7 +24,15 @@ const view = {
   uncategorisedAvailable: cents(0),
   overspentIn: cents(0),
   needCategory: { count: 0, total: cents(0) },
-  groups: [{ id: "g", name: "Everyday", system: null, hidden: false, categories: [category("groceries", 70000, -73842, -3842)] }],
+  groups: [
+    {
+      id: "g",
+      name: "Everyday",
+      system: null,
+      hidden: false,
+      categories: [category("groceries", 70000, -73842, -3842)],
+    },
+  ],
 } as unknown as MonthView;
 
 describe("withAssigned", () => {

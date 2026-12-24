@@ -7,7 +7,12 @@ import { DEV_SEED, seedDevData } from "./devSeed";
 import { makeAccess, TEST_ACCESS } from "./test/accessKeys";
 
 const db = drizzle(env.DB, { schema });
-const production = { ...env, ENVIRONMENT: "production", ACCESS_TEAM_DOMAIN: TEST_ACCESS.teamDomain, ACCESS_AUD: TEST_ACCESS.audience };
+const production = {
+  ...env,
+  ENVIRONMENT: "production",
+  ACCESS_TEAM_DOMAIN: TEST_ACCESS.teamDomain,
+  ACCESS_AUD: TEST_ACCESS.audience,
+};
 const HERE = "https://allot.test";
 
 describe("changes from other websites", async () => {
@@ -16,9 +21,17 @@ describe("changes from other websites", async () => {
   beforeEach(() => seedDevData(db));
 
   /** Signed in, as a browser is wherever the request came from. This one needs no body, so no page needs permission to send it. */
-  async function send(headers: Record<string, string>, method = "POST", path = `/api/plans/${DEV_SEED.plans[0].id}/scheduled/due`) {
+  async function send(
+    headers: Record<string, string>,
+    method = "POST",
+    path = `/api/plans/${DEV_SEED.plans[0].id}/scheduled/due`,
+  ) {
     const token = await access.token({ email: DEV_SEED.users[0].email });
-    const res = await app.request(`${HERE}${path}`, { method, headers: { "Cf-Access-Jwt-Assertion": token, ...headers } }, production);
+    const res = await app.request(
+      `${HERE}${path}`,
+      { method, headers: { "Cf-Access-Jwt-Assertion": token, ...headers } },
+      production,
+    );
     return { status: res.status, code: (await res.json<{ error?: { code: string } }>()).error?.code };
   }
 

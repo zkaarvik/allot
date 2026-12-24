@@ -59,4 +59,3 @@ describe("likelyShared", () => {
     expect(likelyShared([cat("a", "Groceries Costco"), cat("b", "Groceries Market")]).size).toBe(0);
   });
 });
-

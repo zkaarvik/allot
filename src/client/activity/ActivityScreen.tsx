@@ -25,7 +25,12 @@ const activityQuery = (planId: string) =>
   infiniteQueryOptions({
     queryKey: [...planKeys.all(planId), "activity"] as const,
     queryFn: ({ pageParam }) =>
-      call(planApi.activity.$get({ param: { planId }, query: { limit: String(PAGE), ...(pageParam ? { before: String(pageParam) } : {}) } })),
+      call(
+        planApi.activity.$get({
+          param: { planId },
+          query: { limit: String(PAGE), ...(pageParam ? { before: String(pageParam) } : {}) },
+        }),
+      ),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.entries.length < PAGE ? undefined : last.entries.at(-1)?.at),
   });
@@ -40,7 +45,10 @@ export function ActivityScreen({ planId }: { planId: string }) {
   const activity = useInfiniteQuery(activityQuery(planId));
   const undo = useUndo(planId);
   const today = useToday();
-  const days = useMemo(() => activityDays(activity.data?.pages.flatMap((p) => p.entries) ?? [], (at) => todayIn(timeZone, at)), [activity.data, timeZone]);
+  const days = useMemo(
+    () => activityDays(activity.data?.pages.flatMap((p) => p.entries) ?? [], (at) => todayIn(timeZone, at)),
+    [activity.data, timeZone],
+  );
 
   return (
     <main className="flex w-full flex-col gap-[18px] sm:gap-3">
@@ -90,7 +98,11 @@ export function ActivityScreen({ planId }: { planId: string }) {
         </Panel>
       )}
       {activity.hasNextPage && (
-        <Button className="self-center" isDisabled={activity.isFetchingNextPage} onPress={() => void activity.fetchNextPage()}>
+        <Button
+          className="self-center"
+          isDisabled={activity.isFetchingNextPage}
+          onPress={() => void activity.fetchNextPage()}
+        >
           Show earlier activity
         </Button>
       )}
@@ -117,7 +129,12 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
   const today = useToday();
   const big = bigChange(entry.action);
   const undoneDay = entry.undoneAt ? todayIn(timeZone, entry.undoneAt) : null;
-  const undoneWhen = entry.undoneAt && undoneDay ? (undoneDay === todayIn(timeZone, entry.at) ? timeOf(entry.undoneAt) : dayLabel(undoneDay, today)) : "";
+  const undoneWhen =
+    entry.undoneAt && undoneDay
+      ? undoneDay === todayIn(timeZone, entry.at)
+        ? timeOf(entry.undoneAt)
+        : dayLabel(undoneDay, today)
+      : "";
   // On a phone it's under the text, beside the time.
   const changes = (
     <button
@@ -133,9 +150,13 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
     <li className={rowRule()}>
       <div className="group/entry flex min-h-[52px] items-center gap-x-2.5 py-2 hover:bg-raised/50 sm:min-h-7 sm:py-0.5">
         <span className={timeColumn}>{timeOf(entry.at)}</span>
-        <span className="flex w-4 flex-none justify-center text-slate max-sm:hidden">{big && <BigIcon kind={big} />}</span>
+        <span className="flex w-4 flex-none justify-center text-slate max-sm:hidden">
+          {big && <BigIcon kind={big} />}
+        </span>
         <div className="min-w-0 flex-1">
-          <span className={cx(entry.undone ? "text-slate line-through decoration-slate/60" : big && "font-semibold")}>{entry.summary}</span>
+          <span className={cx(entry.undone ? "text-slate line-through decoration-slate/60" : big && "font-semibold")}>
+            {entry.summary}
+          </span>
           {earlier.length > 0 && <span className="ml-2 max-sm:hidden">{changes}</span>}
           <p className="tabular flex min-h-6 items-center gap-1.5 text-small text-slate sm:hidden">
             {big && <BigIcon kind={big} />}
@@ -144,7 +165,10 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
           </p>
         </div>
         {!entry.mine && entry.actor && (
-          <span title={entry.actor} className="grid size-6 flex-none place-items-center rounded-full bg-sage font-display text-small font-extrabold text-ink sm:size-5">
+          <span
+            title={entry.actor}
+            className="grid size-6 flex-none place-items-center rounded-full bg-sage font-display text-small font-extrabold text-ink sm:size-5"
+          >
             <span aria-hidden="true">{entry.actor.slice(0, 1)}</span>
             <span className="sr-only">by {entry.actor}</span>
           </span>
@@ -190,7 +214,16 @@ const icons: Record<BigChange, ReactNode> = {
 /** The text beside it says what happened, so it's only for the eye. */
 function BigIcon({ kind }: { kind: BigChange }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="size-3.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       {icons[kind]}
     </svg>
   );

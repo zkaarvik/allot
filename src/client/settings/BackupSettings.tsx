@@ -22,7 +22,10 @@ export function BackupSettings() {
   if (status && !status.setUp) {
     return (
       <Section id="backups">
-        <p>Backups aren't set up. To turn them on, run <code className="break-words">npm run deploy -- --backups</code>. Cloudflare can still restore Allot's database to any minute in the last 7 days.</p>
+        <p>
+          Backups aren't set up. To turn them on, run <code className="break-words">npm run deploy -- --backups</code>.
+          Cloudflare can still restore Allot's database to any minute in the last 7 days.
+        </p>
       </Section>
     );
   }
@@ -45,7 +48,11 @@ export function BackupSettings() {
           <SettingRow
             label="Last backup"
             value={status.last ? when(status.last.at) : "None yet"}
-            note={status.last && !status.last.clean ? "Allot changed while this backup was being made, so parts of it may not match. For a clean copy, back up again." : undefined}
+            note={
+              status.last && !status.last.clean
+                ? "Allot changed while this backup was being made, so parts of it may not match. For a clean copy, back up again."
+                : undefined
+            }
           />
           {status.last && <SettingRow label="Size" value={sizeLabel(status.last.bytes)} />}
           <SettingRow label="Next backup" value={when(status.nextAt)} />

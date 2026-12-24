@@ -18,7 +18,12 @@ describe("payee rules", () => {
       added: [
         txn("a", { description: "TIM HORTONS #2241", merchantName: undefined, amount: -425 }),
         txn("b", { description: "SAVE ON FOODS #905 NEW WESTMINSTER", merchantName: undefined }),
-        txn("r", { providerAccountId: "td-rrsp", description: "TIM HORTONS DIVIDEND", merchantName: undefined, amount: 900 }),
+        txn("r", {
+          providerAccountId: "td-rrsp",
+          description: "TIM HORTONS DIVIDEND",
+          merchantName: undefined,
+          amount: 900,
+        }),
       ],
       nextCursor: "c1",
     });
@@ -28,7 +33,10 @@ describe("payee rules", () => {
     expect(tims.lines[0]?.categoryId).toBe(dining);
     expect(tims.ruleId).not.toBeNull();
     // No rule: the bank's text is cleaned.
-    expect(waiting.transactions.find((t) => t.amount === -4217)).toMatchObject({ payee: "Save On Foods", ruleId: null });
+    expect(waiting.transactions.find((t) => t.amount === -4217)).toMatchObject({
+      payee: "Save On Foods",
+      ruleId: null,
+    });
     // A tracking account's transactions take no category.
     expect(waiting.transactions.find((t) => t.accountId === rrsp)!.lines[0]?.categoryId).toBeNull();
     await expectConsistent(planId);
@@ -36,9 +44,18 @@ describe("payee rules", () => {
 
   it("are used on the transactions already waiting when they're added, with Undo", async () => {
     const { ctx, planId, groceries, sync } = await setup();
-    await applyBankPage(sync, { added: [txn("a"), txn("b", { date: "2026-12-11" }), txn("c", { merchantName: "Netflix", description: "NETFLIX.COM" })], nextCursor: "c1" });
+    await applyBankPage(sync, {
+      added: [
+        txn("a"),
+        txn("b", { date: "2026-12-11" }),
+        txn("c", { merchantName: "Netflix", description: "NETFLIX.COM" }),
+      ],
+      nextCursor: "c1",
+    });
     const result = await createRule(ctx, { match: "contains", pattern: "save on foods", categoryId: groceries });
-    expect(result.summary).toBe('Added a rule for bank text that contains "save on foods", and used it on 2 transactions to approve');
+    expect(result.summary).toBe(
+      'Added a rule for bank text that contains "save on foods", and used it on 2 transactions to approve',
+    );
     let waiting = await approvals(db, planId, { today: TODAY });
     expect(waiting.transactions.filter((t) => !t.needsCategory)).toHaveLength(2);
     await expectConsistent(planId);
@@ -53,11 +70,20 @@ describe("payee rules", () => {
   it("refuse a duplicate or an empty rule, and can be changed and removed", async () => {
     const { ctx, planId, groceries, dining } = await setup();
     const made = await createRule(ctx, { match: "contains", pattern: "save on foods", categoryId: groceries });
-    await expect(createRule(ctx, { match: "contains", pattern: "SAVE ON  FOODS", categoryId: dining })).rejects.toMatchObject({ code: "rule_exists" });
+    await expect(
+      createRule(ctx, { match: "contains", pattern: "SAVE ON  FOODS", categoryId: dining }),
+    ).rejects.toMatchObject({ code: "rule_exists" });
     await expect(createRule(ctx, { match: "exact", pattern: "costco" })).rejects.toMatchObject({ code: "rule_empty" });
-    await expect(createRule(ctx, { match: "exact", pattern: "  ", categoryId: dining })).rejects.toMatchObject({ code: "pattern_required" });
+    await expect(createRule(ctx, { match: "exact", pattern: "  ", categoryId: dining })).rejects.toMatchObject({
+      code: "pattern_required",
+    });
 
-    await updateRule(ctx, made.value.rule.id, { match: "starts_with", pattern: "save on", payee: "Save-On-Foods", categoryId: groceries });
+    await updateRule(ctx, made.value.rule.id, {
+      match: "starts_with",
+      pattern: "save on",
+      payee: "Save-On-Foods",
+      categoryId: groceries,
+    });
     const rule = await db.query.payeeRules.findFirst({ where: eq(s.payeeRules.planId, planId) });
     expect(rule).toMatchObject({ match: "starts_with", pattern: "save on" });
     expect(rule?.payeeId).not.toBeNull();
@@ -99,10 +125,21 @@ describe("shared payee rules", () => {
     const pairId = ulid();
     const sharedGroceries = ulid();
     await db.batch([
-      db.insert(s.plans).values({ id: otherId, householdId: plan!.householdId, name: "Riley's plan", personName: "Riley" }),
-      db.insert(s.sharingPairs).values({ id: pairId, householdId: plan!.householdId, planAId: base.planId, planBId: otherId, usualSplitPlanId: base.planId, usualSplitBps: 6000 }),
+      db
+        .insert(s.plans)
+        .values({ id: otherId, householdId: plan!.householdId, name: "Riley's plan", personName: "Riley" }),
+      db.insert(s.sharingPairs).values({
+        id: pairId,
+        householdId: plan!.householdId,
+        planAId: base.planId,
+        planBId: otherId,
+        usualSplitPlanId: base.planId,
+        usualSplitBps: 6000,
+      }),
       db.insert(s.sharedCategories).values({ id: sharedGroceries, householdId: plan!.householdId, name: "Groceries" }),
-      db.insert(s.sharedCategoryMappings).values({ planId: base.planId, kind: "import", categoryId: base.groceries, sharedCategoryId: sharedGroceries }),
+      db
+        .insert(s.sharedCategoryMappings)
+        .values({ planId: base.planId, kind: "import", categoryId: base.groceries, sharedCategoryId: sharedGroceries }),
     ]);
     return { ...base, pairId, sharedGroceries };
   }
@@ -116,8 +153,16 @@ describe("shared payee rules", () => {
     const { ctx, planId, groceries, sharedGroceries, sync } = await sharingSetup();
     await createRule(ctx, { match: "contains", pattern: "save on foods", categoryId: groceries, shared: true });
     await createRule(ctx, { match: "contains", pattern: "netflix", shared: true, shareBps: 0 });
-    await applyBankPage(sync, { added: [txn("a"), txn("n", { description: "NETFLIX.COM", merchantName: "Netflix", amount: -1999 })], nextCursor: "c1" });
-    expect(await itemOf(planId, -4217)).toMatchObject({ state: "to_share", sharedAmount: 4217, payerShareBps: 6000, sharedCategoryId: sharedGroceries });
+    await applyBankPage(sync, {
+      added: [txn("a"), txn("n", { description: "NETFLIX.COM", merchantName: "Netflix", amount: -1999 })],
+      nextCursor: "c1",
+    });
+    expect(await itemOf(planId, -4217)).toMatchObject({
+      state: "to_share",
+      sharedAmount: 4217,
+      payerShareBps: 6000,
+      sharedCategoryId: sharedGroceries,
+    });
     // No category, so no shared category yet.
     expect(await itemOf(planId, -1999)).toMatchObject({ payerShareBps: 0, sharedCategoryId: null });
     await expectConsistent(planId);
@@ -133,16 +178,30 @@ describe("shared payee rules", () => {
     expect(await itemOf(planId, -4217)).toBeNull();
 
     const alone = await setup();
-    await expect(createRule(alone.ctx, { match: "contains", pattern: "x", shared: true })).rejects.toMatchObject({ code: "not_sharing" });
+    await expect(createRule(alone.ctx, { match: "contains", pattern: "x", shared: true })).rejects.toMatchObject({
+      code: "not_sharing",
+    });
   });
 
   it("follow the bank's new amount, and go with a transaction the bank removes", async () => {
     const { ctx, planId, sync } = await sharingSetup();
     await createRule(ctx, { match: "contains", pattern: "save on foods", shared: true });
-    await applyBankPage(sync, { added: [txn("a", { pending: true }), txn("b", { amount: -1000, pending: true })], nextCursor: "c1" });
-    await applyBankPage(sync, { added: [], modified: [txn("a", { amount: -5000, pending: true })], removed: [{ providerTxnId: "b" }], nextCursor: "c2" });
+    await applyBankPage(sync, {
+      added: [txn("a", { pending: true }), txn("b", { amount: -1000, pending: true })],
+      nextCursor: "c1",
+    });
+    await applyBankPage(sync, {
+      added: [],
+      modified: [txn("a", { amount: -5000, pending: true })],
+      removed: [{ providerTxnId: "b" }],
+      nextCursor: "c2",
+    });
     expect(await itemOf(planId, -5000)).toMatchObject({ sharedAmount: 5000 });
-    const items = await db.select().from(s.sharedItems).innerJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId)).where(eq(s.transactionLines.planId, planId));
+    const items = await db
+      .select()
+      .from(s.sharedItems)
+      .innerJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
+      .where(eq(s.transactionLines.planId, planId));
     expect(items).toHaveLength(1);
     await expectConsistent(planId);
   });

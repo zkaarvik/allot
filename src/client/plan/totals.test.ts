@@ -15,7 +15,11 @@ describe("plan totals", () => {
   });
 
   it("counts spending that needs a category in the plan's totals", () => {
-    const view = { groups: [{ categories: [groceries] }, { categories: [gifts] }], uncategorised: cents(-64_20), uncategorisedAvailable: cents(-64_20) };
+    const view = {
+      groups: [{ categories: [groceries] }, { categories: [gifts] }],
+      uncategorised: cents(-64_20),
+      uncategorisedAvailable: cents(-64_20),
+    };
     expect(planTotals(view)).toEqual({ assigned: 300_00, spent: 276_54, available: 98_46 });
   });
 });

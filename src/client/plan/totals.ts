@@ -10,12 +10,22 @@ export interface Totals {
 }
 
 export function categoryTotals(categories: Pick<MonthCategory, "assigned" | "activity" | "available">[]): Totals {
-  const sum = (of: (c: (typeof categories)[number]) => number) => cents(categories.reduce((total, c) => total + of(c), 0));
-  return { assigned: sum((c) => c.assigned), spent: cents(0 - sum((c) => c.activity)), available: sum((c) => c.available) };
+  const sum = (of: (c: (typeof categories)[number]) => number) =>
+    cents(categories.reduce((total, c) => total + of(c), 0));
+  return {
+    assigned: sum((c) => c.assigned),
+    spent: cents(0 - sum((c) => c.activity)),
+    available: sum((c) => c.available),
+  };
 }
 
 /** Every category, hidden ones too, with what still needs a category: each column's whole month. */
-export function planTotals(view: { groups: { categories: Parameters<typeof categoryTotals>[0] }[] } & Pick<MonthView, "uncategorised" | "uncategorisedAvailable">): Totals {
+export function planTotals(
+  view: { groups: { categories: Parameters<typeof categoryTotals>[0] }[] } & Pick<
+    MonthView,
+    "uncategorised" | "uncategorisedAvailable"
+  >,
+): Totals {
   const all = categoryTotals(view.groups.flatMap((g) => g.categories));
   return {
     assigned: all.assigned,

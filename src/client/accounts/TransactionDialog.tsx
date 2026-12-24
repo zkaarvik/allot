@@ -31,7 +31,16 @@ import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
 import { RemoveIcon, SplitNote } from "./SplitRows";
 import { useSaveDraft } from "./useSaveDraft";
-import { blankLine, buildDraft, checkSplit, isScheduled, type SplitCheck, startSplit, stopSplit, type TransactionDraft } from "./transactionForm";
+import {
+  blankLine,
+  buildDraft,
+  checkSplit,
+  isScheduled,
+  type SplitCheck,
+  startSplit,
+  stopSplit,
+  type TransactionDraft,
+} from "./transactionForm";
 
 interface TransactionDialogProps {
   planId: string;
@@ -61,7 +70,16 @@ export function TransactionDialog({ draft, onClose, ...props }: TransactionDialo
   );
 }
 
-function TransactionForm({ planId, initial, accounts, groups, onClose, transaction, onApprove, onCategorised }: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
+function TransactionForm({
+  planId,
+  initial,
+  accounts,
+  groups,
+  onClose,
+  transaction,
+  onApprove,
+  onCategorised,
+}: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
   const currency = useCurrency();
   const [draft, setDraft] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
@@ -93,7 +111,9 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
   const otherPlanId = pair && (pair.planAId === planId ? pair.planBId : pair.planAId);
   const otherPerson = useQuery(meQuery).data?.plans.find((p) => p.id === otherPlanId)?.personName ?? "the other plan";
   /** The lines the tick can change: not those already on a tab or settled. */
-  const shareable = (transaction?.lines ?? []).filter((l) => l.amount !== 0 && (l.shared === null || l.shared.state === "to_share")).map((l) => l.id);
+  const shareable = (transaction?.lines ?? [])
+    .filter((l) => l.amount !== 0 && (l.shared === null || l.shared.state === "to_share"))
+    .map((l) => l.id);
 
   async function run(write: () => Promise<unknown>) {
     setProblem(null);
@@ -131,7 +151,8 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
       }
     }
     // One to approve opens with its suggested category filled in, which saving gives it.
-    const categorising = !draft.split && draft.categoryId !== null && draft.categoryId !== (transaction?.lines[0]?.categoryId ?? null);
+    const categorising =
+      !draft.split && draft.categoryId !== null && draft.categoryId !== (transaction?.lines[0]?.categoryId ?? null);
     if (onApprove && !approving && unchanged && !categorising) {
       void run(saveShared);
       return;
@@ -155,7 +176,13 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
   }
 
   const amountField = (
-    <AmountField label={draft.split ? "Total" : "Amount"} value={draft.amount} onChange={(amount) => set({ amount })} autoFocus={!wide && !editing} large={!wide && !editing} />
+    <AmountField
+      label={draft.split ? "Total" : "Amount"}
+      value={draft.amount}
+      onChange={(amount) => set({ amount })}
+      autoFocus={!wide && !editing}
+      large={!wide && !editing}
+    />
   );
   const payee = (
     <PayeeField
@@ -179,9 +206,16 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
   );
   const category =
     categorised || transfer ? (
-      <CategoryPicker label="Category" groups={groups} value={draft.categoryId} onChange={(categoryId) => set({ categoryId })} />
+      <CategoryPicker
+        label="Category"
+        groups={groups}
+        value={draft.categoryId}
+        onChange={(categoryId) => set({ categoryId })}
+      />
     ) : (
-      <p className="text-small text-slate">{account?.name} is a tracking account, so its transactions don't have categories.</p>
+      <p className="text-small text-slate">
+        {account?.name} is a tracking account, so its transactions don't have categories.
+      </p>
     );
 
   /** The buttons and the problem they found. On a phone they stay in view above the keyboard. */
@@ -199,7 +233,13 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
       )}
       <div className="flex flex-wrap items-center gap-2 sm:pt-1">
         {editing && (
-          <Button saves variant="quiet" onPress={() => remove()} isDisabled={saving.pending} className="text-negative max-sm:-ml-3 max-sm:px-3">
+          <Button
+            saves
+            variant="quiet"
+            onPress={() => remove()}
+            isDisabled={saving.pending}
+            className="text-negative max-sm:-ml-3 max-sm:px-3"
+          >
             Delete
           </Button>
         )}
@@ -211,12 +251,23 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
             </Button>
           )}
           {onApprove && (
-            <Button saves onPress={() => save(false)} isDisabled={saving.pending} className="max-sm:min-h-12 max-sm:flex-1">
+            <Button
+              saves
+              onPress={() => save(false)}
+              isDisabled={saving.pending}
+              className="max-sm:min-h-12 max-sm:flex-1"
+            >
               Save
             </Button>
           )}
           {!(wide && onApprove) && (
-            <Button saves variant="primary" type="submit" isDisabled={saving.pending} className={cx("max-sm:min-h-12", onApprove ? "max-sm:flex-2" : "max-sm:flex-1")}>
+            <Button
+              saves
+              variant="primary"
+              type="submit"
+              isDisabled={saving.pending}
+              className={cx("max-sm:min-h-12", onApprove ? "max-sm:flex-2" : "max-sm:flex-1")}
+            >
               {onApprove ? "Save and approve" : editing ? "Save" : toSchedule ? "Schedule" : "Add"}
             </Button>
           )}
@@ -239,14 +290,18 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
     />
   );
   const reconciledNote = draft.reconciled && draft.cleared && (
-    <p className="rounded-control bg-raised px-3 py-2 text-small text-slate">
-      This {noun} is reconciled.
-    </p>
+    <p className="rounded-control bg-raised px-3 py-2 text-small text-slate">This {noun} is reconciled.</p>
   );
   const fromAndTo = (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <AccountSelect label="From" accounts={choices} value={draft.accountId} onChange={(accountId) => set({ accountId })} isDisabled={draft.id !== null} />
+        <AccountSelect
+          label="From"
+          accounts={choices}
+          value={draft.accountId}
+          onChange={(accountId) => set({ accountId })}
+          isDisabled={draft.id !== null}
+        />
         <AccountSelect
           label="To"
           accounts={choices.filter((a) => a.id !== draft.accountId)}
@@ -255,10 +310,14 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
           isDisabled={draft.id !== null}
         />
       </div>
-      {draft.id !== null && <p className="-mt-2 text-small text-slate">To change the accounts, delete this transfer and add a new one.</p>}
+      {draft.id !== null && (
+        <p className="-mt-2 text-small text-slate">To change the accounts, delete this transfer and add a new one.</p>
+      )}
     </>
   );
-  const date = <DateField label={scheduled ? "Next date" : "Date"} value={draft.date} onChange={(date) => set({ date })} />;
+  const date = (
+    <DateField label={scheduled ? "Next date" : "Date"} value={draft.date} onChange={(date) => set({ date })} />
+  );
   const splitLines = (
     <SplitLines
       draft={draft}
@@ -269,7 +328,12 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
     />
   );
   const splitButton = categorised && (
-    <Button variant="quiet" size="small" className="justify-self-start max-sm:-ml-3.5 max-sm:self-start" onPress={() => setDraft(startSplit)}>
+    <Button
+      variant="quiet"
+      size="small"
+      className="justify-self-start max-sm:-ml-3.5 max-sm:self-start"
+      onPress={() => setDraft(startSplit)}
+    >
       {wide ? "Split" : "Split across categories"}
     </Button>
   );
@@ -285,10 +349,17 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
       value={draft.repeat}
       options={repeatOptions}
       onChange={(repeat) => set({ repeat: repeat as TransactionDraft["repeat"] })}
-      description={!toSchedule || scheduled ? undefined : draft.date > today ? "Waits in Upcoming until its date." : "Today's is entered now, the rest on their dates."}
+      description={
+        !toSchedule || scheduled
+          ? undefined
+          : draft.date > today
+            ? "Waits in Upcoming until its date."
+            : "Today's is entered now, the rest on their dates."
+      }
     />
   );
-  const sharedField = (sharesNew || (transaction && pair && !transfer && categorised && (shareable.length > 0 || shared))) && (
+  const sharedField = (sharesNew ||
+    (transaction && pair && !transfer && categorised && (shareable.length > 0 || shared))) && (
     <SharedField state={shared} person={otherPerson} onChange={(on) => setShared(on ? "to_share" : null)} />
   );
   const clearedBox = !transfer && !toSchedule && (
@@ -311,7 +382,12 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
     );
     const accountAndDate = (
       <div className="grid grid-cols-2 gap-3 max-[22.5rem]:grid-cols-1">
-        <AccountSelect label="Account" accounts={choices} value={draft.accountId} onChange={(accountId) => set({ accountId })} />
+        <AccountSelect
+          label="Account"
+          accounts={choices}
+          value={draft.accountId}
+          onChange={(accountId) => set({ accountId })}
+        />
         {date}
       </div>
     );
@@ -327,7 +403,8 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
                 {transaction.transferAccountId ? "Transfer" : (transaction.payee ?? "No payee")}
               </Heading>
               <p className="text-small text-slate">
-                <Money amount={cents(transaction.amount)} tone="flow" className="font-semibold" />, {dayLabel(transaction.date, today)}, {account?.name}
+                <Money amount={cents(transaction.amount)} tone="flow" className="font-semibold" />,{" "}
+                {dayLabel(transaction.date, today)}, {account?.name}
               </p>
             </div>
           ) : (
@@ -373,7 +450,13 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
           </>
         )}
         {!all && (
-          <Button variant="quiet" size="small" aria-expanded={false} className="-ml-3.5 self-start text-slate" onPress={() => setShowAll(true)}>
+          <Button
+            variant="quiet"
+            size="small"
+            aria-expanded={false}
+            className="-ml-3.5 self-start text-slate"
+            onPress={() => setShowAll(true)}
+          >
             More details
           </Button>
         )}
@@ -403,7 +486,12 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <AccountSelect label="Account" accounts={choices} value={draft.accountId} onChange={(accountId) => set({ accountId })} />
+            <AccountSelect
+              label="Account"
+              accounts={choices}
+              value={draft.accountId}
+              onChange={(accountId) => set({ accountId })}
+            />
             {date}
           </div>
           {payee}
@@ -431,16 +519,34 @@ function TransactionForm({ planId, initial, accounts, groups, onClose, transacti
   );
 }
 
-function TickBox({ children, ...props }: { isSelected: boolean; isDisabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+function TickBox({
+  children,
+  ...props
+}: {
+  isSelected: boolean;
+  isDisabled?: boolean;
+  onChange: (on: boolean) => void;
+  children: ReactNode;
+}) {
   return (
-    <Checkbox {...props} className="group flex min-h-9 items-center gap-2.5 self-start outline-none data-disabled:opacity-60 max-sm:min-h-11">
+    <Checkbox
+      {...props}
+      className="group flex min-h-9 items-center gap-2.5 self-start outline-none data-disabled:opacity-60 max-sm:min-h-11"
+    >
       <span
         aria-hidden="true"
         className="grid size-5 flex-none place-items-center rounded-[6px] border-2 border-ink group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus group-data-selected:bg-ink group-data-selected:text-on-ink"
       >
         {props.isSelected && (
           <svg viewBox="0 0 16 16" className="size-3.5">
-            <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M3 8.5 6.5 12 13 4.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         )}
       </span>
@@ -453,7 +559,15 @@ function TickBox({ children, ...props }: { isSelected: boolean; isDisabled?: boo
  * Whether a transaction is shared (product plan §6.1). Like the rest of the form, it waits for the save. One on a
  * tab or settled can't be unticked here, so it says what to do first.
  */
-function SharedField({ state, person, onChange }: { state: SharedState | null; person: string; onChange: (shared: boolean) => void }) {
+function SharedField({
+  state,
+  person,
+  onChange,
+}: {
+  state: SharedState | null;
+  person: string;
+  onChange: (shared: boolean) => void;
+}) {
   const locked = state === "on_tab" || state === "settled";
   return (
     <div>
@@ -461,13 +575,27 @@ function SharedField({ state, person, onChange }: { state: SharedState | null; p
         Shared with {person}
       </TickBox>
       {locked && (
-        <p className="text-small text-slate">{state === "on_tab" ? "On a tab. To unshare it, take it off the tab on the Settle up screen first." : "Settled. To change it, undo the settlement first."}</p>
+        <p className="text-small text-slate">
+          {state === "on_tab"
+            ? "On a tab. To unshare it, take it off the tab on the Settle up screen first."
+            : "Settled. To change it, undo the settlement first."}
+        </p>
       )}
     </div>
   );
 }
 
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
+}) {
   return (
     <ToggleButtonGroup
       aria-label={label}
@@ -505,17 +633,37 @@ interface SplitLinesProps {
 /** The lines of a split, checked against the total typed above them. */
 function SplitLines({ draft, groups, check, onChange, onStop }: SplitLinesProps) {
   const lines = draft.lines;
-  const change = (key: string, part: Partial<TransactionDraft["lines"][number]>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...part } : l)));
+  const change = (key: string, part: Partial<TransactionDraft["lines"][number]>) =>
+    onChange(lines.map((l) => (l.key === key ? { ...l, ...part } : l)));
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className={cx(labelClass, "mb-1")}>Split across categories</legend>
       {lines.map((line, index) => (
-        <div key={line.key} className="grid grid-cols-[minmax(0,1fr)_120px_40px] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_120px_40px]">
-          <CategoryPicker label={`Category for line ${index + 1}`} hideLabel groups={groups} value={line.categoryId} onChange={(categoryId) => change(line.key, { categoryId })} />
-          <TextField value={line.memo} onChange={(memo) => change(line.key, { memo })} aria-label={`Memo for line ${index + 1}`} className="hidden sm:block">
+        <div
+          key={line.key}
+          className="grid grid-cols-[minmax(0,1fr)_120px_40px] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_120px_40px]"
+        >
+          <CategoryPicker
+            label={`Category for line ${index + 1}`}
+            hideLabel
+            groups={groups}
+            value={line.categoryId}
+            onChange={(categoryId) => change(line.key, { categoryId })}
+          />
+          <TextField
+            value={line.memo}
+            onChange={(memo) => change(line.key, { memo })}
+            aria-label={`Memo for line ${index + 1}`}
+            className="hidden sm:block"
+          >
             <Input autoComplete="off" placeholder="Memo" className={inputClass} />
           </TextField>
-          <AmountField label={`Amount for line ${index + 1}`} hideLabel value={line.amount} onChange={(amount) => change(line.key, { amount })} />
+          <AmountField
+            label={`Amount for line ${index + 1}`}
+            hideLabel
+            value={line.amount}
+            onChange={(amount) => change(line.key, { amount })}
+          />
           <AriaButton
             aria-label={`Remove line ${index + 1}`}
             isDisabled={lines.length <= 1}
@@ -527,7 +675,12 @@ function SplitLines({ draft, groups, check, onChange, onStop }: SplitLinesProps)
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
-        <Button variant="quiet" size="small" isDisabled={lines.length >= 50} onPress={() => onChange([...lines, blankLine()])}>
+        <Button
+          variant="quiet"
+          size="small"
+          isDisabled={lines.length >= 50}
+          onPress={() => onChange([...lines, blankLine()])}
+        >
           Add a line
         </Button>
         <Button variant="quiet" size="small" onPress={onStop}>

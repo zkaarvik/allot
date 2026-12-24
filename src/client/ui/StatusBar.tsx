@@ -4,7 +4,8 @@ import { reloadToUpdate, useUpdateReady } from "../lib/appUpdate";
 import { useConnection } from "../lib/connection";
 import { cx } from "./cx";
 
-const action = "flex-none rounded-tab bg-marigold px-3 py-1.5 font-bold text-coin-text outline-none hover:bg-marigold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-night";
+const action =
+  "flex-none rounded-tab bg-marigold px-3 py-1.5 font-bold text-coin-text outline-none hover:bg-marigold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-night";
 
 /** What the open screen's data says about itself: when the oldest part was saved, and whether any is missing. */
 function screenState(cache: QueryCache): string {
@@ -28,7 +29,12 @@ function useScreenState() {
   return { missing: missing === 1, savedAt: oldest || null };
 }
 
-const savedTime = new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const savedTime = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 /**
  * A strip across the top when something changes what Allot can do: offline, signed out, or a new
@@ -51,7 +57,10 @@ export function StatusBar() {
     content = (
       <>
         <p className="min-w-0 flex-1">
-          <span className="font-bold">{connection === "offline" ? "Offline: read-only." : "Your sign-in has expired: read-only."}</span> {saved}
+          <span className="font-bold">
+            {connection === "offline" ? "Offline: read-only." : "Your sign-in has expired: read-only."}
+          </span>{" "}
+          {saved}
         </p>
         {connection === "signed_out" && (
           // Not a route: the server sends the browser through Cloudflare Access, then back to this screen.
@@ -87,8 +96,17 @@ export function StatusBar() {
   }, [shown]);
 
   return (
-    <div ref={bar} role="status" className={cx(content && "sticky top-0 z-40 border-b border-rule bg-night pt-[env(safe-area-inset-top)] text-small text-on-night")}>
-      {content && <div className="mx-auto flex min-h-11 max-w-[1440px] items-center gap-3 px-4 py-1.5 sm:px-8">{content}</div>}
+    <div
+      ref={bar}
+      role="status"
+      className={cx(
+        content &&
+          "sticky top-0 z-40 border-b border-rule bg-night pt-[env(safe-area-inset-top)] text-small text-on-night",
+      )}
+    >
+      {content && (
+        <div className="mx-auto flex min-h-11 max-w-[1440px] items-center gap-3 px-4 py-1.5 sm:px-8">{content}</div>
+      )}
     </div>
   );
 }

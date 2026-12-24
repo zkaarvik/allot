@@ -145,7 +145,9 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         autoComplete="off"
         spellCheck={false}
         aria-label={`Assigned to ${categoryName}`}
-        value={!editing ? formatMoney(shown, currency) : (draft ?? (assigned === 0 ? "" : amountText(assigned, currency)))}
+        value={
+          !editing ? formatMoney(shown, currency) : (draft ?? (assigned === 0 ? "" : amountText(assigned, currency)))
+        }
         onMouseDown={(e) => {
           clickedIn.current = document.activeElement !== e.currentTarget;
         }}

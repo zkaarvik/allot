@@ -1,4 +1,3 @@
-
 /**
  * A refusal the person can act on: bad input, something missing, or a conflict.
  * The API returns it in the standard error shape (technical design §8). Messages follow product plan §3.2.
@@ -17,5 +16,7 @@ export class ServiceError extends Error {
 }
 
 export const notFound = (code: string, message: string) => new ServiceError(404, code, message);
-export const invalid = (code: string, message: string, details?: unknown) => new ServiceError(422, code, message, details);
-export const conflict = (code: string, message: string, details?: unknown) => new ServiceError(409, code, message, details);
+export const invalid = (code: string, message: string, details?: unknown) =>
+  new ServiceError(422, code, message, details);
+export const conflict = (code: string, message: string, details?: unknown) =>
+  new ServiceError(409, code, message, details);

@@ -103,7 +103,11 @@ export interface WebhookEvent {
 /** What Allot does about a webhook (§9.3 and §9.4, item health). */
 export type WebhookAction =
   | { kind: "sync" }
-  | { kind: "status"; status: "login_required" | "pending_expiration" | "pending_disconnect" | "revoked"; detail: string | null }
+  | {
+      kind: "status";
+      status: "login_required" | "pending_expiration" | "pending_disconnect" | "revoked";
+      detail: string | null;
+    }
   | { kind: "new_accounts" }
   /** Known but needs nothing, or not known: logged only. */
   | { kind: "ignore" };
@@ -130,7 +134,10 @@ export interface PullProvider {
   readonly kind: "pull";
   readonly name: Exclude<ConnectionProvider, "extension">;
   createLinkSession(ctx: ProviderContext, mode: LinkMode): Promise<LinkSession>;
-  completeLink(ctx: ProviderContext, result: LinkResult): Promise<{ connection: NewConnection; accounts: ProviderAccount[] }>;
+  completeLink(
+    ctx: ProviderContext,
+    result: LinkResult,
+  ): Promise<{ connection: NewConnection; accounts: ProviderAccount[] }>;
   /** One page from `connection.cursor`; the caller loops (§9.3: each page is its own Workflow step). */
   syncPage(ctx: ProviderContext, connection: ProviderConnection): Promise<SyncPage>;
   /** "Sync now": asks the source to look for new data. Plaid answers later with a webhook. */
@@ -140,7 +147,10 @@ export interface PullProvider {
    * paid real-time balance). Run after each sync, to show the bank's balance beside Allot's and keep
    * names and masks current.
    */
-  accounts(ctx: ProviderContext, connection: ProviderConnection): Promise<{ accounts: ProviderAccount[]; balances: ProviderBalance[] }>;
+  accounts(
+    ctx: ProviderContext,
+    connection: ProviderConnection,
+  ): Promise<{ accounts: ProviderAccount[]; balances: ProviderBalance[] }>;
   /** Verifies the request and puts it in Allot's terms; null if it isn't a real webhook from this provider. */
   parseWebhook(ctx: ProviderContext, request: Request): Promise<WebhookEvent | null>;
   /** Removes the login at the provider (Plaid's /item/remove). Must succeed before Allot forgets the token. */

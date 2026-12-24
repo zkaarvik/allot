@@ -14,7 +14,9 @@ const WAIT_MINUTES = 15;
 const takeTurn = () =>
   new Promise<boolean>((resolve, reject) => {
     const turn = createServer();
-    turn.once("error", (error: NodeJS.ErrnoException) => (error.code === "EADDRINUSE" ? resolve(false) : reject(error)));
+    turn.once("error", (error: NodeJS.ErrnoException) =>
+      error.code === "EADDRINUSE" ? resolve(false) : reject(error),
+    );
     turn.listen(TURN_PORT, "127.0.0.1", () => resolve(true));
   });
 

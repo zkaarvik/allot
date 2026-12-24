@@ -38,7 +38,8 @@ export function RowForm({
   const form = useRef<HTMLFormElement>(null);
   // Opening the row moves into its first field, unless one already asked for focus, so typing, Escape and Tab start from there.
   useEffect(() => {
-    if (!form.current?.contains(document.activeElement)) form.current?.querySelector<HTMLElement>("input:not([type=hidden]), button")?.focus();
+    if (!form.current?.contains(document.activeElement))
+      form.current?.querySelector<HTMLElement>("input:not([type=hidden]), button")?.focus();
   }, []);
 
   async function submit(event: FormEvent) {
@@ -90,7 +91,11 @@ function UnsavedChanges({ changed }: { changed: boolean }) {
   useEffect(() => {
     changedRef.current = changed;
   }, [changed]);
-  const blocker = useBlocker({ shouldBlockFn: () => changedRef.current, enableBeforeUnload: () => changedRef.current, withResolver: true });
+  const blocker = useBlocker({
+    shouldBlockFn: () => changedRef.current,
+    enableBeforeUnload: () => changedRef.current,
+    withResolver: true,
+  });
   return (
     <AppDialog isOpen={blocker.status === "blocked"} onClose={() => blocker.reset?.()} title="Leave without saving?">
       <p>Your changes will be lost.</p>

@@ -48,7 +48,11 @@ export default defineConfig({
                 // Only for `npm run plaid:sandbox` (scripts/plaid-sandbox.ts): Plaid's Sandbox keys from
                 // .dev.vars, for the scenarios against the real Sandbox. Every other run has none.
                 ...(process.env["PLAID_SANDBOX_RUN"] === "1"
-                  ? { PLAID_CLIENT_ID: process.env["PLAID_CLIENT_ID"] ?? "", PLAID_SECRET: process.env["PLAID_SECRET"] ?? "", PLAID_SANDBOX_RUN: "1" }
+                  ? {
+                      PLAID_CLIENT_ID: process.env["PLAID_CLIENT_ID"] ?? "",
+                      PLAID_SECRET: process.env["PLAID_SECRET"] ?? "",
+                      PLAID_SANDBOX_RUN: "1",
+                    }
                   : {}),
               },
             },
@@ -58,7 +62,10 @@ export default defineConfig({
           name: "worker",
           include: ["src/worker/**/*.test.ts"],
           // The import of the real plans in private/ runs only with `npm run ynab:check`.
-          exclude: [...configDefaults.exclude, ...(process.env["YNAB_CHECK"] === "1" ? [] : ["src/worker/routes/importYnab.real.test.ts"])],
+          exclude: [
+            ...configDefaults.exclude,
+            ...(process.env["YNAB_CHECK"] === "1" ? [] : ["src/worker/routes/importYnab.real.test.ts"]),
+          ],
           setupFiles: ["./src/worker/test/applyMigrations.ts"],
         },
       },

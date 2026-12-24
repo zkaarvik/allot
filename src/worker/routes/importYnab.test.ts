@@ -5,7 +5,13 @@ import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { monthOf, DEFAULT_TIME_ZONE, todayIn } from "../../domain/months";
-import { expectedCounts, finishBody, IMPORT_ROWS_PER_DAY, type UploadRequest, uploadRequests } from "../../domain/ynab/batches";
+import {
+  expectedCounts,
+  finishBody,
+  IMPORT_ROWS_PER_DAY,
+  type UploadRequest,
+  uploadRequests,
+} from "../../domain/ynab/batches";
 import { readFigures } from "../../domain/ynab/figuresText";
 import { mapYnabPlan, type MappedPlan } from "../../domain/ynab/map";
 import { allotFigures, differenceKey, needsNote, verifyImport } from "../../domain/ynab/verify";
@@ -33,7 +39,12 @@ const requestsOf = (plan: MappedPlan) => uploadRequests(plan, thisMonth());
 /** Starts an import and clears the plan, ready for the first request. Answers the upload's ID. */
 async function start(plan: MappedPlan, options: StartOptions = {}) {
   const uploadId = ulid();
-  await parseResponse(ynabImport.start.$post({ param: { planId }, json: { uploadId, ynabPlanName: "Test", total: requestsOf(plan).length, ...options } }));
+  await parseResponse(
+    ynabImport.start.$post({
+      param: { planId },
+      json: { uploadId, ynabPlanName: "Test", total: requestsOf(plan).length, ...options },
+    }),
+  );
   await clear(uploadId);
   return uploadId;
 }
@@ -45,17 +56,23 @@ async function clear(uploadId: string) {
   }
 }
 
-const send = (uploadId: string, position: number, request: Pick<UploadRequest, "path" | "body">) => sendUploadRequest(planId, uploadId, position, request);
+const send = (uploadId: string, position: number, request: Pick<UploadRequest, "path" | "body">) =>
+  sendUploadRequest(planId, uploadId, position, request);
 
 /** Sends every request, answering each response; stops at the first that's refused. */
 async function upload(plan: MappedPlan, uploadId: string) {
   const responses = [];
-  for (const [index, request] of requestsOf(plan).entries()) responses.push(await parseResponse(send(uploadId, index + 1, request)));
+  for (const [index, request] of requestsOf(plan).entries())
+    responses.push(await parseResponse(send(uploadId, index + 1, request)));
   return responses;
 }
 
 const finish = (plan: MappedPlan, uploadId: string, json: Finish = finishBody(plan)) =>
-  ynabImport.finish.$post({ param: { planId }, query: { upload: uploadId, position: String(requestsOf(plan).length + 1) }, json });
+  ynabImport.finish.$post({
+    param: { planId },
+    query: { upload: uploadId, position: String(requestsOf(plan).length + 1) },
+    json,
+  });
 
 async function importAll(plan = mapped(), options: StartOptions = {}) {
   const uploadId = await start(plan, options);
@@ -66,7 +83,9 @@ async function importAll(plan = mapped(), options: StartOptions = {}) {
 /** The report as the browser works it out. */
 async function report() {
   const { accounts, categories, status } = await parseResponse(ynabImport.report.$get({ param: { planId } }));
-  const { revision, ynab, allot } = readFigures(await parseResponse(ynabImport.report.figures.$get({ param: { planId } })));
+  const { revision, ynab, allot } = readFigures(
+    await parseResponse(ynabImport.report.figures.$get({ param: { planId } })),
+  );
   return { accounts, categories, status, revision, allot, report: verifyImport(ynab, accounts, allot) };
 }
 
@@ -74,7 +93,8 @@ async function report() {
 async function uploadUntilTransactions(plan: MappedPlan, uploadId: string) {
   const requests = requestsOf(plan);
   const first = requests.findIndex((r) => r.path === "transactions");
-  for (const [index, r] of requests.slice(0, first).entries()) expect((await send(uploadId, index + 1, r)).status).toBe(200);
+  for (const [index, r] of requests.slice(0, first).entries())
+    expect((await send(uploadId, index + 1, r)).status).toBe(200);
   return first + 1;
 }
 
@@ -82,7 +102,9 @@ beforeEach(async () => {
   await seedDevData(db);
   await db.delete(s.importUsage);
   planId = ulid();
-  await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
+  await db
+    .insert(s.plans)
+    .values({ id: planId, householdId: DEV_SEED.household.id, name: "Test plan", personName: "Sam" });
 });
 
 describe("the YNAB import upload", () => {
@@ -111,7 +133,12 @@ describe("the YNAB import upload", () => {
     const storedByKey = new Map(stored.map((r) => [key(r), r]));
     for (const o of ours.categoryMonths) {
       const row = storedByKey.get(key(o));
-      expect({ key: key(o), assigned: row?.assigned ?? 0, activity: row?.activity ?? 0, available: row?.available ?? 0 }).toEqual({
+      expect({
+        key: key(o),
+        assigned: row?.assigned ?? 0,
+        activity: row?.activity ?? 0,
+        available: row?.available ?? 0,
+      }).toEqual({
         key: key(o),
         assigned: o.assigned,
         activity: o.activity,
@@ -121,7 +148,10 @@ describe("the YNAB import upload", () => {
     expect(stored.length).toBeGreaterThan(0);
 
     // Scheduled transactions keep their lines.
-    const lines = await db.select().from(s.scheduledTransactionLines).where(eq(s.scheduledTransactionLines.planId, planId));
+    const lines = await db
+      .select()
+      .from(s.scheduledTransactionLines)
+      .where(eq(s.scheduledTransactionLines.planId, planId));
     expect(lines.map((l) => l.amount)).toEqual(plan.scheduled.flatMap((t) => t.lines.map((l) => l.amount)));
 
     const entry = await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, finished.activityId) });
@@ -161,7 +191,11 @@ describe("the YNAB import upload", () => {
     expect(error.details.resumesAt).toBeGreaterThan(Date.now());
 
     const status = await parseResponse(ynabImport.$get({ param: { planId } }));
-    expect(status).toMatchObject({ import: null, upload: { uploadId, ynabPlanName: "Test", position: 2, total: requests.length, startedBy: "Sam" }, allowance: { used: IMPORT_ROWS_PER_DAY } });
+    expect(status).toMatchObject({
+      import: null,
+      upload: { uploadId, ynabPlanName: "Test", position: 2, total: requests.length, startedBy: "Sam" },
+      allowance: { used: IMPORT_ROWS_PER_DAY },
+    });
 
     // The next day has a count of its own.
     await db.delete(s.importUsage);
@@ -227,7 +261,9 @@ describe("the YNAB import upload", () => {
     const plan = mapped();
     await upload(plan, await start(plan));
     const uploadId = ulid();
-    expect((await ynabImport.start.$post({ param: { planId }, json: { uploadId, ynabPlanName: "Test", total: 0 } })).status).toBe(200);
+    expect(
+      (await ynabImport.start.$post({ param: { planId }, json: { uploadId, ynabPlanName: "Test", total: 0 } })).status,
+    ).toBe(200);
     expect(await clear(uploadId)).toBeNull();
     expect(await parseResponse(ynabImport.$get({ param: { planId } }))).toMatchObject({ import: null, upload: null });
     expect((await parseResponse(planApi.accounts.$get({ param: { planId } }))).accounts).toEqual([]);
@@ -239,14 +275,19 @@ describe("the YNAB import upload", () => {
     const user = await db.query.users.findFirst({ where: eq(s.users.id, sam.id) });
     const ctx = { db, plan: plan!, user: user! };
     const accountId = ulid();
-    await db.insert(s.accounts).values({ id: accountId, planId, name: "Chequing", kind: "chequing", onBudget: true, ynabId: "a" });
+    await db
+      .insert(s.accounts)
+      .values({ id: accountId, planId, name: "Chequing", kind: "chequing", onBudget: true, ynabId: "a" });
     await env.DB.prepare(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
        INSERT INTO transactions (id, plan_id, account_id, date, amount, source) SELECT ? || i, ?, ?, '2026-01-01', 1, 'ynab' FROM n`,
-    ).bind(CLEAR_TRANSACTIONS + 5, planId, planId, accountId).run();
+    )
+      .bind(CLEAR_TRANSACTIONS + 5, planId, planId, accountId)
+      .run();
     const uploadId = ulid();
     await startImport(ctx, { uploadId, ynabPlanName: "Test", total: 3 });
-    const left = async () => (await db.select({ id: s.transactions.id }).from(s.transactions).where(eq(s.transactions.planId, planId))).length;
+    const left = async () =>
+      (await db.select({ id: s.transactions.id }).from(s.transactions).where(eq(s.transactions.planId, planId))).length;
     expect((await clearForImport(ctx, uploadId)).position).toBe(0);
     expect(await left()).toBe(5);
     expect((await clearForImport(ctx, uploadId)).position).toBe(0);
@@ -258,8 +299,15 @@ describe("the YNAB import upload", () => {
     const uploadId = await start(plan);
     await upload(plan, uploadId);
     const [row] = await db.select().from(s.categoryMonths).where(eq(s.categoryMonths.planId, planId)).limit(1);
-    const where = and(eq(s.categoryMonths.planId, planId), eq(s.categoryMonths.month, row!.month), eq(s.categoryMonths.categoryId, row!.categoryId));
-    await db.update(s.categoryMonths).set({ activity: row!.activity + 1 }).where(where);
+    const where = and(
+      eq(s.categoryMonths.planId, planId),
+      eq(s.categoryMonths.month, row!.month),
+      eq(s.categoryMonths.categoryId, row!.categoryId),
+    );
+    await db
+      .update(s.categoryMonths)
+      .set({ activity: row!.activity + 1 })
+      .where(where);
     const refused = await finish(plan, uploadId);
     expect(refused.status).toBe(422);
     expect(await refused.json()).toMatchObject({ error: { code: "import_totals" } });
@@ -268,33 +316,69 @@ describe("the YNAB import upload", () => {
   });
 
   it("asks before replacing what the plan already holds, then clears it", async () => {
-    const chequing = (await parseResponse(planApi.accounts.$post({ param: { planId }, json: { name: "Chequing", kind: "chequing", startingBalance: 10_000 } }))).value.id;
+    const chequing = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param: { planId },
+          json: { name: "Chequing", kind: "chequing", startingBalance: 10_000 },
+        }),
+      )
+    ).value.id;
     const { activityId } = await parseResponse(planApi.groups.$post({ param: { planId }, json: { name: "Everyday" } }));
 
-    const begin = (more: StartOptions = {}) => ynabImport.start.$post({ param: { planId }, json: { uploadId: ulid(), ynabPlanName: "Test", total: 5, ...more } });
+    const begin = (more: StartOptions = {}) =>
+      ynabImport.start.$post({
+        param: { planId },
+        json: { uploadId: ulid(), ynabPlanName: "Test", total: 5, ...more },
+      });
     const refused = await begin();
     expect(refused.status).toBe(409);
-    expect(await refused.json()).toMatchObject({ error: { code: "plan_has_own_data", details: { accounts: 1, transactions: 1, categories: 0 } } });
-    expect(await parseResponse(ynabImport["own-data"].$get({ param: { planId } }))).toMatchObject({ accounts: 1, transactions: 1 });
+    expect(await refused.json()).toMatchObject({
+      error: { code: "plan_has_own_data", details: { accounts: 1, transactions: 1, categories: 0 } },
+    });
+    expect(await parseResponse(ynabImport["own-data"].$get({ param: { planId } }))).toMatchObject({
+      accounts: 1,
+      transactions: 1,
+    });
 
     await start(mapped(), { replaceOwnData: true });
     expect(await db.select().from(s.categoryGroups).where(eq(s.categoryGroups.planId, planId))).toEqual([]);
     expect(await db.query.accounts.findFirst({ where: eq(s.accounts.id, chequing) })).toBeUndefined();
     // Earlier changes stay listed, but can't be undone: what they'd put back is gone.
-    expect(await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, activityId) })).toMatchObject({ undoable: false });
+    expect(await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, activityId) })).toMatchObject({
+      undoable: false,
+    });
   });
 
   it("keeps bank connections when replacing the plan, and unlinks the accounts they fed", async () => {
-    const chequing = (await parseResponse(planApi.accounts.$post({ param: { planId }, json: { name: "Chequing", kind: "chequing", startingBalance: 0 } }))).value.id;
+    const chequing = (
+      await parseResponse(
+        planApi.accounts.$post({ param: { planId }, json: { name: "Chequing", kind: "chequing", startingBalance: 0 } }),
+      )
+    ).value.id;
     const connectionId = ulid();
     const connectionAccountId = ulid();
-    await db.insert(s.connections).values({ id: connectionId, planId, provider: "fake", providerItemId: `item-${connectionId}`, institutionName: "TD" });
-    await db.insert(s.connectionAccounts).values({ id: connectionAccountId, connectionId, providerAccountId: "chq", name: "Scotiabank Chequing" });
-    await db.insert(s.accountSources).values({ id: ulid(), accountId: chequing, connectionAccountId, activeFrom: "2026-12-01" });
+    await db.insert(s.connections).values({
+      id: connectionId,
+      planId,
+      provider: "fake",
+      providerItemId: `item-${connectionId}`,
+      institutionName: "TD",
+    });
+    await db
+      .insert(s.connectionAccounts)
+      .values({ id: connectionAccountId, connectionId, providerAccountId: "chq", name: "Scotiabank Chequing" });
+    await db
+      .insert(s.accountSources)
+      .values({ id: ulid(), accountId: chequing, connectionAccountId, activeFrom: "2026-12-01" });
 
     await start(mapped(), { replaceOwnData: true });
-    expect(await db.query.accountSources.findFirst({ where: eq(s.accountSources.accountId, chequing) })).toBeUndefined();
-    expect(await db.query.connectionAccounts.findFirst({ where: eq(s.connectionAccounts.id, connectionAccountId) })).toBeDefined();
+    expect(
+      await db.query.accountSources.findFirst({ where: eq(s.accountSources.accountId, chequing) }),
+    ).toBeUndefined();
+    expect(
+      await db.query.connectionAccounts.findFirst({ where: eq(s.connectionAccounts.id, connectionAccountId) }),
+    ).toBeDefined();
   });
 
   it("refuses rows that point at another plan's accounts", async () => {
@@ -304,7 +388,9 @@ describe("the YNAB import upload", () => {
 
     // Plan B gets its own accounts, categories and payees, then is sent plan A's transactions.
     planId = ulid();
-    await db.insert(s.plans).values({ id: planId, householdId: DEV_SEED.household.id, name: "Second plan", personName: "Sam" });
+    await db
+      .insert(s.plans)
+      .values({ id: planId, householdId: DEV_SEED.household.id, name: "Second plan", personName: "Sam" });
     const planB = mapped();
     const uploadId = await start(planB);
     const at = await uploadUntilTransactions(planB, uploadId);
@@ -334,9 +420,17 @@ describe("the YNAB import upload", () => {
     await upload(plan, uploadId);
     const expected = expectedCounts(plan);
 
-    const short = await finish(plan, uploadId, { ...finishBody(plan), expected: { ...expected, transactions: expected.transactions + 1 } });
+    const short = await finish(plan, uploadId, {
+      ...finishBody(plan),
+      expected: { ...expected, transactions: expected.transactions + 1 },
+    });
     expect(short.status).toBe(422);
-    expect(await short.json()).toMatchObject({ error: { code: "import_incomplete", details: { transactions: { expected: expected.transactions + 1, stored: expected.transactions } } } });
+    expect(await short.json()).toMatchObject({
+      error: {
+        code: "import_incomplete",
+        details: { transactions: { expected: expected.transactions + 1, stored: expected.transactions } },
+      },
+    });
 
     // Take one side of a transfer away.
     const transfer = plan.transactions.find((t) => t.transferTransactionId);
@@ -358,36 +452,55 @@ describe("the YNAB import report", () => {
     const plan = mapped();
     expect(await parseResponse(ynabImport.$get({ param: { planId } }))).toMatchObject({ import: null, upload: null });
     expect((await importAll(plan)).status).toBe(200);
-    expect((await parseResponse(ynabImport.$get({ param: { planId } }))).import).toMatchObject({ ynabPlanName: "Test", acceptedAt: null, importedBy: "Sam" });
+    expect((await parseResponse(ynabImport.$get({ param: { planId } }))).import).toMatchObject({
+      ynabPlanName: "Test",
+      acceptedAt: null,
+      importedBy: "Sam",
+    });
 
     // The test plan's YNAB balance for Chequing is made up: $1,890.00 where its transactions add up to $1,870.00.
     const found = await report();
     const chequing = plan.accounts.find((a) => a.name === "Chequing")!.id;
     expect(found.report.ok).toBe(false);
-    expect(found.report.differences).toContainEqual({ kind: "account", accountId: chequing, field: "balance", ours: 187_000, ynab: 189_000 });
+    expect(found.report.differences).toContainEqual({
+      kind: "account",
+      accountId: chequing,
+      field: "balance",
+      ours: 187_000,
+      ynab: 189_000,
+    });
     expect(found.accounts.find((a) => a.id === chequing)!.name).toBe("Chequing");
     const keys = found.report.differences.filter(needsNote).map(differenceKey);
     expect(keys).toContain(`account:${chequing}:balance`);
 
     const groceries = plan.categories.find((c) => c.name === "Groceries")!.id;
-    const lines = await parseResponse(ynabImport.report.transactions.$get({ param: { planId }, query: { month: "2026-11", categoryId: groceries } }));
+    const lines = await parseResponse(
+      ynabImport.report.transactions.$get({ param: { planId }, query: { month: "2026-11", categoryId: groceries } }),
+    );
     expect(lines.lines.length).toBeGreaterThan(0);
     expect(lines.lines.every((l) => l.category === "Groceries")).toBe(true);
 
     // The figures that differ stay as they are, and the day of the last update is where YNAB's data ends.
-    const stop = (revision = found.revision) => ynabImport.stop.$post({ param: { planId }, json: { revision, differences: keys.length } });
+    const stop = (revision = found.revision) =>
+      ynabImport.stop.$post({ param: { planId }, json: { revision, differences: keys.length } });
     // Not after a change to the plan, which the figures compared don't have.
     const early = await stop(found.revision - 1);
     expect(early.status).toBe(409);
     expect(await early.json()).toMatchObject({ error: { code: "import_changed" } });
     const stopped = await parseResponse(stop());
-    expect(stopped.status).toMatchObject({ acceptedBy: "Sam", cutOverDate: todayIn(DEFAULT_TIME_ZONE, stopped.status!.updatedAt) });
+    expect(stopped.status).toMatchObject({
+      acceptedBy: "Sam",
+      cutOverDate: todayIn(DEFAULT_TIME_ZONE, stopped.status!.updatedAt),
+    });
     expect(stopped.summary).toMatch(/^Stopped following YNAB, with \d+ figures? different from YNAB's$/);
     expect((await stop()).status).toBe(409);
 
     // A new import starts over, unaccepted.
     expect((await importAll(plan)).status).toBe(200);
-    expect((await parseResponse(ynabImport.$get({ param: { planId } }))).import).toMatchObject({ acceptedAt: null, cutOverDate: null });
+    expect((await parseResponse(ynabImport.$get({ param: { planId } }))).import).toMatchObject({
+      acceptedAt: null,
+      cutOverDate: null,
+    });
   });
 
   it("answers 404 for a plan with no import", async () => {
@@ -395,6 +508,8 @@ describe("the YNAB import report", () => {
     expect(refused.status).toBe(404);
     expect(await refused.json()).toMatchObject({ error: { code: "import_not_found" } });
     expect((await ynabImport.report.figures.$get({ param: { planId } })).status).toBe(404);
-    expect((await ynabImport.stop.$post({ param: { planId }, json: { revision: 0, differences: 0 } })).status).toBe(404);
+    expect((await ynabImport.stop.$post({ param: { planId }, json: { revision: 0, differences: 0 } })).status).toBe(
+      404,
+    );
   });
 });

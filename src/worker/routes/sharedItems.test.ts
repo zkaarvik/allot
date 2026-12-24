@@ -15,7 +15,12 @@ let sharedGroceries: string;
 let tabId: string;
 
 async function spend(amount: number, lines?: { categoryId: string | null; amount: number }[]) {
-  const json = { accountId, date: "2026-12-10", payee: "Costco", lines: lines ?? [{ categoryId: groceries, amount: -amount }] };
+  const json = {
+    accountId,
+    date: "2026-12-10",
+    payee: "Costco",
+    lines: lines ?? [{ categoryId: groceries, amount: -amount }],
+  };
   const made = await parseResponse(planApi.transactions.$post({ param, json }));
   return row(made.value.id);
 }
@@ -28,13 +33,33 @@ async function row(transactionId: string) {
 beforeAll(async () => {
   await seedDevData(db);
   const pair = await parseResponse(api.sharing.pairs.$post({ json: { planAId: samPlan.id, planBId: rileyPlan.id } }));
-  await parseResponse(api.sharing.pairs[":pairId"].$put({ param: { pairId: pair.pair.id }, json: { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 } }));
+  await parseResponse(
+    api.sharing.pairs[":pairId"].$put({
+      param: { pairId: pair.pair.id },
+      json: { usualSplitPlanId: samPlan.id, usualSplitBps: 6000 },
+    }),
+  );
   tabId = (await parseResponse(api.sharing.$get())).pairs[0]!.defaultTabId!;
-  accountId = (await parseResponse(planApi.accounts.$post({ param, json: { name: "Chequing", kind: "chequing", startingBalance: 100000, date: "2026-12-01" } }))).value.id;
+  accountId = (
+    await parseResponse(
+      planApi.accounts.$post({
+        param,
+        json: { name: "Chequing", kind: "chequing", startingBalance: 100000, date: "2026-12-01" },
+      }),
+    )
+  ).value.id;
   const group = await parseResponse(planApi.groups.$post({ param, json: { name: "Everyday" } }));
-  groceries = (await parseResponse(planApi.categories.$post({ param, json: { groupId: group.value.id, name: "Groceries" } }))).value.id;
-  sharedGroceries = (await parseResponse(api.sharing.categories.$post({ json: { names: ["Groceries"] } }))).sharedCategories[0]!.id;
-  await parseResponse(api.sharing.plans[":planId"].mappings.$put({ param: { planId: samPlan.id }, json: { import: [{ categoryId: groceries, sharedCategoryId: sharedGroceries }] } }));
+  groceries = (
+    await parseResponse(planApi.categories.$post({ param, json: { groupId: group.value.id, name: "Groceries" } }))
+  ).value.id;
+  sharedGroceries = (await parseResponse(api.sharing.categories.$post({ json: { names: ["Groceries"] } })))
+    .sharedCategories[0]!.id;
+  await parseResponse(
+    api.sharing.plans[":planId"].mappings.$put({
+      param: { planId: samPlan.id },
+      json: { import: [{ categoryId: groceries, sharedCategoryId: sharedGroceries }] },
+    }),
+  );
 });
 
 /** Puts an item on the default tab directly; the Settle up screen does this in step 4. */
@@ -51,15 +76,24 @@ describe("ticking a line as shared", () => {
     expect(res.status).toBe(201);
     expect((await parseResponse(res)).summary).toBe("Marked $50.00 at Costco as shared");
     const after = (await row(t.id)).lines[0]!;
-    expect(after.shared).toMatchObject({ state: "to_share", sharedAmount: 5000, payerShareBps: 6000, sharedCategoryId: sharedGroceries });
+    expect(after.shared).toMatchObject({
+      state: "to_share",
+      sharedAmount: 5000,
+      payerShareBps: 6000,
+      sharedCategoryId: sharedGroceries,
+    });
     // Ticking again changes nothing.
     expect((await parseResponse(planApi.shared.$post({ param, json: { lineIds: [line.id] } }))).value.shared).toBe(0);
   });
 
   it("shares part of a line, and refuses more than the whole", async () => {
     const t = await spend(10000);
-    expect(await (await planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id], sharedAmount: 12000 } })).json()).toMatchObject({ error: { code: "shared_amount_invalid" } });
-    await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id], sharedAmount: 4000, payerShareBps: 0 } }));
+    expect(
+      await (await planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id], sharedAmount: 12000 } })).json(),
+    ).toMatchObject({ error: { code: "shared_amount_invalid" } });
+    await parseResponse(
+      planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id], sharedAmount: 4000, payerShareBps: 0 } }),
+    );
     expect((await row(t.id)).lines[0]!.shared).toMatchObject({ sharedAmount: 4000, payerShareBps: 0 });
   });
 
@@ -70,22 +104,42 @@ describe("ticking a line as shared", () => {
   });
 
   it("refuses a transfer", async () => {
-    const savings = (await parseResponse(planApi.accounts.$post({ param, json: { name: "Savings", kind: "savings", startingBalance: 0, date: "2026-12-01" } }))).value.id;
-    const transfer = await parseResponse(planApi.transfers.$post({ param, json: { fromAccountId: accountId, toAccountId: savings, amount: 1000, date: "2026-12-10" } }));
+    const savings = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param,
+          json: { name: "Savings", kind: "savings", startingBalance: 0, date: "2026-12-01" },
+        }),
+      )
+    ).value.id;
+    const transfer = await parseResponse(
+      planApi.transfers.$post({
+        param,
+        json: { fromAccountId: accountId, toAccountId: savings, amount: 1000, date: "2026-12-10" },
+      }),
+    );
     const t = await row(transfer.value.from.id);
-    expect(await (await planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } })).json()).toMatchObject({ error: { code: "is_transfer" } });
+    expect(await (await planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } })).json()).toMatchObject({
+      error: { code: "is_transfer" },
+    });
   });
 
   it("is undone like any other change", async () => {
     const t = await spend(1500);
     const res = await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } }));
-    expect((await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: res.activityId } })).status).toBe(200);
+    expect(
+      (await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: res.activityId } })).status,
+    ).toBe(200);
     expect((await row(t.id)).lines[0]!.shared).toBeNull();
   });
 });
 
 describe("sharing a transaction as it's added", () => {
-  const add = (body: { accountId?: string; lines: { categoryId: string | null; amount: number }[] }) => planApi.transactions.$post({ param, json: { accountId, date: "2026-12-10", payee: "Costco", shared: true, ...body } });
+  const add = (body: { accountId?: string; lines: { categoryId: string | null; amount: number }[] }) =>
+    planApi.transactions.$post({
+      param,
+      json: { accountId, date: "2026-12-10", payee: "Costco", shared: true, ...body },
+    });
 
   it("makes its lines To share in the same write, which one Undo takes back", async () => {
     const res = await add({
@@ -99,21 +153,40 @@ describe("sharing a transaction as it's added", () => {
     const made = await parseResponse(res);
     const lines = (await row(made.value.id)).lines;
     const shared = (amount: number) => lines.find((l) => l.amount === amount)!.shared;
-    expect(shared(-4000)).toMatchObject({ state: "to_share", sharedAmount: 4000, payerShareBps: 6000, sharedCategoryId: sharedGroceries });
+    expect(shared(-4000)).toMatchObject({
+      state: "to_share",
+      sharedAmount: 4000,
+      payerShareBps: 6000,
+      sharedCategoryId: sharedGroceries,
+    });
     expect(shared(-1000)).toMatchObject({ state: "to_share", sharedAmount: 1000, sharedCategoryId: null });
     // A line of zero has nothing to share.
     expect(shared(0)).toBeNull();
 
-    expect((await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: made.activityId } })).status).toBe(200);
+    expect(
+      (await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: made.activityId } })).status,
+    ).toBe(200);
     const left = await db.select().from(s.sharedItems).where(eq(s.sharedItems.lineId, lines[0]!.id));
     expect(left).toEqual([]);
   });
 
   it("refuses one in a tracking account, or of zero, and adds nothing", async () => {
-    const house = (await parseResponse(planApi.accounts.$post({ param, json: { name: "House", kind: "investment", onBudget: false, startingBalance: 0, date: "2026-12-01" } }))).value.id;
-    expect(await (await add({ accountId: house, lines: [{ categoryId: null, amount: -1000 }] })).json()).toMatchObject({ error: { code: "tracking_account" } });
-    expect(await (await add({ lines: [{ categoryId: groceries, amount: 0 }] })).json()).toMatchObject({ error: { code: "shared_amount_zero" } });
-    const inHouse = (await parseResponse(planApi.transactions.$get({ param, query: { accountId: house } }))).transactions;
+    const house = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param,
+          json: { name: "House", kind: "investment", onBudget: false, startingBalance: 0, date: "2026-12-01" },
+        }),
+      )
+    ).value.id;
+    expect(await (await add({ accountId: house, lines: [{ categoryId: null, amount: -1000 }] })).json()).toMatchObject({
+      error: { code: "tracking_account" },
+    });
+    expect(await (await add({ lines: [{ categoryId: groceries, amount: 0 }] })).json()).toMatchObject({
+      error: { code: "shared_amount_zero" },
+    });
+    const inHouse = (await parseResponse(planApi.transactions.$get({ param, query: { accountId: house } })))
+      .transactions;
     expect(inHouse.filter((t) => t.payee === "Costco")).toEqual([]);
   });
 });
@@ -125,7 +198,9 @@ describe("unticking and changing", () => {
     await parseResponse(planApi.shared.$post({ param, json: { lineIds } }));
     const itemId = (await row(t.id)).lines[0]!.shared!.id;
     await putOnTab(itemId);
-    expect(await (await planApi.shared.remove.$post({ param, json: { lineIds } })).json()).toMatchObject({ error: { code: "shared_on_tab" } });
+    expect(await (await planApi.shared.remove.$post({ param, json: { lineIds } })).json()).toMatchObject({
+      error: { code: "shared_on_tab" },
+    });
     await putOnTab(itemId, null);
     expect((await parseResponse(planApi.shared.remove.$post({ param, json: { lineIds } }))).value.unshared).toBe(1);
     expect((await row(t.id)).lines[0]!.shared).toBeNull();
@@ -135,7 +210,12 @@ describe("unticking and changing", () => {
     const t = await spend(8000);
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } }));
     const itemId = (await row(t.id)).lines[0]!.shared!.id;
-    const res = await parseResponse(planApi.shared[":itemId"].$patch({ param: { planId, itemId }, json: { payerShareBps: 5000, sharedAmount: 6000 } }));
+    const res = await parseResponse(
+      planApi.shared[":itemId"].$patch({
+        param: { planId, itemId },
+        json: { payerShareBps: 5000, sharedAmount: 6000 },
+      }),
+    );
     expect(res.summary).toBe("Changed a shared $60.00 (50/50)");
     expect((await row(t.id)).lines[0]!.shared).toMatchObject({ sharedAmount: 6000, payerShareBps: 5000 });
   });
@@ -146,10 +226,13 @@ describe("unticking and changing", () => {
     await putOnTab((await row(t.id)).lines[0]!.shared!.id);
     const onTab = (await parseResponse(planApi.transactions.$get({ param, query: { shared: "on_tab" } }))).transactions;
     expect(onTab.map((x) => x.id)).toEqual([t.id]);
-    const toShare = (await parseResponse(planApi.transactions.$get({ param, query: { shared: "to_share" } }))).transactions;
+    const toShare = (await parseResponse(planApi.transactions.$get({ param, query: { shared: "to_share" } })))
+      .transactions;
     expect(toShare.length).toBeGreaterThan(0);
     expect(toShare.every((x) => x.lines.some((l) => l.shared?.state === "to_share"))).toBe(true);
-    expect((await parseResponse(planApi.transactions.$get({ param, query: { shared: "settled" } }))).transactions).toEqual([]);
+    expect(
+      (await parseResponse(planApi.transactions.$get({ param, query: { shared: "settled" } }))).transactions,
+    ).toEqual([]);
     await putOnTab((await row(t.id)).lines[0]!.shared!.id, null);
   });
 });
@@ -158,7 +241,10 @@ describe("editing a shared transaction", () => {
   it("keeps the line and its item, following a new amount when the whole line is shared", async () => {
     const t = await spend(5000);
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } }));
-    const edit = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-11", payee: "Save-On", lines: [{ categoryId: groceries, amount: -6200 }] } });
+    const edit = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: t.id },
+      json: { accountId, date: "2026-12-11", payee: "Save-On", lines: [{ categoryId: groceries, amount: -6200 }] },
+    });
     expect(edit.status).toBe(200);
     const after = await row(t.id);
     expect(after.lines[0]!.id).toBe(t.lines[0]!.id);
@@ -170,9 +256,19 @@ describe("editing a shared transaction", () => {
   it("keeps a partial share that still fits, and makes it whole when it doesn't", async () => {
     const t = await spend(10000);
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id], sharedAmount: 4000 } }));
-    await parseResponse(planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-10", lines: [{ id: t.lines[0]!.id, categoryId: groceries, amount: -9000 }] } }));
+    await parseResponse(
+      planApi.transactions[":transactionId"].$put({
+        param: { planId, transactionId: t.id },
+        json: { accountId, date: "2026-12-10", lines: [{ id: t.lines[0]!.id, categoryId: groceries, amount: -9000 }] },
+      }),
+    );
     expect((await row(t.id)).lines[0]!.shared!.sharedAmount).toBe(4000);
-    await parseResponse(planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-10", lines: [{ id: t.lines[0]!.id, categoryId: groceries, amount: -3000 }] } }));
+    await parseResponse(
+      planApi.transactions[":transactionId"].$put({
+        param: { planId, transactionId: t.id },
+        json: { accountId, date: "2026-12-10", lines: [{ id: t.lines[0]!.id, categoryId: groceries, amount: -3000 }] },
+      }),
+    );
     expect((await row(t.id)).lines[0]!.shared!.sharedAmount).toBe(3000);
   });
 
@@ -185,15 +281,27 @@ describe("editing a shared transaction", () => {
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [second!.id] } }));
     const itemId = (await row(t.id)).lines.find((l) => l.id === second!.id)!.shared!.id;
     await putOnTab(itemId);
-    const refused = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-10", lines: [{ id: first!.id, categoryId: groceries, amount: -5000 }] } });
+    const refused = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: t.id },
+      json: { accountId, date: "2026-12-10", lines: [{ id: first!.id, categoryId: groceries, amount: -5000 }] },
+    });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: "shared_on_tab" } });
     await putOnTab(itemId, null);
-    const done = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-10", lines: [{ id: first!.id, categoryId: groceries, amount: -5000 }] } });
+    const done = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: t.id },
+      json: { accountId, date: "2026-12-10", lines: [{ id: first!.id, categoryId: groceries, amount: -5000 }] },
+    });
     expect(done.status).toBe(200);
     expect(await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.id, itemId) })).toBeUndefined();
     // Undo puts the line and its item back.
-    expect((await planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: (await parseResponse(done)).activityId } })).status).toBe(200);
+    expect(
+      (
+        await planApi.activity[":activityId"].undo.$post({
+          param: { planId, activityId: (await parseResponse(done)).activityId },
+        })
+      ).status,
+    ).toBe(200);
     expect((await row(t.id)).lines.find((l) => l.id === second!.id)!.shared).toMatchObject({ state: "to_share" });
   });
 
@@ -203,14 +311,27 @@ describe("editing a shared transaction", () => {
     const itemId = (await row(t.id)).lines[0]!.shared!.id;
     const pairId = (await parseResponse(api.sharing.$get())).pairs[0]!.id;
     const closed = "01JTESTCLOSEDTAB0000000000";
-    await db.insert(s.tabs).values({ id: closed, sharingPairId: pairId, name: "Old", status: "closed", closedAt: 1 }).onConflictDoNothing();
+    await db
+      .insert(s.tabs)
+      .values({ id: closed, sharingPairId: pairId, name: "Old", status: "closed", closedAt: 1 })
+      .onConflictDoNothing();
     await putOnTab(itemId, closed);
-    const amount = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-10", lines: [{ categoryId: groceries, amount: -2600 }] } });
+    const amount = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: t.id },
+      json: { accountId, date: "2026-12-10", lines: [{ categoryId: groceries, amount: -2600 }] },
+    });
     expect(await amount.json()).toMatchObject({ error: { code: "shared_settled" } });
-    const date = await planApi.transactions[":transactionId"].$put({ param: { planId, transactionId: t.id }, json: { accountId, date: "2026-12-12", lines: [{ categoryId: groceries, amount: -2500 }] } });
+    const date = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: t.id },
+      json: { accountId, date: "2026-12-12", lines: [{ categoryId: groceries, amount: -2500 }] },
+    });
     expect(date.status).toBe(200);
-    expect(await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.id, itemId) })).toMatchObject({ date: "2026-12-10" });
-    expect(await (await planApi.transactions[":transactionId"].$delete({ param: { planId, transactionId: t.id } })).json()).toMatchObject({ error: { code: "shared_settled" } });
+    expect(await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.id, itemId) })).toMatchObject({
+      date: "2026-12-10",
+    });
+    expect(
+      await (await planApi.transactions[":transactionId"].$delete({ param: { planId, transactionId: t.id } })).json(),
+    ).toMatchObject({ error: { code: "shared_settled" } });
   });
 
   it("deleting a transaction drops its To share item, and undo brings it back", async () => {
@@ -219,7 +340,11 @@ describe("editing a shared transaction", () => {
     const res = await planApi.transactions[":transactionId"].$delete({ param: { planId, transactionId: t.id } });
     expect(res.status).toBe(200);
     expect(await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, t.lines[0]!.id) })).toBeUndefined();
-    await parseResponse(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: (await parseResponse(res)).activityId } }));
+    await parseResponse(
+      planApi.activity[":activityId"].undo.$post({
+        param: { planId, activityId: (await parseResponse(res)).activityId },
+      }),
+    );
     expect((await row(t.id)).lines[0]!.shared).toMatchObject({ state: "to_share" });
   });
 });

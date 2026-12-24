@@ -40,4 +40,5 @@ export function matchPayees(payees: readonly PayeeOption[], typed: string, limit
 }
 
 /** The payee with exactly this name, whatever its capitals. */
-export const payeeNamed = (payees: readonly PayeeOption[], typed: string) => payees.find((p) => folded(p.name) === folded(typed));
+export const payeeNamed = (payees: readonly PayeeOption[], typed: string) =>
+  payees.find((p) => folded(p.name) === folded(typed));

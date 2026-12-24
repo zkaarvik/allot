@@ -40,11 +40,21 @@ export function AccountsPopover({ planId, selected, all, children }: AccountsPop
     <>
       <DialogTrigger>
         {children}
-        <Popover placement="right top" offset={6} className="w-[290px] rounded-panel bg-chalk text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]">
-          <Dialog aria-label="Accounts" className="flex max-h-[80vh] flex-col gap-2 overflow-y-auto px-2 py-2 outline-none [--panel-x:10px]">
+        <Popover
+          placement="right top"
+          offset={6}
+          className="w-[290px] rounded-panel bg-chalk text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]"
+        >
+          <Dialog
+            aria-label="Accounts"
+            className="flex max-h-[80vh] flex-col gap-2 overflow-y-auto px-2 py-2 outline-none [--panel-x:10px]"
+          >
             {({ close }) => (
               // Opening one closes this.
-              <div className="contents" onClick={(e) => e.target instanceof Element && e.target.closest("a") && close()}>
+              <div
+                className="contents"
+                onClick={(e) => e.target instanceof Element && e.target.closest("a") && close()}
+              >
                 <div className="flex items-center gap-1">
                   <Link
                     to="/plans/$planId/accounts"
@@ -56,7 +66,14 @@ export function AccountsPopover({ planId, selected, all, children }: AccountsPop
                     All accounts
                   </Link>
                   {syncAll.count > 0 && (
-                    <Button saves variant="quiet" size="small" isDisabled={syncAll.sync.isPending} onPress={() => syncAll.sync.mutate()} className="flex-none px-2.5!">
+                    <Button
+                      saves
+                      variant="quiet"
+                      size="small"
+                      isDisabled={syncAll.sync.isPending}
+                      onPress={() => syncAll.sync.mutate()}
+                      className="flex-none px-2.5!"
+                    >
                       {syncAll.sync.isPending ? "Syncing…" : "Sync"}
                     </Button>
                   )}
@@ -72,7 +89,10 @@ export function AccountsPopover({ planId, selected, all, children }: AccountsPop
                     selected={selected}
                     sources={sources}
                     compact
-                    disclosure={{ open: showClosed || closed.some((a) => a.id === selected), onToggle: () => setShowClosed((v) => !v) }}
+                    disclosure={{
+                      open: showClosed || closed.some((a) => a.id === selected),
+                      onToggle: () => setShowClosed((v) => !v),
+                    }}
                   />
                 )}
                 <div className="flex items-center">
@@ -102,7 +122,9 @@ export function AccountsPopover({ planId, selected, all, children }: AccountsPop
         planId={planId}
         isOpen={dialog === "add"}
         onClose={() => setDialog(null)}
-        onAdded={(accountId) => void navigate({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } })}
+        onAdded={(accountId) =>
+          void navigate({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId } })
+        }
       />
     </>
   );

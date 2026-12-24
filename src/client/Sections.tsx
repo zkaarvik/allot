@@ -57,7 +57,11 @@ export function Sections({ planId, on, toApprove, toShare, layout, accounts, cla
       className: strip
         ? stripLink(open)
         : // The account that's open is highlighted in the list below, so Accounts only has brighter text: one highlight at a time.
-          cx(sectionLink(open && section !== "accounts"), "flex items-center justify-between", !open && "text-slate! hover:text-ink!"),
+          cx(
+            sectionLink(open && section !== "accounts"),
+            "flex items-center justify-between",
+            !open && "text-slate! hover:text-ink!",
+          ),
     };
   };
   const name = (section: Section, text: string) =>
@@ -89,27 +93,47 @@ export function Sections({ planId, on, toApprove, toShare, layout, accounts, cla
   return (
     <nav aria-label="Main" className={cx("flex flex-col", className)}>
       {/* Each returns to where its section was left; the one that's open goes to its start. */}
-      <Link {...(on === "plan" ? { to: "/plans/$planId", params: { planId } } : lastMonthLink(planId))} {...link("plan")}>
+      <Link
+        {...(on === "plan" ? { to: "/plans/$planId", params: { planId } } : lastMonthLink(planId))}
+        {...link("plan")}
+      >
         {name("plan", "Plan")}
       </Link>
       {accounts ? (
         accounts(accountsContent)
       ) : (
-        <Link {...(on === "accounts" ? { to: "/plans/$planId/accounts", params: { planId } } : lastAccountsLink(planId, queryClient))} {...link("accounts")}>
+        <Link
+          {...(on === "accounts"
+            ? { to: "/plans/$planId/accounts", params: { planId } }
+            : lastAccountsLink(planId, queryClient))}
+          {...link("accounts")}
+        >
           {accountsContent}
         </Link>
       )}
       <Link to="/plans/$planId/activity" params={{ planId }} {...link("activity")}>
         {name("activity", "Activity")}
       </Link>
-      <Link {...(on === "reports" ? { to: "/plans/$planId/reports", params: { planId }, search: REPORTS_START } : lastReportLink(planId, REPORTS_START))} {...link("reports")}>
+      <Link
+        {...(on === "reports"
+          ? { to: "/plans/$planId/reports", params: { planId }, search: REPORTS_START }
+          : lastReportLink(planId, REPORTS_START))}
+        {...link("reports")}
+      >
         {name("reports", "Reports")}
       </Link>
       {toShare !== null && (
         <Link to="/plans/$planId/settle" params={{ planId }} {...link("settle")}>
           {name("settle", "Settle up")}
           {toShare > 0 && (
-            <span className={cx("tabular rounded-tab border border-wheat text-center font-bold text-ink", strip ? cx(corner, "min-w-4 bg-chalk px-1 text-[0.6875rem] leading-[14px]") : "min-w-6 px-1.5 text-small")}>
+            <span
+              className={cx(
+                "tabular rounded-tab border border-wheat text-center font-bold text-ink",
+                strip
+                  ? cx(corner, "min-w-4 bg-chalk px-1 text-[0.6875rem] leading-[14px]")
+                  : "min-w-6 px-1.5 text-small",
+              )}
+            >
               {toShare}
               <span className="sr-only"> to add to a tab</span>
             </span>

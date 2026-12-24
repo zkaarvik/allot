@@ -46,7 +46,10 @@ export function plaidSettings(env: Env): PlaidSettings | null {
  * The webhook needs an https address Plaid can reach, so it's left out locally (http://localhost).
  * The redirect page must be on the Plaid Dashboard's allowed list for that address.
  */
-export function plaidUrls(origin: string | null | undefined): { webhookUrl: string | null; redirectUri: string | null } {
+export function plaidUrls(origin: string | null | undefined): {
+  webhookUrl: string | null;
+  redirectUri: string | null;
+} {
   if (!origin) return { webhookUrl: null, redirectUri: null };
   return {
     webhookUrl: origin.startsWith("https://") ? `${origin}/api/webhooks/plaid` : null,
@@ -74,21 +77,51 @@ export class PlaidApiError extends Error {
   }
 }
 
-const LOGIN_CODES = new Set(["ITEM_LOGIN_REQUIRED", "INVALID_UPDATED_USERNAME", "PENDING_DISCONNECT", "ITEM_LOCKED", "USER_SETUP_REQUIRED", "MFA_NOT_SUPPORTED", "INSUFFICIENT_CREDENTIALS"]);
-const REVOKED_CODES = new Set(["ITEM_NOT_FOUND", "ACCESS_NOT_GRANTED", "USER_PERMISSION_REVOKED", "INVALID_ACCESS_TOKEN", "ITEM_NO_LONGER_AVAILABLE"]);
-const UNAVAILABLE_CODES = new Set(["INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING", "INSTITUTION_NOT_AVAILABLE", "PRODUCT_NOT_READY", "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "INTERNAL_SERVER_ERROR", "PLANNED_MAINTENANCE"]);
+const LOGIN_CODES = new Set([
+  "ITEM_LOGIN_REQUIRED",
+  "INVALID_UPDATED_USERNAME",
+  "PENDING_DISCONNECT",
+  "ITEM_LOCKED",
+  "USER_SETUP_REQUIRED",
+  "MFA_NOT_SUPPORTED",
+  "INSUFFICIENT_CREDENTIALS",
+]);
+const REVOKED_CODES = new Set([
+  "ITEM_NOT_FOUND",
+  "ACCESS_NOT_GRANTED",
+  "USER_PERMISSION_REVOKED",
+  "INVALID_ACCESS_TOKEN",
+  "ITEM_NO_LONGER_AVAILABLE",
+]);
+const UNAVAILABLE_CODES = new Set([
+  "INSTITUTION_DOWN",
+  "INSTITUTION_NOT_RESPONDING",
+  "INSTITUTION_NOT_AVAILABLE",
+  "PRODUCT_NOT_READY",
+  "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION",
+  "INTERNAL_SERVER_ERROR",
+  "PLANNED_MAINTENANCE",
+]);
 
 /** Puts a Plaid error in Allot's terms (`ProviderError`), keeping Plaid's code and request ID as the detail. */
 export function toProviderError(err: PlaidApiError): ProviderError {
   const { error_type: type, error_code: code, request_id: requestId } = err.body;
   const detail = requestId ? `${code} (${requestId})` : code;
-  if (type === "RATE_LIMIT_EXCEEDED") return new ProviderError("rate_limited", "Too many requests to Plaid. Try again in a few minutes.", detail);
+  if (type === "RATE_LIMIT_EXCEEDED")
+    return new ProviderError("rate_limited", "Too many requests to Plaid. Try again in a few minutes.", detail);
   if (LOGIN_CODES.has(code)) return new ProviderError("login_required", "Sign in to the bank again.", detail);
-  if (REVOKED_CODES.has(code)) return new ProviderError("revoked", "The bank login was removed or access was withdrawn.", detail);
+  if (REVOKED_CODES.has(code))
+    return new ProviderError("revoked", "The bank login was removed or access was withdrawn.", detail);
   if (UNAVAILABLE_CODES.has(code) || type === "INSTITUTION_ERROR" || type === "API_ERROR" || err.status >= 500) {
     return new ProviderError("unavailable", "The bank or Plaid isn't answering. Try again in a few minutes.", detail);
   }
-  return new ProviderError("invalid", err.body.error_message ? `Plaid refused the request. It said: "${err.body.error_message}"` : "Plaid refused the request.", detail);
+  return new ProviderError(
+    "invalid",
+    err.body.error_message
+      ? `Plaid refused the request. It said: "${err.body.error_message}"`
+      : "Plaid refused the request.",
+    detail,
+  );
 }
 
 export interface PlaidClientOptions {
@@ -120,7 +153,11 @@ export function createPlaidClient(settings: PlaidSettings, options: PlaidClientO
         try {
           response = await doFetch(`${HOSTS[settings.environment]}${path}`, {
             method: "POST",
-            headers: { "content-type": "application/json", "PLAID-CLIENT-ID": settings.clientId, "PLAID-SECRET": settings.secret },
+            headers: {
+              "content-type": "application/json",
+              "PLAID-CLIENT-ID": settings.clientId,
+              "PLAID-SECRET": settings.secret,
+            },
             body: JSON.stringify(body),
           });
         } catch (err) {
@@ -128,7 +165,11 @@ export function createPlaidClient(settings: PlaidSettings, options: PlaidClientO
             await sleep(500 * 2 ** attempt);
             continue;
           }
-          throw new ProviderError("unavailable", "Allot couldn't reach Plaid. Try again in a few minutes.", err instanceof Error ? err.message : null);
+          throw new ProviderError(
+            "unavailable",
+            "Allot couldn't reach Plaid. Try again in a few minutes.",
+            err instanceof Error ? err.message : null,
+          );
         }
         const json: unknown = await response.json().catch(() => null);
         const requestId = (json as { request_id?: unknown } | null)?.request_id;
@@ -136,16 +177,28 @@ export function createPlaidClient(settings: PlaidSettings, options: PlaidClientO
           log({ plaid: path, status: response.status, request_id: requestId ?? null });
           const parsed = schema.safeParse(json);
           if (!parsed.success) {
-            throw new ProviderError("invalid", "Plaid's answer wasn't in the shape Allot expects.", `${path}: ${parsed.error.issues[0]?.path.join(".") ?? ""}`);
+            throw new ProviderError(
+              "invalid",
+              "Plaid's answer wasn't in the shape Allot expects.",
+              `${path}: ${parsed.error.issues[0]?.path.join(".") ?? ""}`,
+            );
           }
           return parsed.data;
         }
         const error = plaidErrorSchema.safeParse(json);
         const apiError = new PlaidApiError(
           response.status,
-          error.success ? error.data : { error_type: "API_ERROR", error_code: `HTTP_${response.status}`, error_message: null, request_id: null },
+          error.success
+            ? error.data
+            : { error_type: "API_ERROR", error_code: `HTTP_${response.status}`, error_message: null, request_id: null },
         );
-        log({ plaid: path, status: response.status, request_id: requestId ?? null, error_type: apiError.body.error_type, error_code: apiError.body.error_code });
+        log({
+          plaid: path,
+          status: response.status,
+          request_id: requestId ?? null,
+          error_type: apiError.body.error_type,
+          error_code: apiError.body.error_code,
+        });
         const retryable = apiError.body.error_type === "RATE_LIMIT_EXCEEDED" || response.status >= 500;
         if (retryable && attempt < retries) {
           await sleep(1000 * 2 ** attempt);

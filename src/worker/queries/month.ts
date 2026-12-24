@@ -4,7 +4,14 @@
  * plan can be opened for any future month without writing anything.
  */
 import { and, asc, eq, inArray, isNull, lte, max, ne, or, sum } from "drizzle-orm";
-import { type CategoryMonth, type EngineAccount, type EngineCategory, fundedShare, recalculateFrom, waitingForAJob } from "../../domain/budget";
+import {
+  type CategoryMonth,
+  type EngineAccount,
+  type EngineCategory,
+  fundedShare,
+  recalculateFrom,
+  waitingForAJob,
+} from "../../domain/budget";
 import { cents } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import * as s from "../../db/schema";
@@ -14,8 +21,24 @@ import { owedByCategory, planMappings, unsettledItems } from "./owed";
 type Numbers = Pick<CategoryMonth, "assigned" | "activity" | "available" | "overspent">;
 const ZERO: Numbers = { assigned: cents(0), activity: cents(0), available: cents(0), overspent: cents(0) };
 
-type PlanFigures = { income: number; uncategorised: number; uncategorisedAvailable: number; uncategorisedCount: number; assigned: number; overspentIn: number; fundsToDate: number };
-const NOTHING: PlanFigures = { income: 0, uncategorised: 0, uncategorisedAvailable: 0, uncategorisedCount: 0, assigned: 0, overspentIn: 0, fundsToDate: 0 };
+type PlanFigures = {
+  income: number;
+  uncategorised: number;
+  uncategorisedAvailable: number;
+  uncategorisedCount: number;
+  assigned: number;
+  overspentIn: number;
+  fundsToDate: number;
+};
+const NOTHING: PlanFigures = {
+  income: 0,
+  uncategorised: 0,
+  uncategorisedAvailable: 0,
+  uncategorisedCount: 0,
+  assigned: 0,
+  overspentIn: 0,
+  fundsToDate: 0,
+};
 
 /** The newest month up to `month` that has stored totals: `month` itself, unless it's after the last one. */
 const storedMonth = (db: Db, planId: string, month: Month) =>
@@ -49,12 +72,21 @@ function monthFigures(
   categories: EngineCategory[],
 ): { rows: Map<string, Numbers>; plan: PlanFigures } {
   if (!storedPlan) return { rows: new Map(), plan: NOTHING };
-  if (storedPlan.month === month) return { rows: new Map(storedRows.map((r) => [r.categoryId, r as unknown as Numbers])), plan: storedPlan };
+  if (storedPlan.month === month)
+    return { rows: new Map(storedRows.map((r) => [r.categoryId, r as unknown as Numbers])), plan: storedPlan };
   // A later month: nothing is stored yet, so carry the last stored month forward.
-  const state = recalculateFrom({ accounts, categories, lines: [], assignments: [] }, addMonths(storedPlan.month, 1), month, {
-    categoryMonths: storedRows.map((r) => ({ categoryId: r.categoryId, available: cents(r.available) })),
-    planMonth: { fundsToDate: cents(storedPlan.fundsToDate), uncategorisedAvailable: cents(storedPlan.uncategorisedAvailable) },
-  });
+  const state = recalculateFrom(
+    { accounts, categories, lines: [], assignments: [] },
+    addMonths(storedPlan.month, 1),
+    month,
+    {
+      categoryMonths: storedRows.map((r) => ({ categoryId: r.categoryId, available: cents(r.available) })),
+      planMonth: {
+        fundsToDate: cents(storedPlan.fundsToDate),
+        uncategorisedAvailable: cents(storedPlan.uncategorisedAvailable),
+      },
+    },
+  );
   return {
     rows: new Map(state.categoryMonths.filter((r) => r.month === month).map((r) => [r.categoryId, r])),
     plan: state.planMonths.find((p) => p.month === month) ?? NOTHING,
@@ -71,7 +103,20 @@ function monthFigures(
  */
 export async function monthView(db: Db, planId: string, month: Month, thisMonth: Month) {
   const earlier = [addMonths(month, -1), addMonths(month, -2), addMonths(month, -3)];
-  const [groups, allCategories, accounts, storedRows, [storedPlan], todayRows, [todayPlan], history, [note], [ever], unsettled, mappings] = await db.batch([
+  const [
+    groups,
+    allCategories,
+    accounts,
+    storedRows,
+    [storedPlan],
+    todayRows,
+    [todayPlan],
+    history,
+    [note],
+    [ever],
+    unsettled,
+    mappings,
+  ] = await db.batch([
     db
       .select()
       .from(s.categoryGroups)
@@ -84,12 +129,24 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
         ),
       )
       .orderBy(asc(s.categoryGroups.sort), asc(s.categoryGroups.name)),
-    db.select().from(s.categories).where(eq(s.categories.planId, planId)).orderBy(asc(s.categories.sort), asc(s.categories.name)),
-    db.select({ id: s.accounts.id, onBudget: s.accounts.onBudget }).from(s.accounts).where(eq(s.accounts.planId, planId)),
+    db
+      .select()
+      .from(s.categories)
+      .where(eq(s.categories.planId, planId))
+      .orderBy(asc(s.categories.sort), asc(s.categories.name)),
+    db
+      .select({ id: s.accounts.id, onBudget: s.accounts.onBudget })
+      .from(s.accounts)
+      .where(eq(s.accounts.planId, planId)),
     ...storedFigures(db, planId, month),
     ...storedFigures(db, planId, thisMonth),
     db
-      .select({ month: s.categoryMonths.month, categoryId: s.categoryMonths.categoryId, assigned: s.categoryMonths.assigned, activity: s.categoryMonths.activity })
+      .select({
+        month: s.categoryMonths.month,
+        categoryId: s.categoryMonths.categoryId,
+        assigned: s.categoryMonths.assigned,
+        activity: s.categoryMonths.activity,
+      })
       .from(s.categoryMonths)
       .where(and(eq(s.categoryMonths.planId, planId), inArray(s.categoryMonths.month, earlier))),
     db
@@ -100,7 +157,11 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     // stored, in the same batch as the assignment. And every transaction that still needs a category, in any month:
     // the reminder under the banner (D19).
     db
-      .select({ assigned: sum(s.planMonths.assigned), uncategorised: sum(s.planMonths.uncategorised).as("uncategorised_ever"), needCategory: sum(s.planMonths.uncategorisedCount) })
+      .select({
+        assigned: sum(s.planMonths.assigned),
+        uncategorised: sum(s.planMonths.uncategorised).as("uncategorised_ever"),
+        needCategory: sum(s.planMonths.uncategorisedCount),
+      })
       .from(s.planMonths)
       .where(eq(s.planMonths.planId, planId)),
     unsettledItems(db, planId),
@@ -119,7 +180,9 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     return {
       lastAssigned: cents(last?.assigned ?? 0),
       lastSpent: cents(spent(last)),
-      averageSpent: cents(Math.round(earlier.reduce((total, m) => total + spent(rows.find((h) => h.month === m)), 0) / earlier.length)),
+      averageSpent: cents(
+        Math.round(earlier.reduce((total, m) => total + spent(rows.find((h) => h.month === m)), 0) / earlier.length),
+      ),
     };
   };
 

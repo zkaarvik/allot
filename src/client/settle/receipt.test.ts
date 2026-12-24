@@ -3,10 +3,27 @@ import { cents } from "../../domain/money";
 import { computeSettlement } from "../../domain/settlement";
 import { receiptOf, receiptText } from "./receipt";
 
-const sharedName = new Map([["g", "Groceries"], ["d", "Dining out"]]);
-const item = (payer: "A" | "B", categoryId: string, amount: number, payerShareBps = 5000) => ({ payer, categoryId, sharedAmount: cents(amount), payerShareBps });
+const sharedName = new Map([
+  ["g", "Groceries"],
+  ["d", "Dining out"],
+]);
+const item = (payer: "A" | "B", categoryId: string, amount: number, payerShareBps = 5000) => ({
+  payer,
+  categoryId,
+  sharedAmount: cents(amount),
+  payerShareBps,
+});
 const receipt = (items: ReturnType<typeof item>[], from = "2026-11-19", to = "2026-12-05") =>
-  receiptOf({ tabName: "Everyday expenses", date: "2026-12-24", spending: { from, to }, result: computeSettlement(items), personA: "Sam", personB: "Riley", sharedName, currency: "CAD" });
+  receiptOf({
+    tabName: "Everyday expenses",
+    date: "2026-12-24",
+    spending: { from, to },
+    result: computeSettlement(items),
+    personA: "Sam",
+    personB: "Riley",
+    sharedName,
+    currency: "CAD",
+  });
 
 describe("receiptOf", () => {
   it("names both people, from the side of whoever pays", () => {
@@ -21,14 +38,20 @@ describe("receiptOf", () => {
         { label: "Groceries", details: ["Sam paid $100.00"], amount: "$50.00" },
         { label: "Dining out", details: ["Riley paid $40.00"], amount: "−$20.00" },
       ],
-      total: { label: "Total", details: ["Sam paid $100.00, Riley paid $40.00", "Riley's share is $70.00"], amount: "$30.00" },
+      total: {
+        label: "Total",
+        details: ["Sam paid $100.00, Riley paid $40.00", "Riley's share is $70.00"],
+        amount: "$30.00",
+      },
     });
   });
 
   it("turns round when the first plan pays, and leaves out the total of one category", () => {
     const r = receipt([item("B", "g", 80_00, 2500)]);
     expect(r).toMatchObject({ headline: "Sam pays Riley", amount: "$60.00", owes: "Sam owes", total: null });
-    expect(r.lines).toEqual([{ label: "Groceries", details: ["Riley paid $80.00", "Sam's share is $60.00"], amount: "$60.00" }]);
+    expect(r.lines).toEqual([
+      { label: "Groceries", details: ["Riley paid $80.00", "Sam's share is $60.00"], amount: "$60.00" },
+    ]);
   });
 
   it("says which days the spending covers", () => {

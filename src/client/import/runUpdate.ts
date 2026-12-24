@@ -35,7 +35,8 @@ const ATTEMPTS = 3;
 
 async function readPlan(planId: string) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const read = (part: "plan" | "transactions" | "lines") => call(ynab.follow[":part"].$get({ param: { planId, part } }));
+    const read = (part: "plan" | "transactions" | "lines") =>
+      call(ynab.follow[":part"].$get({ param: { planId, part } }));
     const state = readFollowState(...(await Promise.all([read("plan"), read("transactions"), read("lines")])));
     if (state) return state;
   }
@@ -50,13 +51,24 @@ export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateO
     const mapped = mapYnabPlan(plan, { planId, currency: options.currency, kinds });
     if (!mapped.ok) return { status: "blocked", errors: mapped.errors };
     const unsure = plan.accounts.filter((a) => !a.deleted && kinds[a.id] === undefined && kindIsUnsure(a));
-    if (unsure.length > 0) return { status: "asking", accounts: unsure, suggested: Object.fromEntries(mapped.plan.accounts.map((a) => [a.ynabId, a.kind])) };
+    if (unsure.length > 0)
+      return {
+        status: "asking",
+        accounts: unsure,
+        suggested: Object.fromEntries(mapped.plan.accounts.map((a) => [a.ynabId, a.kind])),
+      };
 
-    const { steps, kept, counts } = planUpdate(mapped.plan, state, { currentMonth: options.currentMonth, take: new Set(options.take) });
+    const { steps, kept, counts } = planUpdate(mapped.plan, state, {
+      currentMonth: options.currentMonth,
+      take: new Set(options.take),
+    });
     let revision = state.revision;
     try {
       for (const [i, step] of steps.entries()) {
-        const finish = i === steps.length - 1 ? { ynabPlanId: plan.id, ynabPlanName: plan.name, figures: packFigures(mapped.plan.ynab), counts } : null;
+        const finish =
+          i === steps.length - 1
+            ? { ynabPlanId: plan.id, ynabPlanName: plan.name, figures: packFigures(mapped.plan.ynab), counts }
+            : null;
         ({ revision } = await call(ynab.update.$post({ param: { planId }, json: { revision, ...step, finish } })));
       }
       return { status: "done", counts, kept };

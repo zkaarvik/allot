@@ -23,7 +23,15 @@ export function movedAccount(accounts: AccountSummary[], accountId: string, step
 }
 
 /** Renaming, ordering, importing a bank file, closing and reopening an account. */
-export function AccountMenu({ planId, account, accounts }: { planId: string; account: AccountSummary; accounts: AccountSummary[] }) {
+export function AccountMenu({
+  planId,
+  account,
+  accounts,
+}: {
+  planId: string;
+  account: AccountSummary;
+  accounts: AccountSummary[];
+}) {
   const currency = useCurrency();
   const writes = useAccountWrites(planId);
   const [renaming, setRenaming] = useState(false);
@@ -58,7 +66,9 @@ export function AccountMenu({ planId, account, accounts }: { planId: string; acc
           Move down
         </ActionItem>
         {account.closed ? (
-          <ActionItem onAction={() => void writes.update.run({ accountId: account.id, closed: false }).catch(() => {})}>Reopen</ActionItem>
+          <ActionItem onAction={() => void writes.update.run({ accountId: account.id, closed: false }).catch(() => {})}>
+            Reopen
+          </ActionItem>
         ) : (
           <ActionItem
             isDisabled={balance !== 0}
@@ -67,7 +77,11 @@ export function AccountMenu({ planId, account, accounts }: { planId: string; acc
           >
             <span className="flex flex-col py-1.5">
               Close
-              {balance !== 0 && <span className="text-small text-slate">Bring the balance to {formatMoney(cents(0), currency)} first.</span>}
+              {balance !== 0 && (
+                <span className="text-small text-slate">
+                  Bring the balance to {formatMoney(cents(0), currency)} first.
+                </span>
+              )}
             </span>
           </ActionItem>
         )}

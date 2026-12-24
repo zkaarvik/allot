@@ -6,13 +6,18 @@ const WANTS_KEYS =
 
 /** Whether an open dialog or menu has the keyboard, or the key was pressed in one. */
 export function belongsElsewhere(target: EventTarget | null): boolean {
-  if (target instanceof Element && target.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')) return true;
+  if (
+    target instanceof Element &&
+    target.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')
+  )
+    return true;
   return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 }
 
 /** The key pressed, in lower case, or null when it's typing, belongs to something else, or comes with Ctrl, Cmd, Alt or Shift. */
 export function shortcutKey(event: KeyboardEvent): string | null {
-  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+    return null;
   if (event.target instanceof Element && event.target.closest(WANTS_KEYS)) return null;
   if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return null;
   return event.key.toLowerCase();

@@ -76,21 +76,29 @@ export function ImportScreen({ planId }: { planId: string }) {
   const [missing, setMissing] = useState<string | null>(null);
 
   const refresh = useCallback(
-    () => Promise.all([queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }), queryClient.invalidateQueries({ queryKey: meQuery.queryKey })]),
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
+        queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
+      ]),
     [queryClient, planId],
   );
-  const { state, begin, carryOn } = useUpload(planId, () => {
-    // From here a problem is the new import's own, not the one being started over.
-    setStartingOver(false);
-    void refresh();
-  }, (upload) => {
-    setSource(null);
-    setStartingOver(false);
-    setImportingAgain(false);
-    void refresh();
-    // The check against YNAB is the next thing to see.
-    if (upload.finish) void navigate({ to: "/plans/$planId/import/report", params: { planId } });
-  });
+  const { state, begin, carryOn } = useUpload(
+    planId,
+    () => {
+      // From here a problem is the new import's own, not the one being started over.
+      setStartingOver(false);
+      void refresh();
+    },
+    (upload) => {
+      setSource(null);
+      setStartingOver(false);
+      setImportingAgain(false);
+      void refresh();
+      // The check against YNAB is the next thing to see.
+      if (upload.finish) void navigate({ to: "/plans/$planId/import/report", params: { planId } });
+    },
+  );
 
   // Carries on with an unfinished import as soon as the page opens, when this browser has its data.
   const unfinished = status.data?.upload ?? null;
@@ -124,47 +132,85 @@ export function ImportScreen({ planId }: { planId: string }) {
     void refresh();
   };
 
-  const underWay = state.status === "running" || state.status === "paused" || (state.status === "stopped" && state.started && !startingOver);
+  const underWay =
+    state.status === "running" ||
+    state.status === "paused" ||
+    (state.status === "stopped" && state.started && !startingOver);
   const elsewhere = !underWay && unfinished !== null && missing === unfinished.uploadId && !startingOver;
   const last = status.data?.import ?? null;
   // An import from before Allot could follow YNAB has no plan to read again (technical design §10.6).
-  const followed = last !== null && last.acceptedAt === null && last.ynabPlanId !== null ? { ...last, ynabPlanId: last.ynabPlanId } : null;
+  const followed =
+    last !== null && last.acceptedAt === null && last.ynabPlanId !== null
+      ? { ...last, ynabPlanId: last.ynabPlanId }
+      : null;
   const following = !underWay && unfinished === null && followed !== null && !importingAgain && !startingOver;
-  const onItsOwn = !underWay && unfinished === null && last !== null && last.acceptedAt !== null && !importingAgain && !startingOver;
-  const choosing = !underWay && !following && !onItsOwn && status.data !== undefined && status.isFetchedAfterMount && (unfinished === null || startingOver);
+  const onItsOwn =
+    !underWay && unfinished === null && last !== null && last.acceptedAt !== null && !importingAgain && !startingOver;
+  const choosing =
+    !underWay &&
+    !following &&
+    !onItsOwn &&
+    status.data !== undefined &&
+    status.isFetchedAfterMount &&
+    (unfinished === null || startingOver);
   return (
     <div className="flex w-full max-w-[860px] flex-col gap-4">
       {onItsOwn ? (
         <SettingsHeader title="YNAB" />
       ) : following ? (
-        <SettingsHeader title="Following YNAB" about={<p>Keep using YNAB, and update {planName} whenever you like. Changes made in Allot are kept.</p>} />
+        <SettingsHeader
+          title="Following YNAB"
+          about={<p>Keep using YNAB, and update {planName} whenever you like. Changes made in Allot are kept.</p>}
+        />
       ) : (
         <SettingsHeader
           title="Import from YNAB"
           about={
             <p>
-              Copies your accounts, categories and whole history into {planName}. Nothing in YNAB changes.{last && ` Everything in ${planName} now is replaced.`}
+              Copies your accounts, categories and whole history into {planName}. Nothing in YNAB changes.
+              {last && ` Everything in ${planName} now is replaced.`}
             </p>
           }
         />
       )}
 
-      {(choosing || (underWay && state.upload.finish !== null)) && <ImportSteps at={underWay ? "Import" : source ? "Review" : "Connect"} />}
+      {(choosing || (underWay && state.upload.finish !== null)) && (
+        <ImportSteps at={underWay ? "Import" : source ? "Review" : "Connect"} />
+      )}
       {status.isError && (
         <Panel className="flex flex-col items-start gap-3">
           <Problem message={status.error.message} />
           <Button onPress={() => void status.refetch()}>Try again</Button>
         </Panel>
       )}
-      {underWay && <UploadPanel planId={planId} state={state} onCarryOn={() => void carryOn(state.upload, state.kept)} onStop={stopAndClear} onStartOver={startOver} />}
-      <LeavingLosesImport loses={(state.status === "running" || state.status === "paused" || (state.status === "stopped" && state.started && canCarryOn(state.error))) && !state.kept && state.progress !== null && state.upload.finish !== null} />
+      {underWay && (
+        <UploadPanel
+          planId={planId}
+          state={state}
+          onCarryOn={() => void carryOn(state.upload, state.kept)}
+          onStop={stopAndClear}
+          onStartOver={startOver}
+        />
+      )}
+      <LeavingLosesImport
+        loses={
+          (state.status === "running" ||
+            state.status === "paused" ||
+            (state.status === "stopped" && state.started && canCarryOn(state.error))) &&
+          !state.kept &&
+          state.progress !== null &&
+          state.upload.finish !== null
+        }
+      />
       {elsewhere && unfinished && (
         <Panel aria-labelledby="unfinished-import" className="flex flex-col items-start gap-3 py-4">
           <h2 id="unfinished-import" className="font-display text-title font-bold">
             An import isn't finished
           </h2>
           <p>
-            {unfinished.startedBy ?? "Someone"} started importing {unfinished.ynabPlanName}, and this browser doesn't have its data. If it was started in another browser, open this page there to carry on. Starting over here clears what has arrived.
+            {unfinished.startedBy ?? "Someone"} started importing {unfinished.ynabPlanName}, and this browser doesn't
+            have its data. If it was started in another browser, open this page there to carry on. Starting over here
+            clears what has arrived.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" onPress={startOver}>
@@ -180,7 +226,10 @@ export function ImportScreen({ planId }: { planId: string }) {
           <details>
             <summary className="cursor-default font-semibold">Import again</summary>
             <div className="mt-3 flex flex-col items-start gap-3">
-              <p className="text-slate">This replaces everything in {planName}, with everything done in Allot since. The plan then follows YNAB again.</p>
+              <p className="text-slate">
+                This replaces everything in {planName}, with everything done in Allot since. The plan then follows YNAB
+                again.
+              </p>
               <Button onPress={() => setImportingAgain(true)}>Choose what to import</Button>
             </div>
           </details>
@@ -189,7 +238,9 @@ export function ImportScreen({ planId }: { planId: string }) {
       {following && <FollowScreen planId={planId} followed={followed} onImportAgain={() => setImportingAgain(true)} />}
       {choosing && (
         <>
-          {last && !followed && <Imported planId={planId} name={last.ynabPlanName} at={last.importedAt} stoppedAt={last.acceptedAt} />}
+          {last && !followed && (
+            <Imported planId={planId} name={last.ynabPlanName} at={last.importedAt} stoppedAt={last.acceptedAt} />
+          )}
           <SourceStep source={source} onSource={setSource} />
           {source && (
             <Review
@@ -239,7 +290,10 @@ function Review({
   const result = useMemo(() => mapYnabPlan(ynab, { planId, kinds, currency }), [ynab, planId, kinds, currency]);
   const plan = result.ok ? result.plan : null;
   const requests = useMemo(() => (plan ? uploadRequests(plan, monthOf(today)) : []), [plan, today]);
-  const limitedDays = daysToWrite(requests.reduce((n, r) => n + r.writes, 0), allowance.used);
+  const limitedDays = daysToWrite(
+    requests.reduce((n, r) => n + r.writes, 0),
+    allowance.used,
+  );
   const days = allowance.limit === null ? 1 : limitedDays;
   const limit = useImportLimit(planId);
 
@@ -247,10 +301,17 @@ function Review({
   const own = ownData.data;
   const ownCount = own ? Object.values(own).reduce((a, b) => a + b, 0) : 0;
 
-  const accounts = ynab.accounts.filter((a) => !a.deleted).sort((a, b) => Number(b.on_budget) - Number(a.on_budget) || Number(a.closed) - Number(b.closed));
+  const accounts = ynab.accounts
+    .filter((a) => !a.deleted)
+    .sort((a, b) => Number(b.on_budget) - Number(a.on_budget) || Number(a.closed) - Number(b.closed));
   const unsure = accounts.filter(kindIsUnsure);
   const sure = accounts.filter((a) => !kindIsUnsure(a));
-  const kindList = { suggested: Object.fromEntries(accounts.map((a) => [a.id, suggestedKind(a)])), kinds, onChange: (ynabId: string, kind: AccountKind) => onChoices((c) => ({ ...c, kinds: { ...c.kinds, [ynabId]: kind } })) };
+  const kindList = {
+    suggested: Object.fromEntries(accounts.map((a) => [a.id, suggestedKind(a)])),
+    kinds,
+    onChange: (ynabId: string, kind: AccountKind) =>
+      onChoices((c) => ({ ...c, kinds: { ...c.kinds, [ynabId]: kind } })),
+  };
   const c = plan?.counts;
   return (
     <Panel aria-labelledby="review-step" className="flex flex-col gap-4 py-4">
@@ -260,21 +321,37 @@ function Review({
         </h2>
         {c && (
           <p>
-            {list([count(c.transactions, "transaction"), count(c.budgetAccounts + c.trackingAccounts, "account"), count(c.categories, "category", "categories")])}
-            {c.firstMonth && c.lastMonth && (c.firstMonth === c.lastMonth ? `, in ${monthLabel(c.firstMonth)}` : `, from ${monthLabel(c.firstMonth)} to ${monthLabel(c.lastMonth)}`)}.
+            {list([
+              count(c.transactions, "transaction"),
+              count(c.budgetAccounts + c.trackingAccounts, "account"),
+              count(c.categories, "category", "categories"),
+            ])}
+            {c.firstMonth &&
+              c.lastMonth &&
+              (c.firstMonth === c.lastMonth
+                ? `, in ${monthLabel(c.firstMonth)}`
+                : `, from ${monthLabel(c.firstMonth)} to ${monthLabel(c.lastMonth)}`)}
+            .
           </p>
         )}
       </div>
 
       {!result.ok && <Issues title="Fix these before importing" issues={result.errors} tone="error" />}
-      {!result.ok && result.errors.some((e) => e.code === "currency") && <CurrencyFix planId={planId} planName={planName} currency={ynab.currency_format.iso_code.toUpperCase()} />}
+      {!result.ok && result.errors.some((e) => e.code === "currency") && (
+        <CurrencyFix planId={planId} planName={planName} currency={ynab.currency_format.iso_code.toUpperCase()} />
+      )}
 
       {unsure.length > 0 && (
         <section aria-labelledby="unsure-kinds">
           <h3 id="unsure-kinds" className="font-display text-subtitle font-bold">
             {unsure.length === 1 ? "What type is this account?" : "What types are these accounts?"}
           </h3>
-          <p className="text-small text-slate">YNAB doesn't say exactly, so {unsure.length === 1 ? "this is a guess. Change it if it's wrong." : "these are guesses. Change any that are wrong."}</p>
+          <p className="text-small text-slate">
+            YNAB doesn't say exactly, so{" "}
+            {unsure.length === 1
+              ? "this is a guess. Change it if it's wrong."
+              : "these are guesses. Change any that are wrong."}
+          </p>
           <Kinds accounts={unsure} {...kindList} />
         </section>
       )}
@@ -330,13 +407,20 @@ function Review({
                   ? "Takes a few minutes."
                   : `Takes about ${days} days, a few minutes each. Cloudflare's free plan limits how much can be saved in a day, so the import waits and carries on the next.`}
               </li>
-              <li>Keep this page open. If you leave, the import waits, and carries on when you come back in this browser.</li>
+              <li>
+                Keep this page open. If you leave, the import waits, and carries on when you come back in this browser.
+              </li>
               <li>You can't use {planName} until the import finishes.</li>
               <li>When it finishes, Allot checks its figures against YNAB's and shows you the result.</li>
             </ul>
           </section>
           {limitedDays > 1 && (
-            <Checkbox isSelected={allowance.limit !== null} isDisabled={limit.isPending} onChange={(on) => limit.mutate(on)} description={IMPORT_LIMIT_ABOUT}>
+            <Checkbox
+              isSelected={allowance.limit !== null}
+              isDisabled={limit.isPending}
+              onChange={(on) => limit.mutate(on)}
+              description={IMPORT_LIMIT_ABOUT}
+            >
               {IMPORT_LIMIT_LABEL}
             </Checkbox>
           )}
@@ -346,7 +430,13 @@ function Review({
             saves
             variant="primary"
             isDisabled={ownData.isPending || (ownCount > 0 && !replace)}
-            onPress={() => onImport({ uploadId: ulid(), ynabPlanName: ynab.name, ynabPlanId: ynab.id, requests, finish: finishBody(plan) }, currency, replace)}
+            onPress={() =>
+              onImport(
+                { uploadId: ulid(), ynabPlanName: ynab.name, ynabPlanId: ynab.id, requests, finish: finishBody(plan) },
+                currency,
+                replace,
+              )
+            }
           >
             Import {count(plan.counts.transactions, "transaction")}
           </Button>
@@ -409,18 +499,28 @@ function UploadPanel({
   return (
     <Panel aria-labelledby="import-under-way" className="flex flex-col gap-4 py-4">
       <h2 id="import-under-way" className="font-display text-title font-bold">
-        {clearing ? "Clearing the plan" : state.status === "paused" ? `Import paused until ${timeLabel(state.resumesAt, timeZone)}` : `Importing ${state.upload.ynabPlanName}`}
+        {clearing
+          ? "Clearing the plan"
+          : state.status === "paused"
+            ? `Import paused until ${timeLabel(state.resumesAt, timeZone)}`
+            : `Importing ${state.upload.ynabPlanName}`}
       </h2>
       {!clearing && !replaced && <Progress progress={state.progress} />}
       {state.status === "paused" && (
         <p role="status">
-          Allot has saved as much as Cloudflare's free plan allows for now{!clearing && days > 1 && `, and needs about ${days} more days`}.{" "}
-          {state.kept ? "You can close this page. The import carries on when you open it again in this browser." : "Keep this page open: this browser can't keep the import's data."}
+          Allot has saved as much as Cloudflare's free plan allows for now
+          {!clearing && days > 1 && `, and needs about ${days} more days`}.{" "}
+          {state.kept
+            ? "You can close this page. The import carries on when you open it again in this browser."
+            : "Keep this page open: this browser can't keep the import's data."}
         </p>
       )}
       {state.status === "paused" && state.ownLimit && (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-small text-slate">Leave the limit on if you use Cloudflare's free plan: without it, Allot could stop working until {timeLabel(state.resumesAt, timeZone)} You can turn it off on the Workers Paid plan or your own computer.</p>
+          <p className="text-small text-slate">
+            Leave the limit on if you use Cloudflare's free plan: without it, Allot could stop working until{" "}
+            {timeLabel(state.resumesAt, timeZone)} You can turn it off on the Workers Paid plan or your own computer.
+          </p>
           <Button isDisabled={limit.isPending} onPress={() => limit.mutate(false, { onSuccess: onCarryOn })}>
             Turn off the limit and carry on
           </Button>
@@ -436,7 +536,9 @@ function UploadPanel({
         </p>
       )}
       {state.status === "stopped" && (
-        <Problem message={`${sentence(errorMessage(state.error))}${retryable ? " What has arrived is kept." : replaced || clearing ? "" : " Carrying on would stop here again, so the import has to start over."}`} />
+        <Problem
+          message={`${sentence(errorMessage(state.error))}${retryable ? " What has arrived is kept." : replaced || clearing ? "" : " Carrying on would stop here again, so the import has to start over."}`}
+        />
       )}
       {state.status !== "running" && (
         <div className="flex flex-wrap gap-2">
@@ -501,15 +603,25 @@ const STAGES: Record<UploadProgress["stage"], string> = {
 
 function Progress({ progress }: { progress: UploadProgress | null }) {
   return (
-    <ProgressBar aria-label="Import progress" value={progress?.done ?? 0} maxValue={Math.max(1, progress?.total ?? 1)} className="flex flex-col gap-1.5">
+    <ProgressBar
+      aria-label="Import progress"
+      value={progress?.done ?? 0}
+      maxValue={Math.max(1, progress?.total ?? 1)}
+      className="flex flex-col gap-1.5"
+    >
       {({ percentage }) => (
         <>
           <div className="flex justify-between gap-4 text-small">
-            <span role="status" className="font-semibold">{progress ? STAGES[progress.stage] : "Starting"}</span>
+            <span role="status" className="font-semibold">
+              {progress ? STAGES[progress.stage] : "Starting"}
+            </span>
             <span className="tabular text-slate">{Math.floor(percentage ?? 0)}%</span>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-well">
-            <div className="h-full rounded-full bg-sage-deep transition-[width] duration-200" style={{ width: `${percentage ?? 0}%` }} />
+            <div
+              className="h-full rounded-full bg-sage-deep transition-[width] duration-200"
+              style={{ width: `${percentage ?? 0}%` }}
+            />
           </div>
         </>
       )}
@@ -518,7 +630,17 @@ function Progress({ progress }: { progress: UploadProgress | null }) {
 }
 
 /** The plan's last import, and once it has stopped following YNAB, what to do next. */
-function Imported({ planId, name, at, stoppedAt }: { planId: string; name: string; at: number; stoppedAt: number | null }) {
+function Imported({
+  planId,
+  name,
+  at,
+  stoppedAt,
+}: {
+  planId: string;
+  name: string;
+  at: number;
+  stoppedAt: number | null;
+}) {
   const today = useToday();
   const { timeZone } = usePlanSettings();
   const day = (when: number) => dayLabel(todayIn(timeZone, when), today);
@@ -544,7 +666,8 @@ function Imported({ planId, name, at, stoppedAt }: { planId: string; name: strin
           No longer following YNAB
         </h2>
         <p>
-          Allot stopped following {name} on {day(stoppedAt)}. Link your banks next: Allot matches their transactions with the ones from YNAB.
+          Allot stopped following {name} on {day(stoppedAt)}. Link your banks next: Allot matches their transactions
+          with the ones from YNAB.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

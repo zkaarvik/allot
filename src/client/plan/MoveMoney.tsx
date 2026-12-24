@@ -39,7 +39,8 @@ function potName(pot: Pot) {
 
 function title({ fixed, direction }: MoveRequest) {
   if (fixed.kind === "waiting") return direction === "from" ? "Assign money" : "Take money back";
-  if (direction === "to") return fixed.category.available < 0 ? `Cover ${fixed.category.name}` : `Move money to ${fixed.category.name}`;
+  if (direction === "to")
+    return fixed.category.available < 0 ? `Cover ${fixed.category.name}` : `Move money to ${fixed.category.name}`;
   return `Move money from ${fixed.category.name}`;
 }
 
@@ -76,9 +77,7 @@ export function MoveMoney({ request, categories, waiting, onMove, children }: Mo
         offset={6}
         className="w-[min(340px,calc(100vw-24px))] rounded-panel bg-chalk p-4 text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]"
       >
-        <Dialog className="outline-none">
-          {({ close }) => form(close)}
-        </Dialog>
+        <Dialog className="outline-none">{({ close }) => form(close)}</Dialog>
       </Popover>
     </DialogTrigger>
   );
@@ -91,7 +90,9 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
   const fixedId = request.fixed.kind === "category" ? request.fixed.category.id : null;
 
   const pots: { id: string; pot: Pot; available: Cents }[] = [
-    ...(request.fixed.kind === "waiting" ? [] : [{ id: "waiting", pot: { kind: "waiting" } as Pot, available: waiting }]),
+    ...(request.fixed.kind === "waiting"
+      ? []
+      : [{ id: "waiting", pot: { kind: "waiting" } as Pot, available: waiting }]),
     ...categories
       .filter((c) => c.id !== fixedId)
       .map((c) => ({ id: c.id, pot: { kind: "category" as const, category: c }, available: c.available })),

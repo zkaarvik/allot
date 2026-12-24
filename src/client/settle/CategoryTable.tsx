@@ -43,7 +43,9 @@ export function CategoryTable({ totals, otherName, sharedName, buttonRoom = fals
           <th className={cx(heading, "w-[102px] roomy:w-[120px]")}>You paid</th>
           <th className={cx(heading, "w-[102px] truncate roomy:w-[120px]")}>{otherName} paid</th>
           <th className={cx(heading, "w-[102px] roomy:w-[120px]")}>Your share</th>
-          <th className={cx(heading, buttonRoom ? "w-[168px] roomy:w-[200px]" : "w-[102px] roomy:w-[134px]", end)}>Balance</th>
+          <th className={cx(heading, buttonRoom ? "w-[168px] roomy:w-[200px]" : "w-[102px] roomy:w-[134px]", end)}>
+            Balance
+          </th>
         </tr>
       </thead>
       <tbody>

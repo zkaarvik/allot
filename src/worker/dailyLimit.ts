@@ -12,7 +12,12 @@ export function nextUtcDay(now: number): number {
 /** Whether D1 refused a query because a daily limit is used up. Matched on its message: it gives no code. */
 export function isDailyLimit(err: unknown): boolean {
   for (let e: unknown = err; e; e = (e as { cause?: unknown }).cause) {
-    if (/\bD1\b.*\b(daily|free tier|free plan)\b.*\blimit|\blimit\b.*\bD1\b.*\b(daily|per day)\b/i.test(String((e as Error).message ?? e))) return true;
+    if (
+      /\bD1\b.*\b(daily|free tier|free plan)\b.*\blimit|\blimit\b.*\bD1\b.*\b(daily|per day)\b/i.test(
+        String((e as Error).message ?? e),
+      )
+    )
+      return true;
   }
   return false;
 }

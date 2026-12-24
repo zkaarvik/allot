@@ -38,7 +38,11 @@ export function readProgress(backup: string): UploadProgress | null {
   return existsSync(path) ? uploadProgress.parse(JSON.parse(readFileSync(path, "utf8"))) : null;
 }
 
-export const saveProgress = (backup: string, progress: UploadProgress) => writeFileSync(progressFile(backup), JSON.stringify(progress));
+export const saveProgress = (backup: string, progress: UploadProgress) =>
+  writeFileSync(progressFile(backup), JSON.stringify(progress));
 
 /** The key a backup's bank links are encrypted with. */
-export const tokenKeyOf = (backup: string) => z.object({ TOKEN_ENC_KEY: z.string().min(1) }).parse(JSON.parse(readFileSync(join(restoredFolder(backup), "secrets.json"), "utf8"))).TOKEN_ENC_KEY;
+export const tokenKeyOf = (backup: string) =>
+  z
+    .object({ TOKEN_ENC_KEY: z.string().min(1) })
+    .parse(JSON.parse(readFileSync(join(restoredFolder(backup), "secrets.json"), "utf8"))).TOKEN_ENC_KEY;

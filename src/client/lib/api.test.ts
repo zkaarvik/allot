@@ -28,7 +28,11 @@ describe("call", () => {
   });
 
   it("says when the daily limit ends in this device's own time, not UTC", async () => {
-    const error = { code: "daily_limit", message: "It works again after midnight UTC.", details: { resumesAt: Date.UTC(2026, 11, 23) } };
+    const error = {
+      code: "daily_limit",
+      message: "It works again after midnight UTC.",
+      details: { resumesAt: Date.UTC(2026, 11, 23) },
+    };
     const err = await errorFrom(respond(JSON.stringify({ error }), 503, "application/json"));
     expect(err.message).toMatch(/works again after \d{1,2}:\d{2} [ap]\.m\.$/u);
   });

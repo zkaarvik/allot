@@ -45,10 +45,22 @@ export function CoinAmount({ amount }: { amount: Cents }) {
   const state = coinState(amount);
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <span aria-hidden="true" className={cx("hidden size-8 flex-none rounded-full border-2 border-coin-edge shadow-[inset_0_0_0_3px_var(--coin-ring)] transition-colors @min-[820px]/plan:block", coinColour[state])} />
+      <span
+        aria-hidden="true"
+        className={cx(
+          "hidden size-8 flex-none rounded-full border-2 border-coin-edge shadow-[inset_0_0_0_3px_var(--coin-ring)] transition-colors @min-[820px]/plan:block",
+          coinColour[state],
+        )}
+      />
       <span className="flex min-w-0 flex-col @min-[820px]/plan:flex-row @min-[820px]/plan:items-baseline @min-[820px]/plan:gap-2">
-        <CountedMoney amount={amount} tone="balance" className="font-display text-subtitle font-extrabold @min-[820px]/plan:text-title" />
-        <span className="text-[0.75rem] leading-tight whitespace-nowrap text-slate @min-[820px]/plan:hidden">{coinShortLabel[state]}</span>
+        <CountedMoney
+          amount={amount}
+          tone="balance"
+          className="font-display text-subtitle font-extrabold @min-[820px]/plan:text-title"
+        />
+        <span className="text-[0.75rem] leading-tight whitespace-nowrap text-slate @min-[820px]/plan:hidden">
+          {coinShortLabel[state]}
+        </span>
         <span className="hidden text-small text-slate @min-[820px]/plan:block">{coinLabel[state]}</span>
       </span>
     </span>
@@ -86,7 +98,10 @@ export function Coin({ amount, size = "large", className, dropping, onDropped }:
         >
           {size !== "bar" && (
             <>
-              <Money amount={shown} className={cx("font-display font-extrabold leading-none", amountSize(size, formatMoney(shown)))} />
+              <Money
+                amount={shown}
+                className={cx("font-display font-extrabold leading-none", amountSize(size, formatMoney(shown)))}
+              />
               <span className={cx("mt-1 px-3 font-semibold leading-tight", sizes[size].label)}>{label}</span>
             </>
           )}
@@ -102,7 +117,11 @@ export function Coin({ amount, size = "large", className, dropping, onDropped }:
       <div className="flex-none max-[350px]:hidden">{piece}</div>
       {/* On a wider screen, room for most amounts, so what comes after it stays put as the amount changes. */}
       <span className="flex flex-col sm:min-w-[9.25rem] sm:@max-[440px]/plan:min-w-0">
-        <Money amount={shown} tone={amount < 0 ? "balance" : "plain"} className="font-display text-[1.375rem] leading-none font-extrabold sm:text-[1.75rem] sm:@max-[440px]/plan:text-[1.375rem]" />
+        <Money
+          amount={shown}
+          tone={amount < 0 ? "balance" : "plain"}
+          className="font-display text-[1.375rem] leading-none font-extrabold sm:text-[1.75rem] sm:@max-[440px]/plan:text-[1.375rem]"
+        />
         <span className="text-small leading-tight text-slate sm:hidden">{narrowLabel}</span>
         <span className="text-small leading-tight text-slate max-sm:hidden">{label}</span>
       </span>
@@ -123,7 +142,12 @@ function FallingCoin({ box }: { box: string }) {
   return (
     <span aria-hidden="true" className={cx("pointer-events-none absolute inset-0", intoSlot)}>
       <span className="block origin-bottom animate-[coin-drop_1250ms_both]">
-        <span className={cx("block animate-[coin-flip_1250ms_both] rounded-full border-coin-edge bg-marigold [--coin-ring:var(--color-marigold-light)]", box)} />
+        <span
+          className={cx(
+            "block animate-[coin-flip_1250ms_both] rounded-full border-coin-edge bg-marigold [--coin-ring:var(--color-marigold-light)]",
+            box,
+          )}
+        />
       </span>
     </span>
   );

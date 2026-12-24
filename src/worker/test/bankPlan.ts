@@ -21,7 +21,15 @@ export const TODAY = "2026-12-15";
 export async function setup() {
   const householdId = ulid();
   const planId = ulid();
-  const user: s.User = { id: ulid(), householdId, email: `${ulid().toLowerCase()}@allot.test`, name: "Sam", defaultPlanId: planId, createdAt: NOW, updatedAt: NOW };
+  const user: s.User = {
+    id: ulid(),
+    householdId,
+    email: `${ulid().toLowerCase()}@allot.test`,
+    name: "Sam",
+    defaultPlanId: planId,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
   await db.batch([
     db.insert(s.households).values({ id: householdId, name: "Test household" }),
     db.insert(s.plans).values({ id: planId, householdId, name: "Sam's plan", personName: "Sam" }),
@@ -31,9 +39,31 @@ export async function setup() {
   const group = (await createGroup(ctx, { name: "Everyday" })).value;
   const groceries = (await createCategory(ctx, { groupId: group.id, name: "Groceries" })).value.id;
   const dining = (await createCategory(ctx, { groupId: group.id, name: "Dining out" })).value.id;
-  const chequing = (await createAccount(ctx, { name: "Scotiabank chequing", kind: "chequing", startingBalance: cents(500_000), date: "2026-11-01" })).value.id;
-  const visa = (await createAccount(ctx, { name: "Scotiabank Visa", kind: "credit_card", startingBalance: cents(-60_000), date: "2026-11-01" })).value.id;
-  const rrsp = (await createAccount(ctx, { name: "RRSP", kind: "investment", onBudget: false, startingBalance: cents(0), date: "2026-11-01" })).value.id;
+  const chequing = (
+    await createAccount(ctx, {
+      name: "Scotiabank chequing",
+      kind: "chequing",
+      startingBalance: cents(500_000),
+      date: "2026-11-01",
+    })
+  ).value.id;
+  const visa = (
+    await createAccount(ctx, {
+      name: "Scotiabank Visa",
+      kind: "credit_card",
+      startingBalance: cents(-60_000),
+      date: "2026-11-01",
+    })
+  ).value.id;
+  const rrsp = (
+    await createAccount(ctx, {
+      name: "RRSP",
+      kind: "investment",
+      onBudget: false,
+      startingBalance: cents(0),
+      date: "2026-11-01",
+    })
+  ).value.id;
 
   const connectionId = ulid();
   const feeds = [
@@ -42,10 +72,26 @@ export async function setup() {
     { accountId: rrsp, providerAccountId: "td-rrsp" },
   ].map((f) => ({ ...f, connectionAccountId: ulid() }));
   await db.batch([
-    db.insert(s.connections).values({ id: connectionId, planId, provider: "fake", providerItemId: `item-${connectionId}`, institutionName: "TD" }),
+    db.insert(s.connections).values({
+      id: connectionId,
+      planId,
+      provider: "fake",
+      providerItemId: `item-${connectionId}`,
+      institutionName: "TD",
+    }),
     ...feeds.flatMap((f) => [
-      db.insert(s.connectionAccounts).values({ id: f.connectionAccountId, connectionId, providerAccountId: f.providerAccountId, name: f.providerAccountId }),
-      db.insert(s.accountSources).values({ id: ulid(), accountId: f.accountId, connectionAccountId: f.connectionAccountId, activeFrom: "2026-12-01" }),
+      db.insert(s.connectionAccounts).values({
+        id: f.connectionAccountId,
+        connectionId,
+        providerAccountId: f.providerAccountId,
+        name: f.providerAccountId,
+      }),
+      db.insert(s.accountSources).values({
+        id: ulid(),
+        accountId: f.accountId,
+        connectionAccountId: f.connectionAccountId,
+        activeFrom: "2026-12-01",
+      }),
     ]),
   ]);
   const sync = { db, connectionId, now: NOW };

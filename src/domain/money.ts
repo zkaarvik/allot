@@ -38,10 +38,32 @@ export type CurrencyCode = string;
  * read the same stored number as a different amount.
  */
 const MINOR_UNITS: Record<string, number> = {
-  BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0, UGX: 0, UYI: 0, VND: 0,
-  VUV: 0, XAF: 0, XOF: 0, XPF: 0,
-  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
-  CLF: 4, UYW: 4,
+  BIF: 0,
+  CLP: 0,
+  DJF: 0,
+  GNF: 0,
+  ISK: 0,
+  JPY: 0,
+  KMF: 0,
+  KRW: 0,
+  PYG: 0,
+  RWF: 0,
+  UGX: 0,
+  UYI: 0,
+  VND: 0,
+  VUV: 0,
+  XAF: 0,
+  XOF: 0,
+  XPF: 0,
+  BHD: 3,
+  IQD: 3,
+  JOD: 3,
+  KWD: 3,
+  LYD: 3,
+  OMR: 3,
+  TND: 3,
+  CLF: 4,
+  UYW: 4,
 };
 
 /** Codes ISO 4217 lists that aren't money a plan could be kept in: metals, funds, testing, "no currency". */
@@ -102,7 +124,11 @@ export interface FormatMoneyOptions {
  * Formats an amount in the plan's currency: "$1,234.56", "−$38.42", or "+$1,500.00" with
  * `sign: "always"` for CAD; "¥1,235" for JPY.
  */
-export function formatMoney(amount: Cents, currency: CurrencyCode, { sign = "negative" }: FormatMoneyOptions = {}): string {
+export function formatMoney(
+  amount: Cents,
+  currency: CurrencyCode,
+  { sign = "negative" }: FormatMoneyOptions = {},
+): string {
   // A decimal string, so the digits are exact at any size (Intl reads it without going through a float).
   const text = formatFor(currency).format(decimal(Math.abs(amount), minorUnits(currency)) as Intl.StringNumericLiteral);
   if (amount < 0) return MINUS + text;

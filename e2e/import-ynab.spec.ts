@@ -10,17 +10,32 @@ async function playYnab(page: Page, plan = () => ynab) {
   await page.route("https://api.ynab.com/v1/**", (route) => {
     const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    if (route.request().headers()["authorization"] !== "Bearer made-up-token") return route.fulfill({ status: 401, headers, json: { error: { id: "401" } } });
+    if (route.request().headers()["authorization"] !== "Bearer made-up-token")
+      return route.fulfill({ status: 401, headers, json: { error: { id: "401" } } });
     const path = new URL(route.request().url()).pathname;
     if (path === "/v1/plans") {
-      return route.fulfill({ headers, json: { data: { plans: [{ id: "old", name: "Old plan", last_modified_on: "2020-01-05T00:00:00Z" }, { id: "plan", name: ynab.name, last_modified_on: "2026-12-14T00:00:00Z" }] } } });
+      return route.fulfill({
+        headers,
+        json: {
+          data: {
+            plans: [
+              { id: "old", name: "Old plan", last_modified_on: "2020-01-05T00:00:00Z" },
+              { id: "plan", name: ynab.name, last_modified_on: "2026-12-14T00:00:00Z" },
+            ],
+          },
+        },
+      });
     }
     return route.fulfill({ headers, json: { data: { plan: plan(), server_knowledge: 1 } } });
   });
 }
 
 async function emptyPlan(allot: Allot) {
-  const { plan } = await parseResponse(allot.api.plans.$post({ json: { name: `From YNAB ${Math.random().toString(36).slice(2, 7)}`, personName: "Sam", currency: "CAD" } }));
+  const { plan } = await parseResponse(
+    allot.api.plans.$post({
+      json: { name: `From YNAB ${Math.random().toString(36).slice(2, 7)}`, personName: "Sam", currency: "CAD" },
+    }),
+  );
   return plan;
 }
 
@@ -41,7 +56,9 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
 
   await page.getByLabel("YNAB access token").fill("wrong");
   await page.getByRole("button", { name: "Find my YNAB plans" }).click();
-  await expect(page.getByRole("alert")).toHaveText("YNAB didn't accept that token. Copy it again, or create a new one.");
+  await expect(page.getByRole("alert")).toHaveText(
+    "YNAB didn't accept that token. Copy it again, or create a new one.",
+  );
   await choosePlan(page);
 
   // Only the account YNAB is vague about is asked about.
@@ -54,7 +71,12 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
   // When it can't start, what was chosen stays.
   let busy = true;
   await page.route(`**/api/plans/${plan.id}/import/ynab/start`, (route) =>
-    busy ? route.fulfill({ status: 409, json: { error: { code: "plan_busy", message: "The plan was changed at the same moment. Try again." } } }) : route.continue(),
+    busy
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: "plan_busy", message: "The plan was changed at the same moment. Try again." } },
+        })
+      : route.continue(),
   );
   const start = page.getByRole("button", { name: /^Import \d+ transactions$/ });
   await start.click();
@@ -76,12 +98,22 @@ test("import a plan straight from YNAB, then check it and open the plan", async 
   expect(toAllot.filter((r) => r.includes("made-up-token"))).toEqual([]);
 });
 
-test("an import that reaches the day's limit waits, on other screens and after a reload too, then carries on", async ({ page, allot }) => {
+test("an import that reaches the day's limit waits, on other screens and after a reload too, then carries on", async ({
+  page,
+  allot,
+}) => {
   await playYnab(page);
   const plan = await emptyPlan(allot);
   let limited = true;
   await page.route(`**/api/plans/${plan.id}/import/ynab/transactions?*`, (route) =>
-    limited ? route.fulfill({ status: 409, json: { error: { code: "import_paused", message: "Used up.", details: { resumesAt: Date.now() + 3_600_000 } } } }) : route.continue(),
+    limited
+      ? route.fulfill({
+          status: 409,
+          json: {
+            error: { code: "import_paused", message: "Used up.", details: { resumesAt: Date.now() + 3_600_000 } },
+          },
+        })
+      : route.continue(),
   );
   const waits = page.getByRole("heading", { name: /^Import paused until \d/ });
   const unfinished = page.getByRole("heading", { name: "The import from YNAB isn't finished" });
@@ -110,7 +142,10 @@ test("an import that reaches the day's limit waits, on other screens and after a
   await expect(unfinished).toHaveCount(0);
 });
 
-test("a plan that follows YNAB is updated, keeps what was changed in Allot until told otherwise, and then goes on its own", async ({ page, allot }) => {
+test("a plan that follows YNAB is updated, keeps what was changed in Allot until told otherwise, and then goes on its own", async ({
+  page,
+  allot,
+}) => {
   const changed = ynabTestPlan();
   await playYnab(page, () => changed);
   const plan = await emptyPlan(allot);
@@ -122,9 +157,16 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(note).toBeVisible();
 
   // Something changed in Allot, then something new in YNAB with an account it's vague about.
-  const { groups } = await parseResponse(allot.planApi.months[":month"].$get({ param: { planId: plan.id, month: "2026-11" } }));
+  const { groups } = await parseResponse(
+    allot.planApi.months[":month"].$get({ param: { planId: plan.id, month: "2026-11" } }),
+  );
   const groceries = groups.flatMap((g) => g.categories).find((c) => c.name === "Groceries")!;
-  await parseResponse(allot.planApi.months[":month"].assigned[":categoryId"].$put({ param: { planId: plan.id, month: "2026-11", categoryId: groceries.id }, json: { amount: 123_00 } }));
+  await parseResponse(
+    allot.planApi.months[":month"].assigned[":categoryId"].$put({
+      param: { planId: plan.id, month: "2026-11", categoryId: groceries.id },
+      json: { amount: 123_00 },
+    }),
+  );
   changed.accounts.push({ ...changed.accounts[2]!, id: "a-new", name: "Cabin", balance: 0, cleared_balance: 0 });
   changed.transactions.push({ ...changed.transactions[1]!, id: "t-new", amount: -45_000 });
 
@@ -153,7 +195,12 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(page.getByLabel("YNAB access token")).toHaveValue("");
 
   // Leaving YNAB brings in what's new one last time, so it needs the token.
-  changed.transactions.push({ ...changed.transactions.find((t) => t.id === "t-shop")!, id: "t-last", date: today, amount: -45_670 });
+  changed.transactions.push({
+    ...changed.transactions.find((t) => t.id === "t-shop")!,
+    id: "t-last",
+    date: today,
+    amount: -45_670,
+  });
   const leave = page.getByRole("region", { name: "Stop following YNAB" });
   await leave.getByRole("button", { name: "Stop following YNAB…" }).click();
   await expect(leave.getByText("Enter your access token above and update")).toBeVisible();
@@ -163,6 +210,8 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(leave.getByText(/^Up to date\./)).toBeVisible();
   await leave.getByRole("button", { name: "Stop following YNAB", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No longer following YNAB" })).toBeVisible();
-  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }));
+  const { transactions } = await parseResponse(
+    allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }),
+  );
   expect(transactions.map((t) => t.amount)).toContain(-4567);
 });

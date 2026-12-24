@@ -45,7 +45,9 @@ const gate = http.createServer((req, res) => {
       console.log(`${new Date().toISOString()} webhook → ${answer.status} ${text.slice(0, 200)}`);
       res.writeHead(answer.status, { "content-type": answer.headers.get("content-type") ?? "text/plain" }).end(text);
     } catch (err) {
-      console.error(`${new Date().toISOString()} webhook → dev server unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(
+        `${new Date().toISOString()} webhook → dev server unreachable: ${err instanceof Error ? err.message : String(err)}`,
+      );
       res.writeHead(502, { "content-type": "text/plain" }).end("Dev server unreachable\n");
     }
   };
@@ -54,7 +56,9 @@ const gate = http.createServer((req, res) => {
 
 gate.listen(GATE_PORT, "127.0.0.1", () => {
   console.log(`Gate on http://127.0.0.1:${GATE_PORT}: only POST ${WEBHOOK_PATH} goes on to ${DEV_SERVER}.`);
-  const tunnel = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${GATE_PORT}`], { stdio: ["ignore", "pipe", "pipe"] });
+  const tunnel = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${GATE_PORT}`], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   tunnel.on("error", (err) => {
     console.error(`cloudflared didn't start (${err.message}). Install it with: brew install cloudflared`);
     process.exit(1);
@@ -62,7 +66,10 @@ gate.listen(GATE_PORT, "127.0.0.1", () => {
   const watch = (stream: Readable) =>
     stream.on("data", (data: Buffer) => {
       const found = String(data).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-      if (found) console.log(`\nTunnel open: ${found[0]}\nPass it as webhookBase to POST /api/dev/plaid/link. Ctrl-C closes it.\n`);
+      if (found)
+        console.log(
+          `\nTunnel open: ${found[0]}\nPass it as webhookBase to POST /api/dev/plaid/link. Ctrl-C closes it.\n`,
+        );
     });
   watch(tunnel.stdout);
   watch(tunnel.stderr);

@@ -23,8 +23,19 @@ if (!clientId || !secret || clientId === "none" || secret === "none") {
   process.exit(1);
 }
 
-const result = spawnSync("npx", ["vitest", "run", "--project", "worker", "src/worker/providers/plaid/sandbox.scenarios.test.ts", ...process.argv.slice(2)], {
-  stdio: "inherit",
-  env: { ...process.env, PLAID_SANDBOX_RUN: "1", PLAID_CLIENT_ID: clientId, PLAID_SECRET: secret },
-});
+const result = spawnSync(
+  "npx",
+  [
+    "vitest",
+    "run",
+    "--project",
+    "worker",
+    "src/worker/providers/plaid/sandbox.scenarios.test.ts",
+    ...process.argv.slice(2),
+  ],
+  {
+    stdio: "inherit",
+    env: { ...process.env, PLAID_SANDBOX_RUN: "1", PLAID_CLIENT_ID: clientId, PLAID_SECRET: secret },
+  },
+);
 process.exit(result.status ?? 1);

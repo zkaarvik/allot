@@ -26,9 +26,17 @@ export function usePlanPair(planId: string) {
 }
 
 /** The most advanced state among a transaction's lines: settled, then on a tab, then only shared. */
-export function transactionSharedState(lines: readonly { shared: { state: SharedState } | null }[]): SharedState | null {
+export function transactionSharedState(
+  lines: readonly { shared: { state: SharedState } | null }[],
+): SharedState | null {
   const states = new Set(lines.flatMap((l) => (l.shared ? [l.shared.state] : [])));
-  return states.has("settled") ? "settled" : states.has("on_tab") ? "on_tab" : states.has("to_share") ? "to_share" : null;
+  return states.has("settled")
+    ? "settled"
+    : states.has("on_tab")
+      ? "on_tab"
+      : states.has("to_share")
+        ? "to_share"
+        : null;
 }
 
 /** Ticks lines as shared, or unticks them. `now` is for a row; `save` is for a form, which waits for it. Either shows a toast. */
@@ -42,11 +50,13 @@ export function useShareLines(planId: string) {
     onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
   };
   const share = useMutation({
-    mutationFn: ({ key, lineIds }: { key: string; lineIds: string[] }) => call(planApi.shared.$post({ param: { planId }, json: { lineIds } }, keyHeader(key))),
+    mutationFn: ({ key, lineIds }: { key: string; lineIds: string[] }) =>
+      call(planApi.shared.$post({ param: { planId }, json: { lineIds } }, keyHeader(key))),
     ...options,
   });
   const unshare = useMutation({
-    mutationFn: ({ key, lineIds }: { key: string; lineIds: string[] }) => call(planApi.shared.remove.$post({ param: { planId }, json: { lineIds } }, keyHeader(key))),
+    mutationFn: ({ key, lineIds }: { key: string; lineIds: string[] }) =>
+      call(planApi.shared.remove.$post({ param: { planId }, json: { lineIds } }, keyHeader(key))),
     ...options,
   });
   return {

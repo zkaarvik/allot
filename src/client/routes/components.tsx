@@ -75,9 +75,7 @@ function Specimen({ theme }: { theme: "light" | "dark" }) {
     <div className={cx(`theme-${theme}`, "flex flex-col gap-6 bg-mist px-8 py-7 text-ink")}>
       <header>
         <h1 className="text-hero font-bold">{theme === "light" ? "Light" : "Dark"}</h1>
-        <p className="mt-1 text-slate">
-          Allot follows the system setting. This side forces the {theme} theme.
-        </p>
+        <p className="mt-1 text-slate">Allot follows the system setting. This side forces the {theme} theme.</p>
       </header>
 
       <Section title="Colours">
@@ -97,9 +95,7 @@ function Specimen({ theme }: { theme: "light" | "dark" }) {
           <Money amount={cents(-128455)} tone="balance" className="font-display text-amount font-extrabold" />
           <span className="font-display text-title font-bold">Everyday</span>
           <span className="font-display text-subtitle font-bold">3 new from TD to approve</span>
-          <p className="max-w-[60ch] text-body">
-            Give the $412.00 a job before spending it.
-          </p>
+          <p className="max-w-[60ch] text-body">Give the $412.00 a job before spending it.</p>
           <p className="text-small text-slate">Synced from TD at 9:42 a.m. Interac e-Transfer from Ilona, $101.10.</p>
         </div>
       </Section>
@@ -157,7 +153,9 @@ function Specimen({ theme }: { theme: "light" | "dark" }) {
         </div>
         <Panel tone="dark" className="mt-3">
           <h3 className="text-subtitle font-bold">Settle up with Riley</h3>
-          <p className="mt-1 mb-3 text-small text-on-night-muted">Riley owes you $123.45 for shared spending since Nov 15.</p>
+          <p className="mt-1 mb-3 text-small text-on-night-muted">
+            Riley owes you $123.45 for shared spending since Nov 15.
+          </p>
           <Button variant="coin" size="small">
             Review 7 shared transactions
           </Button>

@@ -18,9 +18,11 @@ export function setMonthNotes(ctx: WriteContext, input: { month: Month; notes: s
       where: and(eq(s.monthNotes.planId, plan.id), eq(s.monthNotes.month, input.month)),
     });
     let change: RowChange | null = null;
-    if (!before && notes) change = created("month_notes", { planId: plan.id, month: input.month, notes, ...stamp(now) });
+    if (!before && notes)
+      change = created("month_notes", { planId: plan.id, month: input.month, notes, ...stamp(now) });
     else if (before && !notes) change = deleted("month_notes", before);
-    else if (before && notes !== before.notes) change = updated("month_notes", before, { ...before, notes, updatedAt: now });
+    else if (before && notes !== before.notes)
+      change = updated("month_notes", before, { ...before, notes, updatedAt: now });
     const label = monthLabel(input.month);
     return {
       value: { notes },

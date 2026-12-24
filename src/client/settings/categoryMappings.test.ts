@@ -16,13 +16,17 @@ describe("a plan's shared category mappings", () => {
   it("settles into the category chosen, else the only one in it", () => {
     expect(settleTarget({ counts: { gro: "S-gro" }, settles: {} }, "S-gro", own)?.id).toBe("gro");
     expect(settleTarget({ counts: { gro: "S-gro", caf: "S-gro" }, settles: {} }, "S-gro", own)).toBeNull();
-    expect(settleTarget({ counts: { gro: "S-gro", caf: "S-gro" }, settles: { "S-gro": "caf" } }, "S-gro", own)?.id).toBe("caf");
+    expect(
+      settleTarget({ counts: { gro: "S-gro", caf: "S-gro" }, settles: { "S-gro": "caf" } }, "S-gro", own)?.id,
+    ).toBe("caf");
     expect(settleTarget(none, "S-gro", own)).toBeNull();
   });
 
   it("leaves out other plans' mappings and categories that are gone", () => {
     const row = { planId: "A", kind: "import" as const, categoryId: "gro", sharedCategoryId: "S-gro" };
-    expect(savedMappings([row, { ...row, planId: "B", categoryId: "caf" }, { ...row, categoryId: "deleted" }], "A", own)).toEqual({ counts: { gro: "S-gro" }, settles: {} });
+    expect(
+      savedMappings([row, { ...row, planId: "B", categoryId: "caf" }, { ...row, categoryId: "deleted" }], "A", own),
+    ).toEqual({ counts: { gro: "S-gro" }, settles: {} });
   });
 
   it("sends only what's different, and nothing for a change put back", () => {
@@ -31,7 +35,10 @@ describe("a plan's shared category mappings", () => {
       import: [{ categoryId: "gro", sharedCategoryId: null }],
       settlement: [{ sharedCategoryId: "S-gro", categoryId: "caf" }],
     });
-    expect(changes(saved, { counts: { ...saved.counts }, settles: { ...saved.settles } })).toEqual({ import: [], settlement: [] });
+    expect(changes(saved, { counts: { ...saved.counts }, settles: { ...saved.settles } })).toEqual({
+      import: [],
+      settlement: [],
+    });
   });
 
   it("suggests by name without changing a choice already made", () => {

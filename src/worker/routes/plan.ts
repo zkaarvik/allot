@@ -10,16 +10,41 @@ import { cents as toCents } from "../../domain/money";
 import { monthOf, todayIn } from "../../domain/months";
 import { SEARCH_MAX, searchWords } from "../../domain/registerSearch";
 import type { AppEnv } from "../env";
-import { activityList, accountList, categoryList, lastCategory, payeeList, REGISTER_PAGE_LIMIT, register } from "../queries/lists";
+import {
+  activityList,
+  accountList,
+  categoryList,
+  lastCategory,
+  payeeList,
+  REGISTER_PAGE_LIMIT,
+  register,
+} from "../queries/lists";
 import { monthView } from "../queries/month";
 import { createAccount, orderAccounts, updateAccount } from "../services/accounts";
 import { ASSIGN_MANY_LIMIT, assign, assignMany, moveMoney } from "../services/assign";
 import { BULK_LIMIT, bulkEdit } from "../services/bulk";
-import { createCategories, createCategory, createGroup, deleteCategory, deleteGroup, orderCategories, orderGroups, updateCategory, updateGroup } from "../services/categories";
+import {
+  createCategories,
+  createCategory,
+  createGroup,
+  deleteCategory,
+  deleteGroup,
+  orderCategories,
+  orderGroups,
+  updateCategory,
+  updateGroup,
+} from "../services/categories";
 import { setMonthNotes } from "../services/notes";
 import { reconcile, reconcileView } from "../services/reconcile";
 import { shareLines, unshareLines, updateSharedItem } from "../services/sharedItems";
-import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction, updateTransfer } from "../services/transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  setCleared,
+  updateTransaction,
+  updateTransfer,
+} from "../services/transactions";
 import { rebuildTotals } from "../services/totals";
 import { createPlan, planHoldsMoney, updatePlan } from "../services/settings";
 import { undoInPlan } from "../services/undo";
@@ -66,29 +91,55 @@ export const planRoutes = new Hono<AppEnv>()
   // A new plan, in the currency chosen now (technical design §6.5).
   .post("/", valid("json", z.object({ name, personName: name, currency })), async (c) => {
     const plan = await createPlan(c.var.db, c.var.user, c.req.valid("json"));
-    return c.json({ plan: { id: plan.id, name: plan.name, personName: plan.personName, currency: plan.currency } }, 201);
+    return c.json(
+      { plan: { id: plan.id, name: plan.name, personName: plan.personName, currency: plan.currency } },
+      201,
+    );
   })
   .use("/:planId/*", planScope)
 
   // The plan's name, whose money it is, and its currency while it holds none.
   .get("/:planId/settings", async (c) => {
     const { plan } = c.var;
-    return c.json({ name: plan.name, personName: plan.personName, currency: plan.currency, currencyLocked: await planHoldsMoney(c.var.db, plan.id) });
+    return c.json({
+      name: plan.name,
+      personName: plan.personName,
+      currency: plan.currency,
+      currencyLocked: await planHoldsMoney(c.var.db, plan.id),
+    });
   })
-  .put("/:planId/settings", valid("json", z.object({ name: name.optional(), personName: name.optional(), currency: currency.optional() })), async (c) => {
-    const plan = await updatePlan(c.var.db, c.var.user, c.var.plan, c.req.valid("json"));
-    return c.json({ name: plan.name, personName: plan.personName, currency: plan.currency, currencyLocked: await planHoldsMoney(c.var.db, plan.id) });
-  })
+  .put(
+    "/:planId/settings",
+    valid("json", z.object({ name: name.optional(), personName: name.optional(), currency: currency.optional() })),
+    async (c) => {
+      const plan = await updatePlan(c.var.db, c.var.user, c.var.plan, c.req.valid("json"));
+      return c.json({
+        name: plan.name,
+        personName: plan.personName,
+        currency: plan.currency,
+        currencyLocked: await planHoldsMoney(c.var.db, plan.id),
+      });
+    },
+  )
 
   // Reads
   .get("/:planId/months/:month", valid("param", z.object({ planId: id, month })), async (c) =>
-    c.json(await monthView(c.var.db, c.var.plan.id, c.req.valid("param").month, monthOf(todayIn(c.var.household.timeZone, Date.now())))),
+    c.json(
+      await monthView(
+        c.var.db,
+        c.var.plan.id,
+        c.req.valid("param").month,
+        monthOf(todayIn(c.var.household.timeZone, Date.now())),
+      ),
+    ),
   )
   .get("/:planId/accounts", async (c) => c.json({ accounts: await accountList(c.var.db, c.var.plan.id) }))
   .get("/:planId/categories", async (c) => c.json({ groups: await categoryList(c.var.db, c.var.plan.id) }))
   // Payees to choose from while typing, and the category one was last given (product plan §5.3).
   .get("/:planId/payees", async (c) => c.json({ payees: await payeeList(c.var.db, c.var.plan.id) }))
-  .get("/:planId/payees/:payeeId/category", async (c) => c.json({ categoryId: await lastCategory(c.var.db, c.var.plan.id, c.req.param("payeeId")) }))
+  .get("/:planId/payees/:payeeId/category", async (c) =>
+    c.json({ categoryId: await lastCategory(c.var.db, c.var.plan.id, c.req.param("payeeId")) }),
+  )
   .get(
     "/:planId/transactions",
     valid(
@@ -111,12 +162,20 @@ export const planRoutes = new Hono<AppEnv>()
     ),
     async (c) => {
       const { search, ...query } = c.req.valid("query");
-      return c.json(await register(c.var.db, c.var.plan.id, { ...query, search: searchWords(search ?? "", c.var.plan.currency) }));
+      return c.json(
+        await register(c.var.db, c.var.plan.id, { ...query, search: searchWords(search ?? "", c.var.plan.currency) }),
+      );
     },
   )
   .get(
     "/:planId/activity",
-    valid("query", z.object({ before: z.coerce.number().int().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })),
+    valid(
+      "query",
+      z.object({
+        before: z.coerce.number().int().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      }),
+    ),
     async (c) => c.json({ entries: await activityList(c.var.db, c.var.plan.id, c.var.user.id, c.req.valid("query")) }),
   )
 
@@ -125,11 +184,20 @@ export const planRoutes = new Hono<AppEnv>()
     "/:planId/accounts",
     valid(
       "json",
-      z.object({ name, kind: z.enum(accountKinds), onBudget: z.boolean().optional(), startingBalance: cents, date: date.optional() }),
+      z.object({
+        name,
+        kind: z.enum(accountKinds),
+        onBudget: z.boolean().optional(),
+        startingBalance: cents,
+        date: date.optional(),
+      }),
     ),
     async (c) => {
       const input = c.req.valid("json");
-      return c.json(await createAccount(writeContext(c), { ...input, startingBalance: toCents(input.startingBalance) }), 201);
+      return c.json(
+        await createAccount(writeContext(c), { ...input, startingBalance: toCents(input.startingBalance) }),
+        201,
+      );
     },
   )
   .patch(
@@ -139,13 +207,21 @@ export const planRoutes = new Hono<AppEnv>()
   )
 
   // Reconciling: what to compare, then marking what the bank has cleared.
-  .get("/:planId/accounts/:accountId/reconcile", async (c) => c.json(await reconcileView(c.var.db, c.var.plan.id, c.req.param("accountId"))))
+  .get("/:planId/accounts/:accountId/reconcile", async (c) =>
+    c.json(await reconcileView(c.var.db, c.var.plan.id, c.req.param("accountId"))),
+  )
   .post(
     "/:planId/accounts/:accountId/reconcile",
     valid("json", z.object({ balance: cents, clearedBalance: cents, adjust: z.boolean().optional() })),
     async (c) => {
       const input = c.req.valid("json");
-      return c.json(await reconcile(writeContext(c), c.req.param("accountId"), { ...input, balance: toCents(input.balance), clearedBalance: toCents(input.clearedBalance) }));
+      return c.json(
+        await reconcile(writeContext(c), c.req.param("accountId"), {
+          ...input,
+          balance: toCents(input.balance),
+          clearedBalance: toCents(input.clearedBalance),
+        }),
+      );
     },
   )
 
@@ -168,7 +244,15 @@ export const planRoutes = new Hono<AppEnv>()
   // Several groups with their categories at once: choosing them for a new plan.
   .post(
     "/:planId/category-groups",
-    valid("json", z.object({ groups: z.array(z.object({ name, categories: z.array(name).min(1).max(50) })).min(1).max(20) })),
+    valid(
+      "json",
+      z.object({
+        groups: z
+          .array(z.object({ name, categories: z.array(name).min(1).max(50) }))
+          .min(1)
+          .max(20),
+      }),
+    ),
     async (c) => c.json(await createCategories(writeContext(c), c.req.valid("json")), 201),
   )
   .patch(
@@ -193,8 +277,16 @@ export const planRoutes = new Hono<AppEnv>()
   .put("/:planId/groups/:groupId/order", valid("json", z.object({ categoryIds: z.array(id).max(500) })), async (c) =>
     c.json(await orderCategories(writeContext(c), c.req.param("groupId"), c.req.valid("json").categoryIds)),
   )
-  .delete("/:planId/categories/:categoryId", valid("query", z.object({ moveTo: id.optional(), merge: z.literal("true").optional() })), async (c) =>
-    c.json(await deleteCategory(writeContext(c), c.req.param("categoryId"), { moveTo: c.req.valid("query").moveTo, merge: c.req.valid("query").merge === "true" })),
+  .delete(
+    "/:planId/categories/:categoryId",
+    valid("query", z.object({ moveTo: id.optional(), merge: z.literal("true").optional() })),
+    async (c) =>
+      c.json(
+        await deleteCategory(writeContext(c), c.req.param("categoryId"), {
+          moveTo: c.req.valid("query").moveTo,
+          merge: c.req.valid("query").merge === "true",
+        }),
+      ),
   )
 
   // Months
@@ -202,7 +294,10 @@ export const planRoutes = new Hono<AppEnv>()
     "/:planId/months/:month/notes",
     valid("param", z.object({ planId: id, month })),
     valid("json", z.object({ notes: z.string().max(NOTES_MAX) })),
-    async (c) => c.json(await setMonthNotes(writeContext(c), { month: c.req.valid("param").month, notes: c.req.valid("json").notes })),
+    async (c) =>
+      c.json(
+        await setMonthNotes(writeContext(c), { month: c.req.valid("param").month, notes: c.req.valid("json").notes }),
+      ),
   )
 
   // Assigning
@@ -212,7 +307,10 @@ export const planRoutes = new Hono<AppEnv>()
     valid(
       "json",
       z.object({
-        amounts: z.array(z.object({ categoryId: id, amount: cents })).min(1).max(ASSIGN_MANY_LIMIT),
+        amounts: z
+          .array(z.object({ categoryId: id, amount: cents }))
+          .min(1)
+          .max(ASSIGN_MANY_LIMIT),
         reason: z.enum(["targets"]).optional(),
       }),
     ),
@@ -233,7 +331,9 @@ export const planRoutes = new Hono<AppEnv>()
     valid("json", z.object({ amount: cents })),
     async (c) => {
       const { month: m, categoryId } = c.req.valid("param");
-      return c.json(await assign(writeContext(c), { categoryId, month: m, amount: toCents(c.req.valid("json").amount) }));
+      return c.json(
+        await assign(writeContext(c), { categoryId, month: m, amount: toCents(c.req.valid("json").amount) }),
+      );
     },
   )
   .post(
@@ -243,7 +343,11 @@ export const planRoutes = new Hono<AppEnv>()
     async (c) => {
       const input = c.req.valid("json");
       return c.json(
-        await moveMoney(writeContext(c), { ...input, month: c.req.valid("param").month, amount: toCents(input.amount) }),
+        await moveMoney(writeContext(c), {
+          ...input,
+          month: c.req.valid("param").month,
+          amount: toCents(input.amount),
+        }),
         201,
       );
     },
@@ -252,7 +356,13 @@ export const planRoutes = new Hono<AppEnv>()
   // Transactions and transfers
   .post("/:planId/transactions", valid("json", newTransaction), async (c) => {
     const input = c.req.valid("json");
-    return c.json(await createTransaction(writeContext(c), { ...input, lines: input.lines.map((l) => ({ ...l, amount: toCents(l.amount) })) }), 201);
+    return c.json(
+      await createTransaction(writeContext(c), {
+        ...input,
+        lines: input.lines.map((l) => ({ ...l, amount: toCents(l.amount) })),
+      }),
+      201,
+    );
   })
   .put("/:planId/transactions/:transactionId", valid("json", transaction), async (c) => {
     const input = c.req.valid("json");
@@ -263,7 +373,9 @@ export const planRoutes = new Hono<AppEnv>()
       }),
     );
   })
-  .delete("/:planId/transactions/:transactionId", async (c) => c.json(await deleteTransaction(writeContext(c), c.req.param("transactionId"))))
+  .delete("/:planId/transactions/:transactionId", async (c) =>
+    c.json(await deleteTransaction(writeContext(c), c.req.param("transactionId"))),
+  )
   // Many at once, from the register's selection.
   .post(
     "/:planId/transactions/bulk",
@@ -284,7 +396,14 @@ export const planRoutes = new Hono<AppEnv>()
   // Shared lines (product plan §6.1): tick, untick, and change the split or shared part.
   .post(
     "/:planId/shared",
-    valid("json", z.object({ lineIds: z.array(id).min(1).max(50), payerShareBps: z.number().int().min(0).max(10_000).optional(), sharedAmount: cents.optional() })),
+    valid(
+      "json",
+      z.object({
+        lineIds: z.array(id).min(1).max(50),
+        payerShareBps: z.number().int().min(0).max(10_000).optional(),
+        sharedAmount: cents.optional(),
+      }),
+    ),
     async (c) => c.json(await shareLines(writeContext(c), c.req.valid("json")), 201),
   )
   .post("/:planId/shared/remove", valid("json", z.object({ lineIds: z.array(id).min(1).max(50) })), async (c) =>
@@ -292,7 +411,14 @@ export const planRoutes = new Hono<AppEnv>()
   )
   .patch(
     "/:planId/shared/:itemId",
-    valid("json", z.object({ payerShareBps: z.number().int().min(0).max(10_000).optional(), sharedAmount: cents.optional(), sharedCategoryId: id.nullable().optional() })),
+    valid(
+      "json",
+      z.object({
+        payerShareBps: z.number().int().min(0).max(10_000).optional(),
+        sharedAmount: cents.optional(),
+        sharedCategoryId: id.nullable().optional(),
+      }),
+    ),
     async (c) => c.json(await updateSharedItem(writeContext(c), c.req.param("itemId"), c.req.valid("json"))),
   )
   .put("/:planId/transactions/:transactionId/cleared", valid("json", z.object({ cleared: z.boolean() })), async (c) =>
@@ -304,13 +430,17 @@ export const planRoutes = new Hono<AppEnv>()
   })
   .put("/:planId/transfers/:transactionId", valid("json", transfer), async (c) => {
     const input = c.req.valid("json");
-    return c.json(await updateTransfer(writeContext(c), c.req.param("transactionId"), { ...input, amount: toCents(input.amount) }));
+    return c.json(
+      await updateTransfer(writeContext(c), c.req.param("transactionId"), { ...input, amount: toCents(input.amount) }),
+    );
   })
 
   // Stored totals: rewrite them from transactions and assignments, after a migration that changes how
   // they're worked out (technical design §6.2). They're derived, so this changes no one's data.
   .post("/:planId/totals/rebuild", async (c) =>
-    c.json({ rowsChanged: await rebuildTotals(c.var.db, c.var.plan.id, monthOf(todayIn(c.var.household.timeZone, Date.now()))) }),
+    c.json({
+      rowsChanged: await rebuildTotals(c.var.db, c.var.plan.id, monthOf(todayIn(c.var.household.timeZone, Date.now()))),
+    }),
   )
 
   // The YNAB import (technical design §10.2)
@@ -334,4 +464,6 @@ export const planRoutes = new Hono<AppEnv>()
   .route("/:planId/connections", connectionRoutes)
 
   // Undo
-  .post("/:planId/activity/:activityId/undo", async (c) => c.json(await undoInPlan(writeContext(c), c.req.param("activityId"))));
+  .post("/:planId/activity/:activityId/undo", async (c) =>
+    c.json(await undoInPlan(writeContext(c), c.req.param("activityId"))),
+  );

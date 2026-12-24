@@ -12,9 +12,15 @@ export async function publicKeyOf(path: string): Promise<string> {
   if (!existsSync(path)) {
     const made = await generateIdentity();
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `# The private key for Allot's backups. Without it they can't be opened.\n# Public key: ${await identityToRecipient(made)}\n${made}\n`, { mode: 0o600, flag: "wx" });
+    writeFileSync(
+      path,
+      `# The private key for Allot's backups. Without it they can't be opened.\n# Public key: ${await identityToRecipient(made)}\n${made}\n`,
+      { mode: 0o600, flag: "wx" },
+    );
   }
-  const identity = readFileSync(path, "utf8").split("\n").find((line) => line.startsWith("AGE-SECRET-KEY-"));
+  const identity = readFileSync(path, "utf8")
+    .split("\n")
+    .find((line) => line.startsWith("AGE-SECRET-KEY-"));
   if (!identity) throw new Stop(`${path} is there but has no age private key in it. Move it away, then try again.`);
   return identityToRecipient(identity.trim());
 }

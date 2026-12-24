@@ -21,14 +21,16 @@ const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error) => {
       // Someone without a household here shouldn't keep a household's data on their device.
-      if (error instanceof ApiError && (error.code === "unknown_user" || error.code.startsWith("dev_user_"))) forgetPlans(queryClient);
+      if (error instanceof ApiError && (error.code === "unknown_user" || error.code.startsWith("dev_user_")))
+        forgetPlans(queryClient);
     },
   }),
   mutationCache: new MutationCache(watchSaving),
   defaultOptions: {
     queries: {
       // Don't retry requests the server refused on purpose (sign-in, permissions, not found).
-      retry: (failureCount, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2,
+      retry: (failureCount, error) =>
+        !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2,
       gcTime: SAVED_FOR_MS,
       // Going back to a screen or a tab within a minute shows what's there. Changes made here still
       // refresh what they change at once.

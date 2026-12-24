@@ -25,7 +25,13 @@ export async function settlementTargets(db: Db, planId: string, sharedCategoryId
     .select(mappingColumns)
     .from(s.sharedCategoryMappings)
     .innerJoin(s.categories, eq(s.categories.id, s.sharedCategoryMappings.categoryId))
-    .where(and(eq(s.sharedCategoryMappings.planId, planId), inArray(s.sharedCategoryMappings.sharedCategoryId, sharedCategoryIds), isNull(s.categories.deletedAt)));
+    .where(
+      and(
+        eq(s.sharedCategoryMappings.planId, planId),
+        inArray(s.sharedCategoryMappings.sharedCategoryId, sharedCategoryIds),
+        isNull(s.categories.deletedAt),
+      ),
+    );
   return targetsFrom(mappings, sharedCategoryIds);
 }
 
@@ -63,7 +69,12 @@ export const unsettledItems = (db: Db, planId: string) =>
     .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
     .leftJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
     .leftJoin(s.sharedCategories, eq(s.sharedCategories.id, s.sharedItems.sharedCategoryId))
-    .where(and(or(eq(s.sharingPairs.planAId, planId), eq(s.sharingPairs.planBId, planId)), or(isNull(s.sharedItems.tabId), eq(s.tabs.status, "open"))));
+    .where(
+      and(
+        or(eq(s.sharingPairs.planAId, planId), eq(s.sharingPairs.planBId, planId)),
+        or(isNull(s.sharedItems.tabId), eq(s.tabs.status, "open")),
+      ),
+    );
 
 /** Where each shared category goes in the plan, for `owedByCategory`. Not run yet, so it can go in a batch. */
 export const planMappings = (db: Db, planId: string) =>
@@ -79,8 +90,11 @@ export const planMappings = (db: Db, planId: string) =>
  * worked out by itself, as settling does, so the cents match the Settle up screen. Categories that come out even
  * are left out. `unplaced` has the shared categories no category in the plan is chosen for.
  */
-export function owedByCategory(planId: string, rows: Awaited<ReturnType<typeof unsettledItems>>, mappings: readonly Mapping[]) {
-
+export function owedByCategory(
+  planId: string,
+  rows: Awaited<ReturnType<typeof unsettledItems>>,
+  mappings: readonly Mapping[],
+) {
   const tabs = new Map<string, { side: Side; items: SettlementItem[] }>();
   for (const row of rows) {
     const own = row.payerPlanId === planId && row.ownCategoryId ? OWN + row.ownCategoryId : null;
@@ -88,7 +102,12 @@ export function owedByCategory(planId: string, rows: Awaited<ReturnType<typeof u
     if (!categoryId) continue;
     const key = `${row.pairId}:${row.tabId === null || row.isDefault ? "default" : row.tabId}`;
     const tab = tabs.get(key) ?? { side: planId === row.planAId ? "A" : "B", items: [] };
-    tab.items.push({ payer: row.payerPlanId === row.planAId ? "A" : "B", categoryId, sharedAmount: cents(row.sharedAmount), payerShareBps: row.payerShareBps });
+    tab.items.push({
+      payer: row.payerPlanId === row.planAId ? "A" : "B",
+      categoryId,
+      sharedAmount: cents(row.sharedAmount),
+      payerShareBps: row.payerShareBps,
+    });
     tabs.set(key, tab);
   }
 
@@ -99,12 +118,16 @@ export function owedByCategory(planId: string, rows: Awaited<ReturnType<typeof u
   const owed = new Map<string, Cents>();
   const unplaced = new Map<string, Cents>();
   for (const line of lines) {
-    const target = line.categoryId.startsWith(OWN) ? line.categoryId.slice(OWN.length) : targets.get(line.categoryId)?.categoryId;
+    const target = line.categoryId.startsWith(OWN)
+      ? line.categoryId.slice(OWN.length)
+      : targets.get(line.categoryId)?.categoryId;
     const [sums, id] = target ? [owed, target] : [unplaced, line.categoryId];
     sums.set(id, cents((sums.get(id) ?? 0) + line.amount));
   }
   return {
     owed: new Map([...owed].filter(([, amount]) => amount !== 0)),
-    unplaced: [...unplaced].filter(([, amount]) => amount !== 0).map(([id, amount]) => ({ sharedCategoryId: id, name: names.get(id) ?? "", amount })),
+    unplaced: [...unplaced]
+      .filter(([, amount]) => amount !== 0)
+      .map(([id, amount]) => ({ sharedCategoryId: id, name: names.get(id) ?? "", amount })),
   };
 }

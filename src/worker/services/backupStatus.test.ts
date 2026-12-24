@@ -41,7 +41,11 @@ it("follows a backup from start to done, and starts one at a time", async () => 
   expect(await statusAt(NOW + 60_000)).toMatchObject({ running: true, problem: null });
 
   await backupDone(db, name, { clean: true, rows: 10, bytes: 2048 }, NOW + 180_000);
-  expect(await statusAt(NOW + 200_000)).toMatchObject({ running: false, problem: null, last: { at: NOW, bytes: 2048, clean: true } });
+  expect(await statusAt(NOW + 200_000)).toMatchObject({
+    running: false,
+    problem: null,
+    last: { at: NOW, bytes: 2048, clean: true },
+  });
   expect(await requestBackup(production, db, workflow, NOW + 300_000)).toBe("2026-12-27T1105Z");
 });
 
@@ -61,7 +65,9 @@ it("says a backup failed, keeps the last good one, and clears once another works
 it("counts one that never ended, or never started, as failed", async () => {
   await requestBackup(production, db, stubWorkflow().workflow, NOW);
   expect(await statusAt(NOW + STUCK_AFTER)).toMatchObject({ running: false, problem: "failed" });
-  await expect(requestBackup(production, db, stubWorkflow(true).workflow, NOW + STUCK_AFTER)).rejects.toThrow("Workflows are down");
+  await expect(requestBackup(production, db, stubWorkflow(true).workflow, NOW + STUCK_AFTER)).rejects.toThrow(
+    "Workflows are down",
+  );
   expect(await statusAt(NOW + STUCK_AFTER + 1000)).toMatchObject({ running: false, problem: "failed" });
 });
 
@@ -71,7 +77,9 @@ it("notices a missed week, except in development, which has no cron", async () =
   await backupDone(db, name, { clean: true, rows: 1, bytes: 1 }, NOW);
   expect(await statusAt(NOW + OVERDUE_AFTER)).toMatchObject({ problem: null });
   expect(await statusAt(NOW + OVERDUE_AFTER + 1)).toMatchObject({ problem: "overdue" });
-  expect(await statusAt(NOW + OVERDUE_AFTER + 1, { ...env, ENVIRONMENT: "development" })).toMatchObject({ problem: null });
+  expect(await statusAt(NOW + OVERDUE_AFTER + 1, { ...env, ENVIRONMENT: "development" })).toMatchObject({
+    problem: null,
+  });
 });
 
 it("does nothing without a bucket", async () => {

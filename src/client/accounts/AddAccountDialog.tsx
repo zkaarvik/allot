@@ -16,7 +16,17 @@ import { AmountField, DateField } from "./fields";
 import { accountKindOptions, KindSelect } from "./KindSelect";
 
 /** Adds an account with its balance today, or on the date it starts from. */
-export function AddAccountDialog({ planId, isOpen, onClose, onAdded }: { planId: string; isOpen: boolean; onClose: () => void; onAdded?: (accountId: string) => void }) {
+export function AddAccountDialog({
+  planId,
+  isOpen,
+  onClose,
+  onAdded,
+}: {
+  planId: string;
+  isOpen: boolean;
+  onClose: () => void;
+  onAdded?: (accountId: string) => void;
+}) {
   return (
     <AppDialog isOpen={isOpen} onClose={onClose} title="Add an account">
       <AccountForm planId={planId} onClose={onClose} onAdded={onAdded} />
@@ -24,7 +34,15 @@ export function AddAccountDialog({ planId, isOpen, onClose, onAdded }: { planId:
   );
 }
 
-function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: () => void; onAdded?: (accountId: string) => void }) {
+function AccountForm({
+  planId,
+  onClose,
+  onAdded,
+}: {
+  planId: string;
+  onClose: () => void;
+  onAdded?: (accountId: string) => void;
+}) {
   const currency = useCurrency();
   const today = useToday();
   const [name, setName] = useState("");
@@ -40,7 +58,10 @@ function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: ()
     event.preventDefault();
     if (!name.trim()) return setProblem("Give the account a name, such as Vancity chequing.");
     const amount = balance.trim() === "" ? cents(0) : parseAmount(balance, cents(0), currency);
-    if (amount === null) return setProblem(`"${balance.trim()}" isn't an amount. Type one such as ${amountText(cents(125000), currency)}.`);
+    if (amount === null)
+      return setProblem(
+        `"${balance.trim()}" isn't an amount. Type one such as ${amountText(cents(125000), currency)}.`,
+      );
     if (!date) return setProblem("Choose the date of the balance.");
     setProblem(null);
     try {
@@ -70,7 +91,11 @@ function AccountForm({ planId, onClose, onAdded }: { planId: string; onClose: ()
         <Checkbox
           isSelected={onBudget}
           onChange={setOnBudget}
-          description={onBudget ? "You can assign this money to categories." : "Counts toward net worth, but you can't assign the money."}
+          description={
+            onBudget
+              ? "You can assign this money to categories."
+              : "Counts toward net worth, but you can't assign the money."
+          }
         >
           Budget account
         </Checkbox>

@@ -69,10 +69,17 @@ export async function unfinishedUpload(db: Db, planId: string) {
  */
 export async function importFigures(db: Db, planId: string): Promise<string> {
   const revision = await planRevision(db, planId);
-  const [row] = await db.select({ figures: s.ynabImports.figures }).from(s.ynabImports).where(eq(s.ynabImports.planId, planId));
+  const [row] = await db
+    .select({ figures: s.ynabImports.figures })
+    .from(s.ynabImports)
+    .where(eq(s.ynabImports.planId, planId));
   if (!row) throw noImport();
   /** One array of rows from several texts, each `[row,row,…]`: D1's values are at most 2 MB, so a long list comes a year at a time. */
-  const list = (parts: { rows: string }[]) => `[${parts.map((p) => p.rows.slice(1, -1)).filter(Boolean).join(",")}]`;
+  const list = (parts: { rows: string }[]) =>
+    `[${parts
+      .map((p) => p.rows.slice(1, -1))
+      .filter(Boolean)
+      .join(",")}]`;
   const read = async (query: ReturnType<typeof sql>) => list(await db.all<{ rows: string }>(query));
 
   const accounts = await read(sql`
@@ -109,7 +116,10 @@ export async function importReport(db: Db, planId: string) {
     .select({ id: s.accounts.id, name: s.accounts.name, kind: s.accounts.kind, onBudget: s.accounts.onBudget })
     .from(s.accounts)
     .where(eq(s.accounts.planId, planId));
-  const categories = await db.select({ id: s.categories.id, name: s.categories.name }).from(s.categories).where(eq(s.categories.planId, planId));
+  const categories = await db
+    .select({ id: s.categories.id, name: s.categories.name })
+    .from(s.categories)
+    .where(eq(s.categories.planId, planId));
   return { status, accounts, categories };
 }
 
@@ -122,7 +132,11 @@ export const REPORT_LINES_LIMIT = 200;
  */
 export async function reportTransactions(db: Db, planId: string, query: { month: string; categoryId?: string }) {
   const where = query.categoryId
-    ? and(eq(s.transactionLines.planId, planId), eq(s.transactionLines.month, query.month), eq(s.transactionLines.categoryId, query.categoryId))
+    ? and(
+        eq(s.transactionLines.planId, planId),
+        eq(s.transactionLines.month, query.month),
+        eq(s.transactionLines.categoryId, query.categoryId),
+      )
     : and(
         eq(s.transactionLines.planId, planId),
         eq(s.transactionLines.month, query.month),
@@ -164,7 +178,10 @@ export async function stopFollowing(ctx: ImportContext, input: { revision: numbe
   if (!status) throw notFound("import_not_found", "This plan doesn't follow YNAB.");
   if (status.acceptedAt !== null) throw conflict("import_accepted", "This plan has already stopped following YNAB.");
   if ((await planRevision(db, plan.id)) !== input.revision) {
-    throw conflict("import_changed", `${plan.name} has changed since it was compared with YNAB. Look over the figures again first.`);
+    throw conflict(
+      "import_changed",
+      `${plan.name} has changed since it was compared with YNAB. Look over the figures again first.`,
+    );
   }
 
   const activityId = newId(now);
@@ -173,7 +190,11 @@ export async function stopFollowing(ctx: ImportContext, input: { revision: numbe
   await db.batch([
     db
       .update(s.ynabImports)
-      .set({ acceptedAt: now, acceptedBy: user.id, cutOverDate: todayIn(await householdTimeZone(db, plan.householdId), status.updatedAt) })
+      .set({
+        acceptedAt: now,
+        acceptedBy: user.id,
+        cutOverDate: todayIn(await householdTimeZone(db, plan.householdId), status.updatedAt),
+      })
       .where(eq(s.ynabImports.planId, plan.id)),
     db.insert(s.activityLog).values({
       id: activityId,

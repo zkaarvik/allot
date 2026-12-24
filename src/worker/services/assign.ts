@@ -14,21 +14,38 @@ function requireMonth(month: Month) {
 }
 
 function refuseIncome(category: s.Category) {
-  if (category.role === "income") throw invalid("income_category", "Income goes to Waiting for a job, so money can't be assigned to it.");
+  if (category.role === "income")
+    throw invalid("income_category", "Income goes to Waiting for a job, so money can't be assigned to it.");
   return category;
 }
 
-const assignable = async (db: Db, planId: string, categoryId: string) => refuseIncome(await categoryInPlan(db, planId, categoryId));
+const assignable = async (db: Db, planId: string, categoryId: string) =>
+  refuseIncome(await categoryInPlan(db, planId, categoryId));
 
 /** The change that sets a category's assigned amount in a month to `amount` ($0 removes the row). */
-async function setAssigned(db: Db, planId: string, categoryId: string, month: Month, amount: number, now: number): Promise<{ change: RowChange | null; previous: number }> {
+async function setAssigned(
+  db: Db,
+  planId: string,
+  categoryId: string,
+  month: Month,
+  amount: number,
+  now: number,
+): Promise<{ change: RowChange | null; previous: number }> {
   const before = await db.query.assignments.findFirst({
-    where: and(eq(s.assignments.planId, planId), eq(s.assignments.month, month), eq(s.assignments.categoryId, categoryId)),
+    where: and(
+      eq(s.assignments.planId, planId),
+      eq(s.assignments.month, month),
+      eq(s.assignments.categoryId, categoryId),
+    ),
   });
   return assignedChange(before, { planId, month, categoryId, amount }, now);
 }
 
-function assignedChange(before: typeof s.assignments.$inferSelect | undefined, wanted: { planId: string; month: Month; categoryId: string; amount: number }, now: number): { change: RowChange | null; previous: number } {
+function assignedChange(
+  before: typeof s.assignments.$inferSelect | undefined,
+  wanted: { planId: string; month: Month; categoryId: string; amount: number },
+  now: number,
+): { change: RowChange | null; previous: number } {
   const { amount } = wanted;
   const previous = before?.amount ?? 0;
   if (amount === previous) return { change: null, previous };
@@ -56,18 +73,30 @@ export function assign(ctx: WriteContext, input: { categoryId: string; month: Mo
  * Moves money from one category to another in a month, by changing both assigned amounts.
  * Covering overspending is a move into the overspent category (product plan §4.3).
  */
-export function moveMoney(ctx: WriteContext, input: { fromCategoryId: string; toCategoryId: string; month: Month; amount: Cents }) {
+export function moveMoney(
+  ctx: WriteContext,
+  input: { fromCategoryId: string; toCategoryId: string; month: Month; amount: Cents },
+) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     requireMonth(input.month);
-    if (input.amount <= 0) throw invalid("amount_positive", `Move an amount above ${formatMoney(cents(0), plan.currency)}.`);
+    if (input.amount <= 0)
+      throw invalid("amount_positive", `Move an amount above ${formatMoney(cents(0), plan.currency)}.`);
     if (input.fromCategoryId === input.toCategoryId) throw invalid("same_category", "Choose two different categories.");
     const from = await assignable(db, plan.id, input.fromCategoryId);
     const to = await assignable(db, plan.id, input.toCategoryId);
     const fromAssigned = await db.query.assignments.findFirst({
-      where: and(eq(s.assignments.planId, plan.id), eq(s.assignments.month, input.month), eq(s.assignments.categoryId, from.id)),
+      where: and(
+        eq(s.assignments.planId, plan.id),
+        eq(s.assignments.month, input.month),
+        eq(s.assignments.categoryId, from.id),
+      ),
     });
     const toAssigned = await db.query.assignments.findFirst({
-      where: and(eq(s.assignments.planId, plan.id), eq(s.assignments.month, input.month), eq(s.assignments.categoryId, to.id)),
+      where: and(
+        eq(s.assignments.planId, plan.id),
+        eq(s.assignments.month, input.month),
+        eq(s.assignments.categoryId, to.id),
+      ),
     });
     const changes = [
       (await setAssigned(db, plan.id, from.id, input.month, (fromAssigned?.amount ?? 0) - input.amount, now)).change,
@@ -89,21 +118,43 @@ export const ASSIGN_MANY_LIMIT = 200;
  * Sets several categories' assigned amounts for a month as one change, with one undo. Used by
  * "Assign all targets" (product plan §5.1).
  */
-export function assignMany(ctx: WriteContext, input: { month: Month; amounts: { categoryId: string; amount: Cents }[]; reason?: "targets" }) {
+export function assignMany(
+  ctx: WriteContext,
+  input: { month: Month; amounts: { categoryId: string; amount: Cents }[]; reason?: "targets" },
+) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     requireMonth(input.month);
-    if (input.amounts.length > ASSIGN_MANY_LIMIT) throw invalid("too_many", `Assign to at most ${ASSIGN_MANY_LIMIT} categories at once.`);
+    if (input.amounts.length > ASSIGN_MANY_LIMIT)
+      throw invalid("too_many", `Assign to at most ${ASSIGN_MANY_LIMIT} categories at once.`);
     const changes: RowChange[] = [];
     const names: string[] = [];
     let total = 0;
     // Read together: a request can make only 50 queries on Cloudflare's free plan.
-    const categories = new Map((await db.select().from(s.categories).where(and(eq(s.categories.planId, plan.id), isNull(s.categories.deletedAt)))).map((c) => [c.id, c]));
-    const assigned = new Map((await db.select().from(s.assignments).where(and(eq(s.assignments.planId, plan.id), eq(s.assignments.month, input.month)))).map((a) => [a.categoryId, a]));
+    const categories = new Map(
+      (
+        await db
+          .select()
+          .from(s.categories)
+          .where(and(eq(s.categories.planId, plan.id), isNull(s.categories.deletedAt)))
+      ).map((c) => [c.id, c]),
+    );
+    const assigned = new Map(
+      (
+        await db
+          .select()
+          .from(s.assignments)
+          .where(and(eq(s.assignments.planId, plan.id), eq(s.assignments.month, input.month)))
+      ).map((a) => [a.categoryId, a]),
+    );
     for (const { categoryId, amount } of input.amounts) {
       const found = categories.get(categoryId);
       if (!found) throw categoryNotFound();
       const category = refuseIncome(found);
-      const { change, previous } = assignedChange(assigned.get(category.id), { planId: plan.id, month: input.month, categoryId: category.id, amount }, now);
+      const { change, previous } = assignedChange(
+        assigned.get(category.id),
+        { planId: plan.id, month: input.month, categoryId: category.id, amount },
+        now,
+      );
       if (change) {
         changes.push(change);
         names.push(category.name);

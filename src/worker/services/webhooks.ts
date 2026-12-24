@@ -33,11 +33,22 @@ export type WebhookOutcome =
 /** Statuses a webhook can't change: the person stopped it, or the bank login is gone. */
 const STOPPED: ReadonlySet<s.ConnectionStatus> = new Set(["paused", "removed", "revoked"]);
 
-export async function handleWebhook(ctx: WebhookContext, provider: PullProviderName, event: WebhookEvent): Promise<WebhookOutcome> {
+export async function handleWebhook(
+  ctx: WebhookContext,
+  provider: PullProviderName,
+  event: WebhookEvent,
+): Promise<WebhookOutcome> {
   const eventId = ulid(ctx.now);
   const inserted = await ctx.db
     .insert(s.webhookEvents)
-    .values({ id: eventId, provider, providerItemId: event.providerItemId, code: event.code, bodyHash: event.bodyHash, receivedAt: ctx.now })
+    .values({
+      id: eventId,
+      provider,
+      providerItemId: event.providerItemId,
+      code: event.code,
+      bodyHash: event.bodyHash,
+      receivedAt: ctx.now,
+    })
     .onConflictDoNothing()
     .returning({ id: s.webhookEvents.id });
   if (inserted.length === 0) return { kind: "repeat" };
@@ -58,16 +69,27 @@ async function act(ctx: WebhookContext, provider: PullProviderName, event: Webho
 
   switch (event.action.kind) {
     case "sync": {
-      const result = await requestSync({ env: ctx.env, db: ctx.db, userId: null, now: ctx.now }, connection.id, ctx.workflow, "webhook");
+      const result = await requestSync(
+        { env: ctx.env, db: ctx.db, userId: null, now: ctx.now },
+        connection.id,
+        ctx.workflow,
+        "webhook",
+      );
       return result.background ? { kind: "sync_started" } : { kind: "synced", status: result.status };
     }
     case "status": {
       const { status, detail } = event.action;
-      await ctx.db.update(s.connections).set({ status, statusDetail: detail, updatedAt: ctx.now }).where(eq(s.connections.id, connection.id));
+      await ctx.db
+        .update(s.connections)
+        .set({ status, statusDetail: detail, updatedAt: ctx.now })
+        .where(eq(s.connections.id, connection.id));
       return { kind: "status", status };
     }
     case "new_accounts":
-      await ctx.db.update(s.connections).set({ newAccountsAt: ctx.now, updatedAt: ctx.now }).where(eq(s.connections.id, connection.id));
+      await ctx.db
+        .update(s.connections)
+        .set({ newAccountsAt: ctx.now, updatedAt: ctx.now })
+        .where(eq(s.connections.id, connection.id));
       return { kind: "new_accounts" };
   }
 }

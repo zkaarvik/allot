@@ -41,7 +41,8 @@ describe("the saved widths", () => {
   });
 
   it("are left out when they don't fit the table", () => {
-    for (const saved of [null, "", "{}", "[1,2]", '[130,"a",220,100]', "[130,-5,220,100]"]) expect(parseWidths(one, saved)).toBeNull();
+    for (const saved of [null, "", "{}", "[1,2]", '[130,"a",220,100]', "[130,-5,220,100]"])
+      expect(parseWidths(one, saved)).toBeNull();
     expect(parseWidths(one, "[900,200,220,100]")).toEqual([220, 200, 220, 100]);
   });
 });

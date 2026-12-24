@@ -12,7 +12,13 @@ export interface Selection {
 export const NOTHING: Selection = { ids: new Set(), anchor: null };
 
 /** Ticks or unticks a row; with shift, every row between it and the last one ticked. `order` is the rows as listed. */
-export function toggled(selection: Selection, order: readonly string[], id: string, on: boolean, range: boolean): Selection {
+export function toggled(
+  selection: Selection,
+  order: readonly string[],
+  id: string,
+  on: boolean,
+  range: boolean,
+): Selection {
   const ids = new Set(selection.ids);
   const start = range && selection.anchor !== null ? order.indexOf(selection.anchor) : -1;
   const end = order.indexOf(id);

@@ -41,7 +41,15 @@ export interface Followed {
 /** Kept items listed at most, so a long list stays quick. "Use YNAB's version for all" covers the rest. */
 const SHOWN = 100;
 
-export function FollowScreen({ planId, followed, onImportAgain }: { planId: string; followed: Followed; onImportAgain: () => void }) {
+export function FollowScreen({
+  planId,
+  followed,
+  onImportAgain,
+}: {
+  planId: string;
+  followed: Followed;
+  onImportAgain: () => void;
+}) {
   const today = useToday();
   const { timeZone, currency } = usePlanSettings();
   const queryClient = useQueryClient();
@@ -52,18 +60,36 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
   const [leaving, setLeaving] = useState(false);
 
   const update = useMutation({
-    mutationFn: async (from: { file?: File; plan?: YnabPlan; take?: string[]; kinds?: Record<string, AccountKind> }): Promise<UpdateResult> => {
+    mutationFn: async (from: {
+      file?: File;
+      plan?: YnabPlan;
+      take?: string[];
+      kinds?: Record<string, AccountKind>;
+    }): Promise<UpdateResult> => {
       let source = from.plan;
       if (!source) {
-        source = readYnabPlan(from.file ? await from.file.text() : await ynabPlanText(ynab.token, followed.ynabPlanId), from.file?.name ?? followed.ynabPlanName);
+        source = readYnabPlan(
+          from.file ? await from.file.text() : await ynabPlanText(ynab.token, followed.ynabPlanId),
+          from.file?.name ?? followed.ynabPlanName,
+        );
         if (!from.file) ynab.accepted();
       }
-      if (source.id !== followed.ynabPlanId) throw new Error(`That's the YNAB plan ${source.name}. This plan follows ${followed.ynabPlanName}.`);
+      if (source.id !== followed.ynabPlanId)
+        throw new Error(`That's the YNAB plan ${source.name}. This plan follows ${followed.ynabPlanName}.`);
       setPlan(source);
-      return runUpdate(planId, source, { currency, currentMonth: monthOf(today), kinds: from.kinds ?? kinds, take: from.take ?? [] });
+      return runUpdate(planId, source, {
+        currency,
+        currentMonth: monthOf(today),
+        kinds: from.kinds ?? kinds,
+        take: from.take ?? [],
+      });
     },
     onError: ynab.failed,
-    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }), queryClient.invalidateQueries({ queryKey: meQuery.queryKey })]),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: planKeys.all(planId) }),
+        queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
+      ]),
   });
 
   const result = update.data;
@@ -76,13 +102,24 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
             {followed.ynabPlanName}
           </h2>
           <p>
-            Last updated {dayLabel(todayIn(timeZone, followed.updatedAt), today)}, {timeLabel(followed.updatedAt, timeZone)}
+            Last updated {dayLabel(todayIn(timeZone, followed.updatedAt), today)},{" "}
+            {timeLabel(followed.updatedAt, timeZone)}
           </p>
         </div>
-        <TokenForm ynab={ynab} busy={update.isPending} action={update.isPending ? "Updating…" : "Update from YNAB"} saves onSubmit={() => update.mutate({})} />
+        <TokenForm
+          ynab={ynab}
+          busy={update.isPending}
+          action={update.isPending ? "Updating…" : "Update from YNAB"}
+          saves
+          onSubmit={() => update.mutate({})}
+        />
 
         <div role="status" className="empty:hidden">
-          {update.isPending ? <p>Reading {followed.ynabPlanName} and bringing in what changed. A long history can take a minute.</p> : result?.status === "done" ? <p className="font-semibold">{changesText(result.counts)}</p> : null}
+          {update.isPending ? (
+            <p>Reading {followed.ynabPlanName} and bringing in what changed. A long history can take a minute.</p>
+          ) : result?.status === "done" ? (
+            <p className="font-semibold">{changesText(result.counts)}</p>
+          ) : null}
         </div>
         {update.isError && (
           <div>
@@ -96,24 +133,35 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
             )}
           </div>
         )}
-        {result?.status === "blocked" && <Issues title="Fix these in YNAB, then update again" issues={result.errors} tone="error" />}
+        {result?.status === "blocked" && (
+          <Issues title="Fix these in YNAB, then update again" issues={result.errors} tone="error" />
+        )}
         {result?.status === "asking" && plan && (
           <section aria-labelledby="new-accounts" className="flex flex-col items-start gap-3">
             <div>
               <h3 id="new-accounts" className="font-display text-subtitle font-bold">
                 {result.accounts.length === 1 ? "What type is this new account?" : "What types are these new accounts?"}
               </h3>
-              <p className="text-small text-slate">YNAB doesn't say exactly, so {result.accounts.length === 1 ? "this is a guess" : "these are guesses"}.</p>
+              <p className="text-small text-slate">
+                YNAB doesn't say exactly, so {result.accounts.length === 1 ? "this is a guess" : "these are guesses"}.
+              </p>
             </div>
             <div className="w-full">
-              <Kinds accounts={result.accounts} suggested={result.suggested} kinds={kinds} onChange={(id, kind) => setKinds((k) => ({ ...k, [id]: kind }))} />
+              <Kinds
+                accounts={result.accounts}
+                suggested={result.suggested}
+                kinds={kinds}
+                onChange={(id, kind) => setKinds((k) => ({ ...k, [id]: kind }))}
+              />
             </div>
             <Button
               saves
               variant="primary"
               isDisabled={update.isPending}
               onPress={() => {
-                const chosen = Object.fromEntries(result.accounts.map((a) => [a.id, kinds[a.id] ?? result.suggested[a.id] ?? "chequing"]));
+                const chosen = Object.fromEntries(
+                  result.accounts.map((a) => [a.id, kinds[a.id] ?? result.suggested[a.id] ?? "chequing"]),
+                );
                 setKinds((k) => ({ ...k, ...chosen }));
                 update.mutate({ plan, kinds: { ...kinds, ...chosen } });
               }}
@@ -126,7 +174,12 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
       </Panel>
 
       {result?.status === "done" && result.kept.length > 0 && plan && (
-        <KeptItems kept={result.kept} busy={update.isPending} taking={taking} onTake={(keys) => update.mutate({ plan, take: keys })} />
+        <KeptItems
+          kept={result.kept}
+          busy={update.isPending}
+          taking={taking}
+          onTake={(keys) => update.mutate({ plan, take: keys })}
+        />
       )}
       {/* While YNAB's version is being taken there's no result, so the list would jump away. */}
       {update.isPending && taking.length > 0 && <Panel aria-busy="true" className="min-h-[120px]" />}
@@ -146,10 +199,16 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
       <details>
         <summary className="cursor-default font-semibold">Other ways to update</summary>
         <div className="mt-3 flex flex-col items-start gap-3">
-          <p className="text-slate">You can update from a saved file, or import again. Importing again replaces everything in this plan, with any changes made in Allot.</p>
+          <p className="text-slate">
+            You can update from a saved file, or import again. Importing again replaces everything in this plan, with
+            any changes made in Allot.
+          </p>
           <SavedFileHelp />
           <div className="flex flex-wrap gap-2">
-            <FileTrigger acceptedFileTypes={["application/json", ".json"]} onSelect={(files) => files?.[0] && update.mutate({ file: files[0] })}>
+            <FileTrigger
+              acceptedFileTypes={["application/json", ".json"]}
+              onSelect={(files) => files?.[0] && update.mutate({ file: files[0] })}
+            >
               <Button isDisabled={update.isPending}>Choose a YNAB file</Button>
             </FileTrigger>
             <Button isDisabled={update.isPending} onPress={onImportAgain}>
@@ -163,7 +222,11 @@ export function FollowScreen({ planId, followed, onImportAgain }: { planId: stri
 }
 
 function changesText(c: UpdateCounts): string {
-  const parts = [c.added > 0 && `${number(c.added)} added`, c.changed > 0 && `${number(c.changed)} changed`, c.removed > 0 && `${number(c.removed)} removed`].filter((x): x is string => Boolean(x));
+  const parts = [
+    c.added > 0 && `${number(c.added)} added`,
+    c.changed > 0 && `${number(c.changed)} changed`,
+    c.removed > 0 && `${number(c.removed)} removed`,
+  ].filter((x): x is string => Boolean(x));
   const other = c.other > 0 ? `${count(c.other, "other change")} to the plan` : null;
   if (parts.length === 0) return other ? `Updated: ${other}.` : "Up to date: nothing new in YNAB.";
   return `Updated. Transactions: ${list(parts)}.${other ? ` Also ${other}.` : ""}`;
@@ -176,7 +239,9 @@ function Check({ planId }: { planId: string }) {
   const open = report.data.open.length;
   return (
     <p>
-      {open === 0 ? "Every figure matches YNAB." : `${count(open, "figure")} ${open === 1 ? "differs" : "differ"} from YNAB.`}{" "}
+      {open === 0
+        ? "Every figure matches YNAB."
+        : `${count(open, "figure")} ${open === 1 ? "differs" : "differ"} from YNAB.`}{" "}
       <Link to="/plans/$planId/import/report" params={{ planId }} className="font-semibold underline">
         {open === 0 ? "See the check" : "See what differs"}
       </Link>
@@ -184,7 +249,17 @@ function Check({ planId }: { planId: string }) {
   );
 }
 
-function KeptItems({ kept, busy, taking, onTake }: { kept: Kept[]; busy: boolean; taking: string[]; onTake: (keys: string[]) => void }) {
+function KeptItems({
+  kept,
+  busy,
+  taking,
+  onTake,
+}: {
+  kept: Kept[];
+  busy: boolean;
+  taking: string[];
+  onTake: (keys: string[]) => void;
+}) {
   const all = kept.filter((k) => k.canTake).map((k) => k.key);
   return (
     <Panel aria-labelledby="kept-items" className="py-4">
@@ -206,17 +281,38 @@ function KeptItems({ kept, busy, taking, onTake }: { kept: Kept[]; busy: boolean
           <KeptRow key={k.key} item={k} busy={busy} taking={taking.includes(k.key)} onTake={() => onTake([k.key])} />
         ))}
       </ul>
-      {kept.length > SHOWN && <p className="pt-2 text-small text-slate">{count(kept.length - SHOWN, "more item")} not listed.</p>}
+      {kept.length > SHOWN && (
+        <p className="pt-2 text-small text-slate">{count(kept.length - SHOWN, "more item")} not listed.</p>
+      )}
     </Panel>
   );
 }
 
-const KIND = { account: "Account", category: "Category", transaction: "Transaction", scheduled: "Scheduled transaction", assigned: "Assigned", note: "Note" } as const;
+const KIND = {
+  account: "Account",
+  category: "Category",
+  transaction: "Transaction",
+  scheduled: "Scheduled transaction",
+  assigned: "Assigned",
+  note: "Note",
+} as const;
 
-function KeptRow({ item: k, busy, taking, onTake }: { item: Kept; busy: boolean; taking: boolean; onTake: () => void }) {
+function KeptRow({
+  item: k,
+  busy,
+  taking,
+  onTake,
+}: {
+  item: Kept;
+  busy: boolean;
+  taking: boolean;
+  onTake: () => void;
+}) {
   const today = useToday();
   const name = k.name || (k.kind === "note" ? "Month note" : "No payee");
-  const where = [KIND[k.kind], k.account, k.date && dayLabel(k.date, today), k.month && monthLabel(k.month)].filter(Boolean).join(" · ");
+  const where = [KIND[k.kind], k.account, k.date && dayLabel(k.date, today), k.month && monthLabel(k.month)]
+    .filter(Boolean)
+    .join(" · ");
   const why = {
     changed: k.fields.length > 0 ? `Different ${list(k.fields)}.` : null,
     deleted: "Deleted in Allot.",
@@ -251,7 +347,13 @@ function KeptRow({ item: k, busy, taking, onTake }: { item: Kept; busy: boolean;
         </p>
       )}
       {k.canTake && (
-        <Button size="small" variant="outline" isDisabled={busy} aria-label={removes ? `Remove ${name} from Allot` : `Use YNAB's version of ${name}`} onPress={onTake}>
+        <Button
+          size="small"
+          variant="outline"
+          isDisabled={busy}
+          aria-label={removes ? `Remove ${name} from Allot` : `Use YNAB's version of ${name}`}
+          onPress={onTake}
+        >
           {taking ? "Updating…" : removes ? "Remove from Allot" : "Use YNAB's version"}
         </Button>
       )}

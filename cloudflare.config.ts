@@ -54,9 +54,15 @@ export default defineConfig((ctx) => ({
     // Each bank sync is a Workflow instance, one durable step per page (technical design §9.3).
     exports: {
       // Finished ones are kept for 3 days at most on the free plan, and a deploy that asks for longer is refused.
-      SyncConnection: exports.workflow({ name: "allot-sync-connection", defaultRetention: { successRetention: "1 day", errorRetention: "3 days" } }),
+      SyncConnection: exports.workflow({
+        name: "allot-sync-connection",
+        defaultRetention: { successRetention: "1 day", errorRetention: "3 days" },
+      }),
       // A backup is a chain of these, one durable step per page (technical design §16).
-      BackupDatabase: exports.workflow({ name: "allot-backup-database", defaultRetention: { successRetention: "1 day", errorRetention: "3 days" } }),
+      BackupDatabase: exports.workflow({
+        name: "allot-backup-database",
+        defaultRetention: { successRetention: "1 day", errorRetention: "3 days" },
+      }),
     },
     // The daily sync of every bank link, at 4 a.m. Pacific (noon UTC; 5 a.m. in summer).
     // And the weekly backup, an hour before it on Sundays: BACKUP_CRON in src/domain/backupSchedule.ts, which a test compares.
@@ -80,8 +86,11 @@ export default defineConfig((ctx) => ({
       PLAID_ENV: bindings.text(ctx.mode === "development" || ctx.mode === "test" ? "sandbox" : "production"),
       // Encrypted backups (technical design §16): the public key they're encrypted to, "none" when they were
       // turned down, and the bucket, left out unless it's there, since a deploy fails without it.
-      BACKUP_PUBLIC_KEY: ctx.mode === "development" || ctx.mode === "test" ? bindings.text(devBackupPublicKey) : bindings.secret(),
-      ...(backupsOn || ctx.mode === "development" || ctx.mode === "test" ? { BACKUPS: bindings.r2({ name: "allot-backups" }) } : {}),
+      BACKUP_PUBLIC_KEY:
+        ctx.mode === "development" || ctx.mode === "test" ? bindings.text(devBackupPublicKey) : bindings.secret(),
+      ...(backupsOn || ctx.mode === "development" || ctx.mode === "test"
+        ? { BACKUPS: bindings.r2({ name: "allot-backups" }) }
+        : {}),
     },
   },
 }));

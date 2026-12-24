@@ -15,7 +15,10 @@ import { type PlaidClient, emptySchema, sandboxPublicTokenSchema } from "./clien
 export const SANDBOX_USERS = ["user_transactions_dynamic", "user_good"] as const;
 export type SandboxUser = (typeof SANDBOX_USERS)[number];
 
-export async function sandboxPublicToken(client: PlaidClient, options: { institutionId: string; user: SandboxUser; password?: string; webhookUrl: string | null }): Promise<string> {
+export async function sandboxPublicToken(
+  client: PlaidClient,
+  options: { institutionId: string; user: SandboxUser; password?: string; webhookUrl: string | null },
+): Promise<string> {
   const { public_token } = await client.call(
     "/sandbox/public_token/create",
     {
@@ -37,13 +40,23 @@ export async function resetLogin(client: PlaidClient, accessToken: string): Prom
   await client.call("/sandbox/item/reset_login", { access_token: accessToken }, z.object({ reset_login: z.boolean() }));
 }
 
-export const SANDBOX_WEBHOOK_CODES = ["SYNC_UPDATES_AVAILABLE", "NEW_ACCOUNTS_AVAILABLE", "PENDING_DISCONNECT", "USER_PERMISSION_REVOKED", "LOGIN_REPAIRED"] as const;
+export const SANDBOX_WEBHOOK_CODES = [
+  "SYNC_UPDATES_AVAILABLE",
+  "NEW_ACCOUNTS_AVAILABLE",
+  "PENDING_DISCONNECT",
+  "USER_PERMISSION_REVOKED",
+  "LOGIN_REPAIRED",
+] as const;
 export type SandboxWebhookCode = (typeof SANDBOX_WEBHOOK_CODES)[number];
 
 export async function fireWebhook(client: PlaidClient, accessToken: string, code: SandboxWebhookCode): Promise<void> {
   await client.call(
     "/sandbox/item/fire_webhook",
-    { access_token: accessToken, webhook_code: code, ...(code === "SYNC_UPDATES_AVAILABLE" ? { webhook_type: "TRANSACTIONS" } : { webhook_type: "ITEM" }) },
+    {
+      access_token: accessToken,
+      webhook_code: code,
+      ...(code === "SYNC_UPDATES_AVAILABLE" ? { webhook_type: "TRANSACTIONS" } : { webhook_type: "ITEM" }),
+    },
     emptySchema,
   );
 }

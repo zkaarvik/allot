@@ -17,7 +17,8 @@ interface SlotProps {
 }
 
 const fillClass = {
-  overspent: "bg-[repeating-linear-gradient(135deg,var(--color-brick)_0_6px,var(--color-brick-stripe)_6px_12px)] sm:bg-brick sm:bg-none",
+  overspent:
+    "bg-[repeating-linear-gradient(135deg,var(--color-brick)_0_6px,var(--color-brick-stripe)_6px_12px)] sm:bg-brick sm:bg-none",
   empty: "",
   low: "bg-marigold",
   toSort: "bg-marigold",
@@ -35,9 +36,11 @@ const amountClass = {
 } as const;
 
 /** The slot and its amount: on a phone the amount is inside the slot, and on a wider screen beside it, or alone in a narrow plan. */
-const frame = "relative inline-flex max-w-full items-center justify-end gap-2 px-3 sm:justify-between sm:pr-2 sm:pl-0 sm:@max-[596px]/plan:pl-2 sm:@max-[380px]/plan:justify-end";
+const frame =
+  "relative inline-flex max-w-full items-center justify-end gap-2 px-3 sm:justify-between sm:pr-2 sm:pl-0 sm:@max-[596px]/plan:pl-2 sm:@max-[380px]/plan:justify-end";
 /** The recess. Round at any size: the coin and the slots are the only round things on a wider screen's ledger. */
-const well = "absolute inset-0 overflow-hidden rounded-full shadow-well sm:relative sm:inset-auto sm:h-[9px] sm:w-14 sm:min-w-0 sm:@max-[380px]/plan:hidden";
+const well =
+  "absolute inset-0 overflow-hidden rounded-full shadow-well sm:relative sm:inset-auto sm:h-[9px] sm:w-14 sm:min-w-0 sm:@max-[380px]/plan:hidden";
 
 const frameSize = (size: "medium" | "row") => (size === "row" ? "h-[30px] w-full sm:h-5" : "h-[30px] w-[200px]");
 
@@ -53,7 +56,10 @@ export function Slot({ available, funded, size = "medium", toSort = false, class
     <span className={cx(frame, frameSize(size), className)}>
       <span aria-hidden="true" className={cx(well, kind === "overspent" ? "bg-brick-well" : "bg-well")}>
         <span
-          className={cx("absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-450", fillClass[kind])}
+          className={cx(
+            "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-450",
+            fillClass[kind],
+          )}
           style={{ width: `${state.fill * 100}%` }}
         />
       </span>

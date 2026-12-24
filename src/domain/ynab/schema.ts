@@ -211,7 +211,10 @@ export function parseYnabExport(fileText: string): ParseYnabExportResult {
   try {
     json = JSON.parse(fileText);
   } catch {
-    return { ok: false, problems: ["This file isn't JSON. Choose a file saved by npm run ynab:export: YNAB's own export can't be read."] };
+    return {
+      ok: false,
+      problems: ["This file isn't JSON. Choose a file saved by npm run ynab:export: YNAB's own export can't be read."],
+    };
   }
   const result = ynabExportSchema.safeParse(json);
   if (result.success) {

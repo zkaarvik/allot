@@ -6,7 +6,17 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { call } from "./api";
-import { type AccountSummary, keyHeader, type Keyed, planApi, planKeys, retryWrite, useUndo, withKey, type Written } from "./plan";
+import {
+  type AccountSummary,
+  keyHeader,
+  type Keyed,
+  planApi,
+  planKeys,
+  retryWrite,
+  useUndo,
+  withKey,
+  type Written,
+} from "./plan";
 import { refreshPlan } from "./refreshPlan";
 import { showToast } from "./toast";
 import { announceChange } from "./undoKey";
@@ -21,7 +31,8 @@ export const APPROVE_LIMIT = 100;
 export const approvalKeys = {
   /** Under the plan's key, so every write's refresh of the plan refreshes these too. */
   all: (planId: string) => ["plan", planId, "approvals"] as const,
-  approvals: (planId: string, accountId: string | undefined) => ["plan", planId, "approvals", accountId ?? "all"] as const,
+  approvals: (planId: string, accountId: string | undefined) =>
+    ["plan", planId, "approvals", accountId ?? "all"] as const,
 };
 
 export const approvalsQuery = (planId: string, accountId: string | undefined) =>
@@ -73,8 +84,16 @@ export function useApprovalWrites(planId: string) {
     if (counted) {
       const perAccount = new Map<string, number>();
       for (const accountId of accountOf.values()) perAccount.set(accountId, 1 + (perAccount.get(accountId) ?? 0));
-      queryClient.setQueryData<{ accounts: AccountSummary[] }>(planKeys.accounts(planId), (data) =>
-        data && { ...data, accounts: data.accounts.map((a) => ({ ...a, toApprove: Math.max(0, a.toApprove - (perAccount.get(a.id) ?? 0)) })) },
+      queryClient.setQueryData<{ accounts: AccountSummary[] }>(
+        planKeys.accounts(planId),
+        (data) =>
+          data && {
+            ...data,
+            accounts: data.accounts.map((a) => ({
+              ...a,
+              toApprove: Math.max(0, a.toApprove - (perAccount.get(a.id) ?? 0)),
+            })),
+          },
       );
     }
     return { previous };
@@ -93,17 +112,25 @@ export function useApprovalWrites(planId: string) {
   const approve = useMutation({
     mutationFn: ({ key, items }: Keyed<{ items: { transactionId: string; categoryId?: string | null }[] }>) =>
       call(planApi.approvals.$post({ param: { planId }, json: { items } }, keyHeader(key))),
-    onMutate: ({ items }) => hide(items.map((i) => i.transactionId), true),
+    onMutate: ({ items }) =>
+      hide(
+        items.map((i) => i.transactionId),
+        true,
+      ),
     ...options,
   });
   const pair = useMutation({
-    mutationFn: ({ key, ...json }: Keyed<{ transactionId: string; otherTransactionId: string; categoryId?: string | null }>) =>
+    mutationFn: ({
+      key,
+      ...json
+    }: Keyed<{ transactionId: string; otherTransactionId: string; categoryId?: string | null }>) =>
       call(planApi.approvals.transfers.$post({ param: { planId }, json }, keyHeader(key))),
     onMutate: ({ transactionId, otherTransactionId }) => hide([transactionId, otherTransactionId], true),
     ...options,
   });
   const same = useMutation({
-    mutationFn: ({ key, ...json }: Keyed<{ transactionId: string; sameAsId: string }>) => call(planApi.approvals.same.$post({ param: { planId }, json }, keyHeader(key))),
+    mutationFn: ({ key, ...json }: Keyed<{ transactionId: string; sameAsId: string }>) =>
+      call(planApi.approvals.same.$post({ param: { planId }, json }, keyHeader(key))),
     onMutate: ({ transactionId }) => hide([transactionId], true),
     ...options,
   });
@@ -116,8 +143,10 @@ export function useApprovalWrites(planId: string) {
 
   return {
     /** Approves up to `APPROVE_LIMIT` transactions in one write. */
-    approve: (items: { transactionId: string; categoryId?: string | null }[]) => approve.mutate(withKey({ items: items.slice(0, APPROVE_LIMIT) })),
-    pair: (input: { transactionId: string; otherTransactionId: string; categoryId?: string | null }) => pair.mutate(withKey(input)),
+    approve: (items: { transactionId: string; categoryId?: string | null }[]) =>
+      approve.mutate(withKey({ items: items.slice(0, APPROVE_LIMIT) })),
+    pair: (input: { transactionId: string; otherTransactionId: string; categoryId?: string | null }) =>
+      pair.mutate(withKey(input)),
     /** Joins a bank transaction to the one already there that it is. */
     same: (input: { transactionId: string; sameAsId: string }) => same.mutate(withKey(input)),
     dismiss: (transactionIds: string[]) => dismiss.mutate(withKey({ transactionIds })),

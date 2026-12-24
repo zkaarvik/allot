@@ -12,7 +12,8 @@ import { type BackupParams, startBackupWorkflow } from "../workflows/start";
 import { backupsSetUp } from "./backup";
 import { conflict } from "./errors";
 
-const isRunning = (backup: s.Backup | undefined, now: number) => backup?.status === "running" && now - backup.startedAt < STUCK_AFTER;
+const isRunning = (backup: s.Backup | undefined, now: number) =>
+  backup?.status === "running" && now - backup.startedAt < STUCK_AFTER;
 
 const latestBackup = (db: Db) => db.query.backups.findFirst({ orderBy: desc(s.backups.startedAt) });
 
@@ -26,7 +27,13 @@ export async function backupStatus(env: Env, db: Db, now: number) {
   const running = isRunning(latest, now);
   // No cron runs in development, so a backup is never late there.
   const overdue = !isDevelopment(env) && now - (done?.startedAt ?? since?.at ?? now) > OVERDUE_AFTER;
-  const problem = running ? null : latest && latest.status !== "done" ? ("failed" as const) : overdue ? ("overdue" as const) : null;
+  const problem = running
+    ? null
+    : latest && latest.status !== "done"
+      ? ("failed" as const)
+      : overdue
+        ? ("overdue" as const)
+        : null;
   return {
     setUp: true as const,
     running,
@@ -53,8 +60,16 @@ export async function requestBackup(env: Env, db: Db, workflow: Workflow<BackupP
   }
 }
 
-export async function backupDone(db: Db, name: string, result: { clean: boolean; rows: number; bytes: number }, now: number) {
-  await db.update(s.backups).set({ status: "done", finishedAt: now, error: null, ...result }).where(eq(s.backups.name, name));
+export async function backupDone(
+  db: Db,
+  name: string,
+  result: { clean: boolean; rows: number; bytes: number },
+  now: number,
+) {
+  await db
+    .update(s.backups)
+    .set({ status: "done", finishedAt: now, error: null, ...result })
+    .where(eq(s.backups.name, name));
 }
 
 export async function backupFailed(db: Db, name: string, error: string, now: number) {

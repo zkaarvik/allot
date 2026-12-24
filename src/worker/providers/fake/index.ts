@@ -8,8 +8,23 @@
 import { ulid } from "ulid";
 import type { ProviderAccount } from "../../../domain/bank/types";
 import { addDays } from "../../../domain/dates";
-import { ProviderError, type PullProvider, type ProviderConnection, type ProviderContext, type WebhookAction } from "../types";
-import { FAKE_INSTITUTIONS, FIRST_SYNC_DAYS, type FakeAccount, type FakeInstitutionId, balancesOn, changesBetween, fakeAccounts, fakeInstitutionIds } from "./generate";
+import {
+  ProviderError,
+  type PullProvider,
+  type ProviderConnection,
+  type ProviderContext,
+  type WebhookAction,
+} from "../types";
+import {
+  FAKE_INSTITUTIONS,
+  FIRST_SYNC_DAYS,
+  type FakeAccount,
+  type FakeInstitutionId,
+  balancesOn,
+  changesBetween,
+  fakeAccounts,
+  fakeInstitutionIds,
+} from "./generate";
 import { fakeSwitchesFor, fakeToday, setFakeSwitch } from "./state";
 
 export const FAKE_PAGE_SIZE = 100;
@@ -33,8 +48,10 @@ function institutionOf(itemId: string): FakeInstitutionId {
 
 async function checkSwitches(ctx: ProviderContext, connection: ProviderConnection) {
   const switches = await fakeSwitchesFor(ctx.env.DB, connection.providerItemId);
-  if (switches.has("revoked")) throw new ProviderError("revoked", "The person withdrew access at the bank.", "USER_PERMISSION_REVOKED");
-  if (switches.has("login_broken")) throw new ProviderError("login_required", "The bank needs the login again.", "ITEM_LOGIN_REQUIRED");
+  if (switches.has("revoked"))
+    throw new ProviderError("revoked", "The person withdrew access at the bank.", "USER_PERMISSION_REVOKED");
+  if (switches.has("login_broken"))
+    throw new ProviderError("login_required", "The bank needs the login again.", "ITEM_LOGIN_REQUIRED");
   if (switches.has("down")) throw new ProviderError("unavailable", "The bank isn't answering.", "INSTITUTION_DOWN");
   return switches;
 }
@@ -74,10 +91,16 @@ export const fakeProvider: PullProvider = {
 
   async completeLink(ctx, result) {
     const institution = (result.institutionId ?? result.publicToken.replace(/^fake-public-/, "")) as FakeInstitutionId;
-    if (!(institution in FAKE_INSTITUTIONS)) throw new ProviderError("invalid", "The Fake bank has no institution by that name.", institution);
+    if (!(institution in FAKE_INSTITUTIONS))
+      throw new ProviderError("invalid", "The Fake bank has no institution by that name.", institution);
     const itemId = `fake-${institution}-${ulid(ctx.now).toLowerCase()}`;
     return {
-      connection: { providerItemId: itemId, accessToken: `fake-access-${itemId}`, institutionId: institution, institutionName: FAKE_INSTITUTIONS[institution].name },
+      connection: {
+        providerItemId: itemId,
+        accessToken: `fake-access-${itemId}`,
+        institutionId: institution,
+        institutionName: FAKE_INSTITUTIONS[institution].name,
+      },
       accounts: fakeAccounts(itemId, institution, false).map(toProviderAccount),
     };
   },
@@ -91,9 +114,19 @@ export const fakeProvider: PullProvider = {
     // A sync in progress keeps heading to the day it started for, even if the clock moves meanwhile.
     const target = cursor.target ?? today;
     if (cursor.synced !== null && cursor.synced >= target) {
-      return { added: [], modified: [], removed: [], nextCursor: JSON.stringify({ ...cursor, target: null, offset: 0 }), hasMore: false };
+      return {
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: JSON.stringify({ ...cursor, target: null, offset: 0 }),
+        hasMore: false,
+      };
     }
-    const accounts = fakeAccounts(connection.providerItemId, institutionOf(connection.providerItemId), switches.has("new_accounts"));
+    const accounts = fakeAccounts(
+      connection.providerItemId,
+      institutionOf(connection.providerItemId),
+      switches.has("new_accounts"),
+    );
     const changes = changesBetween(connection.providerItemId, accounts, cursor.from, cursor.synced, target);
     const all = [
       ...changes.added.map((t) => ({ kind: "added" as const, t })),
@@ -121,7 +154,11 @@ export const fakeProvider: PullProvider = {
   async accounts(ctx, connection) {
     const switches = await checkSwitches(ctx, connection);
     const today = await fakeToday(ctx.env.DB, ctx.now, ctx.timeZone);
-    const accounts = fakeAccounts(connection.providerItemId, institutionOf(connection.providerItemId), switches.has("new_accounts"));
+    const accounts = fakeAccounts(
+      connection.providerItemId,
+      institutionOf(connection.providerItemId),
+      switches.has("new_accounts"),
+    );
     return {
       accounts: accounts.map(toProviderAccount),
       balances: balancesOn(connection.providerItemId, accounts, today, ctx.now),
@@ -136,7 +173,12 @@ export const fakeProvider: PullProvider = {
     } catch {
       return null;
     }
-    if (typeof parsed.webhook_code !== "string" || typeof parsed.item_id !== "string" || !parsed.item_id.startsWith("fake-")) return null;
+    if (
+      typeof parsed.webhook_code !== "string" ||
+      typeof parsed.item_id !== "string" ||
+      !parsed.item_id.startsWith("fake-")
+    )
+      return null;
     return {
       providerItemId: parsed.item_id,
       code: parsed.webhook_code,

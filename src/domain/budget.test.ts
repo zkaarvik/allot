@@ -94,9 +94,10 @@ describe("the money rules (product plan §4)", () => {
   });
 
   it("rolls positive balances into next month with no limit", () => {
-    const data = plan([line("chq", "income", "2026-11", 50000), line("chq", "groceries", "2026-11", -4000)], [
-      assign("groceries", "2026-11", 10000),
-    ]);
+    const data = plan(
+      [line("chq", "income", "2026-11", 50000), line("chq", "groceries", "2026-11", -4000)],
+      [assign("groceries", "2026-11", 10000)],
+    );
     const state = rebuild(data, "2027-02");
     expect(row(state, "groceries", "2026-11").available).toBe(6000);
     expect(row(state, "groceries", "2027-02").available).toBe(6000);
@@ -111,9 +112,10 @@ describe("the money rules (product plan §4)", () => {
   });
 
   it("takes overspending from next month's Waiting for a job and resets the category", () => {
-    const data = plan([line("chq", "income", "2026-11", 100000), line("chq", "groceries", "2026-11", -15000)], [
-      assign("groceries", "2026-11", 10000),
-    ]);
+    const data = plan(
+      [line("chq", "income", "2026-11", 100000), line("chq", "groceries", "2026-11", -15000)],
+      [assign("groceries", "2026-11", 10000)],
+    );
     const state = rebuild(data, "2026-12");
     const november = row(state, "groceries", "2026-11");
     expect(november.available).toBe(-5000);
@@ -124,9 +126,10 @@ describe("the money rules (product plan §4)", () => {
   });
 
   it("returns a card refund to its category", () => {
-    const data = plan([line("visa", "dining", "2026-12", -9640), line("visa", "dining", "2026-12", 3000)], [
-      assign("dining", "2026-12", 25000),
-    ]);
+    const data = plan(
+      [line("visa", "dining", "2026-12", -9640), line("visa", "dining", "2026-12", 3000)],
+      [assign("dining", "2026-12", 25000)],
+    );
     expect(row(rebuild(data, "2026-12"), "dining", "2026-12").available).toBe(18360);
   });
 
@@ -167,9 +170,10 @@ describe("the money rules (product plan §4)", () => {
   });
 
   it("counts a transfer to a tracking account as spending in its category", () => {
-    const data = plan([line("chq", "savings", "2026-12", -50000, true), line("tfsa", null, "2026-12", 50000, true)], [
-      assign("savings", "2026-12", 50000),
-    ]);
+    const data = plan(
+      [line("chq", "savings", "2026-12", -50000, true), line("tfsa", null, "2026-12", 50000, true)],
+      [assign("savings", "2026-12", 50000)],
+    );
     expect(row(rebuild(data, "2026-12"), "savings", "2026-12").available).toBe(0);
   });
 
@@ -258,7 +262,10 @@ const transfer = fc
   .map((t) => {
     const crossesBudget = (t.from === "tfsa") !== (t.to === "tfsa");
     const category = (id: string) => (crossesBudget && id !== "tfsa" ? t.categoryId : null);
-    return [line(t.from, category(t.from), t.month, -t.amount, true), line(t.to, category(t.to), t.month, t.amount, true)];
+    return [
+      line(t.from, category(t.from), t.month, -t.amount, true),
+      line(t.to, category(t.to), t.month, t.amount, true),
+    ];
   });
 
 const assignment = fc
@@ -300,7 +307,8 @@ function fromMonth(state: BudgetState, from: Month): BudgetState {
 }
 
 /** Rebuilds over the whole fixed range, so every history has rows for the same months. */
-const rebuildAll = (data: PlanData) => rebuild({ ...data, lines: [...data.lines, line("chq", null, MONTHS[0] as Month, 0, true)] }, LAST);
+const rebuildAll = (data: PlanData) =>
+  rebuild({ ...data, lines: [...data.lines, line("chq", null, MONTHS[0] as Month, 0, true)] }, LAST);
 
 describe("budget engine properties", () => {
   it("after a change, recalculating from the changed month equals a rebuild", () => {
@@ -329,7 +337,10 @@ describe("budget engine properties", () => {
     for (const l of lines) {
       if (!budgetAccounts.includes(l.accountId) || (l.categoryId === null && l.isTransfer)) continue;
       const key = `${l.month}|${l.categoryId}`;
-      const { sum, ids } = sums.get(key) ?? { sum: { categoryId: l.categoryId, month: l.month, amount: cents(0), transactions: 0 }, ids: new Set() };
+      const { sum, ids } = sums.get(key) ?? {
+        sum: { categoryId: l.categoryId, month: l.month, amount: cents(0), transactions: 0 },
+        ids: new Set(),
+      };
       ids.add(l.transactionId);
       sums.set(key, { sum: { ...sum, amount: cents(sum.amount + l.amount), transactions: ids.size }, ids });
     }
@@ -368,7 +379,11 @@ describe("budget engine properties", () => {
           },
           [...new Set(others.map((r) => r.month))].map((m) => {
             const rows = others.filter((r) => r.month === m);
-            return { month: m, assigned: cents(rows.reduce((t, r) => t + r.assigned, 0)), overspent: cents(rows.reduce((t, r) => t + r.overspent, 0)) };
+            return {
+              month: m,
+              assigned: cents(rows.reduce((t, r) => t + r.assigned, 0)),
+              overspent: cents(rows.reduce((t, r) => t + r.overspent, 0)),
+            };
           }),
         );
         const whole = fromMonth(stored, from);

@@ -7,7 +7,15 @@ import { useRef, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { slimInputClass } from "../ui/fieldStyles";
 
-export function RangeDate({ label, value, onChange }: { label: string; value: string; onChange: (date: string) => void }) {
+export function RangeDate({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (date: string) => void;
+}) {
   // What's in the field while it's being typed; null when it shows the range's own date.
   const [draft, setDraft] = useState<string | null>(null);
   const typing = useRef(false);

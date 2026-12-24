@@ -32,26 +32,36 @@ export function PlansSettings({ planId }: { planId: string }) {
       }
     >
       <Rows>
-          {plans.map((plan) => (
-            <li key={plan.id} className={cx("flex min-h-12 items-center justify-between gap-4 py-1.5", rowRule())}>
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{plan.name}</span>
-                <span className="block truncate text-small text-slate">
-                  {plan.personName}'s money, in {currencyName(plan.currency)}
-                </span>
+        {plans.map((plan) => (
+          <li key={plan.id} className={cx("flex min-h-12 items-center justify-between gap-4 py-1.5", rowRule())}>
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{plan.name}</span>
+              <span className="block truncate text-small text-slate">
+                {plan.personName}'s money, in {currencyName(plan.currency)}
               </span>
-              {plan.id === planId ? (
-                <span className="flex-none text-small text-slate">Open now</span>
-              ) : (
-                <Link to="/plans/$planId" params={{ planId: plan.id }} aria-label={`Open ${plan.name}`} className="flex-none rounded-tab py-2 font-semibold underline underline-offset-2">
-                  Open
-                </Link>
-              )}
-            </li>
-          ))}
+            </span>
+            {plan.id === planId ? (
+              <span className="flex-none text-small text-slate">Open now</span>
+            ) : (
+              <Link
+                to="/plans/$planId"
+                params={{ planId: plan.id }}
+                aria-label={`Open ${plan.name}`}
+                className="flex-none rounded-tab py-2 font-semibold underline underline-offset-2"
+              >
+                Open
+              </Link>
+            )}
+          </li>
+        ))}
       </Rows>
       <AppDialog isOpen={making} onClose={() => setMaking(false)} title="Make a new plan">
-        {making && <NewPlanForm startingCurrency={plans.find((p) => p.id === planId)?.currency ?? "CAD"} onClose={() => setMaking(false)} />}
+        {making && (
+          <NewPlanForm
+            startingCurrency={plans.find((p) => p.id === planId)?.currency ?? "CAD"}
+            onClose={() => setMaking(false)}
+          />
+        )}
       </AppDialog>
     </Part>
   );
@@ -73,7 +83,9 @@ function NewPlanForm({ startingCurrency, onClose }: { startingCurrency: string; 
     setProblem(null);
     setSaving(true);
     try {
-      const { plan } = await call(api.plans.$post({ json: { name: name.trim(), personName: personName.trim(), currency } }));
+      const { plan } = await call(
+        api.plans.$post({ json: { name: name.trim(), personName: personName.trim(), currency } }),
+      );
       await queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
       showToast({ message: `Made ${plan.name}, in ${currencyName(plan.currency)}.` });
       void navigate({ to: "/plans/$planId", params: { planId: plan.id } });

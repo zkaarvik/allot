@@ -27,14 +27,23 @@ let income: string;
 const range = { from: "2026-10-01", to: "2026-12-31" };
 
 async function spend(accountId: string, date: string, categoryId: string, amount: number, payee = "Shop") {
-  return (await createTransaction(ctx, { accountId, date, payee, lines: [{ categoryId, amount: cents(amount) }] })).value;
+  return (await createTransaction(ctx, { accountId, date, payee, lines: [{ categoryId, amount: cents(amount) }] }))
+    .value;
 }
 
 beforeAll(async () => {
   const householdId = ulid();
   const planId = ulid();
   const otherPlanId = ulid();
-  const user: s.User = { id: ulid(), householdId, email: `${ulid().toLowerCase()}@allot.test`, name: "Sam", defaultPlanId: planId, createdAt: NOW, updatedAt: NOW };
+  const user: s.User = {
+    id: ulid(),
+    householdId,
+    email: `${ulid().toLowerCase()}@allot.test`,
+    name: "Sam",
+    defaultPlanId: planId,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
   await db.batch([
     db.insert(s.households).values({ id: householdId, name: "Test household" }),
     db.insert(s.plans).values({ id: planId, householdId, name: "Sam's plan", personName: "Sam" }),
@@ -45,10 +54,29 @@ beforeAll(async () => {
   const group = (await createGroup(ctx, { name: "Everyday" })).value;
   groceries = (await createCategory(ctx, { groupId: group.id, name: "Groceries" })).value.id;
   dining = (await createCategory(ctx, { groupId: group.id, name: "Dining out" })).value.id;
-  chequing = (await createAccount(ctx, { name: "Chequing", kind: "chequing", startingBalance: cents(100_000), date: "2026-09-15" })).value.id;
-  visa = (await createAccount(ctx, { name: "Visa", kind: "credit_card", startingBalance: cents(0), date: "2026-09-15" })).value.id;
-  house = (await createAccount(ctx, { name: "House", kind: "other_asset", startingBalance: cents(50_000_000), date: "2026-09-15", onBudget: false })).value.id;
-  income = (await db.query.categories.findFirst({ where: and(eq(s.categories.planId, planId), eq(s.categories.role, "income")) }))!.id;
+  chequing = (
+    await createAccount(ctx, {
+      name: "Chequing",
+      kind: "chequing",
+      startingBalance: cents(100_000),
+      date: "2026-09-15",
+    })
+  ).value.id;
+  visa = (
+    await createAccount(ctx, { name: "Visa", kind: "credit_card", startingBalance: cents(0), date: "2026-09-15" })
+  ).value.id;
+  house = (
+    await createAccount(ctx, {
+      name: "House",
+      kind: "other_asset",
+      startingBalance: cents(50_000_000),
+      date: "2026-09-15",
+      onBudget: false,
+    })
+  ).value.id;
+  income = (await db.query.categories.findFirst({
+    where: and(eq(s.categories.planId, planId), eq(s.categories.role, "income")),
+  }))!.id;
 
   await spend(chequing, "2026-10-05", groceries, -10_000);
   await spend(visa, "2026-11-03", groceries, -6_000);
@@ -86,7 +114,9 @@ describe("reports", () => {
   it("same days: each month only as far in as the last day, with how many purchases", async () => {
     const rows = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-12-04" });
     // October 5, November 20 and November 22 are past the 4th.
-    expect(rows).toEqual([{ month: "2026-11", categoryId: groceries, amount: 6_000, purchases: 1, settled: 0, saved: 0 }]);
+    expect(rows).toEqual([
+      { month: "2026-11", categoryId: groceries, amount: 6_000, purchases: 1, settled: 0, saved: 0 },
+    ]);
     // To a month's last day, whole months: October 31 counts with November 30.
     const whole = await sameDaysRows(db, ctx.planId, { from: "2026-10-01", to: "2026-11-30" });
     expect(sum(whole)).toBe(19_000);
@@ -114,7 +144,8 @@ describe("reports", () => {
 
   it("net worth: each account's month-end balance, tracking accounts included", async () => {
     const rows = await netWorthRows(db, ctx.planId, range);
-    const at = (month: string, accountId: string) => rows.find((r) => r.month === month && r.accountId === accountId)?.balance;
+    const at = (month: string, accountId: string) =>
+      rows.find((r) => r.month === month && r.accountId === accountId)?.balance;
     expect(at("2026-10", chequing)).toBe(100_000 - 99_999 - 10_000 + 300_000);
     expect(at("2026-11", visa)).toBe(-6_000 - 4_000 + 1_000 + 5_000);
     expect(at("2026-12", house)).toBe(50_000_000);
@@ -123,12 +154,23 @@ describe("reports", () => {
 
   it("net worth: working back from today's balance gives what adding up every transaction does", async () => {
     // One opened during the range, and money moving after it.
-    const later = (await createAccount(ctx, { name: "Later", kind: "savings", startingBalance: cents(7_000), date: "2026-11-18" })).value.id;
+    const later = (
+      await createAccount(ctx, { name: "Later", kind: "savings", startingBalance: cents(7_000), date: "2026-11-18" })
+    ).value.id;
     await spend(later, "2026-12-20", groceries, -500);
     await spend(chequing, "2027-01-08", groceries, -1_234);
-    const all = (await db.select().from(s.transactions).where(eq(s.transactions.planId, ctx.planId))).filter((t) => t.deletedAt === null);
-    const byKey = (rows: { month: string; accountId: string; balance: number }[]) => Object.fromEntries(rows.map((r) => [`${r.month}|${r.accountId}`, r.balance]));
-    for (const [from, to] of [["2026-10-01", "2026-12-31"], ["2026-11-10", "2026-11-19"], ["2026-11-01", "2026-11-17"], ["2026-08-01", "2027-02-10"], ["2026-12-01", "2026-12-15"]] as const) {
+    const all = (await db.select().from(s.transactions).where(eq(s.transactions.planId, ctx.planId))).filter(
+      (t) => t.deletedAt === null,
+    );
+    const byKey = (rows: { month: string; accountId: string; balance: number }[]) =>
+      Object.fromEntries(rows.map((r) => [`${r.month}|${r.accountId}`, r.balance]));
+    for (const [from, to] of [
+      ["2026-10-01", "2026-12-31"],
+      ["2026-11-10", "2026-11-19"],
+      ["2026-11-01", "2026-11-17"],
+      ["2026-08-01", "2027-02-10"],
+      ["2026-12-01", "2026-12-15"],
+    ] as const) {
       for (const accountIds of [undefined, [visa, later]]) {
         const expected: Record<string, number> = {};
         for (const month of monthRange(monthOf(from), monthOf(to))) {
@@ -137,7 +179,9 @@ describe("reports", () => {
             if (until.length > 0) expected[`${month}|${accountId}`] = until.reduce((sum, t) => sum + t.amount, 0);
           }
         }
-        expect(byKey(await netWorthRows(db, ctx.planId, { from, to, accountIds })), `${from} to ${to}`).toEqual(expected);
+        expect(byKey(await netWorthRows(db, ctx.planId, { from, to, accountIds })), `${from} to ${to}`).toEqual(
+          expected,
+        );
       }
     }
   });
@@ -145,16 +189,51 @@ describe("reports", () => {
   // Last, as its transfers change the balances the ones above check.
   it("same days: money moved to and from savings is apart from spending, and paying a debt isn't", async () => {
     const days = { from: "2026-08-01", to: "2026-08-31" };
-    const mortgage = (await createAccount(ctx, { name: "Mortgage", kind: "mortgage", startingBalance: cents(0), date: "2026-08-01", onBudget: false })).value.id;
-    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: house, amount: cents(7_000), date: "2026-08-03", categoryId: dining });
-    await createTransfer(ctx, { fromAccountId: house, toAccountId: chequing, amount: cents(9_000), date: "2026-08-04", categoryId: dining });
-    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: mortgage, amount: cents(2_500), date: "2026-08-05", categoryId: dining });
-    expect(await sameDaysRows(db, ctx.planId, days)).toEqual([{ month: "2026-08", categoryId: dining, amount: 2_500, purchases: 1, settled: 0, saved: -2_000 }]);
+    const mortgage = (
+      await createAccount(ctx, {
+        name: "Mortgage",
+        kind: "mortgage",
+        startingBalance: cents(0),
+        date: "2026-08-01",
+        onBudget: false,
+      })
+    ).value.id;
+    await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: house,
+      amount: cents(7_000),
+      date: "2026-08-03",
+      categoryId: dining,
+    });
+    await createTransfer(ctx, {
+      fromAccountId: house,
+      toAccountId: chequing,
+      amount: cents(9_000),
+      date: "2026-08-04",
+      categoryId: dining,
+    });
+    await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: mortgage,
+      amount: cents(2_500),
+      date: "2026-08-05",
+      categoryId: dining,
+    });
+    expect(await sameDaysRows(db, ctx.planId, days)).toEqual([
+      { month: "2026-08", categoryId: dining, amount: 2_500, purchases: 1, settled: 0, saved: -2_000 },
+    ]);
     // The other reports count all of it, as the plan does.
     expect(sum(await spendingRows(db, ctx.planId, days))).toBe(500);
     // A row's transactions are the ones in its amount.
-    const listed = async (only?: "spending" | "savings") => (await reportLines(db, ctx.planId, { ...days, categoryId: dining, only })).lines.map((l) => [l.transferAccount, l.amount]);
-    expect(await listed("savings")).toEqual([["House", 9_000], ["House", -7_000]]);
+    const listed = async (only?: "spending" | "savings") =>
+      (await reportLines(db, ctx.planId, { ...days, categoryId: dining, only })).lines.map((l) => [
+        l.transferAccount,
+        l.amount,
+      ]);
+    expect(await listed("savings")).toEqual([
+      ["House", 9_000],
+      ["House", -7_000],
+    ]);
     expect(await listed("spending")).toEqual([["Mortgage", -2_500]]);
     expect(await listed()).toHaveLength(3);
   });

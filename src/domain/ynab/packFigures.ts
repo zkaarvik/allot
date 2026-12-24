@@ -52,8 +52,20 @@ export function packFigures(figures: YnabFigures): string {
     categories: categories.list,
     cards: cards.list,
     accounts: figures.accounts.map((a) => [a.accountId, a.balance, a.cleared]),
-    categoryMonths: figures.categoryMonths.map((c) => [c.month, categories.at(c.categoryId), c.assigned, c.activity, c.available]),
-    paymentCategoryMonths: figures.paymentCategoryMonths.map((p) => [p.month, cards.at(p.name), p.assigned, p.activity, p.available]),
+    categoryMonths: figures.categoryMonths.map((c) => [
+      c.month,
+      categories.at(c.categoryId),
+      c.assigned,
+      c.activity,
+      c.available,
+    ]),
+    paymentCategoryMonths: figures.paymentCategoryMonths.map((p) => [
+      p.month,
+      cards.at(p.name),
+      p.assigned,
+      p.activity,
+      p.available,
+    ]),
     uncategorisedMonths: figures.uncategorisedMonths.map((u) => [u.month, u.activity, u.available]),
     months: figures.months.map((m) => [m.month, m.income, m.assigned, m.activity, m.toBeBudgeted]),
   };
@@ -73,7 +85,11 @@ export function unpack(packed: PackedFigures): YnabFigures {
   };
   const c = (n: number): Cents => cents(n);
   return {
-    accounts: packed.accounts.map(([accountId, balance, cleared]) => ({ accountId, balance: c(balance), cleared: c(cleared) })),
+    accounts: packed.accounts.map(([accountId, balance, cleared]) => ({
+      accountId,
+      balance: c(balance),
+      cleared: c(cleared),
+    })),
     categoryMonths: packed.categoryMonths.map(([month, i, assigned, activity, available]) => ({
       month,
       categoryId: name(packed.categories, i),
@@ -88,7 +104,11 @@ export function unpack(packed: PackedFigures): YnabFigures {
       activity: c(activity),
       available: c(available),
     })),
-    uncategorisedMonths: packed.uncategorisedMonths.map(([month, activity, available]) => ({ month, activity: c(activity), available: c(available) })),
+    uncategorisedMonths: packed.uncategorisedMonths.map(([month, activity, available]) => ({
+      month,
+      activity: c(activity),
+      available: c(available),
+    })),
     months: packed.months.map(([month, income, assigned, activity, toBeBudgeted]) => ({
       month,
       income: c(income),

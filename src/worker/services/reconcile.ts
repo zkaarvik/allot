@@ -35,11 +35,21 @@ async function clearedFigures(db: Db, accountId: string) {
 export async function reconcileView(db: Db, planId: string, accountId: string) {
   const account = await accountInPlan(db, planId, accountId);
   const [bank] = await db
-    .select({ balance: s.connectionAccounts.balanceCurrent, at: s.connectionAccounts.balanceAt, name: s.connections.institutionName })
+    .select({
+      balance: s.connectionAccounts.balanceCurrent,
+      at: s.connectionAccounts.balanceAt,
+      name: s.connections.institutionName,
+    })
     .from(s.accountSources)
     .innerJoin(s.connectionAccounts, eq(s.connectionAccounts.id, s.accountSources.connectionAccountId))
     .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
-    .where(and(eq(s.accountSources.accountId, account.id), isNull(s.accountSources.activeTo), ne(s.connections.status, "removed")))
+    .where(
+      and(
+        eq(s.accountSources.accountId, account.id),
+        isNull(s.accountSources.activeTo),
+        ne(s.connections.status, "removed"),
+      ),
+    )
     .orderBy(desc(s.connectionAccounts.balanceAt))
     .limit(1);
   return {
@@ -65,11 +75,17 @@ export function reconcile(ctx: WriteContext, accountId: string, input: Reconcile
     const account = await usableAccount(db, plan.id, accountId);
     const figures = await clearedFigures(db, account.id);
     if (figures.clearedBalance !== input.clearedBalance) {
-      throw conflict("balance_changed", `The cleared balance of ${account.name} has changed to ${formatMoney(cents(figures.clearedBalance), plan.currency)}. Compare the balances again.`);
+      throw conflict(
+        "balance_changed",
+        `The cleared balance of ${account.name} has changed to ${formatMoney(cents(figures.clearedBalance), plan.currency)}. Compare the balances again.`,
+      );
     }
     const difference = cents(input.balance - figures.clearedBalance);
     if (difference !== 0 && !input.adjust) {
-      throw invalid("balance_differs", `The bank's balance and Allot's cleared balance differ by ${formatMoney(cents(Math.abs(difference)), plan.currency)}.`);
+      throw invalid(
+        "balance_differs",
+        `The bank's balance and Allot's cleared balance differ by ${formatMoney(cents(Math.abs(difference)), plan.currency)}.`,
+      );
     }
 
     const changes: RowChange[] = [];
@@ -77,15 +93,31 @@ export function reconcile(ctx: WriteContext, accountId: string, input: Reconcile
       // As YNAB does: in a budget account the difference comes out of, or goes to, Waiting for a job.
       const income = account.onBudget ? await incomeCategory(db, plan.id, now) : null;
       const payee = await payeeNamed(db, plan.id, "Balance adjustment", now);
-      const adjustment = newTransaction(scope, { accountId: account.id, date: today, amount: difference, payeeId: payee.payeeId, cleared: "reconciled", source: "adjustment" });
+      const adjustment = newTransaction(scope, {
+        accountId: account.id,
+        date: today,
+        amount: difference,
+        payeeId: payee.payeeId,
+        cleared: "reconciled",
+        source: "adjustment",
+      });
       changes.push(
         ...(income?.changes ?? []),
         ...payee.changes,
         created("transactions", adjustment),
-        ...lineRows(scope, adjustment, [{ categoryId: income?.categoryId ?? null, amount: difference }]).map((l) => created("transaction_lines", l)),
+        ...lineRows(scope, adjustment, [{ categoryId: income?.categoryId ?? null, amount: difference }]).map((l) =>
+          created("transaction_lines", l),
+        ),
       );
     }
-    changes.push(updated("accounts", account, { ...account, lastReconciledAt: now, lastReconciledBalance: input.balance, updatedAt: now }));
+    changes.push(
+      updated("accounts", account, {
+        ...account,
+        lastReconciledAt: now,
+        lastReconciledBalance: input.balance,
+        updatedAt: now,
+      }),
+    );
 
     const t = s.transactions;
     const mark = db

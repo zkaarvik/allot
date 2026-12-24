@@ -51,7 +51,8 @@ describe("saving a change while the connection comes and goes", () => {
     const done = client
       .getMutationCache()
       .build(client, {
-        mutationFn: ({ name, key }: Keyed<{ name: string }>) => call(planApi.groups.$post({ param: { planId: "p1" }, json: { name } }, keyHeader(key))),
+        mutationFn: ({ name, key }: Keyed<{ name: string }>) =>
+          call(planApi.groups.$post({ param: { planId: "p1" }, json: { name } }, keyHeader(key))),
         networkMode: "always",
         retry: retryWrite,
       })

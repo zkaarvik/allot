@@ -87,4 +87,5 @@ export function focusRow(row: Element | null | undefined): boolean {
 export const rowsOf = (list: "approve" | "register") => [...document.querySelectorAll(`[data-${list}]`)];
 
 /** The transaction whose row in that list has the focus. */
-export const focusedIn = (list: "approve" | "register") => document.activeElement?.closest(`[data-${list}]`)?.getAttribute(`data-${list}`) ?? null;
+export const focusedIn = (list: "approve" | "register") =>
+  document.activeElement?.closest(`[data-${list}]`)?.getAttribute(`data-${list}`) ?? null;

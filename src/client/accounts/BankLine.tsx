@@ -7,7 +7,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useReadOnly } from "../lib/connection";
-import { type BankSource, canSync, connectionsQuery, sourcesByAccount, statusMessage, syncedLabel } from "../lib/connections";
+import {
+  type BankSource,
+  canSync,
+  connectionsQuery,
+  sourcesByAccount,
+  statusMessage,
+  syncedLabel,
+} from "../lib/connections";
 import type { AccountSummary } from "../lib/plan";
 import { usePlanSettings } from "../lib/planSettings";
 import { cx } from "../ui/cx";
@@ -25,14 +32,24 @@ const action =
  * `place` is where it goes: a linked account's bank has the line under the header. One that isn't linked only has
  * a small "Link a bank" beside its name, or on a phone, which has no room there, the line.
  */
-export function BankLine({ planId, account, place }: { planId: string; account: AccountSummary; place: "title" | "line" }) {
+export function BankLine({
+  planId,
+  account,
+  place,
+}: {
+  planId: string;
+  account: AccountSummary;
+  place: "title" | "line";
+}) {
   const wide = useWide();
   const connections = useQuery(connectionsQuery(planId));
   const [linking, setLinking] = useState(false);
   if (!connections.data || account.closed) return null;
   const links = connections.data.connections;
   const source = sourcesByAccount(links).get(account.id);
-  const spare = links.flatMap((link) => link.accounts.filter((bank) => bank.accountId === null && !bank.otherCurrency).map((bank) => ({ link, bank })));
+  const spare = links.flatMap((link) =>
+    link.accounts.filter((bank) => bank.accountId === null && !bank.otherCurrency).map((bank) => ({ link, bank })),
+  );
   const choices = { planId, account, spare, onLinkBank: () => setLinking(true) };
   return (
     <>
@@ -84,11 +101,24 @@ function NotLinked({ planId, account, spare, onLinkBank, brief }: ChoicesProps &
   );
 }
 
-function SpareAccounts({ account, spare, feed }: { account: AccountSummary; spare: BankSource[]; feed: ReturnType<typeof useFeed> }) {
+function SpareAccounts({
+  account,
+  spare,
+  feed,
+}: {
+  account: AccountSummary;
+  spare: BankSource[];
+  feed: ReturnType<typeof useFeed>;
+}) {
   return (
     <ActionSection title={`Bring in ${account.name} transactions from`}>
       {spare.map(({ link, bank }) => (
-        <ActionItem key={bank.connectionAccountId} id={bank.connectionAccountId} textValue={bankName(bank)} onAction={() => feed.mutate({ bank, feed: account.id, accountName: account.name })}>
+        <ActionItem
+          key={bank.connectionAccountId}
+          id={bank.connectionAccountId}
+          textValue={bankName(bank)}
+          onAction={() => feed.mutate({ bank, feed: account.id, accountName: account.name })}
+        >
           <span className="flex min-w-0 flex-col py-1">
             <span className="truncate">{bankName(bank)}</span>
             <span className="text-small text-slate">{link.institutionName}</span>
@@ -145,7 +175,9 @@ function Linked({ planId, account, spare, onLinkBank, source: { link, bank } }: 
           <ActionItem onAction={onLinkBank}>Link another bank</ActionItem>
           <ActionItem onAction={() => feed.mutate({ bank, feed: "skip", accountName: undefined })}>Unlink</ActionItem>
           <ActionItem onAction={() => setRemoving(true)}>Pause or remove {link.institutionName}…</ActionItem>
-          <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>All bank links</ActionItem>
+          <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>
+            All bank links
+          </ActionItem>
         </ActionMenu>
       </span>
       <RemoveLinkDialog link={link} isOpen={removing} onClose={() => setRemoving(false)} actions={actions} />

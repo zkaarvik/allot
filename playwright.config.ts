@@ -2,7 +2,10 @@ import { defineConfig, devices } from "playwright/test";
 import { ACCESS_URL, APP_URL } from "./e2e/addresses";
 
 // Playwright empties test-results as it starts, so a run beside another one breaks both.
-if (!process.env.ALLOT_E2E_QUEUED) throw new Error("Run the end-to-end tests with `npm run test:e2e`, e.g. `npm run test:e2e -- register.spec.ts`. It waits for any other run to finish.");
+if (!process.env.ALLOT_E2E_QUEUED)
+  throw new Error(
+    "Run the end-to-end tests with `npm run test:e2e`, e.g. `npm run test:e2e -- register.spec.ts`. It waits for any other run to finish.",
+  );
 
 /**
  * End-to-end tests (technical design §17): the app in Chrome against its Worker, each run on a new, empty
@@ -28,15 +31,30 @@ export default defineConfig({
     contextOptions: { reducedMotion: "reduce" },
   },
   projects: [
-    { name: "desktop", testIgnore: ["phone.spec.ts", "access.spec.ts"], use: { viewport: { width: 1280, height: 900 } } },
+    {
+      name: "desktop",
+      testIgnore: ["phone.spec.ts", "access.spec.ts"],
+      use: { viewport: { width: 1280, height: 900 } },
+    },
     { name: "phone", testMatch: "phone.spec.ts", use: { ...devices["Pixel 7"], channel: "chrome" } },
     { name: "access", testMatch: "access.spec.ts", use: { baseURL: ACCESS_URL } },
   ],
   webServer: [
     // Vite's "test" mode: the dev picker, with the settings in .dev.vars.test.
-    { command: "node e2e/server.ts test", url: `${APP_URL}/api/dev/users`, reuseExistingServer: false, timeout: 120_000 },
+    {
+      command: "node e2e/server.ts test",
+      url: `${APP_URL}/api/dev/users`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
     // Any other mode runs as production does, so requests need Cloudflare Access (.dev.vars.access).
     // Its log is left out: every refusal the tests cause is written there.
-    { command: "node e2e/server.ts access", url: ACCESS_URL, reuseExistingServer: false, timeout: 120_000, stderr: "ignore" },
+    {
+      command: "node e2e/server.ts access",
+      url: ACCESS_URL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      stderr: "ignore",
+    },
   ],
 });

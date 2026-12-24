@@ -23,6 +23,10 @@ export function useSaveDraft(planId: string, today: string) {
       if (!id && !draft.scheduledId && built.kind === "transaction") rememberAccount(planId, built.body.accountId);
     },
     remove: (draft: TransactionDraft): Promise<unknown> =>
-      draft.scheduledId ? scheduled.remove.run(draft.scheduledId) : draft.id ? writes.remove(draft.id) : Promise.resolve(),
+      draft.scheduledId
+        ? scheduled.remove.run(draft.scheduledId)
+        : draft.id
+          ? writes.remove(draft.id)
+          : Promise.resolve(),
   };
 }

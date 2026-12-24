@@ -8,7 +8,19 @@ import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from "r
 import { Button as AriaButton } from "react-aria-components";
 import { AccountNav } from "./accounts/AccountNav";
 import { AccountsPopover } from "./accounts/AccountsPopover";
-import { draggedTo, roomFor, saveSidebar, showSidebar, type Sidebar as SidebarState, sidebarNow, stepped, STRIP, USUAL, useSidebar, WIDEST } from "./lib/sidebar";
+import {
+  draggedTo,
+  roomFor,
+  saveSidebar,
+  showSidebar,
+  type Sidebar as SidebarState,
+  sidebarNow,
+  stepped,
+  STRIP,
+  USUAL,
+  useSidebar,
+  WIDEST,
+} from "./lib/sidebar";
 import { useBeside, useStrip } from "./lib/useBeside";
 import { type Plan, PlanMenu } from "./PlanMenu";
 import { sectionLink, Sections, type SectionsProps, stripLink, StripName } from "./Sections";
@@ -35,11 +47,29 @@ export function Sidebar({ sections, plans, accountId }: SidebarProps) {
         "sticky top-[var(--status-bar,0px)] flex h-[calc(100dvh-var(--status-bar,0px))] w-[68px] flex-none flex-col border-r border-rule bg-chalk [--panel-x:10px] lg:w-(--sidebar)",
       )}
     >
-      <header className={cx("flex flex-none items-center", collapsed ? "flex-col gap-1.5 pt-3 pb-2" : "min-h-12 gap-2 pr-2 pl-4")}>
-        <Link to="/plans/$planId" params={{ planId }} aria-label="Allot: this month's plan" className="flex-none rounded-tab outline-none focus-visible:outline-2 focus-visible:outline-focus">
+      <header
+        className={cx(
+          "flex flex-none items-center",
+          collapsed ? "flex-col gap-1.5 pt-3 pb-2" : "min-h-12 gap-2 pr-2 pl-4",
+        )}
+      >
+        <Link
+          to="/plans/$planId"
+          params={{ planId }}
+          aria-label="Allot: this month's plan"
+          className="flex-none rounded-tab outline-none focus-visible:outline-2 focus-visible:outline-focus"
+        >
           <Logo short={collapsed} />
         </Link>
-        {plans.length > 1 && <PlanMenu planId={planId} plans={plans} label="Plans" short={collapsed} className={collapsed ? "sm:gap-0.5! sm:px-1!" : "ml-auto"} />}
+        {plans.length > 1 && (
+          <PlanMenu
+            planId={planId}
+            plans={plans}
+            label="Plans"
+            short={collapsed}
+            className={collapsed ? "sm:gap-0.5! sm:px-1!" : "ml-auto"}
+          />
+        )}
       </header>
       {/* On a short screen the sections and accounts scroll on their own, between the logo and Settings. */}
       <div className={cx("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3", collapsed ? "px-1.5" : "px-2")}>
@@ -61,12 +91,21 @@ export function Sidebar({ sections, plans, accountId }: SidebarProps) {
           </>
         )}
       </div>
-      <div className={cx("flex flex-none border-t border-rule py-1.5", collapsed ? "flex-col gap-1 px-1.5" : "items-center gap-1 px-2")}>
+      <div
+        className={cx(
+          "flex flex-none border-t border-rule py-1.5",
+          collapsed ? "flex-col gap-1 px-1.5" : "items-center gap-1 px-2",
+        )}
+      >
         <Link
           to="/plans/$planId/settings"
           params={{ planId }}
           aria-current={inSettings ? "page" : undefined}
-          className={collapsed ? stripLink(inSettings) : cx(sectionLink(inSettings), "flex-1", !inSettings && "text-slate! hover:text-ink!")}
+          className={
+            collapsed
+              ? stripLink(inSettings)
+              : cx(sectionLink(inSettings), "flex-1", !inSettings && "text-slate! hover:text-ink!")
+          }
         >
           {collapsed ? (
             <StripName icon="settings" on={inSettings}>
@@ -93,7 +132,16 @@ function CollapseButton({ collapsed }: { collapsed: boolean }) {
         onClick={() => saveSidebar({ ...sidebarNow(), collapsed: !collapsed })}
         className="grid size-7 flex-none place-items-center self-center rounded-tab text-slate outline-none hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
       >
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("size-4", collapsed && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className={cx("size-4", collapsed && "rotate-180")}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M8 3.5 3.5 8 8 12.5M13 3.5 8.5 8l4.5 4.5" />
         </svg>
       </button>

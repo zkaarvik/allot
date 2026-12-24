@@ -8,9 +8,34 @@ const on = (name: string) => ({ name, ticked: true });
 const off = (name: string) => ({ name, ticked: false });
 
 export const STARTER_GROUPS: readonly StarterGroup[] = [
-  { name: "Bills", categories: [on("Rent"), off("Mortgage"), on("Electricity"), on("Phone"), on("Internet"), on("Insurance"), off("Subscriptions")] },
-  { name: "Everyday", categories: [on("Groceries"), on("Dining out"), on("Transit"), off("Gas"), on("Household"), off("Childcare"), off("Pets")] },
-  { name: "Now and then", categories: [on("Medical and dental"), on("Clothing"), on("Gifts"), off("Car repairs"), off("Home repairs")] },
+  {
+    name: "Bills",
+    categories: [
+      on("Rent"),
+      off("Mortgage"),
+      on("Electricity"),
+      on("Phone"),
+      on("Internet"),
+      on("Insurance"),
+      off("Subscriptions"),
+    ],
+  },
+  {
+    name: "Everyday",
+    categories: [
+      on("Groceries"),
+      on("Dining out"),
+      on("Transit"),
+      off("Gas"),
+      on("Household"),
+      off("Childcare"),
+      off("Pets"),
+    ],
+  },
+  {
+    name: "Now and then",
+    categories: [on("Medical and dental"), on("Clothing"), on("Gifts"), off("Car repairs"), off("Home repairs")],
+  },
   { name: "Fun", categories: [on("Entertainment"), off("Hobbies"), off("Sports")] },
   { name: "Savings", categories: [on("Emergency fund"), on("Travel"), off("Retirement")] },
 ];
