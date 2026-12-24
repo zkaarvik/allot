@@ -17,6 +17,7 @@ import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
+import { Tick } from "../ui/Tick";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { ImportSteps } from "./ImportSteps";
@@ -112,16 +113,7 @@ function Loaded({ planId, data }: { planId: string; data: Report }) {
             )}
           >
             {open.length === 0 ? (
-              <svg viewBox="0 0 16 16" className="size-4">
-                <path
-                  d="M3.5 8.5l3 3 6-7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <Tick className="size-4" />
             ) : (
               <span className="text-small">{open.length > 99 ? "99+" : open.length}</span>
             )}

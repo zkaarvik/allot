@@ -35,6 +35,8 @@ import { FollowScreen } from "./FollowScreen";
 import { ImportLimitSetting } from "./ImportLimitSetting";
 import { IMPORT_LIMIT_ABOUT, IMPORT_LIMIT_LABEL, useImportLimit } from "./importLimit";
 import { Issues, Kinds } from "./parts";
+import { uploadStageOf, uploadStages } from "./stages";
+import { WorkProgress } from "./WorkProgress";
 import { LeavingLosesImport } from "./LeavingLosesImport";
 import { forgetUpload, savedUpload, type SavedUpload } from "./savedUpload";
 import { type SourcePlan, SourceStep } from "./SourceStep";
@@ -496,6 +498,27 @@ function UploadPanel({
   const replaced = state.status === "stopped" && isReplaced(state.error);
   const retryable = state.status === "stopped" && canCarryOn(state.error);
   const days = state.progress ? daysToWrite(state.progress.total - state.progress.done, 0) : 1;
+  if (state.status === "running" && !clearing) {
+    return (
+      <Panel aria-labelledby="import-under-way" className="py-4">
+        <WorkProgress
+          id="import-under-way"
+          title={`Importing ${state.upload.ynabPlanName}`}
+          stages={uploadStages(state.progress)}
+          at={uploadStageOf(state.progress)}
+          startedAt={state.since}
+        >
+          <Bar progress={state.progress} />
+          <p>
+            {state.kept || !state.progress
+              ? "Keep this page open. If you leave, the import waits, and carries on when you come back in this browser."
+              : "Keep this page open until the import finishes. This browser can't keep the import's data, so leaving means starting over."}{" "}
+            When it finishes, Allot checks its figures against YNAB's.
+          </p>
+        </WorkProgress>
+      </Panel>
+    );
+  }
   return (
     <Panel aria-labelledby="import-under-way" className="flex flex-col gap-4 py-4">
       <h2 id="import-under-way" className="font-display text-title font-bold">
@@ -505,7 +528,7 @@ function UploadPanel({
             ? `Import paused until ${timeLabel(state.resumesAt, timeZone)}`
             : `Importing ${state.upload.ynabPlanName}`}
       </h2>
-      {!clearing && !replaced && <Progress progress={state.progress} />}
+      {!clearing && !replaced && <Bar progress={state.progress} />}
       {state.status === "paused" && (
         <p role="status">
           Allot has saved as much as Cloudflare's free plan allows for now
@@ -526,14 +549,6 @@ function UploadPanel({
           </Button>
           <Problem message={limit.isError ? errorMessage(limit.error) : null} />
         </div>
-      )}
-      {state.status === "running" && !clearing && (
-        <p className="text-slate">
-          {state.kept || !state.progress
-            ? "Keep this page open. If you leave, the import waits, and carries on when you come back in this browser."
-            : "Keep this page open until the import finishes. This browser can't keep the import's data, so leaving means starting over."}{" "}
-          When it finishes, Allot checks its figures against YNAB's.
-        </p>
       )}
       {state.status === "stopped" && (
         <Problem
@@ -589,40 +604,23 @@ function StopImport({ onStop }: { onStop: () => void }) {
   );
 }
 
-const STAGES: Record<UploadProgress["stage"], string> = {
-  clear: "Getting the plan ready",
-  accounts: "Saving accounts",
-  categories: "Saving categories",
-  payees: "Saving payees",
-  transactions: "Saving transactions",
-  scheduled: "Saving scheduled transactions",
-  assignments: "Saving assigned amounts",
-  totals: "Saving monthly totals",
-  finish: "Checking that everything arrived",
-};
-
-function Progress({ progress }: { progress: UploadProgress | null }) {
+function Bar({ progress }: { progress: UploadProgress | null }) {
   return (
     <ProgressBar
       aria-label="Import progress"
       value={progress?.done ?? 0}
       maxValue={Math.max(1, progress?.total ?? 1)}
-      className="flex flex-col gap-1.5"
+      className="flex items-center gap-3"
     >
       {({ percentage }) => (
         <>
-          <div className="flex justify-between gap-4 text-small">
-            <span role="status" className="font-semibold">
-              {progress ? STAGES[progress.stage] : "Starting"}
-            </span>
-            <span className="tabular text-slate">{Math.floor(percentage ?? 0)}%</span>
-          </div>
-          <div className="h-3 overflow-hidden rounded-full bg-well">
+          <div className="h-3 flex-1 overflow-hidden rounded-full bg-well">
             <div
               className="h-full rounded-full bg-sage-deep transition-[width] duration-200"
               style={{ width: `${percentage ?? 0}%` }}
             />
           </div>
+          <span className="tabular flex-none text-small text-slate">{Math.floor(percentage ?? 0)}%</span>
         </>
       )}
     </ProgressBar>

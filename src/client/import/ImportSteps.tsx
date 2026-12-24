@@ -1,5 +1,6 @@
 /** Where someone is in an import from YNAB. */
 import { cx } from "../ui/cx";
+import { Tick } from "../ui/Tick";
 
 const STEPS = ["Connect", "Review", "Import", "Check"] as const;
 export type ImportStep = (typeof STEPS)[number];
@@ -21,20 +22,7 @@ export function ImportSteps({ at }: { at: ImportStep }) {
               i < current ? "bg-sage-deep text-ink" : i === current ? "bg-ink text-on-ink" : "bg-well text-slate",
             )}
           >
-            {i < current ? (
-              <svg viewBox="0 0 16 16" className="size-3.5">
-                <path
-                  d="M3.5 8.5l3 3 6-7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            ) : (
-              i + 1
-            )}
+            {i < current ? <Tick className="size-3.5" /> : i + 1}
           </span>
           {step}
           {i < current && <span className="sr-only">, finished</span>}

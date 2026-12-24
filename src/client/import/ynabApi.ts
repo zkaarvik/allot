@@ -45,25 +45,69 @@ function refused(body: string): YnabError {
   );
 }
 
-async function get(path: string, token: string): Promise<string> {
-  let response: Response;
+/** How far reading a plan is. YNAB doesn't say how big its answer is, so there's no share of it to give. */
+export type ReadProgress =
+  /** YNAB hasn't answered yet: it puts a whole plan together before it sends any of it. */
+  { stage: "waiting" } | { stage: "downloading"; bytes: number } | { stage: "checking" };
+
+/** Without a word from YNAB. A long history can take it a minute or two to put together. */
+export const GIVE_UP_AFTER_MS = 5 * 60_000;
+
+interface ReadOptions {
+  /** Aborted when the person cancels: the read then throws the signal's own reason. */
+  signal?: AbortSignal | undefined;
+  onProgress?: ((progress: ReadProgress) => void) | undefined;
+}
+
+async function get(path: string, token: string, { signal, onProgress }: ReadOptions = {}): Promise<string> {
+  const silence = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => silence.abort(), GIVE_UP_AFTER_MS);
+  };
+  heard();
+  onProgress?.({ stage: "waiting" });
   try {
-    // A long history can take YNAB a minute or two to put together.
-    response = await fetch(`${API}${path}`, {
+    const response = await fetch(`${API}${path}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(5 * 60_000),
+      signal: signal ? AbortSignal.any([signal, silence.signal]) : silence.signal,
     });
-  } catch {
+    if (!response.ok) throw await problemOf(response);
+    if (!response.body) return await response.text();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      heard();
+      bytes += value.byteLength;
+      text += decoder.decode(value, { stream: true });
+      onProgress?.({ stage: "downloading", bytes });
+    }
+  } catch (error) {
+    if (error instanceof YnabError) throw error;
+    signal?.throwIfAborted();
+    if (silence.signal.aborted)
+      throw new YnabError(
+        `YNAB took too long: Allot heard nothing for ${GIVE_UP_AFTER_MS / 60_000} minutes. Try again, or try later if YNAB is busy.`,
+      );
     throw new YnabError("Allot couldn't reach YNAB. Check your connection, then try again.");
+  } finally {
+    clearTimeout(timer);
   }
-  if (response.ok) return response.text();
+}
+
+async function problemOf(response: Response): Promise<YnabError> {
   if (response.status === 401)
-    throw new YnabError("YNAB didn't accept that token. Copy it again, or create a new one.", true);
-  if (response.status === 403) throw refused(await response.text());
-  if (response.status === 404) throw new YnabError("YNAB doesn't have that plan any more.");
+    return new YnabError("YNAB didn't accept that token. Copy it again, or create a new one.", true);
+  if (response.status === 403) return refused(await response.text());
+  if (response.status === 404) return new YnabError("YNAB doesn't have that plan any more.");
   if (response.status === 429)
-    throw new YnabError("YNAB allows 200 requests an hour, and this token has used them. Try again in an hour.");
-  throw new YnabError(`YNAB answered with an error (${response.status}). Try again in a few minutes.`);
+    return new YnabError("YNAB allows 200 requests an hour, and this token has used them. Try again in an hour.");
+  return new YnabError(`YNAB answered with an error (${response.status}). Try again in a few minutes.`);
 }
 
 /** The token's plans, the last changed first. */
@@ -77,6 +121,6 @@ export async function ynabPlans(token: string): Promise<YnabPlanSummary[]> {
 }
 
 /** A whole plan, as YNAB sends it: what `parseYnabExport` reads. */
-export function ynabPlanText(token: string, planId: string): Promise<string> {
-  return get(`/plans/${encodeURIComponent(planId)}`, token);
+export function ynabPlanText(token: string, planId: string, options?: ReadOptions): Promise<string> {
+  return get(`/plans/${encodeURIComponent(planId)}`, token, options);
 }

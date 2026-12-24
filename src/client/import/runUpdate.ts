@@ -22,6 +22,9 @@ export type UpdateResult =
   /** Something in YNAB's plan that Allot can't bring in. */
   | { status: "blocked"; errors: ImportIssue[] };
 
+/** `saving`: requests stored so far. Each leaves the plan whole. */
+export type UpdateProgress = { stage: "comparing" } | { stage: "saving"; done: number; total: number };
+
 export interface UpdateOptions {
   currency: CurrencyCode;
   currentMonth: Month;
@@ -29,6 +32,9 @@ export interface UpdateOptions {
   kinds?: Record<string, AccountKind>;
   /** What to change to YNAB's version although it was changed in Allot (`Kept.key`). */
   take?: readonly string[];
+  onProgress?: (progress: UpdateProgress) => void;
+  /** Aborted when the person cancels, which is only looked at until the first change is stored. */
+  signal?: AbortSignal;
 }
 
 const ATTEMPTS = 3;
@@ -45,7 +51,9 @@ async function readPlan(planId: string) {
 
 export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateOptions): Promise<UpdateResult> {
   for (let attempt = 1; ; attempt++) {
+    options.onProgress?.({ stage: "comparing" });
     const state = await readPlan(planId);
+    if (attempt === 1) options.signal?.throwIfAborted();
     const kinds: Record<string, AccountKind> = { ...options.kinds };
     for (const a of state.accounts.values()) if (a.ynabId !== null) kinds[a.ynabId] = a.kind;
     const mapped = mapYnabPlan(plan, { planId, currency: options.currency, kinds });
@@ -69,6 +77,7 @@ export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateO
           i === steps.length - 1
             ? { ynabPlanId: plan.id, ynabPlanName: plan.name, figures: packFigures(mapped.plan.ynab), counts }
             : null;
+        options.onProgress?.({ stage: "saving", done: i, total: steps.length });
         ({ revision } = await call(ynab.update.$post({ param: { planId }, json: { revision, ...step, finish } })));
       }
       return { status: "done", counts, kept };

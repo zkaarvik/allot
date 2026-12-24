@@ -5,7 +5,8 @@ import { sendUpload, type StartOptions, startUpload, UploadPaused, type UploadPr
 
 export type UploadState =
   | { status: "idle" }
-  | { status: "running"; upload: SavedUpload; progress: UploadProgress | null; kept: boolean }
+  /** `since`: when this run of it began, in Unix milliseconds. */
+  | { status: "running"; upload: SavedUpload; progress: UploadProgress | null; kept: boolean; since: number }
   | {
       status: "paused";
       upload: SavedUpload;
@@ -49,10 +50,11 @@ export function useUpload(planId: string, onStarted: () => void, onEnded: (uploa
       let { kept } = options;
       let progress: UploadProgress | null = null;
       let started = !options.start;
+      const since = Date.now();
       const show = (next: UploadState) => {
         if (!signal.aborted) setState(next);
       };
-      show({ status: "running", upload, progress, kept });
+      show({ status: "running", upload, progress, kept, since });
       try {
         if (options.start) {
           // Kept first, so an import that has started is never without its data. One that never starts is
@@ -64,7 +66,7 @@ export function useUpload(planId: string, onStarted: () => void, onEnded: (uploa
         }
         await sendUpload(planId, upload, signal, (p) => {
           progress = p;
-          show({ status: "running", upload, progress, kept });
+          show({ status: "running", upload, progress, kept, since });
         });
         if (signal.aborted) return;
         await forgetUpload(planId);

@@ -20,6 +20,7 @@ export interface UploadProgress {
   done: number;
   total: number;
   stage: UploadRequest["path"] | "clear" | "finish";
+  transactions: { done: number; total: number };
 }
 
 /** The day's rows are used up: carry on after `resumesAt` (Unix milliseconds). */
@@ -118,6 +119,9 @@ export async function sendUpload(
 ): Promise<void> {
   const { uploadId, requests } = upload;
   const total = requests.reduce((n, r) => n + r.writes, 0);
+  const transactionsIn = (sent: readonly UploadRequest[]) =>
+    sent.reduce((n, r) => n + (r.path === "transactions" ? (r.body["transactions"]?.length ?? 0) : 0), 0);
+  const allTransactions = transactionsIn(requests);
   const status = await withRetries(() => call(ynab.$get({ param: { planId } })));
   // It ended before the answer to its last request arrived.
   if (!status.upload && (status.import || requests.length === 0)) return;
@@ -128,8 +132,13 @@ export async function sendUpload(
   while (position !== null && !signal.aborted) {
     const at: number = position;
     const request = requests[at - 1];
-    const done = requests.slice(0, Math.max(0, at - 1)).reduce((n, r) => n + r.writes, 0);
-    onProgress({ done, total, stage: at === 0 ? "clear" : (request?.path ?? "finish") });
+    const sent = requests.slice(0, Math.max(0, at - 1));
+    onProgress({
+      done: sent.reduce((n, r) => n + r.writes, 0),
+      total,
+      stage: at === 0 ? "clear" : (request?.path ?? "finish"),
+      transactions: { done: transactionsIn(sent), total: allTransactions },
+    });
     const answer: { position: number | null } = await withRetries(() => {
       if (at === 0) return call(ynab.clear.$post({ param: { planId }, json: { uploadId } }));
       if (request) return sendRequest(planId, uploadId, at, request);

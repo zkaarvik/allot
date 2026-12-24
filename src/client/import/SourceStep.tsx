@@ -1,5 +1,6 @@
 /** Where the YNAB plan comes from: YNAB itself, with the person's access token, or a file saved earlier. */
 import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { DropZone, FileTrigger, Text } from "react-aria-components";
 import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
@@ -11,10 +12,12 @@ import { Button } from "../ui/Button";
 import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { Panel, rowRule } from "../ui/Panel";
-import { readYnabPlan, Unreadable } from "./readPlan";
+import { type PlanFrom, readPlanFrom, Unreadable } from "./readPlan";
+import { readStages } from "./stages";
 import { TokenForm } from "./TokenForm";
 import { useYnabToken } from "./useYnabToken";
-import { ynabPlans, ynabPlanText } from "./ynabApi";
+import { WorkProgress } from "./WorkProgress";
+import { type ReadProgress, ynabPlans } from "./ynabApi";
 
 export interface SourcePlan {
   /** Different each time a plan is read, so choices made for the last one aren't kept. */
@@ -33,8 +36,6 @@ export function SavedFileHelp({ className }: { className?: string }) {
   );
 }
 
-const read = (text: string, name: string): SourcePlan => ({ key: crypto.randomUUID(), plan: readYnabPlan(text, name) });
-
 export function SourceStep({
   source,
   onSource,
@@ -46,9 +47,15 @@ export function SourceStep({
   const today = useToday();
   const { timeZone } = usePlanSettings();
 
+  const [progress, setProgress] = useState<ReadProgress>({ stage: "waiting" });
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
   const load = useMutation({
-    mutationFn: async (from: { id: string; name: string } | File) =>
-      read(from instanceof File ? await from.text() : await ynabPlanText(ynab.token, from.id), from.name),
+    mutationFn: async (from: PlanFrom): Promise<SourcePlan> => {
+      const { signal } = (reading.current = new AbortController());
+      setProgress({ stage: from instanceof File ? "checking" : "waiting" });
+      return { key: crypto.randomUUID(), plan: await readPlanFrom(from, ynab.token, signal, setProgress) };
+    },
     onMutate: () => onSource(null),
     onSuccess: onSource,
     onError: ynab.failed,
@@ -83,6 +90,30 @@ export function SourceStep({
         <Button size="small" onPress={() => onSource(null)}>
           Choose another YNAB plan
         </Button>
+      </Panel>
+    );
+  }
+  if (load.isPending) {
+    return (
+      <Panel className="py-4" aria-labelledby="reading-plan">
+        <WorkProgress
+          id="reading-plan"
+          title={`Reading ${load.variables.name}`}
+          stages={readStages(progress, load.variables instanceof File)}
+          at={progress.stage}
+          startedAt={load.submittedAt}
+        >
+          <p>Nothing in Allot changes yet. You look the plan over first. Leaving this page stops the reading.</p>
+          <Button
+            className="self-start"
+            onPress={() => {
+              reading.current?.abort();
+              load.reset();
+            }}
+          >
+            Cancel
+          </Button>
+        </WorkProgress>
       </Panel>
     );
   }
@@ -134,11 +165,6 @@ export function SourceStep({
         </section>
       )}
 
-      <div role="status" className="empty:hidden">
-        {load.isPending && (
-          <p>Reading {load.variables.name}. A long history can take a minute. Nothing is imported until you say so.</p>
-        )}
-      </div>
       <Problem message={plans.isError ? errorMessage(plans.error) : null} />
       {load.isError && (
         <div role="alert" className="text-negative">

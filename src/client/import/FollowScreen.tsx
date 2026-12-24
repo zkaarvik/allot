@@ -4,7 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
 import { dayLabel } from "../../domain/dates";
@@ -22,15 +22,17 @@ import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { Issues, Kinds } from "./parts";
-import { readYnabPlan, Unreadable } from "./readPlan";
+import { readPlanFrom, Unreadable } from "./readPlan";
 import { reportQuery } from "./report";
-import { runUpdate, type UpdateResult } from "./runUpdate";
+import { runUpdate, type UpdateProgress, type UpdateResult } from "./runUpdate";
+import { updateStages } from "./stages";
 import { count, list, number, timeLabel } from "./words";
 import { SavedFileHelp } from "./SourceStep";
 import { StopFollowing } from "./StopFollowing";
 import { TokenForm } from "./TokenForm";
 import { useYnabToken } from "./useYnabToken";
-import { ynabPlanText } from "./ynabApi";
+import { WorkProgress } from "./WorkProgress";
+import type { ReadProgress } from "./ynabApi";
 
 export interface Followed {
   ynabPlanId: string;
@@ -58,6 +60,8 @@ export function FollowScreen({
   const [plan, setPlan] = useState<YnabPlan | null>(null);
   const [kinds, setKinds] = useState<Record<string, AccountKind>>({});
   const [leaving, setLeaving] = useState(false);
+  const [progress, setProgress] = useState<ReadProgress | UpdateProgress>({ stage: "waiting" });
+  const updating = useRef<AbortController | null>(null);
 
   const update = useMutation({
     mutationFn: async (from: {
@@ -66,11 +70,15 @@ export function FollowScreen({
       take?: string[];
       kinds?: Record<string, AccountKind>;
     }): Promise<UpdateResult> => {
+      const { signal } = (updating.current = new AbortController());
+      setProgress({ stage: from.plan ? "comparing" : from.file ? "checking" : "waiting" });
       let source = from.plan;
       if (!source) {
-        source = readYnabPlan(
-          from.file ? await from.file.text() : await ynabPlanText(ynab.token, followed.ynabPlanId),
-          from.file?.name ?? followed.ynabPlanName,
+        source = await readPlanFrom(
+          from.file ?? { id: followed.ynabPlanId, name: followed.ynabPlanName },
+          ynab.token,
+          signal,
+          setProgress,
         );
         if (!from.file) ynab.accepted();
       }
@@ -82,6 +90,8 @@ export function FollowScreen({
         currentMonth: monthOf(today),
         kinds: from.kinds ?? kinds,
         take: from.take ?? [],
+        onProgress: setProgress,
+        signal,
       });
     },
     onError: ynab.failed,
@@ -94,9 +104,40 @@ export function FollowScreen({
 
   const result = update.data;
   const taking = update.isPending ? (update.variables.take ?? []) : [];
+  // Taking YNAB's version of something shows on its own row.
+  const showing = update.isPending && taking.length === 0;
   return (
     <>
-      <Panel aria-labelledby="follow-step" className="flex flex-col gap-4 py-4">
+      {showing && (
+        <Panel aria-labelledby="updating" className="py-4">
+          <WorkProgress
+            id="updating"
+            title={`Updating from ${followed.ynabPlanName}`}
+            stages={updateStages(progress, update.variables.plan ? null : update.variables.file ? "file" : "ynab")}
+            at={progress.stage}
+            startedAt={update.submittedAt}
+          >
+            {progress.stage === "saving" ? (
+              <p>Keep this page open until it's saved.</p>
+            ) : (
+              <>
+                <p>Nothing in Allot has changed yet.</p>
+                <Button
+                  className="self-start"
+                  onPress={() => {
+                    updating.current?.abort();
+                    update.reset();
+                    setLeaving(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </>
+            )}
+          </WorkProgress>
+        </Panel>
+      )}
+      <Panel hidden={showing} aria-labelledby="follow-step" className="flex flex-col gap-4 py-4">
         <div>
           <h2 id="follow-step" className="font-display text-title font-bold">
             {followed.ynabPlanName}
@@ -109,17 +150,13 @@ export function FollowScreen({
         <TokenForm
           ynab={ynab}
           busy={update.isPending}
-          action={update.isPending ? "Updating…" : "Update from YNAB"}
+          action="Update from YNAB"
           saves
           onSubmit={() => update.mutate({})}
         />
 
         <div role="status" className="empty:hidden">
-          {update.isPending ? (
-            <p>Reading {followed.ynabPlanName} and bringing in what changed. A long history can take a minute.</p>
-          ) : result?.status === "done" ? (
-            <p className="font-semibold">{changesText(result.counts)}</p>
-          ) : null}
+          {result?.status === "done" ? <p className="font-semibold">{changesText(result.counts)}</p> : null}
         </div>
         {update.isError && (
           <div>
