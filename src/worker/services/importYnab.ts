@@ -18,6 +18,7 @@
  */
 import { and, count, eq, getTableColumns, is, isNotNull, isNull, ne, SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { drizzle } from "drizzle-orm/d1";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import * as s from "../../db/schema";
@@ -28,7 +29,7 @@ import { BATCH_SIZES, type ExpectedCounts, IMPORT_ROWS_PER_DAY } from "../../dom
 import { among, checked } from "../chunks";
 import { nextUtcDay } from "../dailyLimit";
 import type { Db } from "../env";
-import { conflict, invalid } from "./errors";
+import { conflict, invalid, ServiceError } from "./errors";
 import { accountTotalsStatement } from "./totals";
 import { newId } from "./write";
 
@@ -464,6 +465,42 @@ export async function clearForImport(ctx: ImportContext, uploadId: string): Prom
   ]);
   await countRows(db, rowsWritten, now);
   return { position, rowsWritten };
+}
+
+/** Requests to `clear` for one plan in a run of the cron, 2,000 transactions each: well past the day's rows. */
+const CLEARS_A_RUN = 25;
+
+/**
+ * Finishes emptying plans whose import was stopped (`total` 0). Deleting counts towards the day's rows too, so
+ * after an import that used them up it has to wait, and nobody should have to come back for it. An import that's
+ * only waiting to carry on is left alone: a browser has its data.
+ */
+export async function finishClearing(env: Pick<Env, "DB">, now = Date.now()) {
+  const db = drizzle(env.DB, { schema: s });
+  const stopped = await db
+    .select({ uploadId: s.ynabUploads.uploadId, plan: s.plans, user: s.users })
+    .from(s.ynabUploads)
+    .innerJoin(s.plans, eq(s.plans.id, s.ynabUploads.planId))
+    .innerJoin(s.users, eq(s.users.id, s.ynabUploads.startedBy))
+    .where(eq(s.ynabUploads.total, 0));
+  const result = { emptied: 0, waiting: 0, failed: 0 };
+  for (const { uploadId, plan, user } of stopped) {
+    try {
+      let position: number | null = 0;
+      for (let i = 0; i < CLEARS_A_RUN && position !== null; i++)
+        ({ position } = await clearForImport({ db, plan, user, now }, uploadId));
+      if (position === null) result.emptied++;
+      else result.waiting++;
+    } catch (error) {
+      if (error instanceof ServiceError && error.code === "import_paused") result.waiting++;
+      else {
+        result.failed++;
+        console.error("Emptying a plan after a stopped import failed", error);
+      }
+    }
+  }
+  if (stopped.length > 0) console.log(JSON.stringify({ stoppedImports: result }));
+  return result;
 }
 
 // ——— Batches ———

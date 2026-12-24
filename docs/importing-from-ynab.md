@@ -30,6 +30,8 @@ The free plan limits how much can be saved in a day, so the import pauses before
 
 On Cloudflare's Workers Paid plan (not the Pro website plan), or when running Allot on your own computer, turn off **Pause at the daily limit of Cloudflare's free plan** in **Settings → Household**.
 
+If you stop an import after the day's limit is used up, emptying the plan has to wait for the next day too, because deleting counts towards the limit. Allot finishes it by itself, or when you open the import page. You can also choose another import meanwhile, which waits for the same limit.
+
 ## Save a YNAB plan as a file
 
 To keep a copy of a YNAB plan, or to import from a file, run these in a terminal in Allot's folder:

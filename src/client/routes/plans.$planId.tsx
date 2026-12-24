@@ -51,7 +51,6 @@ function PlanLayout() {
   const accounts = useQuery(accountsQuery(planId));
   const settleCount = useQuery(settleCountQuery(planId));
   const allAccounts = useLocation({ select: (l) => (l.search as { view?: string }).view === "all" });
-  const toApprove = accounts.data?.accounts.reduce((sum, a) => sum + a.toApprove, 0) ?? 0;
   const plans = me.data?.plans ?? [];
 
   // Once the open screen has loaded, save the daily screens for when there's no connection.
@@ -72,6 +71,7 @@ function PlanLayout() {
 
   const plan = plans.find((p) => p.id === planId);
   const importing = plan?.importing ?? false;
+  const toApprove = importing ? 0 : (accounts.data?.accounts.reduce((sum, a) => sum + a.toApprove, 0) ?? 0);
   const ynabUpdatedAt = plan?.ynabUpdatedAt ?? null;
   const at = (section: string) => pathname.startsWith(`/plans/${planId}/${section}`);
   // Bank links, payee rules and the YNAB import are in the menu of Settings too.
@@ -107,7 +107,7 @@ function PlanLayout() {
     // Every screen, and the accounts in the sidebar, show amounts in the plan's currency and dates in the household's time zone.
     <PlanSettingsFor planId={planId} fallback={noPlan}>
       <div className="sm:flex sm:items-start">
-        {wide && <Sidebar sections={sections} plans={plans} accountId={accountId} />}
+        {wide && <Sidebar sections={sections} plans={plans} accountId={accountId} importing={importing} />}
         <div
           className={cx(
             "min-w-0 flex-1 px-4 pb-28 sm:px-5 sm:pt-2.5 lg:max-w-[1440px]",

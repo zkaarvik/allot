@@ -15,6 +15,9 @@ export const importStatusQuery = (planId: string) => ({
   queryFn: () => call(ynab.$get({ param: { planId } })),
 });
 
+/** An upload with nothing to send only empties the plan, to end an import (`start` in worker/services/importYnab.ts). */
+export const onlyClears = (upload: { total: number }) => upload.total === 0;
+
 export interface UploadProgress {
   /** Database rows, about, for the progress bar. */
   done: number;

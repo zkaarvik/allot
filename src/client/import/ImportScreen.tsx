@@ -30,10 +30,10 @@ import { useImportLimit } from "./importLimit";
 import { uploadStageOf, uploadStages } from "./stages";
 import { WorkProgress } from "./WorkProgress";
 import { LeavingLosesImport } from "./LeavingLosesImport";
-import { forgetUpload, savedUpload } from "./savedUpload";
+import { forgetUpload, type SavedUpload, savedUpload } from "./savedUpload";
 import { Review } from "./ReviewStep";
 import { SourceStep } from "./SourceStep";
-import { canCarryOn, importStatusQuery, isReplaced, type UploadProgress } from "./upload";
+import { canCarryOn, importStatusQuery, isReplaced, onlyClears, type UploadProgress } from "./upload";
 import { type UploadState, useUpload } from "./useUpload";
 import { useSource } from "./useSource";
 import { useYnabToken } from "./useYnabToken";
@@ -87,12 +87,14 @@ export function ImportScreen({ planId }: { planId: string }) {
       void refresh();
     },
     (upload) => {
+      void refresh();
+      // The plan is empty. Another import may be being chosen meanwhile, so what's chosen stays.
+      if (!upload.finish) return;
       source.reset();
       setStartingOver(false);
       setImportingAgain(false);
-      void refresh();
       // The check against YNAB is the next thing to see.
-      if (upload.finish) void navigate({ to: "/plans/$planId/import/report", params: { planId } });
+      void navigate({ to: "/plans/$planId/import/report", params: { planId } });
     },
   );
 
@@ -100,8 +102,15 @@ export function ImportScreen({ planId }: { planId: string }) {
   const unfinished = status.data?.upload ?? null;
   const unfinishedId = status.data === undefined ? undefined : (unfinished?.uploadId ?? null);
   const isIdle = useEffectEvent(() => state.status === "idle");
+  /** Emptying the plan needs nothing a browser kept, so any browser can carry on with it. */
+  const clearUp = useEffectEvent(() => {
+    if (!unfinished || !onlyClears(unfinished)) return false;
+    void carryOn(clearingUpload(unfinished.uploadId, unfinished.ynabPlanName));
+    return true;
+  });
   useEffect(() => {
     if (!isCurrent || unfinishedId === undefined || !isIdle()) return;
+    if (clearUp()) return;
     let left = false;
     void savedUpload(planId).then((saved) => {
       if (left) return;
@@ -119,7 +128,8 @@ export function ImportScreen({ planId }: { planId: string }) {
   const stopAndClear = () => {
     source.reset();
     setStartingOver(false);
-    void begin({ uploadId: ulid(), ynabPlanName: unfinished?.ynabPlanName ?? "YNAB", requests: [], finish: null }, {});
+    setImportingAgain(false);
+    void begin(clearingUpload(ulid(), unfinished?.ynabPlanName ?? "YNAB"), {});
   };
 
   const startOver = () => {
@@ -128,10 +138,13 @@ export function ImportScreen({ planId }: { planId: string }) {
     void refresh();
   };
 
+  // Emptying the plan doesn't stand in the way of choosing another import, which empties it too.
+  const aside = startingOver && state.status !== "idle" && state.upload.finish === null;
   const underWay =
-    state.status === "running" ||
-    state.status === "paused" ||
-    (state.status === "stopped" && state.started && !startingOver);
+    !aside &&
+    (state.status === "running" ||
+      state.status === "paused" ||
+      (state.status === "stopped" && state.started && !startingOver));
   const elsewhere = !underWay && unfinished !== null && missing === unfinished.uploadId && !startingOver;
   const last = status.data?.import ?? null;
   // An import from before Allot could follow YNAB has no plan to read again (technical design §10.6).
@@ -179,7 +192,15 @@ export function ImportScreen({ planId }: { planId: string }) {
           <Button onPress={() => void status.refetch()}>Try again</Button>
         </Panel>
       )}
-      {underWay && (
+      {underWay && state.upload.finish === null && (
+        <ClearingPanel
+          planId={planId}
+          state={state}
+          onCarryOn={() => void carryOn(state.upload, state.kept)}
+          onStartOver={startOver}
+        />
+      )}
+      {underWay && state.upload.finish !== null && (
         <UploadPanel
           planId={planId}
           state={state}
@@ -259,6 +280,76 @@ export function ImportScreen({ planId }: { planId: string }) {
   );
 }
 
+/** Sends nothing, so it only empties the plan. */
+const clearingUpload = (uploadId: string, ynabPlanName: string): SavedUpload => ({
+  uploadId,
+  ynabPlanName,
+  requests: [],
+  finish: null,
+});
+
+/** After "Stop the import": removing what had arrived, which counts towards Cloudflare's daily limit as saving it does. */
+function ClearingPanel({
+  planId,
+  state,
+  onCarryOn,
+  onStartOver,
+}: {
+  planId: string;
+  state: Exclude<UploadState, { status: "idle" }>;
+  onCarryOn: () => void;
+  onStartOver: () => void;
+}) {
+  const { timeZone } = usePlanSettings();
+  const limit = useImportLimit(planId);
+  return (
+    <Panel aria-labelledby="import-under-way" className="flex flex-col items-start gap-4 py-4">
+      <h2 id="import-under-way" className="font-display text-title font-bold">
+        {state.status === "running" ? "Emptying the plan" : "The import is stopped"}
+      </h2>
+      {state.status === "running" && <p role="status">Removing what had arrived from YNAB.</p>}
+      {state.status === "paused" && (
+        <>
+          <p role="status">
+            Allot still has to remove some of what had arrived. Deleting counts towards the daily limit of Cloudflare's
+            free plan too, and today's is used up. The limit starts again at {timeLabel(state.resumesAt, timeZone)}
+          </p>
+          <p>
+            You don't have to do anything. Allot finishes by itself within a day of that, or as soon as you open this
+            page after it. Until then the plan can't be used.
+          </p>
+        </>
+      )}
+      {state.status === "stopped" && <Problem message={sentence(errorMessage(state.error))} />}
+      {state.status !== "running" && (
+        <div className="flex flex-wrap gap-2">
+          {state.status === "stopped" && !isReplaced(state.error) && (
+            <Button variant="primary" onPress={onCarryOn}>
+              Try again
+            </Button>
+          )}
+          <Button onPress={onStartOver}>Import a plan instead</Button>
+        </div>
+      )}
+      {state.status === "paused" && state.ownLimit && (
+        <details>
+          <summary className="cursor-default font-semibold">Not on Cloudflare's free plan?</summary>
+          <div className="mt-3 flex flex-col items-start gap-2">
+            <p className="text-slate">
+              On the Workers Paid plan or your own computer there's no daily limit, so Allot can finish now. On the free
+              plan, turning it off could stop all of Allot until {timeLabel(state.resumesAt, timeZone)}
+            </p>
+            <Button isDisabled={limit.isPending} onPress={() => limit.mutate(false, { onSuccess: onCarryOn })}>
+              Turn off the limit and finish now
+            </Button>
+            <Problem message={limit.isError ? errorMessage(limit.error) : null} />
+          </div>
+        </details>
+      )}
+    </Panel>
+  );
+}
+
 /** An import under way: how far it is, when it carries on, or what stopped it. */
 function UploadPanel({
   planId,
@@ -275,11 +366,10 @@ function UploadPanel({
 }) {
   const { timeZone } = usePlanSettings();
   const limit = useImportLimit(planId);
-  const clearing = state.upload.finish === null;
   const replaced = state.status === "stopped" && isReplaced(state.error);
   const retryable = state.status === "stopped" && canCarryOn(state.error);
   const days = state.progress ? daysToWrite(state.progress.total - state.progress.done, 0) : 1;
-  if (state.status === "running" && !clearing) {
+  if (state.status === "running") {
     return (
       <Panel aria-labelledby="import-under-way" className="py-4">
         <WorkProgress
@@ -303,17 +393,15 @@ function UploadPanel({
   return (
     <Panel aria-labelledby="import-under-way" className="flex flex-col gap-4 py-4">
       <h2 id="import-under-way" className="font-display text-title font-bold">
-        {clearing
-          ? "Clearing the plan"
-          : state.status === "paused"
-            ? `Import paused until ${timeLabel(state.resumesAt, timeZone)}`
-            : `Importing ${state.upload.ynabPlanName}`}
+        {state.status === "paused"
+          ? `Import paused until ${timeLabel(state.resumesAt, timeZone)}`
+          : `Importing ${state.upload.ynabPlanName}`}
       </h2>
-      {!clearing && !replaced && <Bar progress={state.progress} />}
+      {!replaced && <Bar progress={state.progress} />}
       {state.status === "paused" && (
         <p role="status">
           Allot has saved as much as Cloudflare's free plan allows for now
-          {!clearing && days > 1 && `, and needs about ${days} more days`}.{" "}
+          {days > 1 && `, and needs about ${days} more days`}.{" "}
           {state.kept
             ? "You can close this page. The import carries on when you open it again in this browser."
             : "Keep this page open: this browser can't keep the import's data."}
@@ -333,24 +421,22 @@ function UploadPanel({
       )}
       {state.status === "stopped" && (
         <Problem
-          message={`${sentence(errorMessage(state.error))}${retryable ? " What has arrived is kept." : replaced || clearing ? "" : " Carrying on would stop here again, so the import has to start over."}`}
+          message={`${sentence(errorMessage(state.error))}${retryable ? " What has arrived is kept." : replaced ? "" : " Carrying on would stop here again, so the import has to start over."}`}
         />
       )}
-      {state.status !== "running" && (
-        <div className="flex flex-wrap gap-2">
-          {state.status === "stopped" && (retryable || (clearing && !replaced)) && (
-            <Button variant="primary" onPress={onCarryOn}>
-              Carry on importing
-            </Button>
-          )}
-          {state.status === "stopped" && (!clearing || replaced) && (
-            <Button variant={retryable ? "secondary" : "primary"} onPress={onStartOver}>
-              Start the import over
-            </Button>
-          )}
-          {!clearing && !replaced && <StopImport onStop={onStop} />}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {state.status === "stopped" && retryable && (
+          <Button variant="primary" onPress={onCarryOn}>
+            Carry on importing
+          </Button>
+        )}
+        {state.status === "stopped" && (
+          <Button variant={retryable ? "secondary" : "primary"} onPress={onStartOver}>
+            Start the import over
+          </Button>
+        )}
+        {!replaced && <StopImport onStop={onStop} waits={state.status === "paused"} />}
+      </div>
     </Panel>
   );
 }
@@ -358,7 +444,14 @@ function UploadPanel({
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /** Ends the import and leaves the plan empty, after asking. */
-function StopImport({ onStop }: { onStop: () => void }) {
+function StopImport({
+  onStop,
+  waits = false,
+}: {
+  onStop: () => void;
+  /** Today's limit is used up. */
+  waits?: boolean;
+}) {
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -367,6 +460,12 @@ function StopImport({ onStop }: { onStop: () => void }) {
       </Button>
       <AppDialog isOpen={asking} onClose={() => setAsking(false)} title="Stop the import?">
         <p>This clears what has arrived and leaves the plan empty. Nothing in YNAB changes.</p>
+        {waits && (
+          <p className="mt-3">
+            Deleting counts towards today's limit too, so emptying the plan has to wait until the limit starts again.
+            You can't use the plan until then.
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button onPress={() => setAsking(false)}>Keep the import</Button>
           <Button

@@ -17,7 +17,7 @@ import { mapYnabPlan, type MappedPlan } from "../../domain/ynab/map";
 import { allotFigures, differenceKey, needsNote, verifyImport } from "../../domain/ynab/verify";
 import { ynabTestPlan } from "../../domain/ynab/testPlan";
 import { DEV_SEED, seedDevData } from "../devSeed";
-import { clearForImport, CLEAR_TRANSACTIONS, startImport } from "../services/importYnab";
+import { clearForImport, CLEAR_TRANSACTIONS, finishClearing, startImport } from "../services/importYnab";
 import { rebuildStatements } from "../services/totals";
 import { api, db, planApi, sam, sendUploadRequest } from "../test/api";
 
@@ -268,6 +268,29 @@ describe("the YNAB import upload", () => {
     expect(await parseResponse(ynabImport.$get({ param: { planId } }))).toMatchObject({ import: null, upload: null });
     expect((await parseResponse(planApi.accounts.$get({ param: { planId } }))).accounts).toEqual([]);
     expect((await planApi.groups.$post({ param: { planId }, json: { name: "Everyday" } })).status).toBe(201);
+  });
+
+  it("finishes emptying a plan by itself once the day's limit allows, and leaves a waiting import alone", async () => {
+    const plan = mapped();
+    const waiting = await start(plan);
+    await upload(plan, waiting);
+    const unfinished = async () => (await parseResponse(ynabImport.$get({ param: { planId } }))).upload?.uploadId;
+    expect(await finishClearing(env)).toEqual({ emptied: 0, waiting: 0, failed: 0 });
+    expect(await unfinished()).toBe(waiting);
+
+    // Stopped with the day's rows used up: deleting has to wait as well.
+    const today = new Date().toISOString().slice(0, 10);
+    await db.update(s.importUsage).set({ rowsWritten: IMPORT_ROWS_PER_DAY }).where(eq(s.importUsage.day, today));
+    const uploadId = ulid();
+    await parseResponse(
+      ynabImport.start.$post({ param: { planId }, json: { uploadId, ynabPlanName: "Test", total: 0 } }),
+    );
+    expect(await finishClearing(env)).toEqual({ emptied: 0, waiting: 1, failed: 0 });
+    expect(await unfinished()).toBe(uploadId);
+
+    expect(await finishClearing(env, Date.now() + 86_400_000)).toEqual({ emptied: 1, waiting: 0, failed: 0 });
+    expect(await unfinished()).toBeUndefined();
+    expect((await parseResponse(planApi.accounts.$get({ param: { planId } }))).accounts).toEqual([]);
   });
 
   it("clears a long history a part at a time", async () => {

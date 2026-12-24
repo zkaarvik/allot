@@ -167,6 +167,59 @@ test("an import that reaches the day's limit waits, on other screens and after a
   await expect(unfinished).toHaveCount(0);
 });
 
+test("an import stopped at the day's limit says what's left to do, hides what had arrived, and lets another start", async ({
+  page,
+  allot,
+}) => {
+  await playYnab(page);
+  const plan = await emptyPlan(allot);
+  let limited = true;
+  const pause = (path: string) =>
+    page.route(`**/api/plans/${plan.id}/import/ynab/${path}`, (route) =>
+      limited
+        ? route.fulfill({
+            status: 409,
+            json: {
+              error: { code: "import_paused", message: "Used up.", details: { resumesAt: Date.now() + 3_600_000 } },
+            },
+          })
+        : route.continue(),
+    );
+  await pause("transactions?*");
+  await page.goto(`/plans/${plan.id}/import`);
+  await choosePlan(page);
+  await page.getByRole("button", { name: /^Import \d+ transactions$/ }).click();
+  await expect(page.getByRole("heading", { name: /^Import paused until \d/ })).toBeVisible();
+  // Accounts have arrived, without their history.
+  const { accounts } = await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } }));
+  expect(accounts.length).toBeGreaterThan(0);
+  await expect(page.getByRole("navigation", { name: "Accounts" })).toHaveCount(0);
+
+  await pause("clear");
+  await page.getByRole("button", { name: "Stop the import" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Deleting counts towards today's limit too");
+  await page.getByRole("button", { name: "Stop and clear the plan" }).click();
+  const stopped = page.getByRole("heading", { name: "The import is stopped" });
+  await expect(stopped).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Accounts" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Activity" }).click();
+  await expect(page.getByRole("heading", { name: "This plan is being emptied" })).toBeVisible();
+  await page.getByRole("button", { name: "See how it's going" }).click();
+  await expect(stopped).toBeVisible();
+
+  // Another import can be chosen without waiting for that.
+  await page.getByRole("button", { name: "Import a plan instead" }).click();
+  await expect(page.getByRole("heading", { name: "Connect to YNAB" })).toBeVisible();
+
+  // The next day, a browser that kept nothing finishes it.
+  limited = false;
+  await page.evaluate("void indexedDB.deleteDatabase('keyval-store')");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Connect to YNAB" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Accounts" })).toBeVisible();
+  expect((await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } }))).accounts).toEqual([]);
+});
+
 test("a plan that follows YNAB is updated, keeps what was changed in Allot until told otherwise, and then goes on its own", async ({
   page,
   allot,

@@ -32,9 +32,11 @@ interface SidebarProps {
   plans: Plan[];
   /** The account that's open. */
   accountId: string | undefined;
+  /** The plan has only part of an import, so its accounts would be wrong and aren't listed. */
+  importing: boolean;
 }
 
-export function Sidebar({ sections, plans, accountId }: SidebarProps) {
+export function Sidebar({ sections, plans, accountId, importing }: SidebarProps) {
   const { planId, on } = sections;
   const collapsed = useStrip();
   /** Whether there's room for the whole sidebar, and so a choice. */
@@ -78,16 +80,18 @@ export function Sidebar({ sections, plans, accountId }: SidebarProps) {
             {...sections}
             layout="strip"
             className="gap-1"
-            accounts={(content) => (
-              <AccountsPopover planId={planId} selected={accountId} all={allAccounts}>
-                <AriaButton className={stripLink(on === "accounts")}>{content}</AriaButton>
-              </AccountsPopover>
-            )}
+            {...(!importing && {
+              accounts: (content: ReactNode) => (
+                <AccountsPopover planId={planId} selected={accountId} all={allAccounts}>
+                  <AriaButton className={stripLink(on === "accounts")}>{content}</AriaButton>
+                </AccountsPopover>
+              ),
+            })}
           />
         ) : (
           <>
             <Sections {...sections} layout="stacked" className="gap-px" />
-            <AccountNav planId={planId} selected={accountId} all={allAccounts} sidebar />
+            {!importing && <AccountNav planId={planId} selected={accountId} all={allAccounts} sidebar />}
           </>
         )}
       </div>
