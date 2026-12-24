@@ -118,6 +118,8 @@ export function stepsFor(db: DatabaseSync): Step[] {
       add([(db.prepare(`SELECT ${without(long)} AS row FROM ${quoted(name)} WHERE rowid = ?`).get(at) as { row: string }).row]);
       for (const column of long) {
         const { text, id } = db.prepare(`SELECT ${quoted(column)} AS text, json_array(${key.map(quoted).join(", ")}) AS id FROM ${quoted(name)} WHERE rowid = ?`).get(at) as { text: string; id: string };
+        // Split the way SQLite's length() counts, which the check below relies on.
+        // oxlint-disable-next-line typescript/no-misused-spread
         const characters = [...text];
         for (let from = 0; from < characters.length; from += PIECE) {
           const piece = JSON.stringify(characters.slice(from, from + PIECE).join(""));

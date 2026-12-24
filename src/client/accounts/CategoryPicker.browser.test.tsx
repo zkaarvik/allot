@@ -120,7 +120,7 @@ describe("category picker", () => {
   test("Escape closes only a list that was opened or used, then goes to the row around the field", async () => {
     const onKeyDown = vi.fn();
     await render(
-      <div onKeyDown={(e) => void (e.key === "Escape" && onKeyDown())}>
+      <div onKeyDown={(e) => { if (e.key === "Escape") onKeyDown(); }}>
         <Harness autoFocus />
       </div>,
     );

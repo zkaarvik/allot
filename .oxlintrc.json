@@ -1,8 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript"],
-  // Only the rules named here are on.
-  "categories": { "correctness": "off" },
+  "plugins": ["typescript", "unicorn", "oxc"],
+  // Code that's wrong or does nothing. The rules below are on as well.
+  "categories": { "correctness": "error" },
   // Some rules need types, such as the one for promises nobody waits for. They're checked with the TypeScript
   // built into oxlint-tsgolint, not the one that `npm run typecheck` uses.
   "options": { "typeAware": true, "reportUnusedDisableDirectives": "warn" },
@@ -10,105 +10,43 @@
   // Worktrees are checkouts of their own, linted from inside them. What Git ignores is left out already.
   "ignorePatterns": [".claude/worktrees/", "src/client/routeTree.gen.ts"],
   "rules": {
-    // ESLint's recommended rules, without those TypeScript covers.
-    "for-direction": "error",
-    "no-async-promise-executor": "error",
+    "no-array-constructor": "error",
     "no-case-declarations": "error",
-    "no-compare-neg-zero": "error",
-    "no-cond-assign": "error",
-    "no-constant-binary-expression": "error",
-    "no-constant-condition": "error",
-    "no-control-regex": "error",
-    "no-debugger": "error",
-    "no-delete-var": "error",
-    "no-dupe-else-if": "error",
-    "no-duplicate-case": "error",
     "no-empty": "error",
-    "no-empty-character-class": "error",
-    "no-empty-pattern": "error",
-    "no-empty-static-block": "error",
-    "no-ex-assign": "error",
-    "no-extra-boolean-cast": "error",
     "no-fallthrough": "error",
-    "no-global-assign": "error",
-    "no-invalid-regexp": "error",
-    "no-irregular-whitespace": "error",
-    "no-loss-of-precision": "error",
-    "no-misleading-character-class": "error",
-    "no-nonoctal-decimal-escape": "error",
     "no-prototype-builtins": "error",
     "no-regex-spaces": "error",
-    "no-self-assign": "error",
-    "no-shadow-restricted-names": "error",
-    "no-sparse-arrays": "error",
-    "no-unassigned-vars": "error",
     "no-unexpected-multiline": "error",
-    "no-unsafe-finally": "error",
-    "no-unsafe-optional-chaining": "error",
-    "no-unused-labels": "error",
-    "no-unused-private-class-members": "error",
-    "no-useless-backreference": "error",
-    "no-useless-catch": "error",
-    "no-useless-escape": "error",
-    "preserve-caught-error": "error",
-    "require-yield": "error",
-    "use-isnan": "error",
-    "valid-typeof": "error",
-    "no-array-constructor": "error",
-    "no-unused-expressions": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
     "no-var": "error",
     "prefer-const": "error",
     "prefer-rest-params": "error",
     "prefer-spread": "error",
+    "preserve-caught-error": "error",
 
-    // typescript-eslint's recommended rules, with those that need types.
-    "typescript/await-thenable": "error",
     "typescript/ban-ts-comment": "error",
-    "typescript/no-array-delete": "error",
-    "typescript/no-base-to-string": "error",
-    "typescript/no-duplicate-enum-values": "error",
-    "typescript/no-duplicate-type-constituents": "error",
+    "typescript/consistent-type-imports": "error",
     "typescript/no-empty-object-type": "error",
     "typescript/no-explicit-any": "error",
-    "typescript/no-extra-non-null-assertion": "error",
-    "typescript/no-floating-promises": "error",
-    "typescript/no-for-in-array": "error",
-    "typescript/no-implied-eval": "error",
-    "typescript/no-misused-new": "error",
     "typescript/no-misused-promises": "error",
     "typescript/no-namespace": "error",
-    "typescript/no-non-null-asserted-optional-chain": "error",
-    "typescript/no-redundant-type-constituents": "error",
     "typescript/no-require-imports": "error",
-    "typescript/no-this-alias": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/no-unnecessary-type-constraint": "error",
     "typescript/no-unsafe-argument": "error",
     "typescript/no-unsafe-assignment": "error",
     "typescript/no-unsafe-call": "error",
-    "typescript/no-unsafe-declaration-merging": "error",
     "typescript/no-unsafe-enum-comparison": "error",
     "typescript/no-unsafe-function-type": "error",
     "typescript/no-unsafe-member-access": "error",
     "typescript/no-unsafe-return": "error",
-    "typescript/no-unsafe-unary-minus": "error",
-    "typescript/no-wrapper-object-types": "error",
-    "typescript/prefer-as-const": "error",
-    "typescript/prefer-namespace-keyword": "error",
-    "typescript/prefer-promise-reject-errors": "error",
-    "typescript/restrict-plus-operands": "error",
-    "typescript/restrict-template-expressions": "error",
-    "typescript/triple-slash-reference": "error",
-    "typescript/unbound-method": "error",
-
-    // The project's own.
-    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
-    "typescript/consistent-type-imports": "error",
     // The router's redirects and "not found" are thrown, though they aren't errors.
     "typescript/only-throw-error": [
       "error",
       { "allow": [{ "from": "package", "package": "@tanstack/router-core", "name": ["Redirect", "NotFoundError"] }] }
     ],
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/restrict-plus-operands": "error",
     // In a `try`, a promise returned without `await` fails after the `catch` could have caught it.
     "typescript/return-await": ["error", "error-handling-correctness-only"]
   },
@@ -117,31 +55,20 @@
       "files": ["src/client/**/*.{ts,tsx}"],
       "plugins": ["react"],
       "env": { "browser": true },
-      "rules": {
-        "react/rules-of-hooks": "error",
-        "react/exhaustive-deps": "warn",
-        "react/static-components": "error",
-        "react/use-memo": "error",
-        "react/preserve-manual-memoization": "error",
-        "react/incompatible-library": "warn",
-        "react/immutability": "error",
-        "react/globals": "error",
-        "react/refs": "error",
-        "react/set-state-in-effect": "error",
-        "react/error-boundaries": "error",
-        "react/purity": "error",
-        "react/set-state-in-render": "error",
-        "react/unsupported-syntax": "warn"
-      }
+      "rules": { "react/rules-of-hooks": "error", "react/unsupported-syntax": "error" }
     },
     {
       "files": ["*.ts", "scripts/**/*.ts", "e2e/**/*.ts"],
       "env": { "node": true }
     },
     {
-      // Vitest's own matchers, such as `expect.any`, are `any`.
       "files": ["**/*.test.{ts,tsx}"],
-      "rules": { "typescript/no-unsafe-assignment": "off" }
+      "rules": {
+        // Vitest's own matchers, such as `expect.any`, are `any`.
+        "typescript/no-unsafe-assignment": "off",
+        // Tests sort only to compare lists whatever their order.
+        "typescript/require-array-sort-compare": "off"
+      }
     }
   ]
 }

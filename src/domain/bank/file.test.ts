@@ -47,7 +47,7 @@ describe("decodeFile", () => {
   const utf16 = (value: string, bigEndian = false) => {
     const bytes = new Uint8Array(value.length * 2);
     const view = new DataView(bytes.buffer);
-    [...value].forEach((ch, i) => view.setUint16(i * 2, ch.charCodeAt(0), !bigEndian));
+    for (let i = 0; i < value.length; i++) view.setUint16(i * 2, value.charCodeAt(i), !bigEndian);
     return bytes;
   };
   /** Every character here has the same number in Windows-1252 as in Unicode. */

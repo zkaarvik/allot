@@ -19,7 +19,7 @@ export function parseAmount(text: string, current: Cents, currency: CurrencyCode
 
   // A leading +, * or / changes the current amount. A leading "-" takes off the current amount too,
   // except in a field holding $0.00, where "-20" means −$20.00.
-  const relative = /^[+*/]/.test(source) || (/^-/.test(source) && current !== 0);
+  const relative = /^[+*/]/.test(source) || (source.startsWith("-") && current !== 0);
   const tokens = tokenize(relative ? `${amountText(current, currency)}${source}` : source);
   if (!tokens) return null;
 

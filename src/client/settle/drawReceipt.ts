@@ -40,7 +40,8 @@ function paint(ctx: CanvasRenderingContext2D, r: Receipt, draw: boolean): number
   };
   const fit = (words: string, room: number) => {
     if (ctx.measureText(words).width <= room) return words;
-    const letters = [...words];
+    // Whole letters as people see them, so an emoji made of several characters isn't cut in half.
+    const letters = Array.from(new Intl.Segmenter().segment(words), (s) => s.segment);
     while (letters.length > 0 && ctx.measureText(`${letters.join("")}…`).width > room) letters.pop();
     return `${letters.join("").trimEnd()}…`;
   };

@@ -108,7 +108,7 @@ export function cleanName(description: string): string {
 
   // Interac e-Transfers, in the forms Canadian banks write them.
   const etransfer = /^(?:INTERAC\s+)?(?:E-?TRANSFER|E-?TFR|E-?TRF|ETRANSFER)\b\s*(.*)$/.exec(text) ?? /^(?:SEND|RECEIVE|RCV)\s+E-?(?:TFR|TRF|TRANSFER)\s*(.*)$/.exec(text);
-  if (etransfer || /^INTERAC E-/.test(text)) {
+  if (etransfer || text.startsWith("INTERAC E-")) {
     // A reference such as "***Q3x" isn't a name.
     const rest = (etransfer?.[1] ?? "").replace(/\*+\S*/g, "").replace(/^[-:\s]+/, "").trim();
     const received = /\b(RECEIVED|RECV|RCVD|DEPOSIT|AUTODEPOSIT|FROM|IN)\b/.test(text) || /^RECEIVE|^RCV/.test(text);
@@ -119,7 +119,7 @@ export function cleanName(description: string): string {
   }
 
   // A card payment as the card shows it.
-  if (/^PAYMENT\s*(RECEIVED)?\s*[-,]?\s*THANK YOU/.test(text) || /^PAYMENT - THANK YOU/.test(text)) return "Payment received";
+  if (/^PAYMENT\s*(RECEIVED)?\s*[-,]?\s*THANK YOU/.test(text) || text.startsWith("PAYMENT - THANK YOU")) return "Payment received";
 
   // Pre-authorized debits and bill payments: the company is what follows.
   const prefixed = /^(?:PAD|PRE-?AUTH(?:ORI[SZ]ED)?(?:\s+DEBIT)?|PREAUTHORIZED DEBIT|AUTOMATIC PAYMENT|AUTO PAY|(?:ONLINE |INTERNET |TELEBANKING |MOBILE )?BILL (?:PAYMENT|PMT|PAY)|BILL PMT|BPY)\s*[-:]?\s+(.+)$/.exec(text);
