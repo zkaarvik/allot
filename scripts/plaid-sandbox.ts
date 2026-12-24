@@ -8,14 +8,14 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-let vars;
+let vars: string;
 try {
   vars = readFileSync(".dev.vars", "utf8");
 } catch {
   console.error("No .dev.vars: copy .dev.vars.example and add Plaid's Sandbox keys.");
   process.exit(1);
 }
-const value = (name) => vars.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1]?.trim() ?? "";
+const value = (name: string) => vars.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1]?.trim() ?? "";
 const clientId = value("PLAID_CLIENT_ID");
 const secret = value("PLAID_SECRET");
 if (!clientId || !secret || clientId === "none" || secret === "none") {

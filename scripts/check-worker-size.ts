@@ -7,14 +7,14 @@ import { gzipSync } from "node:zlib";
 const BUNDLE_DIR = ".cloudflare/output/v1/workers/default/bundle";
 const LIMIT_BYTES = 2.5 * 1024 * 1024;
 
-function files(dir) {
+function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? files(path) : name.endsWith(".map") ? [] : [path];
   });
 }
 
-let total;
+let total: number;
 try {
   total = files(BUNDLE_DIR).reduce((sum, path) => sum + gzipSync(readFileSync(path)).length, 0);
 } catch {
@@ -22,7 +22,7 @@ try {
   process.exit(1);
 }
 
-const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 console.log(`Worker size: ${mb(total)} compressed (limit for this check: ${mb(LIMIT_BYTES)}).`);
 if (total > LIMIT_BYTES) {
   console.error("The Worker is too close to the free plan's 3 MB limit.");

@@ -13,6 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import http from "node:http";
+import type { Readable } from "node:stream";
 
 const DEV_SERVER = process.env.ALLOT_DEV_URL ?? "http://localhost:5173";
 const GATE_PORT = Number(process.env.PLAID_TUNNEL_PORT ?? 8788);
@@ -25,18 +26,18 @@ const gate = http.createServer((req, res) => {
     res.writeHead(404, { "content-type": "text/plain" }).end("Not found\n");
     return;
   }
-  const chunks = [];
+  const chunks: Buffer[] = [];
   let size = 0;
-  req.on("data", (chunk) => {
+  req.on("data", (chunk: Buffer) => {
     size += chunk.length;
     if (size > MAX_BODY) req.destroy();
     else chunks.push(chunk);
   });
-  req.on("end", async () => {
+  const forward = async () => {
     const body = Buffer.concat(chunks);
     try {
       // Only what verification needs: the body, its type and Plaid's signature.
-      const headers = { "content-type": req.headers["content-type"] ?? "application/json" };
+      const headers: Record<string, string> = { "content-type": req.headers["content-type"] ?? "application/json" };
       const signature = req.headers["plaid-verification"];
       if (typeof signature === "string") headers["plaid-verification"] = signature;
       const answer = await fetch(`${DEV_SERVER}${WEBHOOK_PATH}`, { method: "POST", headers, body });
@@ -44,10 +45,11 @@ const gate = http.createServer((req, res) => {
       console.log(`${new Date().toISOString()} webhook → ${answer.status} ${text.slice(0, 200)}`);
       res.writeHead(answer.status, { "content-type": answer.headers.get("content-type") ?? "text/plain" }).end(text);
     } catch (err) {
-      console.error(`${new Date().toISOString()} webhook → dev server unreachable: ${err instanceof Error ? err.message : err}`);
+      console.error(`${new Date().toISOString()} webhook → dev server unreachable: ${err instanceof Error ? err.message : String(err)}`);
       res.writeHead(502, { "content-type": "text/plain" }).end("Dev server unreachable\n");
     }
-  });
+  };
+  req.on("end", () => void forward());
 });
 
 gate.listen(GATE_PORT, "127.0.0.1", () => {
@@ -57,8 +59,8 @@ gate.listen(GATE_PORT, "127.0.0.1", () => {
     console.error(`cloudflared didn't start (${err.message}). Install it with: brew install cloudflared`);
     process.exit(1);
   });
-  const watch = (stream) =>
-    stream.on("data", (data) => {
+  const watch = (stream: Readable) =>
+    stream.on("data", (data: Buffer) => {
       const found = String(data).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
       if (found) console.log(`\nTunnel open: ${found[0]}\nPass it as webhookBase to POST /api/dev/plaid/link. Ctrl-C closes it.\n`);
     });

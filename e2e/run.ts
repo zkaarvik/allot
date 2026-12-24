@@ -12,9 +12,9 @@ const TURN_PORT = 5183;
 const WAIT_MINUTES = 15;
 
 const takeTurn = () =>
-  new Promise((resolve, reject) => {
+  new Promise<boolean>((resolve, reject) => {
     const turn = createServer();
-    turn.once("error", (error) => (error.code === "EADDRINUSE" ? resolve(false) : reject(error)));
+    turn.once("error", (error: NodeJS.ErrnoException) => (error.code === "EADDRINUSE" ? resolve(false) : reject(error)));
     turn.listen(TURN_PORT, "127.0.0.1", () => resolve(true));
   });
 
@@ -36,5 +36,5 @@ const tests = spawn(join(root, "node_modules", ".bin", "playwright"), ["test", .
   env: { ...process.env, ALLOT_E2E_QUEUED: "1" },
   stdio: "inherit",
 });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => tests.kill(signal));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => tests.kill(signal));
 tests.on("exit", (code) => process.exit(code ?? 1));

@@ -45,7 +45,7 @@ export default defineConfig({
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
                 BACKUP_PUBLIC_KEY: backupPublicKey,
                 TEST_BACKUP_PRIVATE_KEY: backupPrivateKey,
-                // Only for `npm run plaid:sandbox` (scripts/plaid-sandbox.mjs): Plaid's Sandbox keys from
+                // Only for `npm run plaid:sandbox` (scripts/plaid-sandbox.ts): Plaid's Sandbox keys from
                 // .dev.vars, for the scenarios against the real Sandbox. Every other run has none.
                 ...(process.env["PLAID_SANDBOX_RUN"] === "1"
                   ? { PLAID_CLIENT_ID: process.env["PLAID_CLIENT_ID"] ?? "", PLAID_SECRET: process.env["PLAID_SECRET"] ?? "", PLAID_SANDBOX_RUN: "1" }

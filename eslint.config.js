@@ -18,7 +18,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ["*.{js,mjs,ts}", "scripts/**/*.{js,mjs,ts}", "e2e/**/*.{mjs,ts}"],
+    files: ["*.{js,ts}", "scripts/**/*.ts", "e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
   {
@@ -38,7 +38,8 @@ export default tseslint.config(
   },
   // Vitest's own matchers, such as `expect.any`, are `any`.
   { files: ["**/*.test.{ts,tsx}"], rules: { "@typescript-eslint/no-unsafe-assignment": "off" } },
-  { files: ["**/*.{js,mjs}"], ...tseslint.configs.disableTypeChecked },
+  // Only this file: everything else is TypeScript.
+  { files: ["**/*.js"], ...tseslint.configs.disableTypeChecked },
   {
     rules: {
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],

@@ -34,9 +34,9 @@ export default defineConfig({
   ],
   webServer: [
     // Vite's "test" mode: the dev picker, with the settings in .dev.vars.test.
-    { command: "node e2e/server.mjs test", url: `${APP_URL}/api/dev/users`, reuseExistingServer: false, timeout: 120_000 },
+    { command: "node e2e/server.ts test", url: `${APP_URL}/api/dev/users`, reuseExistingServer: false, timeout: 120_000 },
     // Any other mode runs as production does, so requests need Cloudflare Access (.dev.vars.access).
     // Its log is left out: every refusal the tests cause is written there.
-    { command: "node e2e/server.mjs access", url: ACCESS_URL, reuseExistingServer: false, timeout: 120_000, stderr: "ignore" },
+    { command: "node e2e/server.ts access", url: ACCESS_URL, reuseExistingServer: false, timeout: 120_000, stderr: "ignore" },
   ],
 });

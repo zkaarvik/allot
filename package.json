@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:fresh": "node scripts/dev-fresh.mjs",
+    "dev:fresh": "node scripts/dev-fresh.ts",
     "build": "vite build",
     "preview": "npm run build && vite preview",
     "deploy": "node scripts/deploy.ts",
@@ -15,16 +15,16 @@
     "typecheck": "npm run types && tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/run.mjs",
-    "check:size": "node scripts/check-worker-size.mjs",
+    "test:e2e": "node e2e/run.ts",
+    "check:size": "node scripts/check-worker-size.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local",
     "backup:restore": "node --disable-warning=ExperimentalWarning scripts/restore-backup.ts",
     "backup:upload": "node --disable-warning=ExperimentalWarning scripts/upload-backup.ts",
     "ynab:export": "node scripts/ynab-export.ts",
     "ynab:check": "YNAB_CHECK=1 vitest run --project worker --reporter=verbose src/worker/routes/importYnab.real.test.ts",
-    "plaid:sandbox": "node scripts/plaid-sandbox.mjs",
-    "plaid:tunnel": "node scripts/plaid-tunnel.mjs"
+    "plaid:sandbox": "node scripts/plaid-sandbox.ts",
+    "plaid:tunnel": "node scripts/plaid-tunnel.ts"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "5.3.1",
