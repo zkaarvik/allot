@@ -50,11 +50,11 @@ describe("payee field", () => {
     await expect.element(option("Costco Gas")).toBeVisible();
     await userEvent.click(option("Costco Gas"));
     await expect.element(field()).toHaveValue("Costco Gas");
-    await expect.element(known()).toHaveTextContent("Costco Gas");
+    await expect.element(known()).toMatchTextContent("Costco Gas");
     // The list is gone, so Enter saves the form.
     await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
-    await expect.element(page.getByTestId("saved")).toHaveTextContent("Costco Gas");
+    await expect.element(page.getByTestId("saved")).toMatchTextContent("Costco Gas");
   });
 
   test("Tab keeps a new name as typed, even with the pointer resting on the list", async () => {
@@ -62,7 +62,7 @@ describe("payee field", () => {
     await userEvent.hover(option("Costco"));
     await userEvent.keyboard("{Tab}");
     await expect.element(field()).toHaveValue("cos");
-    await expect.element(known()).toHaveTextContent("");
+    await expect.element(known()).toMatchTextContent("");
     await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveFocus();
   });
 
@@ -73,18 +73,18 @@ describe("payee field", () => {
 
   test("Enter saves the form with the name as typed", async () => {
     await type("cos{Enter}");
-    await expect.element(page.getByTestId("saved")).toHaveTextContent("cos");
+    await expect.element(page.getByTestId("saved")).toMatchTextContent("cos");
   });
 
   test("Enter on a highlighted payee chooses it without saving", async () => {
     await type("sta{ArrowDown}{Enter}");
     await expect.element(field()).toHaveValue("Starbucks");
-    await expect.element(page.getByTestId("saved")).toHaveTextContent("");
+    await expect.element(page.getByTestId("saved")).toMatchTextContent("");
   });
 
   test("a whole name typed by hand is known, whatever its capitals", async () => {
     await type("costco{Tab}");
-    await expect.element(known()).toHaveTextContent("Costco");
+    await expect.element(known()).toMatchTextContent("Costco");
     await expect.element(field()).toHaveValue("costco");
   });
 

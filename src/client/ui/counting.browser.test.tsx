@@ -21,7 +21,7 @@ test("counts to the new amount in the same month, also when it changes on the wa
   await screen.rerender(<Harness scope="2026-12" amount={0} />);
   expect(text()).not.toBe("$0.00");
   await screen.rerender(<Harness scope="2026-12" amount={10000} />);
-  await expect.element(screen.getByTestId("amount")).toHaveTextContent("$100.00");
+  await expect.element(screen.getByTestId("amount")).toMatchTextContent("$100.00");
 });
 
 test("shows another month's amount, or one that's still, at once", async () => {

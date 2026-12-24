@@ -95,7 +95,7 @@ describe("category picker", () => {
     await render(<Harness />);
     await typeInPicker("gro");
     await expect.element(picker()).toHaveValue("gro");
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
   });
 
   test("typing over the chosen name after moving in from another field keeps every letter", async () => {
@@ -113,17 +113,17 @@ describe("category picker", () => {
     const optionId = option("Phone and internet").element().id;
     await expect.element(picker()).toHaveAttribute("aria-activedescendant", optionId);
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Phone and internet");
+    await expect.element(chosen()).toMatchTextContent("Phone and internet");
   });
 
   test("each category says what it has available, once that's read", async () => {
     const screen = await render(<Harness amounts={new Map()} />);
     await userEvent.click(picker());
-    await expect.element(option("Groceries")).toHaveTextContent(/^GroceriesEveryday$/);
+    await expect.element(option("Groceries")).toMatchTextContent(/^GroceriesEveryday$/);
     await screen.rerender(<Harness />);
-    await expect.element(option("Groceries")).toHaveTextContent("$214.50 available");
-    await expect.element(option("Coffee")).toHaveTextContent("−$12.50 available");
-    await expect.element(option("Climbing")).toHaveTextContent("$0.00 available");
+    await expect.element(option("Groceries")).toMatchTextContent("$214.50 available");
+    await expect.element(option("Coffee")).toMatchTextContent("−$12.50 available");
+    await expect.element(option("Climbing")).toMatchTextContent("$0.00 available");
   });
 
   test("in a row just opened on its category, the list is open, with nothing chosen yet", async () => {
@@ -131,7 +131,7 @@ describe("category picker", () => {
     await expect.element(option("Groceries")).toBeVisible();
     await userEvent.keyboard("{Tab}");
     await expect.element(page.getByLabelText("Amount")).toHaveFocus();
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
   });
 
   test("Escape closes only a list that was opened or used, then goes to the row around the field", async () => {
@@ -166,7 +166,7 @@ describe("category picker", () => {
     await render(<Harness />);
     await typeInPicker("gro");
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Groceries");
+    await expect.element(chosen()).toMatchTextContent("Groceries");
     await expect.element(picker()).toHaveValue("Groceries");
     await expect.element(page.getByLabelText("Amount")).toHaveFocus();
   });
@@ -175,7 +175,7 @@ describe("category picker", () => {
     await render(<Harness />);
     await typeInPicker("cof");
     await userEvent.keyboard("{Enter}");
-    await expect.element(chosen()).toHaveTextContent("Coffee");
+    await expect.element(chosen()).toMatchTextContent("Coffee");
     await expect.element(picker()).toHaveFocus();
   });
 
@@ -183,7 +183,7 @@ describe("category picker", () => {
     await render(<Harness />);
     await typeInPicker("cli");
     await userEvent.click(elsewhere());
-    await expect.element(chosen()).toHaveTextContent("Climbing");
+    await expect.element(chosen()).toMatchTextContent("Climbing");
   });
 
   test("the arrow keys move the highlight, and Tab chooses it", async () => {
@@ -192,7 +192,7 @@ describe("category picker", () => {
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(option("Groceries")).toHaveAttribute("data-focused");
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Groceries");
+    await expect.element(chosen()).toMatchTextContent("Groceries");
   });
 
   test("after the arrow keys, clicking away chooses the highlighted item", async () => {
@@ -201,7 +201,7 @@ describe("category picker", () => {
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await expect.element(option("Coffee")).toHaveAttribute("data-focused");
     await userEvent.click(elsewhere());
-    await expect.element(chosen()).toHaveTextContent("Coffee");
+    await expect.element(chosen()).toMatchTextContent("Coffee");
   });
 
   test("pointing at an item and pressing Tab keeps the current category", async () => {
@@ -209,7 +209,7 @@ describe("category picker", () => {
     await userEvent.click(picker());
     await userEvent.hover(option("Coffee"));
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
     await expect.element(picker()).toHaveValue("Rent");
   });
 
@@ -218,7 +218,7 @@ describe("category picker", () => {
     await userEvent.click(picker());
     await userEvent.hover(option("Coffee"));
     await userEvent.keyboard("{Enter}");
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
   });
 
   test("after typing, pointing at an item and pressing Tab chooses the first match", async () => {
@@ -226,7 +226,7 @@ describe("category picker", () => {
     await typeInPicker("o");
     await userEvent.hover(option("Coffee"));
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Phone and internet");
+    await expect.element(chosen()).toMatchTextContent("Phone and internet");
   });
 
   test("while pointing, only the item pointed at is highlighted; moving out shows the first match again", async () => {
@@ -242,7 +242,7 @@ describe("category picker", () => {
     await render(<Harness />);
     await userEvent.click(picker());
     await userEvent.click(option("Climbing"));
-    await expect.element(chosen()).toHaveTextContent("Climbing");
+    await expect.element(chosen()).toMatchTextContent("Climbing");
   });
 
   test("Escape puts the current category back", async () => {
@@ -250,13 +250,13 @@ describe("category picker", () => {
     await typeInPicker("gro");
     await userEvent.keyboard("{Escape}");
     await expect.element(picker()).toHaveValue("Rent");
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
   });
 
   test("Tab with text that matches nothing keeps the current category", async () => {
     await render(<Harness />);
     await typeInPicker("zzz");
     await userEvent.keyboard("{Tab}");
-    await expect.element(chosen()).toHaveTextContent("Rent");
+    await expect.element(chosen()).toMatchTextContent("Rent");
   });
 });
