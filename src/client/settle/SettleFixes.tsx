@@ -9,13 +9,14 @@ import type { SettlementPreview, SettleView } from "../lib/settle";
 import { sharingQuery } from "../lib/sharing";
 import { type Choice, ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
+import { Problem } from "../ui/Problem";
 import type { Plan } from "./shares";
 
 const NONE = "none";
 
-type Problem = SettlementPreview["problems"][number];
+type SettleProblem = SettlementPreview["problems"][number];
 /** A choice still missing in one plan: where a shared category's money goes, or the settlement account. */
-type Fix = { planId: string; fix: NonNullable<Problem["fix"]> };
+type Fix = { planId: string; fix: NonNullable<SettleProblem["fix"]> };
 
 const keyOf = ({ planId, fix }: Fix) => `${planId}:${fix.kind === "category" ? fix.sharedCategoryId : "account"}`;
 
@@ -30,7 +31,7 @@ export function SettleFixes({
   me,
   onSaving,
 }: {
-  problems: readonly Problem[];
+  problems: readonly SettleProblem[];
   v: SettleView;
   me: Plan;
   onSaving: (saving: boolean) => void;
@@ -112,11 +113,7 @@ export function SettleFixes({
           <p className="text-small">Saved in Settings for next time.</p>
         </>
       )}
-      {error && (
-        <p role="alert" className="text-negative">
-          {error}
-        </p>
-      )}
+      <Problem message={error} />
     </section>
   );
 }

@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { AppDialog } from "../ui/Dialog";
 import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Problem } from "../ui/Problem";
 import { AmountField, DateField } from "./fields";
 import { accountKindOptions, KindSelect } from "./KindSelect";
 
@@ -107,11 +108,7 @@ function AccountForm({
       {kindId === "credit_card" && (
         <p className="text-small text-slate">What you already owe is taken from the money you can assign.</p>
       )}
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" isDisabled={writes.create.pending}>

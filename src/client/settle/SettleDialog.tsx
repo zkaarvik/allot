@@ -5,6 +5,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { previewQuery, type SettleView, type SettleWrites } from "../lib/settle";
 import { Button } from "../ui/Button";
+import { Problem } from "../ui/Problem";
 import { CategoryTable } from "./CategoryTable";
 import { PlanLegs } from "./PlanLegs";
 import { SettleFixes } from "./SettleFixes";
@@ -34,12 +35,7 @@ export function SettleDialog({
   /** A choice made here is being saved, so the preview is about to change. */
   const [choosing, setChoosing] = useState(false);
   if (preview.isPending) return <p className="text-slate">Working out the settlement…</p>;
-  if (preview.isError)
-    return (
-      <p role="alert" className="text-negative">
-        {preview.error.message}
-      </p>
-    );
+  if (preview.isError) return <Problem message={preview.error.message} />;
   const p = preview.data;
   const sharedName = new Map(v.sharedCategories.map((c) => [c.id, c.name]));
   const other = otherOf(v, me.id);
@@ -86,11 +82,7 @@ export function SettleDialog({
         }
       />
       <SettleFixes problems={p.problems} v={v} me={me} onSaving={setChoosing} />
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
       <div className="flex justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
         <Button

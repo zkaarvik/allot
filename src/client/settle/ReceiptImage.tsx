@@ -3,6 +3,7 @@ import { useWide } from "../accounts/rows";
 import { errorMessage } from "../lib/errorMessage";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
+import { Problem } from "../ui/Problem";
 import { type Receipt, receiptText } from "./receipt";
 import { drawReceipt, RECEIPT_WIDTH } from "./drawReceipt";
 
@@ -81,11 +82,7 @@ export function ReceiptImage({ receipt }: { receipt: Receipt }) {
           {shares ? "Share image" : "Save image"}
         </Button>
       </div>
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
     </section>
   );
 }

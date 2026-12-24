@@ -58,6 +58,7 @@ import { cx } from "../ui/cx";
 import { MultiPicker } from "../ui/MultiPicker";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
+import { Problem } from "../ui/Problem";
 import { ChangeList, MonthHistory } from "./ChangeList";
 import {
   ASSETS_SCALE,
@@ -138,7 +139,12 @@ export function ReportsScreen({
   usePageTitle(`Reports: ${title}`);
 
   if (lookups.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
-  if (lookups.isError) return <Panel role="alert">{lookups.error.message}</Panel>;
+  if (lookups.isError)
+    return (
+      <Panel>
+        <Problem message={lookups.error.message} />
+      </Panel>
+    );
   const asked = reportDates(search, today, lookups.data.firstDate);
   // What changed is about one month: the last of the dates another report was left on.
   const dates = search.report === "changes" ? upToToday(monthDates(monthOf(asked.to)), today) : asked;
@@ -482,7 +488,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
 
-  if (spending.isError) return <p role="alert">{spending.error.message}</p>;
+  if (spending.isError) return <Problem message={spending.error.message} />;
   // Nothing at all in the earlier dates is a plan that wasn't in use yet, not a month that cost nothing.
   const before = earlier.data?.rows ?? [];
   const waiting = spending.isPending || spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
@@ -599,7 +605,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
         there are more.
       </Empty>
     );
-  if (spent.isError) return <p role="alert">{spent.error.message}</p>;
+  if (spent.isError) return <Problem message={spent.error.message} />;
   if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
 
   const money = (amount: number) => formatMoney(cents(amount), currency);
@@ -884,7 +890,7 @@ function TrendReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
 
-  if (spending.isError) return <p role="alert">{spending.error.message}</p>;
+  if (spending.isError) return <Problem message={spending.error.message} />;
   const total = (of: string[]) => all.reduce((t, s) => t + of.reduce((sum, m) => sum + s.values[index.get(m)!]!, 0), 0);
   // The plan's first month and this one are usually partway, so an average of them says too little.
   const { from, to } = ctx.query;
@@ -971,7 +977,7 @@ function CashflowReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
   const error = spending.error ?? income.error;
-  if (error) return <p role="alert">{error.message}</p>;
+  if (error) return <Problem message={error.message} />;
   const totalNet = net.reduce((a, b) => a + b, 0);
   return (
     <Loading busy={spending.isFetching || income.isFetching}>
@@ -1036,7 +1042,7 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
     strong: 3,
   };
   useReportTable(ctx, table);
-  if (worth.isError) return <p role="alert">{worth.error.message}</p>;
+  if (worth.isError) return <Problem message={worth.error.message} />;
   const first = net[0] ?? 0;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
@@ -1088,7 +1094,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
     rows: list.map(([, t]) => [t.name, t.amount, shareOf(t.amount, total)]),
   };
   useReportTable(ctx, table);
-  if (income.isError) return <p role="alert">{income.error.message}</p>;
+  if (income.isError) return <Problem message={income.error.message} />;
   const before = earlier.data?.rows ?? [];
   const waiting = income.isPending || income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
@@ -1149,7 +1155,7 @@ function Lines({
       {lines.isPending ? (
         <p className="text-slate">Loading…</p>
       ) : lines.isError ? (
-        <p role="alert">{lines.error.message}</p>
+        <Problem message={lines.error.message} />
       ) : (
         <>
           <table className="w-full text-small">

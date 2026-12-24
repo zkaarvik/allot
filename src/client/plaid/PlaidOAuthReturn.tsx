@@ -19,6 +19,7 @@ import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { AppDialog } from "../ui/Dialog";
+import { Problem } from "../ui/Problem";
 
 /**
  * Where an OAuth bank sends the person back (technical design §9.4, /plaid/oauth). Plaid Link opens
@@ -103,9 +104,7 @@ function OAuthReturn() {
       <h1 className="font-display text-title font-semibold">Back from your bank</h1>
       {problem ? (
         <>
-          <p role="alert" className="text-negative">
-            {problem}
-          </p>
+          <Problem message={problem} />
           <div>
             <Button onPress={backToAccounts}>Go to accounts</Button>
           </div>

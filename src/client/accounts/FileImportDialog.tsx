@@ -38,6 +38,7 @@ import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
+import { Problem } from "../ui/Problem";
 
 type Chosen =
   | { kind: "csv"; name: string; rows: string[][] }
@@ -137,11 +138,7 @@ function FileImport({
         </Text>
       </DropZone>
 
-      {chosen?.kind === "unreadable" && (
-        <p role="alert" className="text-negative">
-          {chosen.message}
-        </p>
-      )}
+      {chosen?.kind === "unreadable" && <Problem message={chosen.message} />}
       {chosen?.kind === "csv" && saved.isSuccess && (
         <CsvStep
           key={chosen.name}
@@ -518,10 +515,13 @@ function Preview({
       )}
       <p className="text-small text-slate">Transactions already in {account.name} are left out.</p>
       {progress.status === "failed" && (
-        <p role="alert" className="text-negative">
-          {progress.message}{" "}
-          {progress.done > 0 && `The first ${parts.slice(0, progress.done).flat().length} transactions were imported.`}
-        </p>
+        <Problem
+          message={
+            progress.done > 0
+              ? `${progress.message} The first ${parts.slice(0, progress.done).flat().length} transactions were imported.`
+              : progress.message
+          }
+        />
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
@@ -606,11 +606,7 @@ function LeftOutStep({
           </li>
         ))}
       </ul>
-      {add.isError && (
-        <p role="alert" className="text-negative">
-          {add.error.message}
-        </p>
-      )}
+      {add.isError && <Problem message={add.error.message} />}
       <div className="flex justify-end">
         <Button variant="primary" onPress={onClose}>
           Close

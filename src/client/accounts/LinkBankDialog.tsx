@@ -27,6 +27,7 @@ import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
+import { Problem } from "../ui/Problem";
 import { DateField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
@@ -162,11 +163,7 @@ function PlaidStart({ planId, onLinked }: { planId: string; onLinked: (linked: L
           {step === "opening" ? "Opening Plaid…" : step === "linking" ? "Linking…" : "Sign in to a bank"}
         </Button>
       </div>
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
     </div>
   );
 }
@@ -197,12 +194,7 @@ function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Li
   }
 
   if (session.isPending) return <p className="text-slate">Opening the Fake bank…</p>;
-  if (session.isError)
-    return (
-      <p role="alert" className="text-negative">
-        {session.error.message}
-      </p>
-    );
+  if (session.isError) return <Problem message={session.error.message} />;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-slate">
@@ -222,11 +214,7 @@ function FakeStart({ planId, onLinked }: { planId: string; onLinked: (linked: Li
           </li>
         ))}
       </ul>
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
     </div>
   );
 }
@@ -372,11 +360,7 @@ export function ChooseFeeds({
         })}
       </ul>
       <p className="text-small text-slate">Transactions you already entered are matched, not added again.</p>
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onPress={onClose} isDisabled={saving}>
           Not now

@@ -4,6 +4,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { Button } from "./Button";
 import { AppDialog } from "./Dialog";
 import { inputClass, labelClass } from "./fieldStyles";
+import { Problem } from "./Problem";
 
 interface NameDialogProps {
   /** The current name, or one suggested for something new; null when the dialog is closed. */
@@ -61,11 +62,7 @@ function NameForm({
         <Label className={labelClass}>{label}</Label>
         <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />
       </TextField>
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" isDisabled={saving}>

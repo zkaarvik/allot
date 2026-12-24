@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Money } from "../ui/Money";
 import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Problem } from "../ui/Problem";
 import { otherOf, partOf, type Plan, planOf, shareBps } from "./shares";
 
 type SplitChoice = "half" | "usual" | "other_all" | "custom";
@@ -197,11 +198,7 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
           <Money amount={partOf(sharedAmount, shareBps({ payerPlanId: payer.id, payerShareBps: payerShare }, me.id))} />
         </p>
       )}
-      {problem && (
-        <p role="alert" className="text-negative">
-          {problem}
-        </p>
-      )}
+      <Problem message={problem} />
       <div className="flex flex-wrap justify-end gap-2">
         {item.tabId !== null && (
           <div className="mr-auto -ml-3.5 flex sm:-ml-2.5 flex-wrap">
