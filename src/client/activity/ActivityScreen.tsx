@@ -60,8 +60,8 @@ export function ActivityScreen({ planId }: { planId: string }) {
         </div>
         {hasKeyboard() && (
           <p className="ml-auto flex gap-x-3 text-small text-slate max-sm:hidden">
-            <Key keys={undoKeys()}>undoes your last change</Key>
-            <Key keys={redoKeys()}>redoes it</Key>
+            <Key keys={undoKeys()}>Undo</Key>
+            <Key keys={redoKeys()}>Redo</Key>
           </p>
         )}
       </div>
