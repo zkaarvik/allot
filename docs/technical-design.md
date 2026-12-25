@@ -357,12 +357,13 @@ A transaction is the money movement in one account. Its **lines** carry categori
 - `transactions (plan_id, account_id)`, partial where `vanished_at` is set (the note about removed pending transactions)
 - the `category_months` and `plan_months` primary keys
 
-**Reading few rows.** D1 counts every row a query goes through, and SQLite chooses between indexes without statistics, so five habits keep the counts down:
+**Reading few rows.** D1 counts every row a query goes through, and SQLite chooses between indexes without statistics, so six habits keep the counts down:
 - **Rows looked up by ID** check their plan with `checked` (`worker/chunks.ts`). A plain `eq` on the plan beside the IDs made SQLite read the whole plan: 10,007 rows to change 50 transactions.
 - **An account's or a payee's transactions** check their plan with `checked` too. Otherwise SQLite goes back through the plan by date until it has enough of them: 13,700 rows to open an account with two transactions, and 6,800 on average for a payee's last category. For the same reason, the totals ask for lines that need a category apart from the changed categories' lines, rather than with `OR`.
 - **A partial index's condition** is written into the query, not bound (`waitsForApproval`, `worker/chunks.ts`). Production D1 plans a query before it knows its bound values, so with `needs_review = ?` it read every transaction of the plan to list the ones to approve: 27,000 rows each time. Local D1 uses the index either way.
 - **The register's filters** find the matching lines, payees and categories first (`x in (select …)`), once each, rather than for every transaction in turn, and count the matches in the same query as the page. A search still reads the plan's transactions and lines, about 34,000 rows in a plan with 14,000 transactions, and 82,000 for a letter that most of them have, so one letter is only searched for with Enter.
 - **Reports** filter lines by month as well as date, for ranges up to 5 years.
+- **Shared items that aren't settled** are looked up by pair and tab (`unsettledIn`, `queries/owed.ts`): those to share, then those on open tabs. Asked for with `OR`, SQLite read everything the pair ever shared: 11,000 rows each time a month opened, in a household with 3,800 shared items, and 230 now.
 
 ## 8. API
 
