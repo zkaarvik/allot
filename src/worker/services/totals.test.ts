@@ -7,9 +7,11 @@ import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { isEmptyMonth, rebuild } from "../../domain/budget";
+import { addDays } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { accountList, accountListQuery, lastCategory, register } from "../queries/lists";
 import { monthView } from "../queries/month";
+import { approvals } from "../queries/approvals";
 import { spendingRows } from "../queries/reports";
 import { settleView } from "../queries/settle";
 import { createAccount } from "./accounts";
@@ -481,6 +483,48 @@ describe("rows read", () => {
     expect(await readBy(async (c) => expect(await lastCategory(c.db, planId, payeeId!)).toBe(groceries))).toBeLessThan(
       50,
     );
+  });
+
+  it("are a payee's latest few for the category suggested while approving, which follows a new habit", async () => {
+    const { ctx, planId, chequing, groceries, ids, readBy } = await measured();
+    const groupId = (await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.planId, planId) }))!.id;
+    const dining = (await createCategory(ctx(), { groupId, name: "Dining out" })).value.id;
+    const spend = async (date: string, categoryId: string | null) =>
+      (
+        await createTransaction(ctx(), {
+          accountId: chequing,
+          date,
+          payee: "Shop",
+          lines: [{ categoryId, amount: cents(-500) }],
+        })
+      ).value.id;
+    const waiting = await spend("2026-12-10", null);
+    const { payeeId } = (await db.query.transactions.findFirst({ where: eq(s.transactions.id, waiting) }))!;
+    await db.update(s.transactions).set({ needsReview: true }).where(eq(s.transactions.id, waiting));
+    // 300 in Groceries, one a day until October.
+    const [first, ...others] = ids.map((id, i) =>
+      db
+        .update(s.transactions)
+        .set({ payeeId, date: addDays("2026-10-31", -i) })
+        .where(eq(s.transactions.id, id)),
+    );
+    await db.batch([first!, ...others]);
+    const suggested = async () => {
+      let categoryId: string | null = null;
+      const read = await readBy(async (c) => {
+        const view = await approvals(c.db, planId, { today: "2026-12-15" });
+        categoryId = view.transactions.find((t) => t.id === waiting)!.suggestedCategoryId;
+      });
+      expect(read).toBeLessThan(250);
+      return categoryId;
+    };
+    for (let day = 1; day <= 4; day++) await spend(`2026-12-0${day}`, dining);
+    expect(await suggested()).toBe(groceries);
+    for (let day = 5; day <= 6; day++) await spend(`2026-12-0${day}`, dining);
+    expect(await suggested()).toBe(dining);
+    // A hidden category's are passed over, for older ones in a category still in use.
+    await db.update(s.categories).set({ hidden: true }).where(eq(s.categories.id, dining));
+    expect(await suggested()).toBe(groceries);
   });
 
   it("leave out settled shared items in a month and on the Settle up screen", async () => {
