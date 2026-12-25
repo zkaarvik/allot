@@ -8,6 +8,8 @@ import { daysBetween } from "./dates";
 export const TRANSFER_PAIR_DAYS = 4;
 /** How far back a payee's history counts for a suggested category. */
 export const HISTORY_DAYS = 730;
+/** How many of a payee's latest transactions count for the category suggested while approving. */
+export const HISTORY_USES = 10;
 
 export interface ApprovalShape {
   /** Whether the transaction's own account is a budget account. */

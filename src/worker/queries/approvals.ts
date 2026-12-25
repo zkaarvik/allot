@@ -6,6 +6,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzl
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   HISTORY_DAYS,
+  HISTORY_USES,
   needsCategory,
   type PairCandidate,
   type PayeeHistory,
@@ -229,39 +230,37 @@ async function linesOf(db: Db, transactionIds: string[]) {
 }
 
 /**
- * How often each payee's approved transactions used each category since `since`: transactions with one
- * line, not transfers, in categories that still exist and aren't hidden.
+ * How often each payee's latest approved transactions since `since` used each category, `HISTORY_USES` of them:
+ * transactions with one line, not transfers, in categories that still exist and aren't hidden. Each payee's are
+ * looked up newest first and no further back, so a shop with years of transactions costs no more than another.
  */
 async function payeeHistory(db: Db, planId: string, payeeIds: string[], since: string): Promise<PayeeHistory[]> {
-  const history: PayeeHistory[] = [];
-  for (const part of chunks(payeeIds)) {
-    const found = await db
-      .select({
-        payeeId: sql<string>`${s.transactions.payeeId}`,
-        categoryId: sql<string>`${s.transactionLines.categoryId}`,
-        uses: sql<number>`count(*)`,
-        lastDate: sql<string>`max(${s.transactions.date})`,
-      })
-      .from(s.transactions)
-      .innerJoin(s.transactionLines, eq(s.transactionLines.transactionId, s.transactions.id))
-      .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
-      .where(
-        and(
-          inArray(s.transactions.payeeId, part),
-          eq(s.transactions.planId, planId),
-          gte(s.transactions.date, since),
-          eq(s.transactions.needsReview, false),
-          isNull(s.transactions.deletedAt),
-          isNull(s.transactions.transferTransactionId),
-          isNull(s.categories.deletedAt),
-          eq(s.categories.hidden, false),
-          sql`(select count(*) from transaction_lines l where l.transaction_id = ${s.transactions.id}) = 1`,
-        ),
-      )
-      .groupBy(s.transactions.payeeId, s.transactionLines.categoryId);
-    history.push(...found);
-  }
-  return history;
+  if (payeeIds.length === 0) return [];
+  return db
+    .select({
+      payeeId: sql<string>`${s.transactions.payeeId}`,
+      categoryId: sql<string>`${s.transactionLines.categoryId}`,
+      uses: sql<number>`count(*)`,
+      lastDate: sql<string>`max(${s.transactions.date})`,
+    })
+    .from(s.transactions)
+    .innerJoin(s.transactionLines, eq(s.transactionLines.transactionId, s.transactions.id))
+    .where(
+      sql`${s.transactions.id} in (
+        select latest.id from json_each(${JSON.stringify(payeeIds)}) payee
+        cross join transactions latest on latest.id in (
+          select t.id from transactions t
+          cross join transaction_lines tl on tl.transaction_id = t.id
+          cross join categories c on c.id = tl.category_id
+          where t.payee_id = payee.value and t.deleted_at is null and t.date >= ${since}
+            and +t.plan_id = ${planId} and t.needs_review = 0 and t.transfer_transaction_id is null
+            and c.deleted_at is null and c.hidden = 0
+            and (select count(*) from transaction_lines l where l.transaction_id = t.id) = 1
+          order by t.date desc, t.id desc limit ${HISTORY_USES}
+        )
+      )`,
+    )
+    .groupBy(s.transactions.payeeId, s.transactionLines.categoryId);
 }
 
 interface PartnerOf {
