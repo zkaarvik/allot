@@ -787,7 +787,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
   - **optimistic updates** for assigning, moving money, categorizing, approving and ticking shared;
   - **after a write** (`lib/refreshPlan.ts`), everything on the screen is read again, except that a register without filters reads only the loaded pages the write shows on. The write's answer says which (`register`: dates and shared lines, from `services/registerTouch.ts`); null means it can't tell, and every loaded page is read again. `through` on the register's API bounds a page read again, so nothing is missed or shown twice. A first read, or one in the background, that began before the write is started again (`mayMissWrite`): Query would otherwise keep its answer as fresh;
   - data counts as fresh for a minute (`staleTime`), so going back to a screen or tab doesn't load it again. Opening or reloading Allot always does;
-  - **the months beside the open one** load in the background (`useMonthsBeside`), and again after a write, so the plan's arrows open them without a wait.
+  - **the months beside the open one** load in the background (`useMonthsBeside`), so the plan's arrows open them without a wait. After a write they're read again only when one is opened, which shows what was loaded before for a moment: reading them after every write made each one cost three months.
 - **TanStack Virtual** for registers, including the All accounts list.
 - **Offline (D21):**
   - **The app shell:** `vite-plugin-pwa` (configured in `vite.config.ts`) writes the manifest and a service worker that keeps every script, style and font. Builds only: the dev server has no service worker. `scripts/make-icons.ts` draws the icons in `public/`.

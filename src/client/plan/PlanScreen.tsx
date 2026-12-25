@@ -107,7 +107,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     .filter((g) => g.system !== "income")
     .map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
   const readOnly = useReadOnly();
-  useMonthsBeside(planId, month, view.isSuccess && !view.isFetching && !readOnly ? view.dataUpdatedAt : null);
+  useMonthsBeside(planId, month, view.isSuccess && !readOnly);
   const assign = useAssign(planId, month);
   const move = useMove(planId, month);
   usePageTitle(`${monthName(month, useThisMonth())} plan`);
