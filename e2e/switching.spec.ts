@@ -75,22 +75,41 @@ test("each section returns to where it was left, after a reload too, and its ope
 const month = today.slice(0, 7);
 const next = addMonths(month, 1);
 
-test("the months beside the open one load in the background, and again after a change", async ({ page, allot }) => {
+test("the months beside the open one load in the background, and after a change only once opened", async ({
+  page,
+  allot,
+}) => {
   const plan = await allot.newPlan("Robin");
-  const read = (m: string) => page.waitForResponse(`**/api/plans/${plan.id}/months/${m}`);
+  const path = (m: string) => `/api/plans/${plan.id}/months/${m}`;
+  const read = (m: string) => page.waitForResponse(`**${path(m)}`);
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   const beside = [read(addMonths(month, -1)), read(next)];
   await page.goto(`/plans/${plan.id}/${month}`);
   await Promise.all(beside);
 
-  const again = read(next);
+  // Their figures are there without a wait: nothing more can load.
+  await page.route("**/api/plans/*/months/*", () => {});
+  const waiting = page.getByRole("region", { name: "Waiting for a job" });
+  await waiting.getByRole("link").nth(1).click();
+  await expect(page).toHaveURL(`/plans/${plan.id}/${next}`);
+  await expect(page.getByRole("button", { name: /^Groceries: \$0\.00 available/ })).toBeVisible();
+  await page.goBack();
+  await page.unroute("**/api/plans/*/months/*");
+  // Coming back looks for the months beside it as well: past that, only the change can ask for any.
+  await page.waitForTimeout(1000);
+
+  asked.length = 0;
+  const again = read(month);
   await page.getByRole("textbox", { name: "Assigned to Groceries" }).click();
   await page.keyboard.type("300");
   await page.keyboard.press("Enter");
   await (await again).finished();
 
-  // Nothing more can load, so what shows is what was read after the change.
-  await page.route("**/api/plans/*/months/*", () => {});
-  const waiting = page.getByRole("region", { name: "Waiting for a job" });
+  // Longer than the months beside take to be asked for.
+  await page.waitForTimeout(1000);
+  expect(asked.filter((p) => p.includes("/months/") && !p.includes("/assigned/"))).toEqual([path(month)]);
+
   await waiting.getByRole("link").nth(1).click();
   await expect(page).toHaveURL(`/plans/${plan.id}/${next}`);
   await expect(page.getByRole("button", { name: /^Groceries: \$300\.00 available/ })).toBeVisible();

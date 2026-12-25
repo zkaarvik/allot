@@ -49,19 +49,19 @@ export function useAvailable(): ReadonlyMap<string, number> {
 const BESIDE_AFTER_MS = 300;
 
 /**
- * Loads the months before and after the open one, so the arrows open them without a wait. `readAt` is when the
- * open month was last read, or null while it's loading or can't be. A write reads it again, and makes the others
- * out of date, so they load again too; ones that are still fresh aren't asked for.
+ * Loads the months before and after the open one, so the arrows open them without a wait. `ready` is whether the
+ * open month is there and others can be read. Ones that are still fresh aren't asked for. A write makes them out of
+ * date, but they're read again only once one is opened: most changes are followed by another in the same month.
  */
-export function useMonthsBeside(planId: string, month: Month, readAt: number | null) {
+export function useMonthsBeside(planId: string, month: Month, ready: boolean) {
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (readAt === null) return;
+    if (!ready) return;
     const timer = setTimeout(() => {
       for (const step of [-1, 1]) void queryClient.prefetchQuery(monthQuery(planId, addMonths(month, step)));
     }, BESIDE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [queryClient, planId, month, readAt]);
+  }, [queryClient, planId, month, ready]);
 }
 
 export const accountsQuery = (planId: string) =>
