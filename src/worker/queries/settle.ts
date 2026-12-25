@@ -3,13 +3,14 @@
  * from both plans, and every open tab with its items. Who owes whom is worked out from these with
  * `domain/settlement.ts`, on the client for the live summary and on the Worker when settling.
  */
-import { and, asc, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { unsettledIn } from "./owed";
 
 /** Every shared item the screen shows, with where it came from in the payer's plan. */
-async function itemRows(db: Db, pairId: string, openTabIds: string[]) {
+async function itemRows(db: Db, pairId: string) {
   const category = alias(s.categories, "own_category");
   return db
     .select({
@@ -33,14 +34,7 @@ async function itemRows(db: Db, pairId: string, openTabIds: string[]) {
     .leftJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .leftJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
     .leftJoin(category, eq(category.id, s.transactionLines.categoryId))
-    .where(
-      and(
-        eq(s.sharedItems.sharingPairId, pairId),
-        openTabIds.length > 0
-          ? or(isNull(s.sharedItems.tabId), inArray(s.sharedItems.tabId, openTabIds))
-          : isNull(s.sharedItems.tabId),
-      ),
-    )
+    .where(unsettledIn(sql`p.id = ${pairId}`))
     .orderBy(asc(s.sharedItems.date), asc(s.sharedItems.id));
 }
 
@@ -69,11 +63,7 @@ export async function settleView(db: Db, pair: s.SharingPair) {
       .orderBy(asc(s.sharedCategories.name)),
   ]);
   const [items, settled] = await Promise.all([
-    itemRows(
-      db,
-      pair.id,
-      tabs.map((t) => t.id),
-    ),
+    itemRows(db, pair.id),
     db
       .select({
         id: s.settlements.id,

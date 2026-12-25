@@ -2,7 +2,7 @@
  * Where settling puts money in a plan, and what each category is owed, or owes, for shared spending that
  * isn't settled yet (product plan §5.1, "Owed to you").
  */
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { cents, type Cents } from "../../domain/money";
 import { computeSettlement, legLines, type SettlementItem, type Side } from "../../domain/settlement";
 import * as s from "../../db/schema";
@@ -49,6 +49,19 @@ function targetsFrom(mappings: readonly Mapping[], sharedCategoryIds: readonly s
 /** Marks an item with no shared category yet, counted in the payer's own category. */
 const OWN = "own:";
 
+/**
+ * That a shared item isn't settled, in these pairs (a condition on `p`). The items to share and those on open tabs
+ * are looked up apart, pair and tab first: asked for with `OR`, SQLite reads every item the pair ever shared. The
+ * cross joins keep that order.
+ */
+export const unsettledIn = (pairs: SQL): SQL => sql`${s.sharedItems.id} in (
+  select i.id from sharing_pairs p cross join shared_items i on i.sharing_pair_id = p.id and i.tab_id is null
+  where ${pairs}
+  union all
+  select i.id from sharing_pairs p cross join tabs o on o.sharing_pair_id = p.id and o.status = 'open'
+    cross join shared_items i on i.sharing_pair_id = p.id and i.tab_id = o.id
+  where ${pairs})`;
+
 /** The plan's shared items that aren't settled, for `owedByCategory`. Not run yet, so it can go in a batch. */
 export const unsettledItems = (db: Db, planId: string) =>
   db
@@ -69,12 +82,7 @@ export const unsettledItems = (db: Db, planId: string) =>
     .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
     .leftJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
     .leftJoin(s.sharedCategories, eq(s.sharedCategories.id, s.sharedItems.sharedCategoryId))
-    .where(
-      and(
-        or(eq(s.sharingPairs.planAId, planId), eq(s.sharingPairs.planBId, planId)),
-        or(isNull(s.sharedItems.tabId), eq(s.tabs.status, "open")),
-      ),
-    );
+    .where(unsettledIn(sql`(p.plan_a_id = ${planId} or p.plan_b_id = ${planId})`));
 
 /** Where each shared category goes in the plan, for `owedByCategory`. Not run yet, so it can go in a batch. */
 export const planMappings = (db: Db, planId: string) =>

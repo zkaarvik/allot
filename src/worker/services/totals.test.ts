@@ -11,10 +11,12 @@ import { cents } from "../../domain/money";
 import { accountList, accountListQuery, lastCategory, register } from "../queries/lists";
 import { monthView } from "../queries/month";
 import { spendingRows } from "../queries/reports";
+import { settleView } from "../queries/settle";
 import { createAccount } from "./accounts";
 import { assign } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategory, createGroup } from "./categories";
+import { createPair } from "./sharing";
 import { reconcile } from "./reconcile";
 import { rebuildStatements } from "./totals";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
@@ -479,6 +481,54 @@ describe("rows read", () => {
     expect(await readBy(async (c) => expect(await lastCategory(c.db, planId, payeeId!)).toBe(groceries))).toBeLessThan(
       50,
     );
+  });
+
+  it("leave out settled shared items in a month and on the Settle up screen", async () => {
+    const { ctx, user, planId, ids, readBy } = await measured();
+    const rileyId = ulid();
+    await db.insert(s.plans).values({
+      id: rileyId,
+      householdId: user.householdId,
+      name: "Riley's plan",
+      personName: "Riley",
+    });
+    const pair = await createPair(db, user, { planAId: planId, planBId: rileyId }, ctx().now);
+    const tab = (await db.query.tabs.findFirst({ where: eq(s.tabs.sharingPairId, pair.id) }))!;
+    const settled = ulid();
+    await db
+      .insert(s.tabs)
+      .values({ id: settled, sharingPairId: pair.id, name: "2020", status: "closed", closedAt: NOW });
+    const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.planId, planId));
+    const old = lines.filter((l) => ids.includes(l.transactionId));
+    // One to share, one on the open tab, and the rest settled.
+    const items = old.map((l, i) => ({
+      id: ulid(),
+      sharingPairId: pair.id,
+      lineId: l.id,
+      payerPlanId: planId,
+      date: "2020-01-05",
+      description: "Shop",
+      originalAmount: 100,
+      sharedAmount: 100,
+      payerShareBps: 5_000,
+      tabId: i === 0 ? null : i === 1 ? tab.id : settled,
+    }));
+    for (let i = 0; i < items.length; i += 6) await db.insert(s.sharedItems).values(items.slice(i, i + 6));
+
+    expect(
+      await readBy(async (c) => {
+        const view = await monthView(c.db, planId, DECEMBER, DECEMBER);
+        // Half of each of the two that aren't settled.
+        expect(view.groups.flatMap((g) => g.categories).reduce((total, x) => total + x.owed, 0)).toBe(100);
+      }),
+    ).toBeLessThan(200);
+    expect(
+      await readBy(async (c) => {
+        const view = await settleView(c.db, pair);
+        expect(view.toShare.map((i) => i.id)).toEqual([items[0]!.id]);
+        expect(view.tabs.map((t) => t.items.map((i) => i.id))).toEqual([[items[1]!.id]]);
+      }),
+    ).toBeLessThan(100);
   });
 
   it("leave out other categories' lines when an old month changes", async () => {
