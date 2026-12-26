@@ -93,6 +93,33 @@ test("a sign typed over an amount goes after it, and any other key replaces it",
   }
 });
 
+test("a sign goes to the end wherever the cursor is, and typing goes on after it", async () => {
+  await render(<Harness groceries={300_00} />);
+  for (const [typed, shown, total] of [
+    ["{Home}+10", "300.00+10", "$310.00"],
+    ["{Home}{ArrowRight}-20", "310.00-20", "$290.00"],
+    // Over part of the amount, and in a sum that's already there.
+    ["{Home}{Shift>}{ArrowRight}{/Shift}+5", "290.00+5", "$295.00"],
+    ["+5{Home}-400", "295.00+5-400", "−$100.00"],
+    ["{Home}-10", "-100.00-10", "−$110.00"],
+    // Over an amount just typed, all of it selected again.
+    ["120{Shift>}{Home}{/Shift}+5", "120+5", "$125.00"],
+  ] as const) {
+    await userEvent.click(field("Groceries"));
+    await userEvent.keyboard(typed);
+    await expect.element(field("Groceries")).toHaveValue(shown);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(field("Groceries")).toHaveValue(total);
+  }
+
+  // The key above a phone's number pad does the same.
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("{Home}");
+  await press("Add to the amount");
+  await userEvent.keyboard("10");
+  await expect.element(field("Groceries")).toHaveValue("125.00+10");
+});
+
 test("a sign typed in a field holding nothing stands by itself", async () => {
   await render(<Harness />);
   await userEvent.click(field("Groceries"));

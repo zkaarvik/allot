@@ -42,7 +42,7 @@ export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
 const phoneBox =
   "max-sm:h-11 max-sm:rounded-[10px/17px] max-sm:border-y-7 max-sm:border-transparent max-sm:bg-clip-padding max-sm:px-[7px] max-sm:inset-ring max-sm:inset-ring-edge/60 max-sm:hover:inset-ring-edge-strong max-sm:focus:inset-ring-edge-strong";
 
-/** A key that starts a sum, typed by itself. */
+/** A key that goes on with a sum, typed by itself. */
 const SIGN = /^[+\-−–*×/÷]$/;
 
 /**
@@ -83,14 +83,26 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
     setDraft(null);
   }
 
-  /** Takes what's now in the field. A sign typed over the whole amount goes after it instead, so the sum can be seen. */
+  /** The amount's text as typing begins, kept for the rest of it. */
+  function begin() {
+    if (draft !== null) return before;
+    const start = assigned === 0 ? "" : amountText(assigned, currency);
+    setBefore(start);
+    return start;
+  }
+
   function type(text: string) {
-    let start = before;
-    if (draft === null) {
-      start = assigned === 0 ? "" : amountText(assigned, currency);
-      setBefore(start);
-    }
-    setDraft(!draft && SIGN.test(text) ? start + text : text);
+    begin();
+    setDraft(text);
+  }
+
+  /**
+   * A sign goes after everything in the field, wherever the cursor is and whatever is selected: it adds to or takes off
+   * the full amount. The browser then puts the cursor at the end, because the text isn't what it typed.
+   */
+  function typeSign(sign: string) {
+    const start = begin();
+    setDraft((draft || start) + sign);
   }
 
   /** What the text comes to. "-50.00+10" is the sum it looks like, not that much off an amount of -50.00. */
@@ -189,7 +201,11 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
           if (readOnly) return;
           setEditing(true);
         }}
-        onChange={(e) => type(e.target.value)}
+        onChange={(e) => {
+          const key = (e.nativeEvent as InputEvent).data;
+          if (key && SIGN.test(key)) typeSign(key);
+          else type(e.target.value);
+        }}
         onBlur={(e) => {
           if (handled.current) {
             handled.current = false;
@@ -213,7 +229,7 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
           field={input}
           // Only for a sum: an amount typed by itself says what it comes to.
           result={draft !== null && /[+\-−*/]/.test(draft) ? read(draft) : null}
-          onSign={(sign) => type(`${draft ?? ""}${sign}`)}
+          onSign={typeSign}
           onNext={goToNext}
           onSave={finish}
         />
