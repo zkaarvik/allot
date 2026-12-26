@@ -57,6 +57,57 @@ test("give money a job, add to it, and cover an overspent category", async ({ pa
   await expect(coin.getByText("$650.00", { exact: true })).toBeVisible();
 });
 
+test("undo and redo show at once, and go back when they're refused", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await page.goto(`/plans/${plan.id}`);
+  const waiting = page.getByRole("region", { name: "Waiting for a job" });
+  const groceries = page.getByRole("textbox", { name: "Assigned to Groceries" });
+  const assign = async (typed: string, shown: string) => {
+    const saved = page.waitForResponse((r) => r.request().method() === "PUT");
+    await groceries.click();
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    await expect(groceries).toHaveValue(shown);
+    expect((await saved).ok()).toBe(true);
+  };
+  await assign("300", "$300.00");
+  await assign("+50", "$350.00");
+
+  // The server hasn't answered while these are checked.
+  let answer = () => {};
+  const held = "**/api/plans/*/activity/*/*";
+  await page.route(held, async (route) => {
+    await new Promise<void>((resolve) => (answer = resolve));
+    await route.continue();
+  });
+  const asked = (what: string) => page.waitForRequest((r) => r.url().endsWith(`/${what}`));
+  const answered = (what: string) => page.waitForResponse((r) => r.url().endsWith(`/${what}`));
+
+  for (const [keys, what, assigned, left] of [
+    ["Control+z", "undo", "$300.00", "$700.00"],
+    ["Control+z", "undo", "$0.00", "$1,000.00"],
+    ["Control+Shift+z", "redo", "$300.00", "$700.00"],
+  ] as const) {
+    const [sent, done] = [asked(what), answered(what)];
+    await page.keyboard.press(keys);
+    await sent;
+    await expect(groceries).toHaveValue(assigned);
+    await expect(waiting.getByText(left, { exact: true })).toBeVisible();
+    answer();
+    expect((await done).ok()).toBe(true);
+    await expect(groceries).toHaveValue(assigned);
+  }
+  await page.unroute(held);
+
+  await page.route(held, (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "undo_conflict", message: "Something changed since." } } }),
+  );
+  await page.keyboard.press("Control+z");
+  await expect(page.getByText("Something changed since.")).toBeVisible();
+  await expect(groceries).toHaveValue("$300.00");
+  await expect(waiting.getByText("$700.00", { exact: true })).toBeVisible();
+});
+
 test("a category's details open beside the plan, follow the category being worked on, and stay from month to month", async ({
   page,
   allot,

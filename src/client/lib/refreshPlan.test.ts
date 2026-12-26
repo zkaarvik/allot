@@ -37,7 +37,14 @@ vi.mock("./api", () => ({
   },
 }));
 
-import { changingRegisters, fetchRegisterPage, refreshPlan, type RegisterData, touchedPages } from "./refreshPlan";
+import {
+  changingMonths,
+  changingRegisters,
+  fetchRegisterPage,
+  refreshPlan,
+  type RegisterData,
+  touchedPages,
+} from "./refreshPlan";
 
 const key = ["plan", "p1", "register", "all", "any"];
 const dateAt = (i: number) => new Date(Date.UTC(2026, 0, 1) - i * 86_400_000).toISOString().slice(0, 10);
@@ -194,6 +201,20 @@ describe("refreshPlan", () => {
     open();
     await Promise.all([one, two]);
     expect([memoOf(keyAt(10)), memoOf(keyAt(11))]).toEqual(["first", "second"]);
+  });
+
+  it("leaves a month alone while a change to it is shown but not answered yet, then reads it", async () => {
+    const queryKey = ["plan", "p1", "month", "2026-03"];
+    const month = vi.fn(async () => "month");
+    const leave = new QueryObserver(client, { queryKey, queryFn: month, staleTime: Infinity }).subscribe(() => {});
+    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toBe("month"));
+    changingMonths.start("p1");
+    await refreshPlan(client, "p1");
+    expect(month).toHaveBeenCalledTimes(1);
+    changingMonths.end("p1");
+    await refreshPlan(client, "p1");
+    expect(month).toHaveBeenCalledTimes(2);
+    leave();
   });
 
   it("waits for a change already shown but not answered yet, then reads the pages for both", async () => {

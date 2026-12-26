@@ -69,6 +69,17 @@ export const changingRegisters = {
   end: (planId: string) => void changing.set(planId, Math.max(0, (changing.get(planId) ?? 0) - 1)),
 };
 
+/**
+ * Changes to the plan's months shown before the server has answered, by plan. Reading a month while one is on its way
+ * would show it as it was for a moment, such as when Ctrl-Z is pressed twice, so the last one to finish refreshes for
+ * them all.
+ */
+const changingMonth = new Map<string, number>();
+export const changingMonths = {
+  start: (planId: string) => void changingMonth.set(planId, (changingMonth.get(planId) ?? 0) + 1),
+  end: (planId: string) => void changingMonth.set(planId, Math.max(0, (changingMonth.get(planId) ?? 0) - 1)),
+};
+
 /** What each register still has to read again, and the refresh that's doing it. */
 const waiting = new WeakMap<Query, RegisterTouch[]>();
 const running = new WeakMap<Query, Promise<void>>();
@@ -181,9 +192,15 @@ export async function refreshPlan(
   void queryClient.cancelQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q),
   });
+  const held = (query: Query) =>
+    (changingMonth.get(planId) ?? 0) > 0 && query.queryKey[2] === "month" && query.state.data !== undefined;
+  void queryClient.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && held(q),
+    refetchType: "none",
+  });
   await Promise.all([
     queryClient.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && !partly(q),
+      predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && !partly(q) && !held(q),
     }),
     ...(touch
       ? queryClient

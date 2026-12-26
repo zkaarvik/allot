@@ -2,7 +2,7 @@
  * Server data for one plan (technical design §14): queries keyed by plan and month, and the writes
  * the plan screen makes, with optimistic updates so an amount changes the moment it's typed.
  */
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
 import { useEffect } from "react";
@@ -10,7 +10,7 @@ import { fundedShare } from "../../domain/budget";
 import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
-import { refreshPlan, type RegisterTouch } from "./refreshPlan";
+import { changingMonths, refreshPlan, type RegisterTouch } from "./refreshPlan";
 import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
 import { announceChange, changeRedone, type ChangeMade, changeUndone, forgetChange, forgetUndone } from "./undoKey";
@@ -111,6 +111,7 @@ function useOptimisticMonth(planId: string, month: Month) {
   const key = planKeys.month(planId, month);
   return {
     async apply(change: (view: MonthView) => MonthView) {
+      changingMonths.start(planId);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<MonthView>(key);
       if (previous) queryClient.setQueryData<MonthView>(key, change(previous));
@@ -120,7 +121,38 @@ function useOptimisticMonth(planId: string, month: Month) {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
     },
     /** Later months and account balances may change too, so refresh everything for the plan. */
-    settle: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+    settle: (result: Written | undefined) => {
+      changingMonths.end(planId);
+      return refreshPlan(queryClient, planId, result);
+    },
+  };
+}
+
+/** What a change did to a month's assigned amounts, by the change's activity ID, so undoing or redoing it shows at once. */
+const assignedBy = new Map<string, { month: Month; deltas: { categoryId: string; delta: number }[] }>();
+
+/** Shows changes undone (`-1`) or made again (`1`) before the server has answered. Null when none only assigned money. */
+async function showAgain(queryClient: QueryClient, planId: string, activityIds: string[], sign: 1 | -1) {
+  const made = activityIds.flatMap((id) => assignedBy.get(id) ?? []);
+  if (made.length === 0) return null;
+  changingMonths.start(planId);
+  const shown: { key: ReturnType<typeof planKeys.month>; previous: MonthView }[] = [];
+  for (const { month, deltas } of made) {
+    const key = planKeys.month(planId, month);
+    await queryClient.cancelQueries({ queryKey: key });
+    const previous = queryClient.getQueryData<MonthView>(key);
+    if (!previous) continue;
+    queryClient.setQueryData<MonthView>(
+      key,
+      deltas.reduce((view, { categoryId, delta }) => withAssigned(view, categoryId, sign * delta), previous),
+    );
+    shown.push({ key, previous });
+  }
+  return {
+    restore: () => {
+      for (const { key, previous } of shown.reverse()) queryClient.setQueryData(key, previous);
+    },
+    end: () => changingMonths.end(planId),
   };
 }
 
@@ -142,16 +174,19 @@ export function useUndo(planId: string) {
     mutationFn: ({ activityId, key }: Keyed<{ activityId: string }>) =>
       call(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, keyHeader(key))),
     retry: retryWrite,
+    onMutate: ({ activityId }) => showAgain(queryClient, planId, [activityId], -1),
     onSuccess: (result, { activityId }) => {
       changeUndone(planId, activityId);
       showToast({ message: result.summary });
     },
-    onError: (error, { activityId }) => {
+    onError: (error, { activityId }, shown) => {
+      shown?.restore();
       // Refused for good, so Ctrl-Z goes on to the one before. Otherwise it can be tried again.
       if (error instanceof ApiError && REFUSED_UNDOS.has(error.code)) forgetChange(planId, activityId);
       showToast({ message: error.message, tone: "error" });
     },
-    onSettled: (result) => {
+    onSettled: (result, _error, _variables, shown) => {
+      shown?.end();
       // Undoing a merge puts its shared category matches back.
       void queryClient.invalidateQueries({ queryKey: ["sharing"] });
       return refreshPlan(queryClient, planId, result);
@@ -184,11 +219,22 @@ export function useRedo(planId: string) {
       return result;
     },
     retry: retryWrite,
+    onMutate: ({ parts }) =>
+      showAgain(
+        queryClient,
+        planId,
+        parts.map((p) => p.activityId),
+        1,
+      ),
     onSuccess: (result) => {
       if (result) showToast({ message: result.summary });
     },
-    onError: (error) => showToast({ message: error.message, tone: "error" }),
-    onSettled: (result, _error, { parts }) => {
+    onError: (error, _variables, shown) => {
+      shown?.restore();
+      showToast({ message: error.message, tone: "error" });
+    },
+    onSettled: (result, _error, { parts }, shown) => {
+      shown?.end();
       // Redoing a merge moves its shared category matches again.
       void queryClient.invalidateQueries({ queryKey: ["sharing"] });
       // The answer is about the last part only.
@@ -221,7 +267,10 @@ export function useAssign(planId: string, month: Month) {
       optimistic.restore(context);
       messages.onError(error);
     },
-    onSuccess: messages.onSuccess,
+    onSuccess: (result, { categoryId, delta }) => {
+      assignedBy.set(result.activityId, { month, deltas: [{ categoryId, delta }] });
+      messages.onSuccess(result);
+    },
     onSettled: optimistic.settle,
     retry: retryWrite,
   });
@@ -244,7 +293,14 @@ export function useMove(planId: string, month: Month) {
       optimistic.restore(context);
       messages.onError(error);
     },
-    onSuccess: messages.onSuccess,
+    onSuccess: (result, { fromCategoryId, toCategoryId, amount }) => {
+      const deltas = [
+        { categoryId: fromCategoryId, delta: negate(amount) },
+        { categoryId: toCategoryId, delta: amount },
+      ];
+      assignedBy.set(result.activityId, { month, deltas });
+      messages.onSuccess(result);
+    },
     onSettled: optimistic.settle,
     retry: retryWrite,
   });
