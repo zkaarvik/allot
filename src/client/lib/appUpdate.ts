@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { registerSW } from "virtual:pwa-register";
 
 const CHECK_EVERY_MS = 60 * 60 * 1000;
+const RELOAD_ANYWAY_MS = 5000;
 
 let ready = false;
 let activate: (() => Promise<void>) | undefined;
@@ -39,5 +40,11 @@ export const useUpdateReady = () =>
     () => ready,
   );
 
-/** Switches to the new version and reloads the page. */
-export const reloadToUpdate = () => void activate?.();
+/**
+ * Switches to the new version, which reloads the page once it has taken over. A page that no service worker
+ * serves, as after a forced refresh, is never told that it has, so the page reloads by itself after a while.
+ */
+export function reloadToUpdate() {
+  void activate?.();
+  setTimeout(() => location.reload(), RELOAD_ANYWAY_MS);
+}
