@@ -8,6 +8,7 @@ import { useWide } from "../accounts/rows";
 import { showToast } from "../lib/toast";
 import { useCounted } from "../ui/counting";
 import { cx } from "../ui/cx";
+import { useDimmed } from "../ui/Dims";
 import { AssignKeys } from "./AssignKeys";
 
 interface AssignedFieldProps {
@@ -56,6 +57,7 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
   const currency = useCurrency();
   const readOnly = useReadOnly();
   const wide = useWide();
+  const dimmed = useDimmed();
   const [editing, setEditing] = useState(false);
   /** What was typed, or null while the field has the focus but not a change: it then follows the amount, also when that's undone. */
   const [draft, setDraft] = useState<string | null>(null);
@@ -215,12 +217,14 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         }}
         onKeyDown={onKeyDown}
         className={cx(
-          "tabular min-w-0 bg-raised text-right outline-none transition-colors focus-visible:outline-2 focus-visible:outline-focus",
+          "tabular min-w-0 bg-raised text-right outline-none transition-[color,background-color,border-color,opacity] focus-visible:outline-2 focus-visible:outline-focus",
           phoneBox,
           "sm:h-[22px] sm:rounded-tab sm:border sm:border-edge/60 sm:px-[7px] sm:hover:border-edge-strong sm:focus:border-edge-strong",
           // Room for both parts of a sum, over the end of the category's name (`fixedName` in PlanScreen is at z-2).
           sum ? "relative -ml-16 sm:z-3 w-[calc(100%+4rem)]" : "w-full",
           !editing && assigned === 0 ? "text-slate" : "text-ink",
+          // What's being typed is new.
+          !editing && dimmed,
           className,
         )}
       />

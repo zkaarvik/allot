@@ -2,6 +2,7 @@ import type { Cents } from "../../domain/money";
 import { Blank } from "./Blank";
 import { CountedMoney } from "./counting";
 import { cx } from "./cx";
+import { useDimmed } from "./Dims";
 import { slotState } from "./slotState";
 
 interface SlotProps {
@@ -50,11 +51,15 @@ const frameSize = (size: "medium" | "row") => (size === "row" ? "h-[30px] w-full
  * The amount is always text, so the fill is never the only signal (technical design §14).
  */
 export function Slot({ available, funded, size = "medium", toSort = false, className }: SlotProps) {
+  const dimmed = useDimmed();
   const state = slotState(available, funded);
   const kind = toSort && available > 0 ? "toSort" : state.kind;
   return (
     <span className={cx(frame, frameSize(size), className)}>
-      <span aria-hidden="true" className={cx(well, kind === "overspent" ? "bg-brick-well" : "bg-well")}>
+      <span
+        aria-hidden="true"
+        className={cx(well, "transition-opacity", dimmed, kind === "overspent" ? "bg-brick-well" : "bg-well")}
+      >
         <span
           className={cx(
             "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-450",
