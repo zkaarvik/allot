@@ -16,15 +16,60 @@ const linesOf = (transactionId: string) =>
   db.query.transactionLines.findMany({ where: eq(s.transactionLines.transactionId, transactionId) });
 const row = (id: string) => db.query.transactions.findFirst({ where: eq(s.transactions.id, id) });
 
+/** D1, noting the queries sent to it, in a batch or not, and the trips they took. */
+function watched() {
+  const queries: string[] = [];
+  const trips = { count: 0 };
+  const d1 = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === "prepare")
+        return (query: string) => {
+          queries.push(query);
+          return target.prepare(query);
+        };
+      if (key === "batch")
+        return (list: D1PreparedStatement[]) => {
+          trips.count++;
+          return target.batch(list);
+        };
+      return Reflect.get(target, key) as unknown;
+    },
+  });
+  return { logged: drizzle(d1, { schema: s }), queries, trips };
+}
+
 describe("approving", () => {
   it("writes the 1 of needs_review into its queries, which production D1 needs to use the index", async () => {
     const { planId, chequing } = await setup();
-    const queries: string[] = [];
-    const logged = drizzle(env.DB, { schema: s, logger: { logQuery: (query) => queries.push(query) } });
+    const { logged, queries } = watched();
     await approvals(logged, planId, { today: TODAY });
     await approvals(logged, planId, { accountId: chequing, today: TODAY });
-    expect(queries.filter((q) => q.includes(`"needs_review" = 1`))).toHaveLength(4);
+    // The count, the transactions and their lines.
+    expect(queries.filter((q) => q.includes(`"needs_review" = 1`))).toHaveLength(6);
     expect(queries.filter((q) => q.includes(`"needs_review" = ?`))).toEqual([]);
+  });
+
+  it("lists what waits in two trips to the database, from indexes", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-10",
+      payee: "Old name",
+      lines: [{ categoryId: groceries, amount: cents(-1500) }],
+    });
+    await applyBankPage(sync, { added: [txn("a", { amount: -1500 })], nextCursor: "c1" });
+    const { logged, queries, trips } = watched();
+    expect((await approvals(logged, planId, { today: TODAY })).transactions).toHaveLength(1);
+    expect(queries).toHaveLength(9);
+    expect(trips.count).toBe(2);
+    for (const query of queries) {
+      const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${query}`)
+        .bind(...Array.from({ length: query.split("?").length - 1 }, () => null))
+        .all<{ detail: string }>();
+      const steps = plan.results.map((r) => r.detail);
+      // Neither every transaction or line, nor every one of the plan's.
+      expect(steps.filter((d) => /SCAN (transactions|transaction_lines)|transactions_plan_date/.test(d))).toEqual([]);
+    }
   });
 
   it("suggests the payee's usual category, approves with it, and keeps the totals right", async () => {

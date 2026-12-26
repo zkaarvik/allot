@@ -22,9 +22,9 @@ export type UsableRule = Pick<
   "id" | "match" | "pattern" | "payeeId" | "categoryId" | "shared" | "shareBps"
 >;
 
-/** A plan's rules as matching uses them. A rule's category that was deleted since counts as none. */
-export async function planRules(db: Db, planId: string): Promise<UsableRule[]> {
-  return db
+/** A plan's rules as matching uses them. A rule's category that was deleted since counts as none. Not run until awaited, so it can go in a batch. */
+export const planRules = (db: Db, planId: string) =>
+  db
     .select({
       id: s.payeeRules.id,
       match: s.payeeRules.match,
@@ -37,7 +37,6 @@ export async function planRules(db: Db, planId: string): Promise<UsableRule[]> {
     .from(s.payeeRules)
     .leftJoin(s.categories, eq(s.categories.id, s.payeeRules.categoryId))
     .where(eq(s.payeeRules.planId, planId));
-}
 
 /** Every rule with the names a screen shows, most specific first within each kind of match. */
 export async function ruleList(db: Db, planId: string) {

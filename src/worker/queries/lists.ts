@@ -105,7 +105,8 @@ export async function lastCategory(db: Db, planId: string, payeeId: string): Pro
 
 /** A line's shared item, if it's ticked shared: its state comes from its tab (technical design §11). */
 export const lineShared = {
-  sharedItemId: s.sharedItems.id,
+  // Named, as a batch can't tell it from the line's own `id`.
+  sharedItemId: sql<string | null>`${s.sharedItems.id}`.as("shared_item_id"),
   sharedState: sql<
     "to_share" | "on_tab" | "settled" | null
   >`case when ${s.sharedItems.id} is null then null when ${s.sharedItems.tabId} is null then 'to_share' when ${s.tabs.status} = 'open' then 'on_tab' else 'settled' end`,
