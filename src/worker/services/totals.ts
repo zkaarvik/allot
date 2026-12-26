@@ -26,6 +26,7 @@ import { addMonths, laterMonth, type Month, monthOf } from "../../domain/months"
 import * as s from "../../db/schema";
 import { among } from "../chunks";
 import type { Db } from "../env";
+import { together } from "../together";
 import { changedRows, type RowChange } from "./changes";
 
 /** Rows per multi-row upsert, within D1's 100 bound values per statement. */
@@ -86,13 +87,41 @@ interface TransactionFacts {
   deleted: boolean;
 }
 
+/** What the totals need to know about a plan whatever the change is. Not run yet, so a write reads it with its revision. */
+export const planFactReads = (db: Db, planId: string) => ({
+  // Asked for apart, SQLite takes each from the end of the index. Together, it reads every month.
+  first: db
+    .select({ month: min(s.planMonths.month) })
+    .from(s.planMonths)
+    .where(eq(s.planMonths.planId, planId)),
+  last: db
+    .select({ month: max(s.planMonths.month) })
+    .from(s.planMonths)
+    .where(eq(s.planMonths.planId, planId)),
+  accounts: db
+    .select({ id: s.accounts.id, onBudget: s.accounts.onBudget })
+    .from(s.accounts)
+    .where(eq(s.accounts.planId, planId)),
+  categories: db
+    .select({ id: s.categories.id, role: s.categories.role })
+    .from(s.categories)
+    .where(eq(s.categories.planId, planId)),
+});
+type PlanFacts = { [K in keyof ReturnType<typeof planFactReads>]: Awaited<ReturnType<typeof planFactReads>[K]> };
+
+interface TotalsOptions {
+  rebuild?: boolean;
+  /** Given when they have been read already. */
+  facts?: PlanFacts;
+}
+
 /** Statements that bring the stored totals in line with the plan after `changes`. They go after the changes' own. */
 export async function totalsStatements(
   db: Db,
   planId: string,
   changes: readonly RowChange[],
   currentMonth: Month,
-  options: { rebuild?: boolean } = {},
+  options: TotalsOptions = {},
 ): Promise<BatchItem<"sqlite">[]> {
   const accounts = options.rebuild
     ? (await accountTotalsDiffer(db, planId))
@@ -191,23 +220,24 @@ async function monthStatements(
   planId: string,
   changes: readonly RowChange[],
   currentMonth: Month,
-  options: { rebuild?: boolean },
+  options: TotalsOptions,
 ): Promise<BatchItem<"sqlite">[]> {
   const touched = options.rebuild ? "all" : earliestMonth(changes);
   if (touched === null) return [];
 
-  const [range] = await db
-    .select({ first: min(s.planMonths.month), last: max(s.planMonths.month) })
-    .from(s.planMonths)
-    .where(eq(s.planMonths.planId, planId));
-  const storedFirst = range?.first ?? null;
-  const storedLast = range?.last ?? null;
+  const facts = options.facts ?? (await together(db, planFactReads(db, planId)));
+  const storedFirst = facts.first[0]?.month ?? null;
+  const storedLast = facts.last[0]?.month ?? null;
   const through = storedLast ? laterMonth(currentMonth, storedLast) : currentMonth;
 
-  const changed = await loadChanged(db, planId, changes);
+  const changed = await loadChanged(db, facts, changes);
   if (touched === "all" || storedFirst === null || storedLast === null || touched < storedFirst) {
-    const data = await loadPlanData(db, planId, changed, null, null);
-    return diffStatements(db, planId, rebuild(data, through, storedFirst ?? undefined), null, null);
+    const found = await together(db, {
+      ...planDataReads(db, planId, changed, null, null),
+      ...storedReads(db, planId, null, null),
+    });
+    const data = planData(found, changed, null, null);
+    return diffStatements(db, planId, rebuild(data, through, storedFirst ?? undefined), found);
   }
 
   // Start no later than the month after the last stored one, so the engine always has the month before.
@@ -220,9 +250,10 @@ async function monthStatements(
   const last = [...changed.lines, ...changed.assignments.values()].reduce((m, x) => laterMonth(m, x.month), through);
   const only = last === storedLast ? [...changed.touchedCategories] : null;
 
-  const [data, previous, [planMonth], others] = await Promise.all([
-    loadPlanData(db, planId, changed, from, only),
-    db
+  const { previous, planBefore, others, ...found } = await together(db, {
+    ...planDataReads(db, planId, changed, from, only),
+    ...storedReads(db, planId, from, only),
+    previous: db
       .select({ categoryId: s.categoryMonths.categoryId, available: s.categoryMonths.available })
       .from(s.categoryMonths)
       .where(
@@ -232,11 +263,11 @@ async function monthStatements(
           only ? among(s.categoryMonths.categoryId, only) : undefined,
         ),
       ),
-    db
+    planBefore: db
       .select({ fundsToDate: s.planMonths.fundsToDate, uncategorisedAvailable: s.planMonths.uncategorisedAvailable })
       .from(s.planMonths)
       .where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, before))),
-    only
+    others: only
       ? db
           .select({
             month: s.categoryMonths.month,
@@ -252,10 +283,11 @@ async function monthStatements(
             ),
           )
           .groupBy(s.categoryMonths.month)
-      : [],
-  ]);
+      : null,
+  });
+  const [planMonth] = planBefore;
   const state = recalculateFrom(
-    data,
+    planData(found, changed, from, only),
     from,
     through,
     {
@@ -266,7 +298,7 @@ async function monthStatements(
     },
     others.map((o) => ({ month: o.month, assigned: cents(o.assigned), overspent: cents(o.overspent) })),
   );
-  return diffStatements(db, planId, state, from, only);
+  return diffStatements(db, planId, state, found);
 }
 
 interface Changed {
@@ -283,7 +315,7 @@ interface Changed {
 }
 
 /** The plan's accounts and categories, and everything the change touches, with the change applied. */
-async function loadChanged(db: Db, planId: string, changes: readonly RowChange[]): Promise<Changed> {
+async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[]): Promise<Changed> {
   const transactionChanges = changedRows(changes, "transactions");
   const lineChanges = changedRows(changes, "transaction_lines");
   const transactionIds = new Set(transactionChanges.keys());
@@ -293,18 +325,10 @@ async function loadChanged(db: Db, planId: string, changes: readonly RowChange[]
   }
   const ids = [...transactionIds];
 
-  const [storedAccounts, storedCategories, storedLines] = await Promise.all([
-    db
-      .select({ id: s.accounts.id, onBudget: s.accounts.onBudget })
-      .from(s.accounts)
-      .where(eq(s.accounts.planId, planId)),
-    db
-      .select({ id: s.categories.id, role: s.categories.role })
-      .from(s.categories)
-      .where(eq(s.categories.planId, planId)),
+  const storedLines =
     ids.length === 0
       ? []
-      : db
+      : await db
           .select({
             id: s.transactionLines.id,
             transactionId: s.transactionLines.transactionId,
@@ -317,15 +341,14 @@ async function loadChanged(db: Db, planId: string, changes: readonly RowChange[]
           })
           .from(s.transactionLines)
           .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
-          .where(among(s.transactionLines.transactionId, ids)),
-  ]);
+          .where(among(s.transactionLines.transactionId, ids));
 
-  const accounts = new Map<string, EngineAccount>(storedAccounts.map((a) => [a.id, a]));
+  const accounts = new Map<string, EngineAccount>(plan.accounts.map((a) => [a.id, a]));
   for (const [id, row] of changedRows(changes, "accounts")) {
     if (row) accounts.set(id, row);
     else accounts.delete(id);
   }
-  const categories = new Map<string, EngineCategory>(storedCategories.map((c) => [c.id, c]));
+  const categories = new Map<string, EngineCategory>(plan.categories.map((c) => [c.id, c]));
   for (const [id, row] of changedRows(changes, "categories")) {
     if (row) categories.set(id, row);
     else categories.delete(id);
@@ -391,19 +414,17 @@ async function loadChanged(db: Db, planId: string, changes: readonly RowChange[]
 
 const assignmentKey = (a: { month: string; categoryId: string }) => `${a.month}|${a.categoryId}`;
 
+/** The categories income goes to. */
+const incomeOf = (categories: Changed["categories"]) =>
+  [...categories.values()].filter((c) => c.role === "income").map((c) => c.id);
+
 /**
- * What the engine needs from a month on (or from the start), for these categories (or all), with the change
- * applied. D1 adds up the lines the change doesn't touch: its time doesn't count as the Worker's.
+ * Reads what the engine needs from a month on (or from the start), for these categories (or all), for `planData`.
+ * D1 adds up the lines the change doesn't touch: its time doesn't count as the Worker's.
  */
-async function loadPlanData(
-  db: Db,
-  planId: string,
-  changed: Changed,
-  from: Month | null,
-  only: readonly string[] | null,
-): Promise<PlanData> {
-  const { accounts, categories, assignments, transactionIds } = changed;
-  const income = [...categories.values()].filter((c) => c.role === "income").map((c) => c.id);
+function planDataReads(db: Db, planId: string, changed: Changed, from: Month | null, only: readonly string[] | null) {
+  const { accounts, categories, transactionIds } = changed;
+  const income = incomeOf(categories);
   const onBudget = [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id);
   const l = s.transactionLines;
   const tx = s.transactions;
@@ -429,12 +450,12 @@ async function loadPlanData(
         ),
       )
       .groupBy(l.categoryId, l.month);
-  const [sums, uncategorised, stored] = await Promise.all([
+  return {
     // Income and lines that need a category belong to the plan's own months, so they're always read. The two are
     // asked for apart: joined with OR, SQLite reads every category's lines.
-    sumsOf(only ? among(l.categoryId, [...only, ...income]) : undefined),
-    only ? sumsOf(isNull(l.categoryId)) : [],
-    db
+    sums: sumsOf(only ? among(l.categoryId, [...only, ...income]) : undefined),
+    uncategorised: only ? sumsOf(isNull(l.categoryId)) : null,
+    assignments: db
       .select({ categoryId: s.assignments.categoryId, month: s.assignments.month, amount: s.assignments.amount })
       .from(s.assignments)
       .where(
@@ -444,17 +465,30 @@ async function loadPlanData(
           only ? among(s.assignments.categoryId, only) : undefined,
         ),
       ),
-  ]);
+  };
+}
 
+type Found<Reads> = { [K in keyof Reads]: Awaited<NonNullable<Reads[K]>> };
+
+/** What `planDataReads` found, with the change applied. */
+function planData(
+  found: Found<ReturnType<typeof planDataReads>>,
+  changed: Changed,
+  from: Month | null,
+  only: readonly string[] | null,
+): PlanData {
+  const { accounts, categories, assignments } = changed;
   const inRange = (x: { month: Month }) => from === null || x.month >= from;
-  const wanted = only && new Set([...only, ...income]);
+  const wanted = only && new Set([...only, ...incomeOf(categories)]);
   return {
     accounts: [...accounts.values()],
     categories: [...categories.values()].filter((c) => !wanted || wanted.has(c.id)),
     lines: changed.lines.filter(inRange),
-    sums: [...sums, ...uncategorised].map((r) => ({ ...r, amount: cents(r.amount) })),
+    sums: [...found.sums, ...found.uncategorised].map((r) => ({ ...r, amount: cents(r.amount) })),
     assignments: [
-      ...stored.filter((a) => !assignments.has(assignmentKey(a))).map((a) => ({ ...a, amount: cents(a.amount) })),
+      ...found.assignments
+        .filter((a) => !assignments.has(assignmentKey(a)))
+        .map((a) => ({ ...a, amount: cents(a.amount) })),
       ...[...assignments.values()].filter((a) => a.amount !== 0 && inRange(a)),
     ],
   };
@@ -480,21 +514,33 @@ function rowsOf<T extends SQLiteTable>(table: T, rows: T["$inferInsert"][]) {
   return sql`SELECT ${sql.raw(names.map((_, i) => `value ->> ${i}`).join(", "))} FROM json_each(${json}) WHERE true`;
 }
 
-/** Statements for the rows that differ from what's stored, from a month on (or all), for these categories (or all). */
-async function diffStatements(
+/** Reads the totals stored from a month on (or all), for these categories (or all), for `diffStatements`. */
+const storedReads = (db: Db, planId: string, from: Month | null, only: readonly string[] | null) => ({
+  storedCategoryMonths: db
+    .select()
+    .from(s.categoryMonths)
+    .where(
+      and(
+        eq(s.categoryMonths.planId, planId),
+        from === null ? undefined : gte(s.categoryMonths.month, from),
+        only ? among(s.categoryMonths.categoryId, only) : undefined,
+      ),
+    ),
+  storedPlanMonths: db
+    .select()
+    .from(s.planMonths)
+    .where(and(eq(s.planMonths.planId, planId), from === null ? undefined : gte(s.planMonths.month, from)))
+    .orderBy(asc(s.planMonths.month)),
+});
+
+/** Statements for the rows that differ from what's stored. */
+function diffStatements(
   db: Db,
   planId: string,
   state: BudgetState,
-  from: Month | null,
-  only: readonly string[] | null,
+  { storedCategoryMonths, storedPlanMonths }: Found<ReturnType<typeof storedReads>>,
 ) {
-  const categoryWhere = and(
-    eq(s.categoryMonths.planId, planId),
-    from === null ? undefined : gte(s.categoryMonths.month, from),
-    only ? among(s.categoryMonths.categoryId, only) : undefined,
-  );
-  const storedCategoryRows = await db.select().from(s.categoryMonths).where(categoryWhere);
-  const stored = new Map(storedCategoryRows.map((r) => [`${r.month}|${r.categoryId}`, r]));
+  const stored = new Map(storedCategoryMonths.map((r) => [`${r.month}|${r.categoryId}`, r]));
 
   const upsertCategories: (typeof s.categoryMonths.$inferInsert)[] = [];
   const deleteCategories: { month: string; categoryId: string }[] = [];
@@ -510,13 +556,7 @@ async function diffStatements(
   }
   for (const leftover of stored.values()) deleteCategories.push(leftover);
 
-  const planWhere =
-    from === null
-      ? eq(s.planMonths.planId, planId)
-      : and(eq(s.planMonths.planId, planId), gte(s.planMonths.month, from));
-  const storedPlanRows = new Map(
-    (await db.select().from(s.planMonths).where(planWhere).orderBy(asc(s.planMonths.month))).map((r) => [r.month, r]),
-  );
+  const storedPlanRows = new Map(storedPlanMonths.map((r) => [r.month, r]));
   const upsertPlan: (typeof s.planMonths.$inferInsert)[] = [];
   for (const row of state.planMonths) {
     const existing = storedPlanRows.get(row.month);

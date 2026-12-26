@@ -1,46 +1,37 @@
 /** Assigning money to categories, and moving it between them (product plan §4.2, §4.3). */
 import { and, eq, isNull } from "drizzle-orm";
-import { type Cents, cents, formatMoney } from "../../domain/money";
+import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { isMonth, type Month, monthLabel } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
-import { categoryInPlan, categoryNotFound, stamp } from "./lookups";
+import { categoryNotFound, categoryRead, stamp } from "./lookups";
 import { runWrite, type WriteContext } from "./write";
 
 function requireMonth(month: Month) {
   if (!isMonth(month)) throw invalid("month_invalid", `A month must look like 2026-12, not "${month}".`);
 }
 
-function refuseIncome(category: s.Category) {
+/** The category found, if money can be assigned to it. */
+function assignable(category: s.Category | undefined) {
+  if (!category) throw categoryNotFound();
   if (category.role === "income")
     throw invalid("income_category", "Income goes to Waiting for a job, so money can't be assigned to it.");
   return category;
 }
 
-const assignable = async (db: Db, planId: string, categoryId: string) =>
-  refuseIncome(await categoryInPlan(db, planId, categoryId));
+/** What's assigned to a category in a month. Not run yet, so it can be read together with other things. */
+const assignmentRead = (db: Db, planId: string, month: Month, categoryId: string) =>
+  db
+    .select()
+    .from(s.assignments)
+    .where(
+      and(eq(s.assignments.planId, planId), eq(s.assignments.month, month), eq(s.assignments.categoryId, categoryId)),
+    );
 
-/** The change that sets a category's assigned amount in a month to `amount` ($0 removes the row). */
-async function setAssigned(
-  db: Db,
-  planId: string,
-  categoryId: string,
-  month: Month,
-  amount: number,
-  now: number,
-): Promise<{ change: RowChange | null; previous: number }> {
-  const before = await db.query.assignments.findFirst({
-    where: and(
-      eq(s.assignments.planId, planId),
-      eq(s.assignments.month, month),
-      eq(s.assignments.categoryId, categoryId),
-    ),
-  });
-  return assignedChange(before, { planId, month, categoryId, amount }, now);
-}
-
+/** The change that sets a category's assigned amount in a month ($0 removes the row), given the row it has now. */
 function assignedChange(
   before: typeof s.assignments.$inferSelect | undefined,
   wanted: { planId: string; month: Month; categoryId: string; amount: number },
@@ -58,8 +49,16 @@ function assignedChange(
 export function assign(ctx: WriteContext, input: { categoryId: string; month: Month; amount: Cents }) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     requireMonth(input.month);
-    const category = await assignable(db, plan.id, input.categoryId);
-    const { change } = await setAssigned(db, plan.id, category.id, input.month, input.amount, now);
+    const { found, before } = await together(db, {
+      found: categoryRead(db, plan.id, input.categoryId),
+      before: assignmentRead(db, plan.id, input.month, input.categoryId),
+    });
+    const category = assignable(found[0]);
+    const { change } = assignedChange(
+      before[0],
+      { planId: plan.id, month: input.month, categoryId: category.id, amount: input.amount },
+      now,
+    );
     return {
       value: { assigned: input.amount },
       changes: change ? [change] : [],
@@ -82,25 +81,23 @@ export function moveMoney(
     if (input.amount <= 0)
       throw invalid("amount_positive", `Move an amount above ${formatMoney(cents(0), plan.currency)}.`);
     if (input.fromCategoryId === input.toCategoryId) throw invalid("same_category", "Choose two different categories.");
-    const from = await assignable(db, plan.id, input.fromCategoryId);
-    const to = await assignable(db, plan.id, input.toCategoryId);
-    const fromAssigned = await db.query.assignments.findFirst({
-      where: and(
-        eq(s.assignments.planId, plan.id),
-        eq(s.assignments.month, input.month),
-        eq(s.assignments.categoryId, from.id),
-      ),
+    const { fromFound, toFound, fromAssigned, toAssigned } = await together(db, {
+      fromFound: categoryRead(db, plan.id, input.fromCategoryId),
+      toFound: categoryRead(db, plan.id, input.toCategoryId),
+      fromAssigned: assignmentRead(db, plan.id, input.month, input.fromCategoryId),
+      toAssigned: assignmentRead(db, plan.id, input.month, input.toCategoryId),
     });
-    const toAssigned = await db.query.assignments.findFirst({
-      where: and(
-        eq(s.assignments.planId, plan.id),
-        eq(s.assignments.month, input.month),
-        eq(s.assignments.categoryId, to.id),
-      ),
-    });
+    const from = assignable(fromFound[0]);
+    const to = assignable(toFound[0]);
+    const changed = (category: s.Category, before: typeof s.assignments.$inferSelect | undefined, by: number) =>
+      assignedChange(
+        before,
+        { planId: plan.id, month: input.month, categoryId: category.id, amount: (before?.amount ?? 0) + by },
+        now,
+      ).change;
     const changes = [
-      (await setAssigned(db, plan.id, from.id, input.month, (fromAssigned?.amount ?? 0) - input.amount, now)).change,
-      (await setAssigned(db, plan.id, to.id, input.month, (toAssigned?.amount ?? 0) + input.amount, now)).change,
+      changed(from, fromAssigned[0], negate(input.amount)),
+      changed(to, toAssigned[0], input.amount),
     ].filter((c): c is RowChange => c !== null);
     return {
       value: { moved: cents(input.amount) },
@@ -147,9 +144,7 @@ export function assignMany(
       ).map((a) => [a.categoryId, a]),
     );
     for (const { categoryId, amount } of input.amounts) {
-      const found = categories.get(categoryId);
-      if (!found) throw categoryNotFound();
-      const category = refuseIncome(found);
+      const category = assignable(categories.get(categoryId));
       const { change, previous } = assignedChange(
         assigned.get(category.id),
         { planId: plan.id, month: input.month, categoryId: category.id, amount },

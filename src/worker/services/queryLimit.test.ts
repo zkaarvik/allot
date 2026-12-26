@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { cents } from "../../domain/money";
 import { createAccount } from "./accounts";
-import { assignMany } from "./assign";
+import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategories, deleteCategory } from "./categories";
 import { rebuildStatements } from "./totals";
@@ -167,4 +167,68 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
     await within(() => undoActivity({ db, user, now: ++now }, activityId));
     expect(await rows()).toEqual(before);
   }
+});
+
+it("assigning, moving money and undoing make few trips to the database, one after another", async () => {
+  const householdId = ulid();
+  const planId = ulid();
+  const user: s.User = {
+    id: ulid(),
+    householdId,
+    email: `${ulid().toLowerCase()}@allot.test`,
+    name: "Sam",
+    defaultPlanId: planId,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+  await real.batch([
+    real.insert(s.households).values({ id: householdId, name: "Test household" }),
+    real.insert(s.plans).values({ id: planId, householdId, name: "Sam's plan", personName: "Sam" }),
+    real.insert(s.users).values(user),
+  ]);
+  const [plan] = await real.select().from(s.plans).where(eq(s.plans.id, planId));
+  const { db, count } = counting();
+  let now = NOW;
+  // As a request has it: the plan is read already.
+  const ctx = (): WriteContext => ({
+    db,
+    user,
+    planId,
+    scope: { plan: plan!, timeZone: "America/Vancouver" },
+    idempotencyKey: ulid(),
+    now: ++now,
+  });
+  await createCategories(ctx(), { groups: [{ name: "Everyday", categories: ["Groceries", "Rent"] }] });
+  const [first, second] = (await real
+    .select()
+    .from(s.categories)
+    .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending")))) as [s.Category, s.Category];
+  const month = "2026-12";
+  await assign(ctx(), { categoryId: first.id, month, amount: cents(5000) });
+  const trips = async <T>(run: () => Promise<T>) => {
+    count.queries = 0;
+    const result = await run();
+    return { result, trips: count.queries };
+  };
+
+  // The revision with what the totals need, the category, the months' figures, and the write.
+  const assigned = await trips(() => assign(ctx(), { categoryId: first.id, month, amount: cents(8000) }));
+  expect(assigned.trips).toBe(4);
+  const moved = await trips(() =>
+    moveMoney(ctx(), { fromCategoryId: first.id, toCategoryId: second.id, month, amount: cents(3000) }),
+  );
+  expect(moved.trips).toBe(4);
+  // And the change being undone.
+  const undone = await trips(() => undoActivity(ctx(), moved.result.activityId));
+  expect(undone.trips).toBe(5);
+
+  const stored = await real.select().from(s.categoryMonths).where(eq(s.categoryMonths.planId, planId));
+  expect(stored.map((r) => [r.categoryId, r.assigned])).toEqual([[first.id, 8000]]);
+  expect(await rebuildStatements(real, planId, month)).toEqual([]);
+
+  // A request sent again is answered with one.
+  const again = ctx();
+  await assign(again, { categoryId: first.id, month, amount: cents(9000) });
+  const repeated = await trips(() => assign(again, { categoryId: first.id, month, amount: cents(9000) }));
+  expect(repeated.trips).toBe(1);
 });

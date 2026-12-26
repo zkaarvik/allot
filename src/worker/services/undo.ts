@@ -6,15 +6,17 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { together } from "../together";
 import { type RowChange, rowKey, storedRows } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { undoSettlement } from "./settlements";
-import { replay, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
+import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
 export interface UndoContext {
   db: Db;
   user: s.User;
+  scope?: WriteContext["scope"];
   now?: number;
   idempotencyKey?: string;
 }
@@ -26,6 +28,21 @@ async function requireInPlan(ctx: WriteContext, activityId: string) {
     where: and(eq(s.activityLog.id, activityId), eq(s.activityLog.planId, ctx.planId)),
   });
   if (!entry) throw notFound("activity_not_found", "This change isn't in this plan's activity.");
+}
+
+/** What the request read about the plan, if that's the plan being changed: undoing can be asked for without one. */
+const scopeOf = (ctx: UndoContext, planId: string) => (ctx.scope?.plan.id === planId ? ctx.scope : undefined);
+
+/** The saved result of this request, if it was made before, and the household's activity entry. */
+async function readEntry(ctx: UndoContext, activityId: string) {
+  const { saved, entries } = await together(ctx.db, {
+    saved: replayRead(ctx),
+    entries: ctx.db
+      .select()
+      .from(s.activityLog)
+      .where(and(eq(s.activityLog.id, activityId), eq(s.activityLog.householdId, ctx.user.householdId))),
+  });
+  return { earlier: resultFrom<null>(saved), entry: entries[0] };
 }
 
 /** Undoes a change in the plan's own activity. */
@@ -48,11 +65,8 @@ const sameRow = (current: object | null, expected: object | null) =>
 
 export async function undoActivity(ctx: UndoContext, activityId: string): Promise<WriteResult<null>> {
   // A retried undo returns its first result rather than "already undone".
-  const earlier = await replay<null>(ctx);
+  const { earlier, entry } = await readEntry(ctx, activityId);
   if (earlier) return earlier;
-  const entry = await ctx.db.query.activityLog.findFirst({
-    where: and(eq(s.activityLog.id, activityId), eq(s.activityLog.householdId, ctx.user.householdId)),
-  });
   if (!entry || !entry.planId) throw notFound("activity_not_found", "This change isn't in your household's activity.");
   if (!entry.undoable) throw invalid("not_undoable", `"${entry.summary}" can't be undone.`);
   if (entry.undoneBy) throw conflict("already_undone", `"${entry.summary}" has already been undone.`);
@@ -63,13 +77,27 @@ export async function undoActivity(ctx: UndoContext, activityId: string): Promis
     const settlement = recipe.changes.find((c) => c.table === "settlements")?.after as { id: string } | undefined;
     if (settlement)
       return undoSettlement(
-        { db: ctx.db, user: ctx.user, planId: entry.planId, now: ctx.now, idempotencyKey: ctx.idempotencyKey },
+        {
+          db: ctx.db,
+          user: ctx.user,
+          planId: entry.planId,
+          scope: scopeOf(ctx, entry.planId),
+          now: ctx.now,
+          idempotencyKey: ctx.idempotencyKey,
+        },
         settlement.id,
         { activityId: entry.id },
       );
   }
   return runWrite(
-    { db: ctx.db, user: ctx.user, planId: entry.planId, now: ctx.now, idempotencyKey: ctx.idempotencyKey },
+    {
+      db: ctx.db,
+      user: ctx.user,
+      planId: entry.planId,
+      scope: scopeOf(ctx, entry.planId),
+      now: ctx.now,
+      idempotencyKey: ctx.idempotencyKey,
+    },
     async ({ db, now, activityId: undoId }) => {
       const inverse: RowChange[] = [];
       const stored = await storedRows(db, recipe.changes);
@@ -111,11 +139,8 @@ const NOT_REDONE: Record<string, string> = {
 
 export async function redoActivity(ctx: UndoContext, activityId: string): Promise<WriteResult<null>> {
   // A retried redo returns its first result rather than "already been redone".
-  const earlier = await replay<null>(ctx);
+  const { earlier, entry } = await readEntry(ctx, activityId);
   if (earlier) return earlier;
-  const entry = await ctx.db.query.activityLog.findFirst({
-    where: and(eq(s.activityLog.id, activityId), eq(s.activityLog.householdId, ctx.user.householdId)),
-  });
   if (!entry || !entry.planId) throw notFound("activity_not_found", "This change isn't in your household's activity.");
   const instead = NOT_REDONE[entry.action];
   if (instead || !entry.undoable)
@@ -128,7 +153,14 @@ export async function redoActivity(ctx: UndoContext, activityId: string): Promis
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
   try {
     return await runWrite(
-      { db: ctx.db, user: ctx.user, planId: entry.planId, now: ctx.now, idempotencyKey: ctx.idempotencyKey },
+      {
+        db: ctx.db,
+        user: ctx.user,
+        planId: entry.planId,
+        scope: scopeOf(ctx, entry.planId),
+        now: ctx.now,
+        idempotencyKey: ctx.idempotencyKey,
+      },
       async ({ db, activityId: redoId }) => {
         const stored = await storedRows(db, changes);
         const seen = new Set<string>();

@@ -16,10 +16,15 @@ export async function accountInPlan(db: Db, planId: string, accountId: string): 
 
 export const categoryNotFound = () => notFound("category_not_found", "This category isn't in the plan.");
 
+/** Finds a category of the plan. Not run yet, so it can be read together with other things. */
+export const categoryRead = (db: Db, planId: string, categoryId: string) =>
+  db
+    .select()
+    .from(s.categories)
+    .where(and(eq(s.categories.id, categoryId), eq(s.categories.planId, planId), isNull(s.categories.deletedAt)));
+
 export async function categoryInPlan(db: Db, planId: string, categoryId: string): Promise<s.Category> {
-  const category = await db.query.categories.findFirst({
-    where: and(eq(s.categories.id, categoryId), eq(s.categories.planId, planId), isNull(s.categories.deletedAt)),
-  });
+  const [category] = await categoryRead(db, planId, categoryId);
   if (!category) throw categoryNotFound();
   return category;
 }

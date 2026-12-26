@@ -49,7 +49,8 @@ export function writeContext(c: Context<AppEnv>): WriteContext {
       "The Idempotency-Key header must be 8 to 100 letters, digits, hyphens or underscores.",
     );
   }
-  return { db: c.var.db, user: c.var.user, planId: c.var.plan.id, idempotencyKey: key };
+  const { db, user, plan, household } = c.var;
+  return { db, user, planId: plan.id, scope: { plan, timeZone: household.timeZone }, idempotencyKey: key };
 }
 
 /** Reusable input schemas. Every amount is whole minor units of the plan's currency (technical design §6.5). */

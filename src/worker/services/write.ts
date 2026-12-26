@@ -1,6 +1,6 @@
 /**
  * Every service write goes through `runWrite` (technical design §6.4, §12). One attempt:
- * 1. read the plan's revision;
+ * 1. read the plan's revision, and what the totals need to know about the plan, in one trip to the database;
  * 2. let the service read what it needs and describe its change;
  * 3. write one atomic D1 batch: claim the next revision, apply the change, update the totals, log it.
  * If another writer claimed that revision first, the batch fails as a whole and the write is retried.
@@ -11,15 +11,18 @@ import { ulid } from "ulid";
 import { monthOf, todayIn } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { together } from "../together";
 import { type RowChange, statementsFor } from "./changes";
 import { conflict, notFound } from "./errors";
 import { type RegisterTouch, registerTouch } from "./registerTouch";
-import { totalsStatements } from "./totals";
+import { planFactReads, totalsStatements } from "./totals";
 
 export interface WriteContext {
   db: Db;
   user: s.User;
   planId: string;
+  /** The plan and its household's time zone, when the request has read them already. */
+  scope?: { plan: s.Plan; timeZone: string } | undefined;
   /** Unix milliseconds. Tests pass a fixed time. */
   now?: number;
   /** From the Idempotency-Key header: a repeat of a finished write returns its result again. */
@@ -72,14 +75,18 @@ export interface OtherPlan {
  * A plan's latest revision, for a write that claims it (`Planned.other` too). Refuses while a YNAB import
  * is part way through: it holds only some of the plan's data, and would find rows it didn't bring.
  */
-export async function planRevision(db: Db, planId: string): Promise<number> {
-  const [current] = await db
+export const planRevision = async (db: Db, planId: string) => revisionFrom(await revisionRead(db, planId));
+
+const revisionRead = (db: Db, planId: string) =>
+  db
     .select({
       revision: max(s.planRevisions.revision),
       importing: sql<number>`EXISTS (SELECT 1 FROM ${s.ynabUploads} WHERE ${s.ynabUploads.planId} = ${planId})`,
     })
     .from(s.planRevisions)
     .where(eq(s.planRevisions.planId, planId));
+
+function revisionFrom([current]: Awaited<ReturnType<typeof revisionRead>>): number {
   if (current?.importing)
     throw conflict("import_unfinished", "The import from YNAB isn't finished, so the plan can't be changed yet.");
   return current?.revision ?? 0;
@@ -123,11 +130,29 @@ const KEY_LIFETIME = 24 * 60 * 60 * 1000;
 export async function replay<T>(
   ctx: Pick<WriteContext, "db" | "user" | "idempotencyKey">,
 ): Promise<WriteResult<T> | null> {
-  if (!ctx.idempotencyKey) return null;
-  const found = await ctx.db.query.idempotencyKeys.findFirst({
-    where: and(eq(s.idempotencyKeys.userId, ctx.user.id), eq(s.idempotencyKeys.key, ctx.idempotencyKey)),
-  });
-  return found ? (JSON.parse(found.response) as WriteResult<T>) : null;
+  return resultFrom<T>((await replayRead(ctx)) ?? []);
+}
+
+/** Finds the saved result, for `resultFrom`. Null without a key. Not run yet, so it can be read together with other things. */
+export const replayRead = (ctx: Pick<WriteContext, "db" | "user" | "idempotencyKey">) =>
+  ctx.idempotencyKey
+    ? ctx.db
+        .select({ response: s.idempotencyKeys.response })
+        .from(s.idempotencyKeys)
+        .where(and(eq(s.idempotencyKeys.userId, ctx.user.id), eq(s.idempotencyKeys.key, ctx.idempotencyKey)))
+    : null;
+
+export const resultFrom = <T>([found]: { response: string }[]): WriteResult<T> | null =>
+  found ? (JSON.parse(found.response) as WriteResult<T>) : null;
+
+async function readScope({ db, user, planId }: WriteContext) {
+  const [found] = await db
+    .select({ plan: s.plans, timeZone: s.households.timeZone })
+    .from(s.plans)
+    .innerJoin(s.households, eq(s.households.id, s.plans.householdId))
+    .where(and(eq(s.plans.id, planId), eq(s.plans.householdId, user.householdId)));
+  if (!found) throw notFound("plan_not_found", "This plan doesn't exist in your household.");
+  return found;
 }
 
 export async function runWrite<T>(
@@ -135,22 +160,21 @@ export async function runWrite<T>(
   build: (scope: WriteScope) => Promise<Planned<T>>,
 ): Promise<WriteResult<T>> {
   const { db, user, planId } = ctx;
-  const [found] = await db
-    .select({ plan: s.plans, timeZone: s.households.timeZone })
-    .from(s.plans)
-    .innerJoin(s.households, eq(s.households.id, s.plans.householdId))
-    .where(and(eq(s.plans.id, planId), eq(s.plans.householdId, user.householdId)));
-  if (!found) throw notFound("plan_not_found", "This plan doesn't exist in your household.");
-  const { plan, timeZone } = found;
-
-  const earlier = await replay<T>(ctx);
-  if (earlier) return earlier;
+  const { plan, timeZone } = ctx.scope ?? (await readScope(ctx));
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const now = ctx.now ?? Date.now();
     const today = todayIn(timeZone, now);
     const activityId = ulid(now);
-    const revision = await planRevision(db, planId);
+    // The revision is read along with the rest, so a change made after this makes the batch below fail.
+    const { saved, current, ...facts } = await together(db, {
+      saved: replayRead(ctx),
+      current: revisionRead(db, planId),
+      ...planFactReads(db, planId),
+    });
+    const earlier = resultFrom<T>(saved);
+    if (earlier) return earlier;
+    const revision = revisionFrom(current);
 
     const planned = await build({ db, plan, user, now, today, activityId });
     const statements: BatchItem<"sqlite">[] = [
@@ -159,7 +183,7 @@ export async function runWrite<T>(
         .delete(s.planRevisions)
         .where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, revision))),
       ...statementsFor(db, planned.changes),
-      ...(await totalsStatements(db, planId, planned.changes, monthOf(today))),
+      ...(await totalsStatements(db, planId, planned.changes, monthOf(today), { facts })),
       db.insert(s.activityLog).values({
         id: activityId,
         householdId: plan.householdId,
