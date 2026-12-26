@@ -52,12 +52,13 @@ import { categoryTotals, planTotals } from "./totals";
 
 /**
  * The grid's columns, shared by the bar, the group headings and the rows. On a phone, Spent is left out so
- * the name, Assigned and the slot fit. On a wider screen the name gives up its room first, and then, by the
- * plan's own width, the amounts tighten (under 596 px), Spent goes (under 500), and the slot leaves its amount
- * alone (under 380). In less than `leastWidth` the table scrolls sideways.
+ * the name, Assigned and the slot fit, and an amount too long for Assigned takes room from the name beside it.
+ * On a wider screen the name gives up its room first, and then, by the plan's own width, the amounts tighten
+ * (under 596 px), Spent goes (under 500), and the slot leaves its amount alone (under 380). In less than
+ * `leastWidth` the table scrolls sideways.
  */
 const columns = cx(
-  "grid grid-cols-[minmax(0,1fr)_90px_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
+  "grid grid-cols-[minmax(0,1fr)_minmax(90px,min-content)_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
   "sm:@min-[380px]/plan:grid-cols-[minmax(0,1fr)_88px_126px] sm:@min-[500px]/plan:grid-cols-[minmax(0,1fr)_92px_88px_146px]",
   "sm:@min-[596px]/plan:grid-cols-[minmax(0,1fr)_100px_100px_166px] sm:@min-[820px]/plan:grid-cols-[minmax(0,1fr)_110px_110px_170px]",
 );

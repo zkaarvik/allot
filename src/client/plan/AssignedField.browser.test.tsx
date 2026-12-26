@@ -52,6 +52,32 @@ test("the field itself is as tall as a row, so a tap near its edge can't reach t
   expect(field("Groceries").element().getBoundingClientRect().height).toBe(44);
 });
 
+test("a long amount takes the room it needs from the name, and isn't cut off", async () => {
+  const row = (assigned: number) => (
+    <PlanSettingsContext.Provider value={{ currency: "CAD", timeZone: "America/Vancouver" }}>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(90px,min-content)]">
+        <span className="col-start-1 row-start-1">Groceries</span>
+        <AssignedField
+          key={assigned}
+          className="col-start-2 row-start-1"
+          categoryId="groceries"
+          categoryName="Groceries"
+          assigned={cents(assigned)}
+          onAssign={() => {}}
+        />
+      </div>
+    </PlanSettingsContext.Provider>
+  );
+  const { rerender } = await render(row(300_00));
+  expect(field("Groceries").element().getBoundingClientRect().width).toBe(90);
+  for (const assigned of [12_345_67, -123_456_78]) {
+    await rerender(row(assigned));
+    const input = field("Groceries").element();
+    expect(input.getBoundingClientRect().width).toBeGreaterThan(90);
+    expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth);
+  }
+});
+
 test("+ and − change what's there, showing what it comes to", async () => {
   await render(<Harness />);
   await userEvent.click(field("Groceries"));
