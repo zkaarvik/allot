@@ -250,6 +250,9 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
 
   await page.getByRole("link", { name: "Update from YNAB" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Following YNAB" })).toBeVisible();
+  // Nothing has been compared with YNAB as it is now, so the check says when it's from.
+  const asOfLastUpdate = page.getByText(/^As of the last update, .+ YNAB\./);
+  await expect(asOfLastUpdate).toBeVisible();
   // The token from the import still works. It's kept for next time only when that's chosen.
   await page.getByRole("button", { name: "Change the token" }).click();
   await page.getByLabel("YNAB access token").fill("made-up-token");
@@ -258,6 +261,7 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(page.getByRole("heading", { name: "What type is this new account?" })).toBeVisible();
   await page.getByRole("button", { name: "Finish the update" }).click();
   await expect(page.getByText("Updated. Transactions: 1 added. Also 1 other change to the plan.")).toBeVisible();
+  await expect(asOfLastUpdate).toHaveCount(0);
 
   const kept = page.getByRole("region", { name: "Changed in Allot" });
   await expect(kept.getByRole("listitem")).toHaveCount(1);
