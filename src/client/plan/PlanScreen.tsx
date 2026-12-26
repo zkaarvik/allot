@@ -1,12 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
 import { useReadOnly } from "../lib/connection";
 import { usePageTitle } from "../lib/pageTitle";
-import { useFormatMoney } from "../lib/planSettings";
+import { useCurrency, useFormatMoney } from "../lib/planSettings";
 import { type Month, monthName } from "../../domain/months";
 import { useAssignMany, useCategoryWrites } from "../lib/manage";
 import { useShortcuts } from "../lib/shortcuts";
@@ -37,6 +46,7 @@ import { Surface } from "../ui/Surface";
 import { useScrolledPast } from "../ui/useScrolledPast";
 import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
+import { columnEms } from "./amountEms";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
 import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";
@@ -51,20 +61,38 @@ import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
 
 /**
- * The grid's columns, shared by the bar, the group headings and the rows. On a phone, Spent is left out so
- * the name, Assigned and the slot fit, and an amount too long for Assigned takes room from the name beside it.
- * On a wider screen the name gives up its room first, and then, by the plan's own width, the amounts tighten
- * (under 596 px), Spent goes (under 500), and the slot leaves its amount alone (under 380). In less than
- * `leastWidth` the table scrolls sideways.
+ * The widths of the amounts' columns, the same in every row. Each is at least the first size here, and grows for the
+ * month's longest amount (`columnEms`, set in PlanMonth), with the room around it. By the plan's own width, the
+ * amounts tighten (under 596 px), Spent goes (under 500), and the slot leaves its amount alone (under 380).
+ * Beside an amount, the slot shrinks before the column grows.
  */
-const columns = cx(
-  "grid grid-cols-[minmax(0,1fr)_minmax(90px,min-content)_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
-  "sm:@min-[380px]/plan:grid-cols-[minmax(0,1fr)_88px_126px] sm:@min-[500px]/plan:grid-cols-[minmax(0,1fr)_92px_88px_146px]",
-  "sm:@min-[596px]/plan:grid-cols-[minmax(0,1fr)_100px_100px_166px] sm:@min-[820px]/plan:grid-cols-[minmax(0,1fr)_110px_110px_170px]",
+const widths = cx(
+  // An Assigned field's text is 16px on a phone.
+  "[--assigned-width:max(90px,calc(var(--assigned-ems)*16px+14px))] [--available-width:max(104px,calc(var(--available-ems)*1em+22px))]",
+  "sm:[--assigned-width:max(88px,calc(var(--assigned-ems)*1em+18px))] sm:[--available-width:max(92px,calc(var(--available-ems)*1em+18px))]",
+  "sm:@min-[380px]/plan:[--available-width:max(126px,calc(var(--available-ems)*1em+44px))]",
+  "sm:@min-[500px]/plan:[--assigned-width:max(92px,calc(var(--assigned-ems)*1em+18px))] sm:@min-[500px]/plan:[--spent-width:88px] sm:@min-[500px]/plan:[--available-width:max(146px,calc(var(--available-ems)*1em+44px))]",
+  "sm:@min-[596px]/plan:[--assigned-width:max(100px,calc(var(--assigned-ems)*1em+18px))] sm:@min-[596px]/plan:[--spent-width:100px] sm:@min-[596px]/plan:[--available-width:max(166px,calc(var(--available-ems)*1em+64px))]",
+  "sm:@min-[820px]/plan:[--assigned-width:max(110px,calc(var(--assigned-ems)*1em+18px))] sm:@min-[820px]/plan:[--spent-width:110px] sm:@min-[820px]/plan:[--available-width:max(170px,calc(var(--available-ems)*1em+64px))]",
 );
 
-/** The least the table takes: 160px for the name with Assigned and Available. */
-const leastWidth = "sm:min-w-[350px]";
+/**
+ * The grid's columns, shared by the bar, the group headings and the rows, inside or beside `widths`. The name has the
+ * room the amounts leave. On a phone, Spent is left out so the name, Assigned and the slot fit.
+ */
+const columns = cx(
+  "grid grid-cols-[minmax(0,1fr)_var(--assigned-width)_var(--available-width)] items-center gap-x-1.5 sm:gap-x-0 sm:pr-2.5",
+  "sm:@min-[500px]/plan:grid-cols-[minmax(0,1fr)_var(--assigned-width)_var(--spent-width)_var(--available-width)]",
+);
+
+/** The least the table takes on a wider screen: about 160px for the name, with the amounts. With less, it scrolls sideways. */
+const leastWidth = cx(
+  "sm:min-w-[calc(166px+var(--assigned-width)+var(--available-width))]",
+  "sm:@min-[500px]/plan:min-w-[calc(170px+var(--assigned-width)+var(--spent-width)+var(--available-width))]",
+);
+
+/** Where Available's button ends: short of its column where there's room to spare, but never of its amount. */
+const slotWidth = "sm:max-w-[max(150px,calc(var(--available-width)-16px))]";
 
 /** Each cell's place in the grid. The name and every amount share the first line, whether or not there are details under it. */
 const cell = {
@@ -333,8 +361,20 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
   const hasColumns = view ? visible.length > 0 : names?.length !== 0;
   const { head, body } = useSideways(`${wide}/${hasColumns}/${view === undefined}`);
 
+  const currency = useCurrency();
+  const ems = columnEms(
+    [
+      ...shown.flatMap((g) => g.categories),
+      { assigned: cents(0), available: cents(view?.uncategorisedAvailable ?? 0) },
+    ],
+    currency,
+  );
+
   return (
-    <>
+    <div
+      className="contents"
+      style={{ "--assigned-ems": ems.assigned, "--available-ems": ems.available } as CSSProperties}
+    >
       {wide ? (
         // One piece that stays at the top: the month with its money waiting, over the columns' names and totals.
         <div data-plan-bar className="sticky top-[var(--status-bar,0px)] z-20 -mt-2.5 bg-mist pt-1.5">
@@ -418,7 +458,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
         onSave={(name) => writes.renameGroup.run({ groupId: renaming?.id ?? "", name })}
         onClose={() => setRenaming(null)}
       />
-    </>
+    </div>
   );
 }
 
@@ -443,7 +483,7 @@ function Sideways({
     <div className={cx("@container/plan relative sm:-mt-3", covered && besideDetails)}>
       {/* What gets the focus is brought clear of the names. */}
       <div ref={table} className="group/sideways peer sm:scroll-pl-[160px] sm:overflow-x-auto">
-        <div {...props} className={cx("flex flex-col gap-3 sm:gap-0", leastWidth)}>
+        <div {...props} className={cx("flex flex-col gap-3 sm:gap-0", widths, leastWidth)}>
           {children}
         </div>
       </div>
@@ -711,7 +751,7 @@ function Totals({ month, view }: { month: Month; view: MonthView | undefined }) 
   return (
     <section
       aria-label={`Totals for ${monthName(month, today)}`}
-      className={cx(columns, leastWidth, "min-h-10 border-b border-edge bg-mist")}
+      className={cx(widths, columns, leastWidth, "min-h-10 border-b border-edge bg-mist")}
     >
       <span aria-hidden="true" className={cx(fixedName, "flex items-end pb-0.5 text-small text-slate")}>
         Category
@@ -741,6 +781,9 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
   const totals = view ? planTotals(view) : null;
   const waiting = cents(view?.waiting ?? 0);
   const { assign, takeBack, cover } = moneyActions(waiting, firstOver, moveProps, formatMoney);
+  // Totals are longer than the rows' amounts, which the columns go by. Long ones are smaller, to stay apart.
+  const long = totals && [totals.assigned, totals.available].some((a) => formatMoney(a).length > "$99,999.99".length);
+  const size = long && "text-small";
   return (
     <section
       aria-label={`Totals for ${monthName(month, today)}`}
@@ -751,6 +794,7 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
         past
           ? "border-edge before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-mist"
           : "border-transparent",
+        widths,
         columns,
       )}
     >
@@ -760,9 +804,9 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
           <span className="hidden flex-none @min-[820px]/plan:block">{(takeBack ?? assign ?? cover)?.("primary")}</span>
         </div>
       )}
-      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, "pr-[7px]")} />
+      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, size, "pr-[7px]")} />
       <ColumnTotal label="Spent" amount={totals?.spent ?? null} className={cell.spent} />
-      <ColumnTotal label="Available" amount={totals?.available ?? null} className={cx(cell.available, "pr-3")} />
+      <ColumnTotal label="Available" amount={totals?.available ?? null} className={cx(cell.available, size, "pr-3")} />
     </section>
   );
 }
@@ -982,7 +1026,8 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
           aria-label={`${category.name}: ${formatMoney(available)} available. ${overspent ? `Cover ${category.name}` : `Move money from ${category.name}`}`}
           className={cx(
             cell.available,
-            "flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 sm:max-w-[150px] outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
+            slotWidth,
+            "flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
           )}
         >
           <Slot size="row" available={available} funded={category.funded} />
@@ -1035,7 +1080,7 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
         <span className={cx(cell.spent, "text-right text-slate")}>
           <Money amount={cents(-view.uncategorised)} />
         </span>
-        <span className={cx(cell.available, "flex w-full justify-self-end sm:max-w-[150px]")}>
+        <span className={cx(cell.available, slotWidth, "flex w-full justify-self-end")}>
           <Slot size="row" available={available} funded={available > 0 ? 1 : 0} toSort />
         </span>
       </div>
@@ -1197,7 +1242,7 @@ function GroupsLoading({
               <span className={cx(cell.spent, "text-right")}>
                 <Blank className="w-12" />
               </span>
-              <SlotLoading className={cx(cell.available, "justify-self-end sm:max-w-[150px]")} />
+              <SlotLoading className={cx(cell.available, slotWidth, "justify-self-end")} />
             </div>
           ))}
         </Panel>

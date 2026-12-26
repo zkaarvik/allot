@@ -224,15 +224,6 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
           className,
         )}
       />
-      {/* An input is no wider for what's in it, so on a phone the amount is here too, unseen, for its column to fit (`columns` in PlanScreen). */}
-      <span
-        aria-hidden="true"
-        data-amount={formatMoney(assigned, currency)}
-        className={cx(
-          "tabular invisible block h-0 px-[7px] text-[16px] whitespace-nowrap before:content-[attr(data-amount)] sm:hidden",
-          className,
-        )}
-      />
       {editing && !wide && (
         <AssignKeys
           field={input}
