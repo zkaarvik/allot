@@ -20,7 +20,8 @@ import { approvalsQuery, readyToApprove } from "../lib/approvals";
 import { useReadOnly } from "../lib/connection";
 import { connectionsQuery, sourcesByAccount } from "../lib/connections";
 import { lastAccount, startingAccount } from "../lib/lastAccount";
-import { type AccountSummary, accountsQuery, owesOnCard } from "../lib/plan";
+import { useOld } from "../lib/oldFigures";
+import { type AccountSummary, accountsQuery, owesOnCard, planKeys } from "../lib/plan";
 import { usePageTitle } from "../lib/pageTitle";
 import { payeesQuery } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
@@ -41,6 +42,7 @@ import { Button } from "../ui/Button";
 import { clipped } from "../ui/clipped";
 import { ColumnName, ColumnNames } from "../ui/ColumnName";
 import { cx } from "../ui/cx";
+import { Dims } from "../ui/Dims";
 import { Key } from "../ui/Key";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
@@ -294,6 +296,7 @@ function AccountHeader({
   const { timeZone } = usePlanSettings();
   const today = useToday();
   const wide = useWide();
+  const old = useOld(planKeys.accounts(planId));
   const links = useQuery(connectionsQuery(planId)).data?.connections;
   const bank = sourcesByAccount(links ?? []).get(account.id)?.bank;
   const atBank = bank && bank.balanceCurrent !== null && !bank.otherCurrency ? cents(bank.balanceCurrent) : null;
@@ -302,93 +305,95 @@ function AccountHeader({
     .filter(Boolean)
     .join(" ");
   return (
-    <StickyHeader
-      label={account.name}
-      line={
-        <>
-          {notes && <p>{notes}</p>}
-          {!wide && atBank !== null && (
-            <p>
-              At the bank <Money amount={atBank} />.
-            </p>
-          )}
-          <BankLine place="line" planId={planId} account={account} />
-          {/* Out of the row above on a phone, which leaves the name its room. */}
-          {!wide && <div className="-my-3 ml-auto">{menu}</div>}
-          {wide && account.lastReconciledAt !== null && (
-            <p>Reconciled {dayLabel(todayIn(timeZone, account.lastReconciledAt), today)}.</p>
-          )}
-        </>
-      }
-    >
-      <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
-        <h1
-          className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")}
-          title={account.name}
-        >
-          {account.name}
-        </h1>
-        {wide && menu}
-        {wide && <BankLine place="title" planId={planId} account={account} />}
-      </div>
-      {wide ? (
-        <div className="flex flex-none items-center gap-5">
-          <div className="text-right">
+    <Dims amounts old={old}>
+      <StickyHeader
+        label={account.name}
+        line={
+          <>
+            {notes && <p>{notes}</p>}
+            {!wide && atBank !== null && (
+              <p>
+                At the bank <Money amount={atBank} />.
+              </p>
+            )}
+            <BankLine place="line" planId={planId} account={account} />
+            {/* Out of the row above on a phone, which leaves the name its room. */}
+            {!wide && <div className="-my-3 ml-auto">{menu}</div>}
+            {wide && account.lastReconciledAt !== null && (
+              <p>Reconciled {dayLabel(todayIn(timeZone, account.lastReconciledAt), today)}.</p>
+            )}
+          </>
+        }
+      >
+        <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
+          <h1
+            className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")}
+            title={account.name}
+          >
+            {account.name}
+          </h1>
+          {wide && menu}
+          {wide && <BankLine place="title" planId={planId} account={account} />}
+        </div>
+        {wide ? (
+          <div className="flex flex-none items-center gap-5">
+            <div className="text-right">
+              <span className="sr-only">Balance</span>
+              <span className="flex items-center justify-end gap-2 whitespace-nowrap">
+                {owesOnCard(account) && (
+                  <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">
+                    To pay
+                  </span>
+                )}
+                <Money
+                  amount={cents(account.balance)}
+                  tone={account.kind === "credit_card" ? "plain" : "balance"}
+                  className="font-display text-[1.5rem] leading-[1.1] font-extrabold"
+                />
+              </span>
+              <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
+                {atBank !== null && (
+                  <span className="max-md:hidden">
+                    <Money amount={atBank} /> at the bank
+                  </span>
+                )}
+                {uncleared === 0 ? (
+                  <span>All cleared</span>
+                ) : (
+                  <>
+                    <span>
+                      <Money amount={cents(account.clearedBalance)} /> cleared
+                    </span>
+                    <span>
+                      <Money amount={uncleared} /> not cleared
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+            {!account.closed && (
+              <Button saves size="small" aria-label="Reconcile the account" onPress={onReconcile}>
+                Reconcile
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="flex-none text-right">
             <span className="sr-only">Balance</span>
-            <span className="flex items-center justify-end gap-2 whitespace-nowrap">
-              {owesOnCard(account) && (
-                <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">
-                  To pay
-                </span>
-              )}
-              <Money
-                amount={cents(account.balance)}
-                tone={account.kind === "credit_card" ? "plain" : "balance"}
-                className="font-display text-[1.5rem] leading-[1.1] font-extrabold"
-              />
-            </span>
-            <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
-              {atBank !== null && (
-                <span className="max-md:hidden">
-                  <Money amount={atBank} /> at the bank
-                </span>
-              )}
-              {uncleared === 0 ? (
-                <span>All cleared</span>
-              ) : (
-                <>
-                  <span>
-                    <Money amount={cents(account.clearedBalance)} /> cleared
-                  </span>
-                  <span>
-                    <Money amount={uncleared} /> not cleared
-                  </span>
-                </>
-              )}
+            <Money
+              amount={cents(account.balance)}
+              tone={account.kind === "credit_card" ? "plain" : "balance"}
+              className="block font-display text-[1.375rem] leading-[1.15] font-extrabold"
+            />
+            {/* What's to pay goes with the smaller text, which leaves the name its room. */}
+            <p className="text-small leading-tight whitespace-nowrap text-slate">
+              {owesOnCard(account) && <span className="font-semibold text-ink">To pay, </span>}
+              {owesOnCard(account) ? "cleared" : "Cleared"} <Money amount={cents(account.clearedBalance)} />
             </p>
           </div>
-          {!account.closed && (
-            <Button saves size="small" aria-label="Reconcile the account" onPress={onReconcile}>
-              Reconcile
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="flex-none text-right">
-          <span className="sr-only">Balance</span>
-          <Money
-            amount={cents(account.balance)}
-            tone={account.kind === "credit_card" ? "plain" : "balance"}
-            className="block font-display text-[1.375rem] leading-[1.15] font-extrabold"
-          />
-          {/* What's to pay goes with the smaller text, which leaves the name its room. */}
-          <p className="text-small leading-tight whitespace-nowrap text-slate">
-            {owesOnCard(account) && <span className="font-semibold text-ink">To pay, </span>}
-            {owesOnCard(account) ? "cleared" : "Cleared"} <Money amount={cents(account.clearedBalance)} />
-          </p>
-        </div>
-      )}
-    </StickyHeader>
+        )}
+      </StickyHeader>
+    </Dims>
   );
 }
 
@@ -425,7 +430,9 @@ function TransactionList({
   onClear,
 }: TransactionListProps) {
   const currency = useCurrency();
-  const register = useInfiniteQuery(registerQuery(planId, accountId, query));
+  const options = registerQuery(planId, accountId, query);
+  const register = useInfiniteQuery(options);
+  const old = useOld(options.queryKey, register);
   const waiting = useQuery(approvalsQuery(planId, accountId));
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
@@ -631,8 +638,8 @@ function TransactionList({
       {results}
       <Panel
         aria-label="Transactions"
-        aria-busy={isPlaceholderData || register.isPending || undefined}
-        className={cx("pt-0.5 pb-1.5 transition-opacity max-sm:overflow-clip", isPlaceholderData && "opacity-60")}
+        aria-busy={old || register.isPending || undefined}
+        className="pt-0.5 pb-1.5 max-sm:overflow-clip"
       >
         {wide && !readOnly && !empty && <RegisterKeys sharing={pair !== null} />}
         {/* The columns' names stay at the top while the rows scroll under them. */}
@@ -677,145 +684,147 @@ function TransactionList({
           <div className="py-3">{failed}</div>
         ) : (
           !empty && (
-            <ul ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
-              {items.map((item) => {
-                const t = rows[item.index];
-                if (!t) {
+            <Dims old={old}>
+              <ul ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+                {items.map((item) => {
+                  const t = rows[item.index];
+                  if (!t) {
+                    return (
+                      <li
+                        key="more"
+                        data-index={item.index}
+                        ref={virtualizer.measureElement}
+                        className="absolute inset-x-0 top-0 border-t border-rule"
+                        style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
+                      >
+                        <p className="py-3 text-small text-slate">Loading earlier transactions</p>
+                      </li>
+                    );
+                  }
+                  const account = accountsById.get(t.accountId);
+                  const labels = rowLabels(
+                    t,
+                    (id) => accountsById.get(id)?.name ?? "another account",
+                    categoryName,
+                    account?.onBudget ?? true,
+                  );
+                  const date = dayLabel(t.date, today);
+                  const cleared = (
+                    <ClearedToggle
+                      className="max-sm:size-11"
+                      cleared={t.cleared}
+                      description={`${labels.payee}, ${date}`}
+                      onChange={(value) => setCleared(t.id, value)}
+                    />
+                  );
+                  const shared = canShare(t) ? (
+                    <SharedMarker
+                      state={transactionSharedState(t.lines)}
+                      description={`${labels.payee}, ${date}`}
+                      onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
+                    />
+                  ) : null;
+                  const open = () => onOpen({ draft: draftFrom(t, currency), transaction: t });
+                  const rowProps = {
+                    t,
+                    labels,
+                    grid,
+                    date,
+                    showAccount: !accountId,
+                    accountName: account?.name,
+                    cleared,
+                    shared,
+                  };
                   return (
                     <li
-                      key="more"
+                      key={t.id}
+                      id={`register-${t.id}`}
+                      data-register={t.id}
                       data-index={item.index}
                       ref={virtualizer.measureElement}
-                      className="absolute inset-x-0 top-0 border-t border-rule"
+                      onFocus={() => {
+                        setFocusedId(t.id);
+                        place.current = { id: t.id, index: item.index, scope };
+                      }}
+                      // Not called when the row goes while it has the focus, which is when `place` is needed.
+                      onBlur={() => (place.current = null)}
+                      className={cx(
+                        "absolute inset-x-0 top-0 sm:pl-7",
+                        item.index > 0 && "border-t border-rule",
+                        selection.ids.has(t.id) && "bg-raised/60",
+                        // The mark goes left of the tick box.
+                        wide &&
+                          editing?.id !== t.id &&
+                          "focus-within:bg-raised focus-within:shadow-[-4px_0_0_var(--color-raised),-7px_0_0_var(--color-marigold)]",
+                        // Clear of what stays at the top, and of the bar for the ticked rows at the bottom.
+                        accountId
+                          ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+78px)]"
+                          : "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+30px)]",
+                        selected.length > 0 && "scroll-mb-20",
+                      )}
                       style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
                     >
-                      <p className="py-3 text-small text-slate">Loading earlier transactions</p>
+                      {wide && editing?.id !== t.id && (
+                        <RowCheck
+                          label={`Select ${labels.payee}, ${date}`}
+                          className="h-7"
+                          checked={selection.ids.has(t.id)}
+                          onChange={(on, shift) =>
+                            setSelection((current: Selection) =>
+                              toggled(
+                                current,
+                                rows.map((r) => r.id),
+                                t.id,
+                                on,
+                                shift,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                      {!wide ? (
+                        <SwipeRow
+                          disabled={readOnly}
+                          className="-mx-[18px]"
+                          surface="bg-chalk"
+                          right={
+                            t.cleared === "uncleared"
+                              ? { label: "Cleared", tone: "approve", onSwipe: () => setCleared(t.id, true) }
+                              : { label: "Not cleared", tone: "plain", onSwipe: () => setCleared(t.id, false) }
+                          }
+                          left={{ label: "Details", tone: "plain", onSwipe: open }}
+                        >
+                          <PhoneRow {...rowProps} onOpen={open} />
+                        </SwipeRow>
+                      ) : editing?.id === t.id ? (
+                        <EditRow
+                          planId={planId}
+                          t={t}
+                          labels={labels}
+                          grid={grid}
+                          showAccount={!accountId}
+                          accounts={accounts}
+                          groups={groups}
+                          focus={editing.focus}
+                          focusLine={editing.lineId}
+                          cleared={cleared}
+                          onDone={editor.done}
+                          onDirty={editor.setDirty}
+                          nudge={nudge}
+                          onHeld={editor.hold}
+                          onMore={(draft) => {
+                            editor.done();
+                            onOpen({ draft, transaction: t });
+                          }}
+                        />
+                      ) : (
+                        <Row {...rowProps} onEdit={(focus, lineId) => editRow(t, focus, lineId)} />
+                      )}
                     </li>
                   );
-                }
-                const account = accountsById.get(t.accountId);
-                const labels = rowLabels(
-                  t,
-                  (id) => accountsById.get(id)?.name ?? "another account",
-                  categoryName,
-                  account?.onBudget ?? true,
-                );
-                const date = dayLabel(t.date, today);
-                const cleared = (
-                  <ClearedToggle
-                    className="max-sm:size-11"
-                    cleared={t.cleared}
-                    description={`${labels.payee}, ${date}`}
-                    onChange={(value) => setCleared(t.id, value)}
-                  />
-                );
-                const shared = canShare(t) ? (
-                  <SharedMarker
-                    state={transactionSharedState(t.lines)}
-                    description={`${labels.payee}, ${date}`}
-                    onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
-                  />
-                ) : null;
-                const open = () => onOpen({ draft: draftFrom(t, currency), transaction: t });
-                const rowProps = {
-                  t,
-                  labels,
-                  grid,
-                  date,
-                  showAccount: !accountId,
-                  accountName: account?.name,
-                  cleared,
-                  shared,
-                };
-                return (
-                  <li
-                    key={t.id}
-                    id={`register-${t.id}`}
-                    data-register={t.id}
-                    data-index={item.index}
-                    ref={virtualizer.measureElement}
-                    onFocus={() => {
-                      setFocusedId(t.id);
-                      place.current = { id: t.id, index: item.index, scope };
-                    }}
-                    // Not called when the row goes while it has the focus, which is when `place` is needed.
-                    onBlur={() => (place.current = null)}
-                    className={cx(
-                      "absolute inset-x-0 top-0 sm:pl-7",
-                      item.index > 0 && "border-t border-rule",
-                      selection.ids.has(t.id) && "bg-raised/60",
-                      // The mark goes left of the tick box.
-                      wide &&
-                        editing?.id !== t.id &&
-                        "focus-within:bg-raised focus-within:shadow-[-4px_0_0_var(--color-raised),-7px_0_0_var(--color-marigold)]",
-                      // Clear of what stays at the top, and of the bar for the ticked rows at the bottom.
-                      accountId
-                        ? "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+78px)]"
-                        : "scroll-mt-[calc(var(--status-bar,env(safe-area-inset-top))+30px)]",
-                      selected.length > 0 && "scroll-mb-20",
-                    )}
-                    style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
-                  >
-                    {wide && editing?.id !== t.id && (
-                      <RowCheck
-                        label={`Select ${labels.payee}, ${date}`}
-                        className="h-7"
-                        checked={selection.ids.has(t.id)}
-                        onChange={(on, shift) =>
-                          setSelection((current: Selection) =>
-                            toggled(
-                              current,
-                              rows.map((r) => r.id),
-                              t.id,
-                              on,
-                              shift,
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                    {!wide ? (
-                      <SwipeRow
-                        disabled={readOnly}
-                        className="-mx-[18px]"
-                        surface="bg-chalk"
-                        right={
-                          t.cleared === "uncleared"
-                            ? { label: "Cleared", tone: "approve", onSwipe: () => setCleared(t.id, true) }
-                            : { label: "Not cleared", tone: "plain", onSwipe: () => setCleared(t.id, false) }
-                        }
-                        left={{ label: "Details", tone: "plain", onSwipe: open }}
-                      >
-                        <PhoneRow {...rowProps} onOpen={open} />
-                      </SwipeRow>
-                    ) : editing?.id === t.id ? (
-                      <EditRow
-                        planId={planId}
-                        t={t}
-                        labels={labels}
-                        grid={grid}
-                        showAccount={!accountId}
-                        accounts={accounts}
-                        groups={groups}
-                        focus={editing.focus}
-                        focusLine={editing.lineId}
-                        cleared={cleared}
-                        onDone={editor.done}
-                        onDirty={editor.setDirty}
-                        nudge={nudge}
-                        onHeld={editor.hold}
-                        onMore={(draft) => {
-                          editor.done();
-                          onOpen({ draft, transaction: t });
-                        }}
-                      />
-                    ) : (
-                      <Row {...rowProps} onEdit={(focus, lineId) => editRow(t, focus, lineId)} />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                })}
+              </ul>
+            </Dims>
           )
         )}
       </Panel>

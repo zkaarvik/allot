@@ -5,6 +5,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
 import { useReadOnly } from "../lib/connection";
+import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useFormatMoney } from "../lib/planSettings";
 import { type Month, monthName } from "../../domain/months";
@@ -16,6 +17,7 @@ import {
   type MonthCategory,
   type MonthView,
   monthQuery,
+  planKeys,
   useAssign,
   useCreate,
   useMonthsBeside,
@@ -28,6 +30,7 @@ import { Coin, CoinAmount } from "../ui/Coin";
 import { ColumnTotal } from "../ui/ColumnTotal";
 import { CountedMoney, CountingScope } from "../ui/counting";
 import { cx } from "../ui/cx";
+import { Dims } from "../ui/Dims";
 import { useSideways } from "../ui/useSideways";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
@@ -106,6 +109,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const names = categoryList.data?.groups
     .filter((g) => g.system !== "income")
     .map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
+  const old = useOld(planKeys.month(planId, month));
   const readOnly = useReadOnly();
   useMonthsBeside(planId, month, view.isSuccess && !readOnly);
   const assign = useAssign(planId, month);
@@ -197,80 +201,82 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   );
 
   return (
-    <div className={cx("flex items-start gap-6 sm:gap-4", !inColumns && "flex-col")}>
-      <main className={cx("@container/plan flex w-full min-w-0 flex-col gap-3", inColumns && "flex-1")}>
-        {view.isError ? (
-          <Panel>
-            <p className="text-negative">{view.error.message}</p>
-            <Button className="mt-3" onPress={() => void view.refetch()}>
-              Try again
-            </Button>
-          </Panel>
-        ) : (
-          <CountingScope value={`${planId}/${month}`}>
-            <PlanMonth
-              planId={planId}
-              month={month}
-              view={view.data}
-              names={names}
-              openId={loadingOpen?.id}
-              covered={over}
-              onMove={onMove}
-              actions={actions}
-            />
-          </CountingScope>
-        )}
-      </main>
-      {beside && (
-        <aside
-          aria-label="Details, notes and accounts"
-          // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
-          className={cx(
-            "flex flex-col gap-2.5",
-            !inColumns && "w-full max-w-[320px]",
-            inColumns &&
-              "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
-          )}
-        >
-          <div
-            className={
-              over
-                ? "fixed top-[var(--status-bar,0px)] right-0 bottom-0 z-30 w-[290px] animate-[slide-in_200ms_var(--ease-settle)] overflow-y-auto border-l border-rule bg-chalk shadow-pop"
-                : "contents"
-            }
-          >
-            {details}
-            {loadingGroup && loadingOpen && (
-              <CategoryDetailsLoading
-                id={DETAILS}
+    <Dims amounts old={old}>
+      <div className={cx("flex items-start gap-6 sm:gap-4", !inColumns && "flex-col")}>
+        <main className={cx("@container/plan flex w-full min-w-0 flex-col gap-3", inColumns && "flex-1")}>
+          {view.isError ? (
+            <Panel>
+              <p className="text-negative">{view.error.message}</p>
+              <Button className="mt-3" onPress={() => void view.refetch()}>
+                Try again
+              </Button>
+            </Panel>
+          ) : (
+            <CountingScope value={`${planId}/${month}`}>
+              <PlanMonth
                 planId={planId}
                 month={month}
-                category={loadingOpen}
-                groupName={loadingGroup.name}
-                onClose={closeDetails}
+                view={view.data}
+                names={names}
+                openId={loadingOpen?.id}
+                covered={over}
+                onMove={onMove}
+                actions={actions}
               />
+            </CountingScope>
+          )}
+        </main>
+        {beside && (
+          <aside
+            aria-label="Details, notes and accounts"
+            // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
+            className={cx(
+              "flex flex-col gap-2.5",
+              !inColumns && "w-full max-w-[320px]",
+              inColumns &&
+                "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
             )}
-          </div>
-          {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
-          {view.isPending && <MonthNotesLoading month={month} />}
-          <AccountList planId={planId} />
-        </aside>
-      )}
-      {view.data && (
-        <EditCategoryDialog
-          planId={planId}
-          category={editing}
-          groups={view.data.groups}
-          onClose={() => setEditing(null)}
-        />
-      )}
-      {!beside && (
-        <Surface open={{ is: Boolean(details), onClose: closeDetails }} aria-label={open?.name ?? "Category"}>
-          {details}
-        </Surface>
-      )}
-      <RemoveCategoryDialog planId={planId} request={removing} onClose={() => setRemoving(null)} />
-    </div>
+          >
+            <div
+              className={
+                over
+                  ? "fixed top-[var(--status-bar,0px)] right-0 bottom-0 z-30 w-[290px] animate-[slide-in_200ms_var(--ease-settle)] overflow-y-auto border-l border-rule bg-chalk shadow-pop"
+                  : "contents"
+              }
+            >
+              {details}
+              {loadingGroup && loadingOpen && (
+                <CategoryDetailsLoading
+                  id={DETAILS}
+                  planId={planId}
+                  month={month}
+                  category={loadingOpen}
+                  groupName={loadingGroup.name}
+                  onClose={closeDetails}
+                />
+              )}
+            </div>
+            {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
+            {view.isPending && <MonthNotesLoading month={month} />}
+            <AccountList planId={planId} />
+          </aside>
+        )}
+        {view.data && (
+          <EditCategoryDialog
+            planId={planId}
+            category={editing}
+            groups={view.data.groups}
+            onClose={() => setEditing(null)}
+          />
+        )}
+        {!beside && (
+          <Surface open={{ is: Boolean(details), onClose: closeDetails }} aria-label={open?.name ?? "Category"}>
+            {details}
+          </Surface>
+        )}
+        <RemoveCategoryDialog planId={planId} request={removing} onClose={() => setRemoving(null)} />
+      </div>
+    </Dims>
   );
 }
 

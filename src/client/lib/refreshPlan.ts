@@ -80,6 +80,9 @@ export const changingMonths = {
   end: (planId: string) => void changingMonth.set(planId, Math.max(0, (changingMonth.get(planId) ?? 0) - 1)),
 };
 
+/** Whether a change to one of the plan's months is on its way. */
+export const monthsChanging = (planId: string) => (changingMonth.get(planId) ?? 0) > 0;
+
 /** What each register still has to read again, and the refresh that's doing it. */
 const waiting = new WeakMap<Query, RegisterTouch[]>();
 const running = new WeakMap<Query, Promise<void>>();
@@ -193,7 +196,7 @@ export async function refreshPlan(
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q),
   });
   const held = (query: Query) =>
-    (changingMonth.get(planId) ?? 0) > 0 && query.queryKey[2] === "month" && query.state.data !== undefined;
+    monthsChanging(planId) && query.queryKey[2] === "month" && query.state.data !== undefined;
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && held(q),
     refetchType: "none",

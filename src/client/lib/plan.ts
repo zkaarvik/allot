@@ -10,6 +10,7 @@ import { fundedShare } from "../../domain/budget";
 import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
+import { otherMonthsOld } from "./oldFigures";
 import { changingMonths, refreshPlan, type RegisterTouch } from "./refreshPlan";
 import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
@@ -112,6 +113,7 @@ function useOptimisticMonth(planId: string, month: Month) {
   return {
     async apply(change: (view: MonthView) => MonthView) {
       changingMonths.start(planId);
+      otherMonthsOld(queryClient, planId, [month]);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<MonthView>(key);
       if (previous) queryClient.setQueryData<MonthView>(key, change(previous));
@@ -136,6 +138,11 @@ async function showAgain(queryClient: QueryClient, planId: string, activityIds: 
   const made = activityIds.flatMap((id) => assignedBy.get(id) ?? []);
   if (made.length === 0) return null;
   changingMonths.start(planId);
+  otherMonthsOld(
+    queryClient,
+    planId,
+    made.map((m) => m.month),
+  );
   const shown: { key: ReturnType<typeof planKeys.month>; previous: MonthView }[] = [];
   for (const { month, deltas } of made) {
     const key = planKeys.month(planId, month);
