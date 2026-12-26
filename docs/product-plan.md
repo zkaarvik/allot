@@ -107,7 +107,7 @@ Instead, build on the identity in §3: the coin and the slot from the logo, the 
 - **Moving money** between categories is visible: both amounts count to their new values.
 - **On the phone, transactions to approve work with swipes:** approve with one direction, open the details with the other. In the register, the first direction marks a transaction cleared or not cleared. Every swipe has a button equivalent.
 - **On desktop, the plan grid is keyboard-first:** type amounts, move from category to category with the arrow keys (from wherever a category was clicked, landing on its Assigned amount), and use shortcuts for quick-assign.
-- **Loading** uses layout-shaped placeholders, not spinners. While another month loads, the plan keeps its month, arrows and names, and only the figures are blank.
+- **Loading** uses layout-shaped placeholders, not spinners. While another month loads, the plan keeps its month, arrows and names, and only the figures are blank. Figures known to be old, such as another month's after a change or what was saved on the device, dim while the new ones load, unless they're there within a moment. A change made on the screen doesn't dim it.
 - **Empty states** explain what will appear there and how to get it.
 - **Motion** respects the system's reduced-motion setting.
 

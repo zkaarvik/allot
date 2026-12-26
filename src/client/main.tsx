@@ -8,6 +8,7 @@ import { watchForUpdates } from "./lib/appUpdate";
 import { restoreWidths } from "./lib/columnWidths";
 import { watchConnection } from "./lib/connection";
 import { useDataRemoved, watchDataRemoved } from "./lib/deviceData";
+import { watchOldFigures } from "./lib/oldFigures";
 import { forgetPlans, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
 import { restoreSidebar } from "./lib/sidebar";
 import { watchRoom } from "./lib/useBeside";
@@ -53,6 +54,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("The page has no #root element.");
 
 watchConnection();
+watchOldFigures(queryClient);
 watchForUpdates();
 watchDataRemoved();
 restoreWidths();

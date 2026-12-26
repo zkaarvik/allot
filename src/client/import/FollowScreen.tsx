@@ -151,7 +151,7 @@ export function FollowScreen({
           </section>
         )}
         {result?.status === "done" && result.changes.length > 0 && <Changes changes={result.changes} />}
-        <Check planId={planId} />
+        <Check planId={planId} updated={result?.status === "done" || taking.length > 0} />
         {result?.status === "done" && <NextStep planId={planId} kept={result.kept.length} />}
         {result?.status !== "asking" && (
           <TokenForm ynab={ynab} busy={busy} action="Update from YNAB" saves onSubmit={() => void update()} />
@@ -289,16 +289,21 @@ function NextStep({ planId, kept }: { planId: string; kept: number }) {
   );
 }
 
-/** Whether Allot's figures match YNAB's as of the last update, with a link to the whole check. */
-function Check({ planId }: { planId: string }) {
+/**
+ * Whether Allot's figures match YNAB's, with a link to the whole check. YNAB's are the ones from the last update,
+ * which it says until there's been an update here (`updated`): YNAB may have changed since.
+ */
+function Check({ planId, updated }: { planId: string; updated: boolean }) {
   const report = useQuery({ ...reportQuery(planId), retry: false });
   if (!report.data) return null;
   const open = report.data.open.length;
+  const found =
+    open === 0
+      ? `${updated ? "Every" : "every"} figure matches YNAB.`
+      : `${count(open, "figure")} ${open === 1 ? "differs" : "differ"} from YNAB.`;
   return (
     <p>
-      {open === 0
-        ? "Every figure matches YNAB."
-        : `${count(open, "figure")} ${open === 1 ? "differs" : "differ"} from YNAB.`}{" "}
+      {updated ? found : `As of the last update, ${found}`}{" "}
       <Link to="/plans/$planId/import/report" params={{ planId }} className="font-semibold underline">
         {open === 0 ? "See the check" : "See what differs"}
       </Link>

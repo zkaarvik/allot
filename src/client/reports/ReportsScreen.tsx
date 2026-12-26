@@ -12,6 +12,7 @@ import { addDays, dayLabel } from "../../domain/dates";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
 import { useWide } from "../accounts/rows";
+import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency } from "../lib/planSettings";
 import {
@@ -55,6 +56,7 @@ import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
+import { Dims } from "../ui/Dims";
 import { MultiPicker } from "../ui/MultiPicker";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
@@ -434,10 +436,6 @@ function MonthSelect({ ctx, month }: { ctx: Context; month: Month }) {
   );
 }
 
-function Loading({ busy, children }: { busy: boolean; children: ReactNode }) {
-  return <div className={cx("transition-opacity", busy && "opacity-60")}>{children}</div>;
-}
-
 function Empty({ children }: { children: ReactNode }) {
   return <p className="py-10 text-center text-slate">{children}</p>;
 }
@@ -451,7 +449,9 @@ const nameMaps = (lookups: ReportLookups) => ({
 function useSpending(ctx: Context) {
   const { search } = ctx;
   const mine = search.mine ? { mine: "true" as const } : {};
-  const spending = useQuery(spendingQuery(ctx.planId, { ...ctx.query, ...mine }));
+  const options = spendingQuery(ctx.planId, { ...ctx.query, ...mine });
+  const spending = useQuery(options);
+  const old = useOld(options.queryKey, spending);
   const names = nameMaps(ctx.lookups);
   const chosen = new Set(search.categories ?? []);
   const rows = (spending.data?.rows ?? []).filter((r) => chosen.size === 0 || chosen.has(r.categoryId));
@@ -461,11 +461,11 @@ function useSpending(ctx: Context) {
     search.by === "group"
       ? (names.group.get(key) ?? "No group")
       : (names.category.get(key)?.name ?? "A deleted category");
-  return { spending, rows, keyOf, nameOf, names, mine, chosen };
+  return { spending, old, rows, keyOf, nameOf, names, mine, chosen };
 }
 
 function SpendingReport({ ctx }: { ctx: Context }) {
-  const { spending, rows, keyOf, nameOf, names, mine, chosen } = useSpending(ctx);
+  const { spending, old, rows, keyOf, nameOf, names, mine, chosen } = useSpending(ctx);
   const earlier = useQuery({
     ...spendingQuery(ctx.planId, { ...(ctx.earlier ?? ctx.query), ...mine }),
     enabled: ctx.earlier !== null,
@@ -503,7 +503,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
       />
     );
   return (
-    <Loading busy={spending.isFetching}>
+    <Dims old={old}>
       <Heading
         action={ctx.exporter}
         title={`${formatMoney(cents(total), ctx.currency)} spent`}
@@ -538,7 +538,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
           }
         />
       )}
-    </Loading>
+    </Dims>
   );
 }
 
@@ -552,14 +552,13 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const lastYear = comparison === "last-year";
   const { compared, shown } = comparedMonths(comparison, month, lookups.firstDate);
   const enough = compared.length > 0;
-  const spent = useQuery({
-    ...sameDaysQuery(ctx.planId, {
-      ...ctx.query,
-      from: `${shown[0] ?? month}-01`,
-      ...(search.mine ? { mine: "true" as const } : {}),
-    }),
-    enabled: enough,
+  const options = sameDaysQuery(ctx.planId, {
+    ...ctx.query,
+    from: `${shown[0] ?? month}-01`,
+    ...(search.mine ? { mine: "true" as const } : {}),
   });
+  const spent = useQuery({ ...options, enabled: enough });
+  const old = useOld(options.queryKey, spent);
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const names = nameMaps(lookups);
@@ -674,7 +673,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
     : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
   const than = lastYear ? "last year" : "usual";
   return (
-    <Loading busy={spent.isFetching}>
+    <Dims old={old}>
       <Heading
         action={ctx.exporter}
         title={
@@ -761,7 +760,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
           />
         </section>
       )}
-    </Loading>
+    </Dims>
   );
 }
 
@@ -834,7 +833,7 @@ const COMPARING = "\u00a0";
 const MAX_SERIES = 5;
 
 function TrendReport({ ctx }: { ctx: Context }) {
-  const { spending, rows, keyOf, nameOf } = useSpending(ctx);
+  const { spending, old, rows, keyOf, nameOf } = useSpending(ctx);
   const [picked, setPicked] = useState<string | null>(null);
   // From the first month with any spending, whatever categories are chosen: one that's been empty since then did cost nothing.
   const months = fromFirstUsed(ctx.months, new Set((spending.data?.rows ?? []).map((r) => r.month)));
@@ -907,7 +906,7 @@ function TrendReport({ ctx }: { ctx: Context }) {
         ? "The only full month in these dates"
         : `Average of ${full.length} full months`;
   return (
-    <Loading busy={spending.isFetching}>
+    <Dims old={old}>
       <Heading
         action={ctx.exporter}
         title={
@@ -951,15 +950,20 @@ function TrendReport({ ctx }: { ctx: Context }) {
           />
         </div>
       )}
-    </Loading>
+    </Dims>
   );
 }
 
 function CashflowReport({ ctx }: { ctx: Context }) {
-  const spending = useQuery(
-    spendingQuery(ctx.planId, { ...ctx.query, ...(ctx.search.mine ? { mine: "true" as const } : {}) }),
-  );
-  const income = useQuery(incomeQuery(ctx.planId, ctx.query));
+  const spendingOptions = spendingQuery(ctx.planId, {
+    ...ctx.query,
+    ...(ctx.search.mine ? { mine: "true" as const } : {}),
+  });
+  const spending = useQuery(spendingOptions);
+  const spendingOld = useOld(spendingOptions.queryKey, spending);
+  const incomeOptions = incomeQuery(ctx.planId, ctx.query);
+  const income = useQuery(incomeOptions);
+  const incomeOld = useOld(incomeOptions.queryKey, income);
   const months = fromFirstUsed(
     ctx.months,
     new Set([...(income.data?.rows ?? []), ...(spending.data?.rows ?? [])].map((r) => r.month)),
@@ -980,7 +984,7 @@ function CashflowReport({ ctx }: { ctx: Context }) {
   if (error) return <Problem message={error.message} />;
   const totalNet = net.reduce((a, b) => a + b, 0);
   return (
-    <Loading busy={spending.isFetching || income.isFetching}>
+    <Dims old={spendingOld || incomeOld}>
       <Heading
         action={ctx.exporter}
         title={`${formatMoney(cents(totalNet), ctx.currency, { sign: "always" })} net`}
@@ -1006,14 +1010,16 @@ function CashflowReport({ ctx }: { ctx: Context }) {
           label="Income and spending each month, with the net"
         />
       </div>
-    </Loading>
+    </Dims>
   );
 }
 
 function NetWorthReport({ ctx }: { ctx: Context }) {
   // The month before the range as well, which the first month's change is from.
   const before = addMonths(ctx.months[0]!, -1);
-  const worth = useQuery(netWorthQuery(ctx.planId, { ...ctx.query, from: `${before}-01` }));
+  const options = netWorthQuery(ctx.planId, { ...ctx.query, from: `${before}-01` });
+  const worth = useQuery(options);
+  const old = useOld(options.queryKey, worth);
   const today = useToday();
   // A month before the first in this range is only for the change, so it can't be where the chart starts.
   const months = fromFirstUsed(
@@ -1050,7 +1056,7 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const endOf = (month: string) =>
     month === monthOf(to) && !endsMonth(to) ? dayLabel(to, today) : `End of ${monthLabel(month)}`;
   return (
-    <Loading busy={worth.isFetching}>
+    <Dims old={old}>
       <Heading
         action={ctx.exporter}
         title={formatMoney(cents(last), ctx.currency)}
@@ -1072,12 +1078,14 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
           label="Assets, debts and net worth at the end of each month"
         />
       </div>
-    </Loading>
+    </Dims>
   );
 }
 
 function IncomeReport({ ctx }: { ctx: Context }) {
-  const income = useQuery(incomeQuery(ctx.planId, ctx.query));
+  const options = incomeQuery(ctx.planId, ctx.query);
+  const income = useQuery(options);
+  const old = useOld(options.queryKey, income);
   const earlier = useQuery({ ...incomeQuery(ctx.planId, ctx.earlier ?? ctx.query), enabled: ctx.earlier !== null });
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, { name: string; amount: number }>();
@@ -1104,7 +1112,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
       <Comparison ctx={ctx} now={total} before={before.reduce((t, r) => t + r.amount, 0)} />
     );
   return (
-    <Loading busy={income.isFetching}>
+    <Dims old={old}>
       <Heading
         action={ctx.exporter}
         title={`${formatMoney(cents(total), ctx.currency)} in`}
@@ -1123,7 +1131,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
           details={(row) => <Lines ctx={ctx} filter={{ payeeId: row.id }} title={`Income from ${row.name}`} />}
         />
       )}
-    </Loading>
+    </Dims>
   );
 }
 

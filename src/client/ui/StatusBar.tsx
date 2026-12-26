@@ -1,11 +1,11 @@
 import { type QueryCache, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { reloadToUpdate, useUpdateReady } from "../lib/appUpdate";
 import { useConnection } from "../lib/connection";
 import { cx } from "./cx";
 
 const action =
-  "flex-none rounded-tab bg-marigold px-3 py-1.5 font-bold text-coin-text outline-none hover:bg-marigold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-night";
+  "flex-none rounded-tab bg-marigold px-3 py-1.5 font-bold text-coin-text outline-none hover:bg-marigold-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-night disabled:hover:bg-marigold";
 
 /** What the open screen's data says about itself: when the oldest part was saved, and whether any is missing. */
 function screenState(cache: QueryCache): string {
@@ -43,6 +43,8 @@ const savedTime = new Intl.DateTimeFormat("en-CA", {
 export function StatusBar() {
   const connection = useConnection();
   const updateReady = useUpdateReady();
+  // Until the page goes: the new version can take a few seconds to take over.
+  const [reloading, setReloading] = useState(false);
   const { missing, savedAt } = useScreenState();
 
   const bar = useRef<HTMLDivElement>(null);
@@ -74,8 +76,16 @@ export function StatusBar() {
     content = (
       <>
         <p className="min-w-0 flex-1">A new version of Allot is ready.</p>
-        <button type="button" onClick={reloadToUpdate} className={action}>
-          Reload
+        <button
+          type="button"
+          disabled={reloading}
+          onClick={() => {
+            setReloading(true);
+            reloadToUpdate();
+          }}
+          className={action}
+        >
+          {reloading ? "Reloading…" : "Reload"}
         </button>
       </>
     );

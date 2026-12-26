@@ -2,10 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { cents } from "../../domain/money";
 import { type BankSource, linkNote } from "../lib/connections";
-import { type AccountSummary, owesOnCard } from "../lib/plan";
+import { useOld } from "../lib/oldFigures";
+import { type AccountSummary, owesOnCard, planKeys } from "../lib/plan";
 import { CountBadge } from "../ui/CountBadge";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
+import { Dims } from "../ui/Dims";
 import { LinkMark } from "../ui/LinkMark";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
@@ -40,6 +42,7 @@ export function AccountGroup({
   disclosure,
 }: AccountGroupProps) {
   const headingId = useId();
+  const old = useOld(planKeys.accounts(planId));
   const total = cents(accounts.reduce((sum, a) => sum + a.balance, 0));
   // Under All accounts in the sidebar, the kind is enough, and leaves room for a large total.
   const name = (
@@ -52,68 +55,70 @@ export function AccountGroup({
   const hidden = accounts.filter((a) => !shown.includes(a));
   const problem = hidden.map((a) => sources?.get(a.id)).find((source) => source && linkNote(source.link)?.problem);
   return (
-    <Panel aria-labelledby={headingId} className={compact ? "py-0" : "pt-1.5 pb-1.5"}>
-      {/* In the sidebar, a rule like the one above All accounts starts each group, and weight alone sets its heading apart from the accounts. */}
-      <div
-        className={cx(
-          "flex items-center justify-between gap-3",
-          compact ? "-mx-(--panel-x) min-h-10 border-t border-rule px-(--panel-x) pt-1" : "min-h-11 sm:min-h-8",
-        )}
-      >
-        <h2 id={headingId} className={cx("min-w-0 font-bold", compact ? "text-body" : "font-display text-subtitle")}>
-          {disclosure ? (
-            <button
-              type="button"
-              aria-expanded={disclosure.open}
-              onClick={disclosure.onToggle}
-              className="flex min-h-9 sm:min-h-7 cursor-default items-center gap-1.5 rounded-tab text-left outline-none focus-visible:outline-2 focus-visible:outline-focus"
-            >
-              {name}
-              <ArrowRight className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")} />
-            </button>
-          ) : (
-            name
+    <Dims amounts old={old}>
+      <Panel aria-labelledby={headingId} className={compact ? "py-0" : "pt-1.5 pb-1.5"}>
+        {/* In the sidebar, a rule like the one above All accounts starts each group, and weight alone sets its heading apart from the accounts. */}
+        <div
+          className={cx(
+            "flex items-center justify-between gap-3",
+            compact ? "-mx-(--panel-x) min-h-10 border-t border-rule px-(--panel-x) pt-1" : "min-h-11 sm:min-h-8",
           )}
-        </h2>
-        {problem && (
-          <span
-            title={`${problem.link.institutionName}: ${linkNote(problem.link)?.text}`}
-            className="-ml-1.5 flex-none text-negative"
-          >
-            <LinkMark />
-            <span className="sr-only">A bank link needs something.</span>
-          </span>
+        >
+          <h2 id={headingId} className={cx("min-w-0 font-bold", compact ? "text-body" : "font-display text-subtitle")}>
+            {disclosure ? (
+              <button
+                type="button"
+                aria-expanded={disclosure.open}
+                onClick={disclosure.onToggle}
+                className="flex min-h-9 sm:min-h-7 cursor-default items-center gap-1.5 rounded-tab text-left outline-none focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                {name}
+                <ArrowRight className={cx("size-4 flex-none transition-transform", disclosure.open && "rotate-90")} />
+              </button>
+            ) : (
+              name
+            )}
+          </h2>
+          {problem && (
+            <span
+              title={`${problem.link.institutionName}: ${linkNote(problem.link)?.text}`}
+              className="-ml-1.5 flex-none text-negative"
+            >
+              <LinkMark />
+              <span className="sr-only">A bank link needs something.</span>
+            </span>
+          )}
+          <CountBadge
+            count={hidden.reduce((sum, a) => sum + a.toApprove, 0)}
+            noun={["transaction to approve", "transactions to approve"]}
+            tone="quiet"
+            className="ml-auto h-[18px] flex-none"
+          />
+          {disclosure && !disclosure.total ? (
+            <span className="text-small font-semibold text-slate">{accounts.length}</span>
+          ) : (
+            <span className={compact ? "text-body font-bold" : "font-display text-subtitle font-extrabold"}>
+              <span className="sr-only">Total: </span>
+              <Money amount={total} tone="balance" />
+            </span>
+          )}
+        </div>
+        {shown.length > 0 && (
+          <ul className={cx(compact && "grid grid-cols-[minmax(0,1fr)_auto_auto]")}>
+            {shown.map((account) => (
+              <AccountRow
+                key={account.id}
+                planId={planId}
+                account={account}
+                current={account.id === selected}
+                source={sources?.get(account.id)}
+                compact={compact}
+              />
+            ))}
+          </ul>
         )}
-        <CountBadge
-          count={hidden.reduce((sum, a) => sum + a.toApprove, 0)}
-          noun={["transaction to approve", "transactions to approve"]}
-          tone="quiet"
-          className="ml-auto h-[18px] flex-none"
-        />
-        {disclosure && !disclosure.total ? (
-          <span className="text-small font-semibold text-slate">{accounts.length}</span>
-        ) : (
-          <span className={compact ? "text-body font-bold" : "font-display text-subtitle font-extrabold"}>
-            <span className="sr-only">Total: </span>
-            <Money amount={total} tone="balance" />
-          </span>
-        )}
-      </div>
-      {shown.length > 0 && (
-        <ul className={cx(compact && "grid grid-cols-[minmax(0,1fr)_auto_auto]")}>
-          {shown.map((account) => (
-            <AccountRow
-              key={account.id}
-              planId={planId}
-              account={account}
-              current={account.id === selected}
-              source={sources?.get(account.id)}
-              compact={compact}
-            />
-          ))}
-        </ul>
-      )}
-    </Panel>
+      </Panel>
+    </Dims>
   );
 }
 
