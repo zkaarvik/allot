@@ -9,7 +9,7 @@ import { FileTrigger } from "react-aria-components";
 import type { AccountKind } from "../../db/schema";
 import { dayLabel } from "../../domain/dates";
 import { monthLabel, todayIn } from "../../domain/months";
-import type { Kept } from "../../domain/ynab/follow";
+import type { Kept, PlanChange } from "../../domain/ynab/follow";
 import { usePlanSettings } from "../lib/planSettings";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
@@ -30,6 +30,8 @@ import { WorkProgress } from "./WorkProgress";
 
 /** Kept items listed at most, so a long list stays quick. "Use YNAB's version for all" covers the rest. */
 const SHOWN = 100;
+/** The most changes listed without being asked. */
+const OPEN_CHANGES = 10;
 
 export function FollowScreen({
   planId,
@@ -148,7 +150,9 @@ export function FollowScreen({
             </Button>
           </section>
         )}
+        {result?.status === "done" && result.changes.length > 0 && <Changes changes={result.changes} />}
         <Check planId={planId} updated={result?.status === "done" || taking.length > 0} />
+        {result?.status === "done" && <NextStep planId={planId} kept={result.kept.length} />}
         {result?.status !== "asking" && (
           <TokenForm ynab={ynab} busy={busy} action="Update from YNAB" saves onSubmit={() => void update()} />
         )}
@@ -199,6 +203,89 @@ export function FollowScreen({
         onStay={() => setLeaving(false)}
       />
     </>
+  );
+}
+
+/** What an update changed besides transactions. A long list starts closed. */
+function Changes({ changes }: { changes: PlanChange[] }) {
+  return (
+    <details open={changes.length <= OPEN_CHANGES}>
+      <summary className="cursor-default font-semibold">Other changes to the plan</summary>
+      <ul className="mt-1">
+        {changes.slice(0, SHOWN).map((c, i) => (
+          <ChangeRow key={i} change={c} />
+        ))}
+      </ul>
+      {changes.length > SHOWN && (
+        <p className="pt-2 text-small text-slate">{count(changes.length - SHOWN, "more change")} not listed.</p>
+      )}
+    </details>
+  );
+}
+
+const CHANGED_KIND = {
+  account: "Account",
+  group: "Category group",
+  category: "Category",
+  payee: "Payee",
+  scheduled: "Scheduled transaction",
+  assigned: "Assigned",
+  note: "Note",
+} as const;
+
+function ChangeRow({ change: c }: { change: PlanChange }) {
+  const name = c.name || (c.kind === "note" ? "Month note" : "No payee");
+  const where = [CHANGED_KIND[c.kind], c.month && monthLabel(c.month)].filter(Boolean).join(" · ");
+  const what =
+    c.kind === "assigned"
+      ? null
+      : c.what === "added"
+        ? "Added."
+        : c.what === "removed"
+          ? "Removed."
+          : [c.oldName !== null && `Renamed from ${c.oldName}.`, c.fields.length > 0 && `Changed: ${list(c.fields)}.`]
+              .filter(Boolean)
+              .join(" ") || "Changed.";
+  return (
+    <li className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2", rowRule())}>
+      <div className="min-w-0 flex-1 basis-[200px]">
+        <p className="font-semibold">{name}</p>
+        <p className="text-small text-slate">
+          {where}
+          {what && `. ${what}`}
+        </p>
+      </div>
+      {c.from !== null && c.to !== null && (
+        <p className="flex flex-wrap gap-x-4 text-small">
+          <span>
+            <span className="text-slate">Before </span>
+            <Money amount={c.from} tone="balance" />
+          </span>
+          <span>
+            <span className="text-slate">Now </span>
+            <Money amount={c.to} tone="balance" />
+          </span>
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** What to do once an update is done. */
+function NextStep({ planId, kept }: { planId: string; kept: number }) {
+  const report = useQuery({ ...reportQuery(planId), retry: false });
+  const differ = report.data?.open.length ?? 0;
+  return (
+    <p>
+      {kept > 0
+        ? `Next, look over ${count(kept, "item")} changed in Allot, listed below. Anything you leave stays as it is in Allot.`
+        : differ > 0
+          ? `Next, look over the ${differ === 1 ? "figure that differs" : "figures that differ"}. Update again when something changes in YNAB.`
+          : "You're done until something changes in YNAB. Update again then."}{" "}
+      <Link to="/plans/$planId" params={{ planId }} className="font-semibold underline">
+        Open the plan
+      </Link>
+    </p>
   );
 }
 
