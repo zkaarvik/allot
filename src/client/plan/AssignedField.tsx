@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { parseAmount } from "../../domain/amountInput";
-import { type Cents, amountText, formatMoney } from "../../domain/money";
+import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
 import { useReadOnly } from "../lib/connection";
 import { useCurrency } from "../lib/planSettings";
 
@@ -42,12 +42,15 @@ export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
 const phoneBox =
   "max-sm:h-11 max-sm:rounded-[10px/17px] max-sm:border-y-7 max-sm:border-transparent max-sm:bg-clip-padding max-sm:px-[7px] max-sm:inset-ring max-sm:inset-ring-edge/60 max-sm:hover:inset-ring-edge-strong max-sm:focus:inset-ring-edge-strong";
 
+/** A key that goes on with a sum, typed by itself. */
+const SIGN = /^[+\-−–*×/÷]$/;
+
 /**
  * A category's assigned amount, typed in place (product plan §3.1: the plan grid is keyboard-first). The one amount
  * in a row that's typed, so it always looks like a field.
- * It accepts math: "+50" adds $50.00 to what's there. Enter and the arrow keys save and move to the
- * next category, and the arrows stay in the first and last; Escape puts the amount back. A phone's number pad has none
- * of those keys, so they're above it (AssignKeys).
+ * It accepts math: "+50" adds $50.00 to what's there, and shows as "300.00+50" when that's $300.00. Enter and the
+ * arrow keys save and move to the next category, and the arrows stay in the first and last; Escape puts the amount
+ * back. A phone's number pad has none of those keys, so they're above it (AssignKeys).
  */
 export function AssignedField({ categoryId, categoryName, assigned, onAssign, className }: AssignedFieldProps) {
   const currency = useCurrency();
@@ -56,6 +59,8 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
   const [editing, setEditing] = useState(false);
   /** What was typed, or null while the field has the focus but not a change: it then follows the amount, also when that's undone. */
   const [draft, setDraft] = useState<string | null>(null);
+  /** The amount's text when typing began, or "" for none. A draft that still starts with it is a whole sum by itself. */
+  const [before, setBefore] = useState("");
   /** The amount typed last. The field shows it at once; an amount changed from elsewhere, as by moving money, counts to its new value. */
   const [typed, setTyped] = useState<Cents | null>(null);
   const shown = useCounted(assigned, editing || typed === assigned);
@@ -66,7 +71,7 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
   const clickedIn = useRef(false);
 
   // Until something is typed, the whole amount is selected once the editable text is in place, before the next paint,
-  // so the first key typed replaces the amount (or works on it, for "+50") rather than landing wherever the click
+  // so the first key typed replaces the amount (or goes after it, for "+") rather than landing wherever the click
   // put the cursor.
   const untouched = editing && draft === null;
   useLayoutEffect(() => {
@@ -78,13 +83,41 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
     setDraft(null);
   }
 
+  /** The amount's text as typing begins, kept for the rest of it. */
+  function begin() {
+    if (draft !== null) return before;
+    const start = assigned === 0 ? "" : amountText(assigned, currency);
+    setBefore(start);
+    return start;
+  }
+
+  function type(text: string) {
+    begin();
+    setDraft(text);
+  }
+
+  /**
+   * A sign goes after everything in the field, wherever the cursor is and whatever is selected: it adds to or takes off
+   * the full amount. The browser then puts the cursor at the end, because the text isn't what it typed.
+   */
+  function typeSign(sign: string) {
+    const start = begin();
+    setDraft((draft || start) + sign);
+  }
+
+  /** What the text comes to. "-50.00+10" is the sum it looks like, not that much off an amount of -50.00. */
+  function read(text: string) {
+    const whole = before !== "" && text.startsWith(before);
+    return parseAmount(text, whole ? cents(0) : assigned, currency);
+  }
+
   /** Saves the typed amount. Returns false when the text isn't an amount, leaving it to be fixed. */
   function commit(input: HTMLInputElement, { keepInvalid }: { keepInvalid: boolean }): boolean {
     if (draft === null) {
       stop();
       return true;
     }
-    const amount = draft.trim() === "" ? assigned : parseAmount(draft, assigned, currency);
+    const amount = draft.trim() === "" ? assigned : read(draft);
     if (amount === null) {
       if (!keepInvalid) stop();
       showToast({
@@ -101,6 +134,8 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
     }
     return true;
   }
+
+  const sum = draft !== null && /[+\-−–*×/÷]/.test(draft.trim().slice(1));
 
   /** Saves the amount and goes to the category after this one, or finishes at the last. */
   function goToNext() {
@@ -166,7 +201,11 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
           if (readOnly) return;
           setEditing(true);
         }}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          const key = (e.nativeEvent as InputEvent).data;
+          if (key && SIGN.test(key)) typeSign(key);
+          else type(e.target.value);
+        }}
         onBlur={(e) => {
           if (handled.current) {
             handled.current = false;
@@ -176,9 +215,11 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         }}
         onKeyDown={onKeyDown}
         className={cx(
-          "tabular w-full min-w-0 bg-raised text-right outline-none transition-colors focus-visible:outline-2 focus-visible:outline-focus",
+          "tabular min-w-0 bg-raised text-right outline-none transition-colors focus-visible:outline-2 focus-visible:outline-focus",
           phoneBox,
           "sm:h-[22px] sm:rounded-tab sm:border sm:border-edge/60 sm:px-[7px] sm:hover:border-edge-strong sm:focus:border-edge-strong",
+          // Room for both parts of a sum, over the end of the category's name (`fixedName` in PlanScreen is at z-2).
+          sum ? "relative -ml-16 sm:z-3 w-[calc(100%+4rem)]" : "w-full",
           !editing && assigned === 0 ? "text-slate" : "text-ink",
           className,
         )}
@@ -187,8 +228,8 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         <AssignKeys
           field={input}
           // Only for a sum: an amount typed by itself says what it comes to.
-          result={draft !== null && /[+\-−*/]/.test(draft) ? parseAmount(draft, assigned, currency) : null}
-          onSign={(sign) => setDraft((typed) => `${typed ?? ""}${sign}`)}
+          result={draft !== null && /[+\-−*/]/.test(draft) ? read(draft) : null}
+          onSign={typeSign}
           onNext={goToNext}
           onSave={finish}
         />
