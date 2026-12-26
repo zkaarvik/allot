@@ -258,12 +258,16 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
   await expect(page.getByRole("heading", { name: "What type is this new account?" })).toBeVisible();
   await page.getByRole("button", { name: "Finish the update" }).click();
   await expect(page.getByText("Updated. Transactions: 1 added. Also 1 other change to the plan.")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Account. Added." })).toContainText("Cabin");
+  await expect(page.getByText("Next, look over 1 item changed in Allot")).toBeVisible();
 
   const kept = page.getByRole("region", { name: "Changed in Allot" });
   await expect(kept.getByRole("listitem")).toHaveCount(1);
   await expect(kept.getByText("$123.00")).toBeVisible();
   await kept.getByRole("button", { name: "Use YNAB's version of Groceries" }).click();
   await expect(page.getByText("Updated: 1 other change to the plan.")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Groceries" })).toContainText("Before $123.00");
+  await expect(page.getByText("Next, look over the figures that differ.")).toBeVisible();
   await expect(kept).toHaveCount(0);
 
   // The token is remembered, so the next update is one press.

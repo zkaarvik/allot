@@ -111,17 +111,35 @@ export interface Kept {
   canTake: boolean;
 }
 
+/** Something an update changed, other than a transaction. */
+export interface PlanChange {
+  kind: "account" | "group" | "category" | "payee" | "scheduled" | "assigned" | "note";
+  what: "added" | "changed" | "removed";
+  /** Empty for a month's note, and for a scheduled transaction with no payee. */
+  name: string;
+  /** Its name before, when that changed. */
+  oldName: string | null;
+  month: Month | null;
+  /** Assigned money, before and after. */
+  from: Cents | null;
+  to: Cents | null;
+  /** What else changed about it: "order", "amount". */
+  fields: string[];
+}
+
 export interface UpdateCounts {
   added: number;
   changed: number;
   removed: number;
-  /** Everything else that changed: accounts, categories, payees, assigned amounts, schedules and notes. */
+  /** Everything else that changed (`PlanChange`). */
   other: number;
 }
 export interface PlanUpdate {
   steps: UpdateStep[];
   kept: Kept[];
   counts: UpdateCounts;
+  /** What `counts.other` counts. */
+  changes: PlanChange[];
 }
 
 /** Transactions and assigned amounts in one request. */
@@ -441,21 +459,7 @@ export function planUpdate(
     };
     const ours = state.scheduled.get(t.id);
     const key = `scheduled:${t.id}`;
-    const fields = ours
-      ? [
-          ...differing<Omit<ImportScheduled, "ynabId">>(ours, theirs, [
-            "accountId",
-            "transferAccountId",
-            "frequency",
-            "firstDate",
-            "nextDate",
-            "amount",
-            "payeeId",
-            "memo",
-          ]).map((f) => SCHEDULED_FIELDS[f] ?? f),
-          ...lineFields(ours.lines, theirs.lines),
-        ]
-      : [];
+    const fields = ours ? scheduledFields(ours, theirs) : [];
     if (ours && !ours.deleted && fields.length === 0) {
       if (ours.edited) rows.matching.scheduled.push(ours.id);
     } else if (!ours?.edited || take.has(key)) {
@@ -572,18 +576,92 @@ export function planUpdate(
     .filter((g) => !mappedGroups.has(g.id) && !g.deleted && !g.edited && g.system === null && !groupsInUse.has(g.id))
     .map((g) => g.id);
 
-  counts.other =
-    rows.accounts.length +
-    rows.groups.length +
-    rows.categories.length +
-    rows.payees.length +
-    rows.scheduled.length +
-    rows.monthNotes.length +
-    assigned.length +
-    removedCategories.length +
-    removedGroups.length +
-    rows.removed.scheduled.length +
-    rows.removed.monthNotes.length;
+  // ——— What changed, apart from transactions ———
+  const changes: PlanChange[] = [];
+  /** `before` is what Allot had, or nothing when it's new or comes back. */
+  const changed = (kind: PlanChange["kind"], name: string, before: { name: string } | undefined, fields: string[]) =>
+    changes.push({
+      kind,
+      what: before ? "changed" : "added",
+      name,
+      oldName: before && before.name !== name ? before.name : null,
+      month: null,
+      from: null,
+      to: null,
+      fields: [...new Set(fields)].filter((f) => f !== "name"),
+    });
+  const removed = (kind: PlanChange["kind"], name: string, month: Month | null = null) =>
+    changes.push({ kind, what: "removed", name, oldName: null, month, from: null, to: null, fields: [] });
+  const present = <T extends { deleted: boolean }>(row: T | undefined) => (row?.deleted ? undefined : row);
+  for (const a of rows.accounts) {
+    const ours = state.accounts.get(a.id);
+    const fields = ours ? differing<ImportAccount>({ ...ours, ynabId: a.ynabId }, a, ["name", "closed", "sort"]) : [];
+    changed(
+      "account",
+      a.name,
+      ours,
+      fields.map((f) => (f === "closed" ? (a.closed ? "closed" : "opened again") : (FIELD_NAMES[f] ?? f))),
+    );
+  }
+  for (const g of rows.groups) {
+    const ours = present(state.groups.get(g.id));
+    const fields = ours ? differing<ImportGroup>(ours, g, ["name", "sort", "hidden"]) : [];
+    changed(
+      "group",
+      g.name,
+      ours,
+      fields.map((f) => FIELD_NAMES[f] ?? f),
+    );
+  }
+  for (const c of rows.categories) {
+    const ours = present(state.categories.get(c.id));
+    const fields = ours ? differing<ImportCategory>(ours, c, ["name", "groupId", "hidden", "sort"]) : [];
+    changed(
+      "category",
+      c.name,
+      ours,
+      fields.map((f) => FIELD_NAMES[f] ?? f),
+    );
+  }
+  for (const id of removedCategories) removed("category", state.categories.get(id)!.name);
+  for (const id of removedGroups) removed("group", state.groups.get(id)!.name);
+  for (const p of rows.payees) changed("payee", p.name, state.payees.get(p.id), []);
+  const scheduledName = (t: Pick<ImportScheduled, "payeeId" | "memo" | "transferAccountId">) =>
+    t.transferAccountId !== null
+      ? `Transfer with ${accountName(t.transferAccountId)}`
+      : (names.get(t.payeeId ?? "") ?? t.memo ?? "");
+  for (const t of rows.scheduled) {
+    const ours = present(state.scheduled.get(t.id));
+    const name = scheduledName(t);
+    changed("scheduled", name, ours && { name }, ours ? scheduledFields(ours, t) : []);
+  }
+  for (const id of rows.removed.scheduled) removed("scheduled", scheduledName(state.scheduled.get(id)!));
+  for (const a of assigned) {
+    const at = (a.set ?? a.remove)!;
+    changes.push({
+      kind: "assigned",
+      what: "changed",
+      name: liveCategories.get(at.categoryId)?.name ?? state.categories.get(at.categoryId)?.name ?? "",
+      oldName: null,
+      month: at.month,
+      from: state.assignments.get(assignedKey(at.month, at.categoryId))?.amount ?? cents(0),
+      to: a.set?.amount ?? cents(0),
+      fields: [],
+    });
+  }
+  for (const { month } of rows.monthNotes)
+    changes.push({
+      kind: "note",
+      what: state.monthNotes.has(month) ? "changed" : "added",
+      name: "",
+      oldName: null,
+      month,
+      from: null,
+      to: null,
+      fields: [],
+    });
+  for (const month of rows.removed.monthNotes) removed("note", "", month);
+  counts.other = changes.length;
 
   // ——— Requests ———
   const steps: UpdateRows[] = [rows];
@@ -609,7 +687,7 @@ export function planUpdate(
   steps.at(-1)!.removed.categories.push(...removedCategories);
   steps.at(-1)!.removed.groups.push(...removedGroups);
 
-  return { steps: withTotals(steps, state, options.currentMonth), kept, counts };
+  return { steps: withTotals(steps, state, options.currentMonth), kept, counts, changes };
 }
 
 const TRANSACTION_FIELDS: Partial<Record<keyof UpdateTransaction, string>> = {
@@ -619,6 +697,7 @@ const TRANSACTION_FIELDS: Partial<Record<keyof UpdateTransaction, string>> = {
   needsReview: "approved or not",
   transferTransactionId: "transfer",
 };
+const FIELD_NAMES: Record<string, string> = { sort: "order", groupId: "group", hidden: "hidden or shown" };
 const SCHEDULED_FIELDS: Record<string, string> = {
   accountId: "account",
   transferAccountId: "transfer",
@@ -637,6 +716,20 @@ function lineFields(ours: readonly AllotLine[], theirs: readonly AllotLine[]): s
   ];
   return found.length > 0 ? found : ["split"];
 }
+
+const scheduledFields = (ours: Omit<ImportScheduled, "ynabId">, theirs: Omit<ImportScheduled, "ynabId">): string[] => [
+  ...differing(ours, theirs, [
+    "accountId",
+    "transferAccountId",
+    "frequency",
+    "firstDate",
+    "nextDate",
+    "amount",
+    "payeeId",
+    "memo",
+  ]).map((f) => SCHEDULED_FIELDS[f] ?? f),
+  ...lineFields(ours.lines, theirs.lines),
+];
 
 function transactionFields(ours: AllotTransaction, theirs: UpdateTransaction): string[] {
   const fields = differing<Omit<UpdateTransaction, "lines">>(ours, theirs, [

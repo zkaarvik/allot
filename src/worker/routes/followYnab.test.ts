@@ -188,9 +188,10 @@ describe("a plan that follows YNAB", () => {
     // Both sides of the transfer.
     change(ynab.transactions, "t-pay-card-out", { amount: -60_000 });
     change(ynab.transactions, "t-pay-card-in", { amount: 60_000 });
-    const { counts, kept, summary } = await update(ynab);
+    const { counts, changes, kept, summary } = await update(ynab);
     expect(kept).toEqual([]);
     expect(counts).toEqual({ added: 1, changed: 3, removed: 1, other: 1 });
+    expect(changes).toMatchObject([{ kind: "payee", what: "added", name: "New café" }]);
     expect(summary).toBe("Updated from YNAB: 1 transaction added, 3 changed and 1 removed");
     const [after] = await transactionsOf("Employer");
     expect(after).toMatchObject({ id: before!.id, date: "2026-11-20", amount: 210_000 });
@@ -219,7 +220,18 @@ describe("a plan that follows YNAB", () => {
     ynab.months[0]!.categories = ynab.months[0]!.categories.map((c) =>
       c.id === "c-groceries" ? { ...c, budgeted: 0 } : c.id === "c-dining" ? { ...c, budgeted: 70_000 } : c,
     );
-    expect((await update(ynab)).kept).toEqual([]);
+    const { kept, changes } = await update(ynab);
+    expect(kept).toEqual([]);
+    expect(changes.map((c) => [c.kind, c.what, c.name, c.oldName, c.from, c.to, c.fields])).toEqual([
+      ["group", "changed", "Eating", "Food", null, null, []],
+      ["category", "changed", "Restaurants", "Dining out", null, null, []],
+      ["payee", "changed", "Employer", "Corner market", null, null, []],
+      ["payee", "changed", "Corner market", "Employer", null, null, []],
+      ["scheduled", "changed", "Employer", null, null, null, ["date", "amount"]],
+      ["assigned", "changed", "Restaurants", null, 0, 7_000, []],
+      ["assigned", "changed", "Groceries", null, 50_000, 0, []],
+      ["note", "changed", "", null, null, null, []],
+    ]);
     expect(await categoryNamed("Restaurants")).toBeDefined();
     expect((await transactionsOf("Corner market")).map((t) => t.amount)).toEqual([200_000]);
     expect(

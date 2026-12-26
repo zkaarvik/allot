@@ -5,7 +5,7 @@
 import type { AccountKind } from "../../db/schema";
 import type { CurrencyCode } from "../../domain/money";
 import type { Month } from "../../domain/months";
-import { type Kept, planUpdate, type UpdateCounts } from "../../domain/ynab/follow";
+import { type Kept, type PlanChange, planUpdate, type UpdateCounts } from "../../domain/ynab/follow";
 import { readFollowState } from "../../domain/ynab/followState";
 import { type ImportIssue, kindIsUnsure, mapYnabPlan } from "../../domain/ynab/map";
 import { packFigures } from "../../domain/ynab/packFigures";
@@ -16,7 +16,7 @@ import { planApi } from "../lib/plan";
 const ynab = planApi.import.ynab;
 
 export type UpdateResult =
-  | { status: "done"; counts: UpdateCounts; kept: Kept[] }
+  | { status: "done"; counts: UpdateCounts; changes: PlanChange[]; kept: Kept[] }
   /** YNAB has new accounts and doesn't say exactly what they are. */
   | { status: "asking"; accounts: YnabPlan["accounts"]; suggested: Record<string, AccountKind> }
   /** Something in YNAB's plan that Allot can't bring in. */
@@ -66,7 +66,7 @@ export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateO
         suggested: Object.fromEntries(mapped.plan.accounts.map((a) => [a.ynabId, a.kind])),
       };
 
-    const { steps, kept, counts } = planUpdate(mapped.plan, state, {
+    const { steps, kept, counts, changes } = planUpdate(mapped.plan, state, {
       currentMonth: options.currentMonth,
       take: new Set(options.take),
     });
@@ -80,7 +80,7 @@ export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateO
         options.onProgress?.({ stage: "saving", done: i, total: steps.length });
         ({ revision } = await call(ynab.update.$post({ param: { planId }, json: { revision, ...step, finish } })));
       }
-      return { status: "done", counts, kept };
+      return { status: "done", counts, changes, kept };
     } catch (error) {
       // Someone changed the plan meanwhile, or an answer was lost: read it again and send only what's left.
       const again = error instanceof ApiError && ["import_changed", "plan_busy", "network"].includes(error.code);
