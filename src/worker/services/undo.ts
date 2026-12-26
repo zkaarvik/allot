@@ -7,7 +7,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { together } from "../together";
-import { type RowChange, rowKey, storedRows } from "./changes";
+import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { undoSettlement } from "./settlements";
@@ -21,20 +21,11 @@ export interface UndoContext {
   idempotencyKey?: string;
 }
 
-/** Refuses a change that isn't in the plan's own activity. */
-async function requireInPlan(ctx: WriteContext, activityId: string) {
-  const entry = await ctx.db.query.activityLog.findFirst({
-    columns: { id: true },
-    where: and(eq(s.activityLog.id, activityId), eq(s.activityLog.planId, ctx.planId)),
-  });
-  if (!entry) throw notFound("activity_not_found", "This change isn't in this plan's activity.");
-}
-
 /** What the request read about the plan, if that's the plan being changed: undoing can be asked for without one. */
 const scopeOf = (ctx: UndoContext, planId: string) => (ctx.scope?.plan.id === planId ? ctx.scope : undefined);
 
-/** The saved result of this request, if it was made before, and the household's activity entry. */
-async function readEntry(ctx: UndoContext, activityId: string) {
+/** The saved result of this request, if it was made before, or else the activity entry: the household's, or only `planId`'s. */
+async function readEntry(ctx: UndoContext, activityId: string, planId?: string) {
   const { saved, entries } = await together(ctx.db, {
     saved: replayRead(ctx),
     entries: ctx.db
@@ -42,19 +33,23 @@ async function readEntry(ctx: UndoContext, activityId: string) {
       .from(s.activityLog)
       .where(and(eq(s.activityLog.id, activityId), eq(s.activityLog.householdId, ctx.user.householdId))),
   });
-  return { earlier: resultFrom<null>(saved), entry: entries[0] };
+  const earlier = resultFrom<null>(saved);
+  if (earlier) return { earlier };
+  const entry = entries[0];
+  if (planId && entry?.planId !== planId)
+    throw notFound("activity_not_found", "This change isn't in this plan's activity.");
+  if (!entry?.planId) throw notFound("activity_not_found", "This change isn't in your household's activity.");
+  return { entry: { ...entry, planId: entry.planId } };
 }
 
 /** Undoes a change in the plan's own activity. */
 export async function undoInPlan(ctx: WriteContext, activityId: string): Promise<WriteResult<null>> {
-  await requireInPlan(ctx, activityId);
-  return undoActivity(ctx, activityId);
+  return undoActivity(ctx, activityId, ctx.planId);
 }
 
 /** Makes an undone change in the plan's own activity again. */
 export async function redoInPlan(ctx: WriteContext, activityId: string): Promise<WriteResult<null>> {
-  await requireInPlan(ctx, activityId);
-  return redoActivity(ctx, activityId);
+  return redoActivity(ctx, activityId, ctx.planId);
 }
 
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
@@ -63,11 +58,10 @@ const sameRow = (current: object | null, expected: object | null) =>
     ? current === expected
     : (current as { updatedAt?: number }).updatedAt === (expected as { updatedAt?: number }).updatedAt;
 
-export async function undoActivity(ctx: UndoContext, activityId: string): Promise<WriteResult<null>> {
+export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?: string): Promise<WriteResult<null>> {
   // A retried undo returns its first result rather than "already undone".
-  const { earlier, entry } = await readEntry(ctx, activityId);
+  const { earlier, entry } = await readEntry(ctx, activityId, inPlan);
   if (earlier) return earlier;
-  if (!entry || !entry.planId) throw notFound("activity_not_found", "This change isn't in your household's activity.");
   if (!entry.undoable) throw invalid("not_undoable", `"${entry.summary}" can't be undone.`);
   if (entry.undoneBy) throw conflict("already_undone", `"${entry.summary}" has already been undone.`);
 
@@ -98,9 +92,9 @@ export async function undoActivity(ctx: UndoContext, activityId: string): Promis
       now: ctx.now,
       idempotencyKey: ctx.idempotencyKey,
     },
-    async ({ db, now, activityId: undoId }) => {
+    async ({ db, now, activityId: undoId, found }) => {
       const inverse: RowChange[] = [];
-      const stored = await storedRows(db, recipe.changes);
+      const stored = storedRowsIn(recipe.changes, found);
       // Reverse order, so rows are removed before the rows they depend on, and restored after them.
       for (const change of [...recipe.changes].reverse()) {
         const current = stored(change);
@@ -126,6 +120,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string): Promis
         ],
       };
     },
+    storedRowReads(ctx.db, recipe.changes),
   );
 }
 
@@ -137,11 +132,10 @@ const NOT_REDONE: Record<string, string> = {
   "account.reconcile": "Reconcile the account again instead.",
 };
 
-export async function redoActivity(ctx: UndoContext, activityId: string): Promise<WriteResult<null>> {
+export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?: string): Promise<WriteResult<null>> {
   // A retried redo returns its first result rather than "already been redone".
-  const { earlier, entry } = await readEntry(ctx, activityId);
+  const { earlier, entry } = await readEntry(ctx, activityId, inPlan);
   if (earlier) return earlier;
-  if (!entry || !entry.planId) throw notFound("activity_not_found", "This change isn't in your household's activity.");
   const instead = NOT_REDONE[entry.action];
   if (instead || !entry.undoable)
     throw invalid("not_redoable", [`"${entry.summary}" can't be redone.`, instead].filter(Boolean).join(" "));
@@ -161,8 +155,8 @@ export async function redoActivity(ctx: UndoContext, activityId: string): Promis
         now: ctx.now,
         idempotencyKey: ctx.idempotencyKey,
       },
-      async ({ db, activityId: redoId }) => {
-        const stored = await storedRows(db, changes);
+      async ({ db, activityId: redoId, found }) => {
+        const stored = storedRowsIn(changes, found);
         const seen = new Set<string>();
         for (const change of changes) {
           const key = `${change.table}|${rowKey(change.table, (change.before ?? change.after)!)}`;
@@ -170,7 +164,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string): Promis
           if (!seen.has(key) && !sameRow(stored(change), change.before)) throw refused();
           seen.add(key);
         }
-        if (await usesDeletedCategory(db, changes)) throw refused();
+        if (found.deletedCategory.length > 0) throw refused();
         return {
           value: null,
           // When each row was last changed included, so the change can be undone again.
@@ -185,6 +179,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string): Promis
           ],
         };
       },
+      { ...storedRowReads(ctx.db, changes), deletedCategory: deletedCategoryRead(ctx.db, changes) },
     );
   } catch (err) {
     // Such as a payee someone has added since with the same name, or a row it points at that's gone.
@@ -194,16 +189,16 @@ export async function redoActivity(ctx: UndoContext, activityId: string): Promis
 }
 
 /**
- * Whether making these changes would put something in a category that has been deleted. With the change undone, the
- * category may have had nothing in it, so nothing had to be moved out first.
+ * Finds a deleted category that making these changes would put something in. With the change undone, the category may
+ * have had nothing in it, so nothing had to be moved out first. Null when they put nothing in one.
  */
-async function usesDeletedCategory(db: Db, changes: readonly RowChange[]): Promise<boolean> {
+function deletedCategoryRead(db: Db, changes: readonly RowChange[]) {
   const categoryOf = (row: RowChange["after"]) => (row && "categoryId" in row ? row.categoryId : null);
   const ids = new Set(
     changes.map((c) => categoryOf(c.after)).filter((id, i) => id && id !== categoryOf(changes[i]!.before)),
   );
-  if (ids.size === 0) return false;
-  const gone = await db
+  if (ids.size === 0) return null;
+  return db
     .select({ id: s.categories.id })
     .from(s.categories)
     .where(
@@ -213,7 +208,6 @@ async function usesDeletedCategory(db: Db, changes: readonly RowChange[]): Promi
       ),
     )
     .limit(1);
-  return gone.length > 0;
 }
 
 function brokeConstraint(err: unknown): boolean {

@@ -11,7 +11,7 @@ import { ulid } from "ulid";
 import { monthOf, todayIn } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
-import { together } from "../together";
+import { type Found, type Reads, together } from "../together";
 import { type RowChange, statementsFor } from "./changes";
 import { conflict, notFound } from "./errors";
 import { type RegisterTouch, registerTouch } from "./registerTouch";
@@ -92,7 +92,7 @@ function revisionFrom([current]: Awaited<ReturnType<typeof revisionRead>>): numb
   return current?.revision ?? 0;
 }
 
-export interface WriteScope {
+export interface WriteScope<R extends Reads = Record<never, never>> {
   db: Db;
   /** Amounts in its changes and summary are in `plan.currency`. */
   plan: s.Plan;
@@ -102,6 +102,8 @@ export interface WriteScope {
   today: string;
   /** The id this write's activity entry will have. */
   activityId: string;
+  /** What the reads given to `runWrite` found. */
+  found: Found<R>;
 }
 
 export interface WriteResult<T> {
@@ -155,9 +157,11 @@ async function readScope({ db, user, planId }: WriteContext) {
   return found;
 }
 
-export async function runWrite<T>(
+/** `reads` are what the service knows it needs before it starts: they're read with the revision, and again on a retry. */
+export async function runWrite<T, R extends Reads = Record<never, never>>(
   ctx: WriteContext,
-  build: (scope: WriteScope) => Promise<Planned<T>>,
+  build: (scope: WriteScope<R>) => Promise<Planned<T>>,
+  reads?: R,
 ): Promise<WriteResult<T>> {
   const { db, user, planId } = ctx;
   const { plan, timeZone } = ctx.scope ?? (await readScope(ctx));
@@ -167,16 +171,14 @@ export async function runWrite<T>(
     const today = todayIn(timeZone, now);
     const activityId = ulid(now);
     // The revision is read along with the rest, so a change made after this makes the batch below fail.
-    const { saved, current, ...facts } = await together(db, {
-      saved: replayRead(ctx),
-      current: revisionRead(db, planId),
-      ...planFactReads(db, planId),
-    });
+    const own = { saved: replayRead(ctx), current: revisionRead(db, planId), ...planFactReads(db, planId) };
+    const all = await together(db, { ...reads, ...own });
+    const { saved, current, ...facts } = all as Found<typeof own>;
     const earlier = resultFrom<T>(saved);
     if (earlier) return earlier;
     const revision = revisionFrom(current);
 
-    const planned = await build({ db, plan, user, now, today, activityId });
+    const planned = await build({ db, plan, user, now, today, activityId, found: all as Found<R> });
     const statements: BatchItem<"sqlite">[] = [
       db.insert(s.planRevisions).values({ planId, revision: revision + 1, createdAt: now }),
       db

@@ -7,6 +7,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { getTableConfig, type SQLiteColumn, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import type { Read } from "../together";
 
 /** The tables a service may change through a change set, with the columns that identify a row. */
 export const changeTables = {
@@ -262,33 +263,39 @@ function groupStatement(
   ];
 }
 
+const storedName = (table: TableName) => `stored ${table}`;
+
 /**
- * The rows these changes are about, as they're stored now, by table and key: for undo's "has this changed
- * since?" check. One query a table, however many rows, since a request can make only 50 on Cloudflare's free plan.
+ * Finds the rows a change set is about, as they're stored now, for `storedRowsIn`: one query a table. Not run yet,
+ * so they can be read together with other things.
  */
-export async function storedRows(
-  db: Db,
-  changes: readonly RowChange[],
-): Promise<(change: RowChange) => RowOf<TableName> | null> {
+export const storedRowReads = (db: Db, changes: readonly RowChange[]): Record<string, Read> =>
+  Object.fromEntries(
+    [...new Set(changes.map((c) => c.table))].map((name) => {
+      const { table, key } = changeTables[name];
+      const cols = columns(name);
+      const keys = [...changedRows(changes, name).keys()].map((k) => k.split("|"));
+      const own = sql.join(
+        key.map((k) => cols[k] as SQLiteColumn),
+        sql`, `,
+      );
+      const wanted = sql.join(
+        key.map((_, i) => sql.raw(`value ->> ${i}`)),
+        sql`, `,
+      );
+      const read = db
+        .select()
+        .from(table as SQLiteTable)
+        .where(sql`(${own}) IN (SELECT ${wanted} FROM json_each(${JSON.stringify(keys)}))`);
+      return [storedName(name), read];
+    }),
+  );
+
+/** What `storedRowReads` found: the stored row a change is about, or null when there's none. */
+export function storedRowsIn(changes: readonly RowChange[], found: Record<string, unknown[]>) {
   const stored = new Map<string, RowOf<TableName>>();
-  for (const name of new Set(changes.map((c) => c.table))) {
-    const { table, key } = changeTables[name];
-    const cols = columns(name);
-    const keys = [...changedRows(changes, name).keys()].map((k) => k.split("|"));
-    const own = sql.join(
-      key.map((k) => cols[k] as SQLiteColumn),
-      sql`, `,
-    );
-    const wanted = sql.join(
-      key.map((_, i) => sql.raw(`value ->> ${i}`)),
-      sql`, `,
-    );
-    const rows = await db
-      .select()
-      .from(table as SQLiteTable)
-      .where(sql`(${own}) IN (SELECT ${wanted} FROM json_each(${JSON.stringify(keys)}))`);
-    for (const row of rows as RowOf<TableName>[]) stored.set(`${name}|${rowKey(name, row)}`, row);
-  }
-  return (change) =>
+  for (const name of new Set(changes.map((c) => c.table)))
+    for (const row of found[storedName(name)] as RowOf<TableName>[]) stored.set(`${name}|${rowKey(name, row)}`, row);
+  return (change: RowChange): RowOf<TableName> | null =>
     stored.get(`${change.table}|${rowKey(change.table, (change.after ?? change.before) as RowOf<TableName>)}`) ?? null;
 }

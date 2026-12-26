@@ -12,7 +12,7 @@ import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategories, deleteCategory } from "./categories";
 import { rebuildStatements } from "./totals";
-import { redoActivity, undoActivity } from "./undo";
+import { redoActivity, redoInPlan, undoActivity, undoInPlan } from "./undo";
 import type { WriteContext } from "./write";
 
 /** Cloudflare's 50, less some for the request's own reads: who is asking, their plan. */
@@ -218,9 +218,13 @@ it("assigning, moving money and undoing make few trips to the database, one afte
     moveMoney(ctx(), { fromCategoryId: first.id, toCategoryId: second.id, month, amount: cents(3000) }),
   );
   expect(moved.trips).toBe(4);
-  // And the change being undone.
-  const undone = await trips(() => undoActivity(ctx(), moved.result.activityId));
-  expect(undone.trips).toBe(5);
+  // The change being undone, the revision with that and its rows, the months' figures, and the write.
+  const undone = await trips(() => undoInPlan(ctx(), moved.result.activityId));
+  expect(undone.trips).toBe(4);
+  // It puts something back in a category that had nothing assigned, which mustn't have been deleted since.
+  const redone = await trips(() => redoInPlan(ctx(), moved.result.activityId));
+  expect(redone.trips).toBe(4);
+  await undoInPlan(ctx(), moved.result.activityId);
 
   const stored = await real.select().from(s.categoryMonths).where(eq(s.categoryMonths.planId, planId));
   expect(stored.map((r) => [r.categoryId, r.assigned])).toEqual([[first.id, 8000]]);
