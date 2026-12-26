@@ -58,8 +58,10 @@ console.log(`#${number} ${title}${state === "OPEN" ? "" : ` (${state.toLowerCase
 removeFinished(number);
 
 const folder = join(worktrees, `review-${number}`);
-run("git", ["fetch", "--quiet", "origin", `pull/${number}/head`]);
-if (existsSync(folder)) run("git", ["checkout", "--quiet", "--detach", "FETCH_HEAD"], folder);
+const again = existsSync(folder);
+// Each worktree has a FETCH_HEAD of its own, so the fetch runs where it's then read.
+run("git", ["fetch", "--quiet", "origin", `pull/${number}/head`], again ? folder : root);
+if (again) run("git", ["checkout", "--quiet", "--detach", "FETCH_HEAD"], folder);
 else run("git", ["worktree", "add", "--quiet", "--detach", folder, "FETCH_HEAD"]);
 
 run("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], folder);
