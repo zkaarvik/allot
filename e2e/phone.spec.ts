@@ -288,3 +288,32 @@ test("every report can be chosen on a phone, for any dates", async ({ page, allo
   await expect(filters.getByLabel("From")).toBeVisible();
   await expect(filters.getByLabel("To", { exact: true })).toBeVisible();
 });
+
+test("long amounts fit on a phone, in columns as wide in every row", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await page.goto(`/plans/${plan.id}`);
+  const groceries = page.getByRole("textbox", { name: "Assigned to Groceries" });
+  const dining = page.getByRole("textbox", { name: "Assigned to Dining out" });
+  const slot = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}: .* available`) });
+  await expect(groceries).toHaveValue("$0.00");
+  expect((await groceries.boundingBox())!.width).toBe(90);
+
+  await groceries.tap();
+  await page.keyboard.type("123456.78");
+  await page.keyboard.press("Enter");
+  await expect(groceries).toHaveValue("$123,456.78");
+  await expect(slot("Groceries")).toContainText("$123,456.78");
+
+  const [field, other] = [(await groceries.boundingBox())!, (await dining.boundingBox())!];
+  expect(field.width).toBeGreaterThan(90);
+  expect(other).toMatchObject({ x: field.x, width: field.width });
+  const [content, room] = await page.evaluate<[number, number]>(
+    `(({ scrollWidth, clientWidth }) => [scrollWidth, clientWidth])(document.querySelector('[aria-label="Assigned to Groceries"]'))`,
+  );
+  expect(content).toBeLessThanOrEqual(room);
+
+  const [pill, otherPill] = [(await slot("Groceries").boundingBox())!, (await slot("Dining out").boundingBox())!];
+  expect(otherPill).toMatchObject({ x: pill.x, width: pill.width });
+  const amount = (await slot("Groceries").getByText("$123,456", { exact: true }).boundingBox())!;
+  expect(amount.x).toBeGreaterThan(pill.x);
+});
