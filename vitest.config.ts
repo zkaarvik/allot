@@ -23,7 +23,17 @@ export default defineConfig({
       {
         // Components that need a real browser: real focus, keys and pointer, sent by Playwright through
         // the installed Google Chrome (no browser download). Files end in .browser.test.tsx.
-        plugins: [react(), tailwindcss()],
+        plugins: [
+          react(),
+          tailwindcss(),
+          // The app's service worker comes from a plugin only builds need (vite.config.ts). Here nothing registers one.
+          {
+            name: "allot-no-service-worker",
+            resolveId: (id) => (id === "virtual:pwa-register" ? "\0no-service-worker" : undefined),
+            load: (id) =>
+              id === "\0no-service-worker" ? "export const registerSW = () => async () => {};" : undefined,
+          },
+        ],
         test: {
           name: "browser",
           include: ["src/client/**/*.browser.test.tsx"],
