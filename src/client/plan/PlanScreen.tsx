@@ -57,7 +57,7 @@ import { categoryTotals, planTotals } from "./totals";
  * alone (under 380). In less than `leastWidth` the table scrolls sideways.
  */
 const columns = cx(
-  "grid grid-cols-[minmax(0,1fr)_84px_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
+  "grid grid-cols-[minmax(0,1fr)_90px_104px] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_88px_92px] sm:gap-x-0 sm:pr-2.5",
   "sm:@min-[380px]/plan:grid-cols-[minmax(0,1fr)_88px_126px] sm:@min-[500px]/plan:grid-cols-[minmax(0,1fr)_92px_88px_146px]",
   "sm:@min-[596px]/plan:grid-cols-[minmax(0,1fr)_100px_100px_166px] sm:@min-[820px]/plan:grid-cols-[minmax(0,1fr)_110px_110px_170px]",
 );
@@ -757,7 +757,7 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
           <span className="hidden flex-none @min-[820px]/plan:block">{(takeBack ?? assign ?? cover)?.("primary")}</span>
         </div>
       )}
-      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, "pr-1")} />
+      <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, "pr-[7px]")} />
       <ColumnTotal label="Spent" amount={totals?.spent ?? null} className={cell.spent} />
       <ColumnTotal label="Available" amount={totals?.available ?? null} className={cx(cell.available, "pr-3")} />
     </section>
@@ -1186,13 +1186,10 @@ function GroupsLoading({
               >
                 <span className="truncate">{category.name ?? <Blank className="w-36" />}</span>
               </span>
-              {/* The field and the slot, empty. On a phone the amount has no box. */}
-              <span aria-hidden="true" className={cx(cell.assigned, "pr-1 text-right sm:hidden")}>
-                <Blank className="w-12" />
-              </span>
+              {/* The field and the slot, empty. */}
               <span
                 aria-hidden="true"
-                className={cx(cell.assigned, "h-[22px] rounded-tab border border-edge/60 bg-raised max-sm:hidden")}
+                className={cx(cell.assigned, "h-[30px] rounded-tab border border-edge/60 bg-raised sm:h-[22px]")}
               />
               <span className={cx(cell.spent, "text-right")}>
                 <Blank className="w-12" />

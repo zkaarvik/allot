@@ -35,9 +35,16 @@ export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
 }
 
 /**
+ * On a phone the box looks as tall as the slot beside it, but the field is as tall as the row: its top and bottom borders
+ * are clear, and the outline is drawn inside them. Room around a shorter field wouldn't do, even in a label: a phone
+ * gives a tap between two fields to either one.
+ */
+const phoneBox =
+  "max-sm:h-11 max-sm:rounded-[10px/17px] max-sm:border-y-7 max-sm:border-transparent max-sm:bg-clip-padding max-sm:px-[7px] max-sm:inset-ring max-sm:inset-ring-edge/60 max-sm:hover:inset-ring-edge-strong max-sm:focus:inset-ring-edge-strong";
+
+/**
  * A category's assigned amount, typed in place (product plan §3.1: the plan grid is keyboard-first). The one amount
- * in a row that's typed, so on a wider screen it always looks like a field. On a phone it's plain until it's tapped,
- * which leaves the room to the name.
+ * in a row that's typed, so it always looks like a field.
  * It accepts math: "+50" adds $50.00 to what's there. Enter and the arrow keys save and move to the
  * next category, and the arrows stay in the first and last; Escape puts the amount back. A phone's number pad has none
  * of those keys, so they're above it (AssignKeys).
@@ -169,8 +176,9 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         }}
         onKeyDown={onKeyDown}
         className={cx(
-          "tabular h-11 w-full min-w-0 rounded-tab border border-transparent bg-transparent px-[3px] text-right outline-none transition-colors focus:bg-raised sm:h-[22px] sm:border-edge/60 sm:bg-raised sm:px-[7px]",
-          "hover:border-edge-strong focus:border-edge-strong focus-visible:outline-2 focus-visible:outline-focus",
+          "tabular w-full min-w-0 bg-raised text-right outline-none transition-colors focus-visible:outline-2 focus-visible:outline-focus",
+          phoneBox,
+          "sm:h-[22px] sm:rounded-tab sm:border sm:border-edge/60 sm:px-[7px] sm:hover:border-edge-strong sm:focus:border-edge-strong",
           !editing && assigned === 0 ? "text-slate" : "text-ink",
           className,
         )}
