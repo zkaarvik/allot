@@ -133,7 +133,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   };
   const isOpen = open !== undefined || loadingOpen !== undefined;
   const over = place === "over" && isOpen;
-  /** Whether the details and notes have a column of their own. Otherwise the notes are under the plan. */
+  /** Whether the details and notes have a column of their own. Otherwise the notes are under the plan, and a phone has none. */
   const inColumns = place === "side" || (place === "open" && isOpen);
 
   // However a category was opened, the arrows go on from it to the next one's Assigned field, which has its own keys from there.
@@ -221,39 +221,41 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
           </CountingScope>
         )}
       </main>
-      <aside
-        aria-label="Details, notes and accounts"
-        // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
-        className={cx(
-          "flex flex-col gap-[18px] sm:gap-2.5",
-          !inColumns && "w-full sm:max-w-[320px]",
-          inColumns &&
-            "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
-        )}
-      >
-        <div
-          className={
-            over
-              ? "fixed top-[var(--status-bar,0px)] right-0 bottom-0 z-30 w-[290px] animate-[slide-in_200ms_var(--ease-settle)] overflow-y-auto border-l border-rule bg-chalk shadow-pop"
-              : "contents"
-          }
-        >
-          {beside && details}
-          {loadingGroup && loadingOpen && (
-            <CategoryDetailsLoading
-              id={DETAILS}
-              planId={planId}
-              month={month}
-              category={loadingOpen}
-              groupName={loadingGroup.name}
-              onClose={closeDetails}
-            />
+      {beside && (
+        <aside
+          aria-label="Details, notes and accounts"
+          // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
+          className={cx(
+            "flex flex-col gap-2.5",
+            !inColumns && "w-full max-w-[320px]",
+            inColumns &&
+              "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
           )}
-        </div>
-        {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
-        {view.isPending && <MonthNotesLoading month={month} />}
-        {beside && <AccountList planId={planId} />}
-      </aside>
+        >
+          <div
+            className={
+              over
+                ? "fixed top-[var(--status-bar,0px)] right-0 bottom-0 z-30 w-[290px] animate-[slide-in_200ms_var(--ease-settle)] overflow-y-auto border-l border-rule bg-chalk shadow-pop"
+                : "contents"
+            }
+          >
+            {details}
+            {loadingGroup && loadingOpen && (
+              <CategoryDetailsLoading
+                id={DETAILS}
+                planId={planId}
+                month={month}
+                category={loadingOpen}
+                groupName={loadingGroup.name}
+                onClose={closeDetails}
+              />
+            )}
+          </div>
+          {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
+          {view.isPending && <MonthNotesLoading month={month} />}
+          <AccountList planId={planId} />
+        </aside>
+      )}
       {view.data && (
         <EditCategoryDialog
           planId={planId}
