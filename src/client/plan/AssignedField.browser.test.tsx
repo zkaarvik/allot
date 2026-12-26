@@ -44,6 +44,11 @@ test("Next saves and goes to the next category, and Save finishes", async () => 
   await expect.element(field("Dining out")).toHaveValue("$0.00");
 });
 
+test("the field itself is as tall as a row, so a tap near its edge can't reach the one beside it", async () => {
+  await render(<Harness />);
+  expect(field("Groceries").element().getBoundingClientRect().height).toBe(44);
+});
+
 test("+ and − change what's there, showing what it comes to", async () => {
   await render(<Harness />);
   await userEvent.click(field("Groceries"));
