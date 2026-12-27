@@ -2,16 +2,40 @@
  * Transactions entered by hand: ordinary ones (one line, or several for a split) and transfers.
  * A transaction's lines always add up to its amount (technical design §7).
  */
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { monthOf } from "../../domain/months";
 import * as s from "../../db/schema";
+import { checked } from "../chunks";
 import type { Db } from "../env";
+import { type Found, together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { mergeFields } from "./meanwhile";
-import { accountInPlan, categoriesInPlan, categoryNotFound, payeeNamed, stamp, transactionInPlan } from "./lookups";
-import { refuseSettlementChange, sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
+import {
+  accountFrom,
+  accountRead,
+  categoriesRead,
+  categoryNotFound,
+  payeeFrom,
+  payeeRead,
+  stamp,
+  transactionFrom,
+  transactionRead,
+} from "./lookups";
+import {
+  itemsFrom,
+  itemsOnTransactionsRead,
+  refuseSettled,
+  refuseSettlementChange,
+  settledRead,
+  shareContextFrom,
+  shareContextReads,
+  sharedChangesForDelete,
+  sharedItemsForNew,
+  sharedLineChanges,
+} from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
 export interface LineInput {
@@ -42,8 +66,9 @@ export function requireDate(date: string) {
   }
 }
 
-export async function usableAccount(db: Db, planId: string, accountId: string) {
-  const account = await accountInPlan(db, planId, accountId);
+/** The account `accountRead` found, if its transactions can be added or changed. */
+export function usable(found: s.Account[]) {
+  const account = accountFrom(found);
   if (account.closed)
     throw invalid(
       "account_closed",
@@ -52,13 +77,20 @@ export async function usableAccount(db: Db, planId: string, accountId: string) {
   return account;
 }
 
-export async function checkLines(db: Db, planId: string, account: s.Account, lines: LineInput[]) {
-  if (lines.length === 0) throw invalid("lines_required", "A transaction needs at least one line.");
-  const found = await categoriesInPlan(
+export const usableAccount = async (db: Db, planId: string, accountId: string) =>
+  usable(await accountRead(db, planId, accountId));
+
+/** Finds the lines' categories, for `checkLines`. */
+export const lineCategoriesRead = (db: Db, planId: string, lines: readonly LineInput[]) =>
+  categoriesRead(
     db,
     planId,
     lines.flatMap((l) => l.categoryId ?? []),
   );
+
+export function checkLines(account: s.Account, lines: LineInput[], categories: { id: string }[]) {
+  if (lines.length === 0) throw invalid("lines_required", "A transaction needs at least one line.");
+  const found = new Set(categories.map((c) => c.id));
   for (const line of lines) {
     if (!Number.isSafeInteger(line.amount)) throw invalid("amount_invalid", "Amounts must be whole cents.");
     if (line.categoryId === null) continue;
@@ -135,14 +167,25 @@ function clearedAfter(
   return before.accountId === next.accountId && before.amount === next.amount ? "reconciled" : "cleared";
 }
 
+/** What a transaction's fields name: its account, its lines' categories and its payee. */
+const inputReads = (db: Db, planId: string, input: TransactionInput) => ({
+  account: accountRead(db, planId, input.accountId),
+  chosen: lineCategoriesRead(db, planId, input.lines),
+  payee: payeeRead(db, planId, input.payee),
+});
+
 /** Adds a transaction; `shared` marks it To share in the same write, so one Undo takes both back. */
 export function createTransaction(ctx: WriteContext, input: TransactionInput & { shared?: boolean | undefined }) {
-  return runWrite(ctx, async (scope) => {
-    const { db, plan, now } = scope;
+  const reads = {
+    ...inputReads(ctx.db, ctx.planId, input),
+    ...(input.shared ? shareContextReads(ctx.db, ctx.planId) : { pairs: null, mappings: null }),
+  };
+  const build = async (scope: WriteScope<typeof reads>) => {
+    const { plan, now, found } = scope;
     requireDate(input.date);
-    const account = await usableAccount(db, plan.id, input.accountId);
-    await checkLines(db, plan.id, account, input.lines);
-    const payee = await payeeNamed(db, plan.id, input.payee, now);
+    const account = usable(found.account);
+    checkLines(account, input.lines, found.chosen);
+    const payee = payeeFrom(found.payee, plan.id, input.payee, now);
     const transaction = newTransaction(scope, {
       accountId: account.id,
       date: input.date,
@@ -157,7 +200,9 @@ export function createTransaction(ctx: WriteContext, input: TransactionInput & {
       ...payee.changes,
       created("transactions", transaction),
       ...lines.map((l) => created("transaction_lines", l)),
-      ...(input.shared ? await sharedItemsForNew(db, plan, account, transaction, lines, description, now) : []),
+      ...(input.shared
+        ? sharedItemsForNew(shareContextFrom(found, plan.id), plan, account, transaction, lines, description, now)
+        : []),
     ];
     return {
       value: transaction,
@@ -165,12 +210,59 @@ export function createTransaction(ctx: WriteContext, input: TransactionInput & {
       action: "transaction.create",
       summary: `${describe("Added", cents(transaction.amount), input.payee?.trim() || null, account, scope.plan.currency)}${input.shared ? ", shared" : ""}`,
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
-async function payeeName(db: Db, payeeId: string | null) {
-  if (!payeeId) return null;
-  return (await db.query.payees.findFirst({ where: eq(s.payees.id, payeeId) }))?.name ?? null;
+/** Finds the payee a stored transaction has, read along with it. */
+const payeeOfRead = (db: Db, transactionId: string) =>
+  db
+    .select({ name: s.payees.name })
+    .from(s.payees)
+    .where(
+      inArray(
+        s.payees.id,
+        db.select({ id: s.transactions.payeeId }).from(s.transactions).where(eq(s.transactions.id, transactionId)),
+      ),
+    );
+
+/** Finds the account a stored transaction is in, read along with it. */
+const accountOfRead = (db: Db, planId: string, transactionId: string) =>
+  db
+    .select()
+    .from(s.accounts)
+    .where(
+      and(
+        inArray(
+          s.accounts.id,
+          db.select({ id: s.transactions.accountId }).from(s.transactions).where(eq(s.transactions.id, transactionId)),
+        ),
+        eq(s.accounts.planId, planId),
+      ),
+    );
+
+/** Whether a column is this transaction, or the other side of the transfer it's part of. */
+const eitherSide = (column: SQLiteColumn, transactionId: string): SQL =>
+  sql`${column} IN (SELECT ${transactionId} UNION ALL SELECT transfer_transaction_id FROM transactions WHERE id = ${transactionId})`;
+
+/** Finds a transaction of the plan and, for a transfer, its other side, for `sidesFrom`. */
+const sidesRead = (db: Db, planId: string, transactionId: string) =>
+  db
+    .select()
+    .from(s.transactions)
+    .where(
+      and(
+        eitherSide(s.transactions.id, transactionId),
+        checked(s.transactions.planId, planId),
+        isNull(s.transactions.deletedAt),
+      ),
+    );
+
+/** The transaction asked for, and its transfer's other side: null when it isn't a transfer. */
+function sidesFrom(found: s.Transaction[], transactionId: string) {
+  const one = transactionFrom(found.filter((t) => t.id === transactionId));
+  const otherId = one.transferTransactionId;
+  return { one, other: otherId === null ? null : transactionFrom(found.filter((t) => t.id === otherId)) };
 }
 
 /**
@@ -192,10 +284,6 @@ export function matchLines(current: s.TransactionLine[], lines: LineInput[]) {
     }
   });
   return { kept, added, removed: current.filter((c) => !used.has(c.id)) };
-}
-
-async function currentLines(db: Db, transactionId: string) {
-  return db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, transactionId));
 }
 
 /** What saving a transaction's edited lines does to the ones it has: those kept, those removed, and the rows that change. */
@@ -240,15 +328,14 @@ function sameLines(a: readonly LineInput[], b: readonly LineInput[]) {
 }
 
 /** The form's changes since it was opened, on top of the transaction as it is now. */
-async function mergeTransaction(
-  db: Db,
+function mergeTransaction(
   before: s.Transaction,
+  payee: string | null,
   current: s.TransactionLine[],
   opened: TransactionInput,
   form: TransactionInput,
-): Promise<TransactionInput> {
+): TransactionInput {
   const { field, refuseClashes } = mergeFields();
-  const payee = await payeeName(db, before.payeeId);
   const [openedLine, line, formLine] = [opened.lines[0], current[0], form.lines[0]];
   const oneLine =
     openedLine && line && formLine && [opened.lines, current, form.lines].every((lines) => lines.length === 1);
@@ -291,19 +378,30 @@ export function updateTransaction(
   transactionId: string,
   form: TransactionInput & { opened?: TransactionInput | undefined },
 ) {
-  return runWrite(ctx, async (scope) => {
-    const { db, plan, now } = scope;
-    const before = await transactionInPlan(db, plan.id, transactionId);
+  const ofIt = eq(s.transactionLines.transactionId, transactionId);
+  const reads = {
+    transaction: transactionRead(ctx.db, ctx.planId, transactionId),
+    payee: payeeOfRead(ctx.db, transactionId),
+    lines: ctx.db.select().from(s.transactionLines).where(ofIt),
+    items: itemsOnTransactionsRead(ctx.db, ofIt),
+  };
+  const build = async (scope: WriteScope<typeof reads>) => {
+    const { db, plan, now, found } = scope;
+    const before = transactionFrom(found.transaction);
     if (before.transferTransactionId)
       throw invalid("is_transfer", "This transaction is one side of a transfer. Change the transfer instead.");
-    const current = await currentLines(db, before.id);
-    const input = form.opened ? await mergeTransaction(db, before, current, form.opened, form) : form;
+    const current = found.lines;
+    const input = form.opened
+      ? mergeTransaction(before, found.payee[0]?.name ?? null, current, form.opened, form)
+      : form;
     requireDate(input.date);
-    const account = await usableAccount(db, plan.id, input.accountId);
-    await checkLines(db, plan.id, account, input.lines);
+    // What it names is only known once it's merged with what's saved.
+    const named = await together(db, { ...inputReads(db, plan.id, input), legs: settledRead(db, [before]) });
+    const account = usable(named.account);
+    checkLines(account, input.lines, named.chosen);
     const amount = total(input.lines);
-    if (amount !== before.amount) await refuseSettlementChange(db, [before], "its amount can't change", amount);
-    const payee = await payeeNamed(db, plan.id, input.payee, now);
+    if (amount !== before.amount) refuseSettled(named.legs, [before], "its amount can't change", amount);
+    const payee = payeeFrom(named.payee, plan.id, input.payee, now);
     const after: s.Transaction = {
       ...before,
       accountId: account.id,
@@ -320,7 +418,13 @@ export function updateTransaction(
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
-      ...(await sharedLineChanges(db, { date: after.date, description }, lines.keptRows, lines.removed, now)),
+      ...sharedLineChanges(
+        itemsFrom(found.items),
+        { date: after.date, description },
+        lines.keptRows,
+        lines.removed,
+        now,
+      ),
       ...lines.changes,
     ];
     return {
@@ -329,36 +433,37 @@ export function updateTransaction(
       action: "transaction.update",
       summary: describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency),
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
 /** Deletes a transaction (and the other side, for a transfer). It stays in the database, marked deleted. */
 export function deleteTransaction(ctx: WriteContext, transactionId: string) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
-    const before = await transactionInPlan(db, plan.id, transactionId);
-    const name = await payeeName(db, before.payeeId);
-    const rows = [before];
-    if (before.transferTransactionId) {
-      const other = await transactionInPlan(db, plan.id, before.transferTransactionId);
-      rows.push(other);
-    }
+  const reads = {
+    sides: sidesRead(ctx.db, ctx.planId, transactionId),
+    payee: payeeOfRead(ctx.db, transactionId),
+    account: accountOfRead(ctx.db, ctx.planId, transactionId),
+    items: itemsOnTransactionsRead(ctx.db, eitherSide(s.transactionLines.transactionId, transactionId)),
+  };
+  const build = async ({ db, plan, now, found }: WriteScope<typeof reads>) => {
+    const { one: before, other } = sidesFrom(found.sides, transactionId);
+    const rows = other ? [before, other] : [before];
+    // Another trip only for one from settling up.
     await refuseSettlementChange(db, rows, "it can't be deleted");
-    const account = await accountInPlan(db, plan.id, before.accountId);
+    const account = accountFrom(found.account);
     return {
       value: null,
       changes: [
-        ...(await sharedChangesForDelete(
-          db,
-          rows.map((r) => r.id),
-        )),
+        ...sharedChangesForDelete(itemsFrom(found.items)),
         ...rows.map((row) => updated("transactions", row, { ...row, deletedAt: now, updatedAt: now })),
       ],
       action: "transaction.delete",
       summary: before.transferTransactionId
         ? `Deleted a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)} in ${account.name}`
-        : describe("Deleted", cents(before.amount), name, account, plan.currency),
+        : describe("Deleted", cents(before.amount), found.payee[0]?.name ?? null, account, plan.currency),
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
 export interface TransferInput {
@@ -377,14 +482,32 @@ export interface TransferInput {
   lines?: LineInput[] | undefined;
 }
 
-export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency">, input: TransferInput) {
-  const planId = plan.id;
+/** What a transfer's fields name: its accounts and its lines' categories. */
+const transferReads = (db: Db, planId: string, input: TransferInput) => ({
+  from: accountRead(db, planId, input.fromAccountId),
+  to: accountRead(db, planId, input.toAccountId),
+  chosen: categoriesRead(
+    db,
+    planId,
+    (input.lines ?? [{ categoryId: input.categoryId }]).flatMap((l) => l.categoryId ?? []),
+  ),
+});
+
+export const transferSides = async (db: Db, plan: Pick<s.Plan, "id" | "currency">, input: TransferInput) =>
+  transferSidesFrom(await together(db, transferReads(db, plan.id, input)), plan, input);
+
+/** A transfer's accounts and each side's lines, checked, given what `transferReads` found. */
+function transferSidesFrom(
+  found: Found<ReturnType<typeof transferReads>>,
+  plan: Pick<s.Plan, "currency">,
+  input: TransferInput,
+) {
   if (input.amount <= 0)
     throw invalid("amount_positive", `Transfer an amount above ${formatMoney(cents(0), plan.currency)}.`);
   if (input.fromAccountId === input.toAccountId) throw invalid("same_account", "Choose two different accounts.");
   requireDate(input.date);
-  const from = await usableAccount(db, planId, input.fromAccountId);
-  const to = await usableAccount(db, planId, input.toAccountId);
+  const from = usable(found.from);
+  const to = usable(found.to);
   const crossesBudget = from.onBudget !== to.onBudget;
   const plain = (amount: Cents): LineInput[] => [{ categoryId: null, amount }];
   const budgetAmount = from.onBudget ? negate(input.amount) : input.amount;
@@ -403,7 +526,7 @@ export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency"
     );
   }
   if (crossesBudget) {
-    await checkLines(db, planId, from.onBudget ? from : to, lines);
+    checkLines(from.onBudget ? from : to, lines, found.chosen);
     if (total(lines) !== budgetAmount)
       throw invalid("lines_total", "A split transfer's lines must add up to the amount transferred.");
   }
@@ -417,9 +540,10 @@ export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency"
 }
 
 export function createTransfer(ctx: WriteContext, input: TransferInput) {
-  return runWrite(ctx, async (scope) => {
-    const { db, plan } = scope;
-    const sides = await transferSides(db, plan, input);
+  const reads = transferReads(ctx.db, ctx.planId, input);
+  const build = async (scope: WriteScope<typeof reads>) => {
+    const { plan } = scope;
+    const sides = transferSidesFrom(scope.found, plan, input);
     const memo = input.memo?.trim() || null;
     const out = newTransaction(scope, {
       accountId: sides.from.id,
@@ -442,7 +566,8 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
       action: "transfer.create",
       summary: `Transferred ${formatMoney(input.amount, plan.currency)} from ${sides.from.name} to ${sides.to.name}`,
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
 type TransferChange = Omit<TransferInput, "fromAccountId" | "toAccountId">;
@@ -504,14 +629,17 @@ export function updateTransfer(
   transactionId: string,
   form: TransferChange & { opened?: TransferChange | undefined },
 ) {
-  return runWrite(ctx, async (scope) => {
-    const { db, plan, now } = scope;
-    const one = await transactionInPlan(db, plan.id, transactionId);
-    if (!one.transferTransactionId) throw invalid("not_transfer", "This transaction isn't a transfer.");
-    const other = await transactionInPlan(db, plan.id, one.transferTransactionId);
+  const reads = {
+    sides: sidesRead(ctx.db, ctx.planId, transactionId),
+    lines: ctx.db.select().from(s.transactionLines).where(eitherSide(s.transactionLines.transactionId, transactionId)),
+  };
+  const build = async (scope: WriteScope<typeof reads>) => {
+    const { db, plan, now, found } = scope;
+    const { one, other } = sidesFrom(found.sides, transactionId);
+    if (!other) throw invalid("not_transfer", "This transaction isn't a transfer.");
     const [outBefore, intoBefore] = one.amount < 0 ? [one, other] : [other, one];
-    const outLines = await currentLines(db, outBefore.id);
-    const intoLines = await currentLines(db, intoBefore.id);
+    const outLines = found.lines.filter((l) => l.transactionId === outBefore.id);
+    const intoLines = found.lines.filter((l) => l.transactionId === intoBefore.id);
     const input = form.opened ? mergeTransfer(one, [outLines, intoLines], form.opened, form) : form;
     const sides = await transferSides(db, plan, {
       fromAccountId: outBefore.accountId,
@@ -550,7 +678,8 @@ export function updateTransfer(
       action: "transfer.update",
       summary: `Changed a transfer of ${formatMoney(input.amount, plan.currency)} from ${sides.from.name} to ${sides.to.name}`,
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
 /**
@@ -558,15 +687,20 @@ export function updateTransfer(
  * account's bank clears its own side. A reconciled one is already cleared, so only "not cleared" changes it.
  */
 export function setCleared(ctx: WriteContext, transactionId: string, cleared: boolean) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
-    const before = await transactionInPlan(db, plan.id, transactionId);
-    const name = await payeeName(db, before.payeeId);
+  const reads = {
+    transaction: transactionRead(ctx.db, ctx.planId, transactionId),
+    payee: payeeOfRead(ctx.db, transactionId),
+    account: accountOfRead(ctx.db, ctx.planId, transactionId),
+  };
+  const build = async ({ plan, now, found }: WriteScope<typeof reads>) => {
+    const before = transactionFrom(found.transaction);
+    const name = found.payee[0]?.name ?? null;
     const after: s.Transaction = {
       ...before,
       cleared: !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared",
       updatedAt: now,
     };
-    const account = await accountInPlan(db, plan.id, before.accountId);
+    const account = accountFrom(found.account);
     const what = before.transferTransactionId
       ? `a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)}`
       : `${formatMoney(cents(before.amount), plan.currency)}${name ? ` at ${name}` : ""}`;
@@ -576,5 +710,6 @@ export function setCleared(ctx: WriteContext, transactionId: string, cleared: bo
       action: "transaction.cleared",
       summary: `Marked ${what} in ${account.name} as ${cleared ? "cleared" : "not cleared"}`,
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }

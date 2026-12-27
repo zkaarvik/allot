@@ -13,7 +13,9 @@ import { type RowChange, updated } from "./changes";
 import { invalid, notFound } from "./errors";
 import { categoryInPlan } from "./lookups";
 import {
+  itemsFrom,
   itemsOnLines,
+  itemsOnTransactionsRead,
   refuseSettlementChange,
   shareChanges,
   sharedChangesForDelete,
@@ -97,10 +99,11 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
     if (change.kind === "delete") {
       const all = [...rows, ...others];
       await refuseSettlementChange(db, all, "it can't be deleted");
-      const shared = await sharedChangesForDelete(
-        db,
+      const onLines = among(
+        s.transactionLines.transactionId,
         all.map((t) => t.id),
       );
+      const shared = sharedChangesForDelete(itemsFrom(await itemsOnTransactionsRead(db, onLines)));
       return result(
         [...shared, ...all.map((t) => updated("transactions", t, { ...t, deletedAt: now, updatedAt: now }))],
         rows.length,

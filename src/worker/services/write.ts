@@ -157,7 +157,10 @@ async function readScope({ db, user, planId }: WriteContext) {
   return found;
 }
 
-/** `reads` are what the service knows it needs before it starts: they're read with the revision, and again on a retry. */
+/**
+ * `reads` are what the service knows it needs before it starts: they're read with the revision, and again on a retry.
+ * They need names of their own: `saved`, `current` and those of `planFactReads` are taken.
+ */
 export async function runWrite<T, R extends Reads = Record<never, never>>(
   ctx: WriteContext,
   build: (scope: WriteScope<R>) => Promise<Planned<T>>,

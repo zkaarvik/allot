@@ -11,9 +11,17 @@ import { createAccount } from "./accounts";
 import { APPROVE_LIMIT, approve } from "./approvals";
 import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
+import { createScheduled, enterNow } from "./scheduled";
 import { createCategories, deleteCategory } from "./categories";
 import { rebuildStatements } from "./totals";
-import { createTransaction } from "./transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  setCleared,
+  updateTransaction,
+  updateTransfer,
+} from "./transactions";
 import { redoActivity, redoInPlan, undoActivity, undoInPlan } from "./undo";
 import type { WriteContext } from "./write";
 
@@ -204,7 +212,8 @@ it("bulk edits, approving, a large split, assigning to every category, deleting 
   }
 });
 
-it("assigning, moving money and undoing make few trips to the database, one after another", async () => {
+/** A new plan, and what counts the trips its writes make to the database, one after another. */
+async function planToCount() {
   const householdId = ulid();
   const planId = ulid();
   const user: s.User = {
@@ -233,6 +242,16 @@ it("assigning, moving money and undoing make few trips to the database, one afte
     idempotencyKey: ulid(),
     now: ++now,
   });
+  const trips = async <T>(run: () => Promise<T>) => {
+    count.queries = 0;
+    const result = await run();
+    return { result, trips: count.queries };
+  };
+  return { user, planId, ctx, trips };
+}
+
+it("assigning, moving money and undoing make few trips to the database, one after another", async () => {
+  const { planId, ctx, trips } = await planToCount();
   await createCategories(ctx(), { groups: [{ name: "Everyday", categories: ["Groceries", "Rent"] }] });
   const [first, second] = (await real
     .select()
@@ -240,12 +259,6 @@ it("assigning, moving money and undoing make few trips to the database, one afte
     .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending")))) as [s.Category, s.Category];
   const month = "2026-12";
   await assign(ctx(), { categoryId: first.id, month, amount: cents(5000) });
-  const trips = async <T>(run: () => Promise<T>) => {
-    count.queries = 0;
-    const result = await run();
-    return { result, trips: count.queries };
-  };
-
   // The revision with what the totals need, the category, the months' figures, and the write.
   const assigned = await trips(() => assign(ctx(), { categoryId: first.id, month, amount: cents(8000) }));
   expect(assigned.trips).toBe(4);
@@ -270,4 +283,75 @@ it("assigning, moving money and undoing make few trips to the database, one afte
   await assign(again, { categoryId: first.id, month, amount: cents(9000) });
   const repeated = await trips(() => assign(again, { categoryId: first.id, month, amount: cents(9000) }));
   expect(repeated.trips).toBe(1);
+});
+
+it("adding, changing and approving transactions make few trips to the database, one after another", async () => {
+  const { user, planId, ctx, trips } = await planToCount();
+  const otherPlanId = ulid();
+  await real
+    .insert(s.plans)
+    .values({ id: otherPlanId, householdId: user.householdId, name: "Riley's plan", personName: "Riley" });
+  await real.insert(s.sharingPairs).values({
+    id: ulid(),
+    householdId: user.householdId,
+    planAId: planId,
+    planBId: otherPlanId,
+  });
+  await createCategories(ctx(), { groups: [{ name: "Everyday", categories: ["Groceries", "Rent"] }] });
+  const [first, second] = (await real
+    .select()
+    .from(s.categories)
+    .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending")))) as [s.Category, s.Category];
+  const account = async (name: string) =>
+    (await createAccount(ctx(), { name, kind: "chequing", startingBalance: cents(0), date: "2026-11-01" })).value.id;
+  const [accountId, toAccountId] = [await account("Chequing"), await account("Bills")];
+  const date = "2026-12-10";
+  const input = { accountId, date, payee: "Market", lines: [{ categoryId: first.id, amount: cents(-1200) }] };
+  const linesOf = (id: string) =>
+    real.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, id));
+
+  // The revision with all it needs, the lines the totals have, the months' figures, and the write.
+  const added = await trips(() => createTransaction(ctx(), input));
+  expect(added.trips).toBe(4);
+  const shared = await trips(() => createTransaction(ctx(), { ...input, shared: true }));
+  expect(shared.trips).toBe(4);
+  const { id } = shared.result.value;
+  const [line] = await linesOf(id);
+
+  // Nothing here changes the totals.
+  expect((await trips(() => setCleared(ctx(), id, true))).trips).toBe(2);
+  // What the form names is read once it's merged with what's saved: one more than adding.
+  const opened = { ...input, lines: [{ id: line!.id, categoryId: first.id, amount: cents(-1200) }] };
+  const memo = await trips(() => updateTransaction(ctx(), id, { ...opened, memo: "Fruit", opened }));
+  expect(memo.trips).toBe(3);
+  const lines = [{ id: line!.id, categoryId: second.id, amount: cents(-1500) }];
+  const edited = await trips(() => updateTransaction(ctx(), id, { ...opened, lines, opened }));
+  expect(edited.trips).toBe(5);
+  expect((await linesOf(id)).map((l) => [l.categoryId, l.amount])).toEqual([[second.id, -1500]]);
+  expect((await trips(() => deleteTransaction(ctx(), id))).trips).toBe(4);
+
+  const transfer = { fromAccountId: accountId, toAccountId, amount: cents(5000), date };
+  const moved = await trips(() => createTransfer(ctx(), transfer));
+  expect(moved.trips).toBe(4);
+  const { from, to } = moved.result.value;
+  expect((await trips(() => updateTransfer(ctx(), to.id, { amount: cents(6000), date }))).trips).toBe(5);
+  // Either side finds the other.
+  expect((await trips(() => deleteTransaction(ctx(), from.id))).trips).toBe(4);
+  const sides = await real.select().from(s.transactions).where(eq(s.transactions.transferTransactionId, from.id));
+  expect(sides.map((t) => [t.id, t.amount, t.deletedAt !== null])).toEqual([[to.id, 6000, true]]);
+
+  const waiting = added.result.value.id;
+  await real.update(s.transactions).set({ needsReview: true }).where(eq(s.transactions.id, waiting));
+  await real.batch(
+    (await rebuildStatements(real, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+  );
+  const approved = await trips(() => approve(ctx(), [{ transactionId: waiting, categoryId: second.id }]));
+  expect(approved.trips).toBe(4);
+
+  const scheduled = await createScheduled(ctx(), { ...input, frequency: "monthly", date: "2026-12-20" });
+  const entered = await trips(() => enterNow(ctx(), scheduled.value.id));
+  expect(entered.trips).toBe(4);
+  expect(entered.result.summary).toBe("Entered the scheduled −$12.00 at Market in Chequing today");
+
+  expect(await rebuildStatements(real, planId, "2026-12")).toEqual([]);
 });
