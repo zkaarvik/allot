@@ -206,7 +206,7 @@ export const MOVE_LINES_LIMIT = 2000;
 /**
  * Deletes a category (product plan §5.1). If it has any history (spending or money assigned), the
  * history moves to `moveTo` first: its lines change category and its assigned amounts are added to
- * that category's, month by month. Its scheduled transactions, payee rules and shared category matches
+ * that category's, month by month. Its scheduled transactions and shared category matches
  * follow. Merging two categories (`merge`) is the same thing under another name
  * in Activity. Undo puts it all back.
  */
@@ -310,7 +310,7 @@ export function deleteCategory(
   });
 }
 
-/** What sends future transactions and settlements to a category, sent to the one that takes its place: its payee rules and shared category matches. */
+/** What sends future transactions and settlements to a category, sent to the one that takes its place: its shared category matches. */
 async function followingChanges(
   db: Db,
   planId: string,
@@ -319,21 +319,14 @@ async function followingChanges(
   now: number,
 ): Promise<RowChange[]> {
   const m = s.sharedCategoryMappings;
-  const [rules, matches] = await Promise.all([
-    db
-      .select()
-      .from(s.payeeRules)
-      .where(and(eq(s.payeeRules.planId, planId), eq(s.payeeRules.categoryId, fromId))),
-    db
-      .select()
-      .from(m)
-      .where(and(eq(m.planId, planId), inArray(m.categoryId, [fromId, toId]))),
-  ]);
+  const matches = await db
+    .select()
+    .from(m)
+    .where(and(eq(m.planId, planId), inArray(m.categoryId, [fromId, toId])));
   // A category counts in one shared category, so one that already does stays where it is.
   const counts = matches.some((x) => x.kind === "import" && x.categoryId === toId);
   const moved = matches.filter((x) => x.categoryId === fromId && !(x.kind === "import" && counts));
   return [
-    ...rules.map((rule) => updated("payee_rules", rule, { ...rule, categoryId: toId, updatedAt: now })),
     // The category is part of a match's key. The old ones go first: a shared category has one place for settlements.
     ...moved.map((x) => deleted("shared_category_mappings", x)),
     ...moved.map((x) => created("shared_category_mappings", { ...x, categoryId: toId, updatedAt: now })),

@@ -1,7 +1,7 @@
 /**
  * The pages of Settings, in two groups: what changes only this plan, and what every plan shares. Each says
  * what it's set to, or what still has to be chosen in it. Beside the open page on a wide screen, as plain
- * text so it isn't a second sidebar; a screen of its own on a phone. Bank links, payee rules and the YNAB
+ * text so it isn't a second sidebar; a screen of its own on a phone. Bank links and the YNAB
  * import are the plan's too, and open beside it from addresses of their own.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,6 @@ import { type BackupStatus, backupsQuery } from "../lib/backups";
 import { connectionsQuery, linkNote } from "../lib/connections";
 import { categoriesQuery } from "../lib/register";
 import { meQuery } from "../lib/queries";
-import { rulesQuery } from "../lib/rules";
 import { type Sharing, sharingQuery } from "../lib/sharing";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
@@ -28,12 +27,11 @@ interface Note {
   todo?: boolean;
 }
 
-function useNotes(planId: string, wide: boolean) {
+function useNotes(planId: string) {
   const me = useQuery(meQuery).data;
   const sharing = useQuery(sharingQuery).data;
   const categories = useQuery(categoriesQuery(planId)).data;
   const links = useQuery(connectionsQuery(planId)).data?.connections;
-  const rules = useQuery({ ...rulesQuery(planId), enabled: wide }).data?.rules;
   const backups = useQuery(backupsQuery).data;
   const plan = me?.plans.find((p) => p.id === planId);
   const notes: Partial<Record<SettingsItem, Note>> = {};
@@ -48,7 +46,6 @@ function useNotes(planId: string, wide: boolean) {
   const problems = links?.filter((l) => linkNote(l)?.problem).length ?? 0;
   if (problems > 0) notes.connections = { text: `${plural(problems, "needs", "need")} you`, todo: true };
   else if (links) notes.connections = { text: links.length === 0 ? "None" : plural(links.length, "link", "links") };
-  if (rules) notes.rules = { text: plural(rules.length, "rule", "rules") };
   if (plan && plan.ynabUpdatedAt !== null) notes.import = { text: "Following" };
   if (backups?.setUp) notes.backups = backupNote(backups);
   return { planName: plan?.name ?? "This plan", notes };
@@ -76,7 +73,7 @@ function sharingNote(planId: string, sharing: Sharing, own: { id: string; name: 
 
 export function SettingsNav({ planId, open }: { planId: string; open: SettingsItem | null }) {
   const wide = useWide();
-  const { planName, notes } = useNotes(planId, wide);
+  const { planName, notes } = useNotes(planId);
   const item = (id: SectionId) => (
     <Item
       link={linkOptions({ to: "/plans/$planId/settings/$section", params: { planId, section: id } })}
@@ -98,20 +95,12 @@ export function SettingsNav({ planId, open }: { planId: string; open: SettingsIt
         />
         {/* Left to a wider screen (product plan §9). */}
         {wide && (
-          <>
-            <Item
-              link={linkOptions({ to: "/plans/$planId/rules", params: { planId } })}
-              title="Payee rules"
-              on={open === "rules"}
-              note={notes.rules}
-            />
-            <Item
-              link={linkOptions({ to: "/plans/$planId/import", params: { planId } })}
-              title="Import from YNAB"
-              on={open === "import"}
-              note={notes.import}
-            />
-          </>
+          <Item
+            link={linkOptions({ to: "/plans/$planId/import", params: { planId } })}
+            title="Import from YNAB"
+            on={open === "import"}
+            note={notes.import}
+          />
         )}
       </Group>
       <Group title="Every plan">

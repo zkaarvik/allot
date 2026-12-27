@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsCategory, type PairCandidate, suggestedCategories, transferPairs } from "./approvals";
+import { needsCategory, type PairCandidate, suggestedCategories, transferPairs, usuallyShared } from "./approvals";
 
 describe("needsCategory", () => {
   const line = (categoryId: string | null) => ({ categoryId });
@@ -16,6 +16,16 @@ describe("needsCategory", () => {
     expect(needsCategory({ onBudget: true, otherOnBudget: true, lines: [line(null)] })).toBe(false);
     expect(needsCategory({ onBudget: true, otherOnBudget: false, lines: [line(null)] })).toBe(true);
     expect(needsCategory({ onBudget: true, otherOnBudget: false, lines: [line("c1")] })).toBe(false);
+  });
+});
+
+describe("usuallyShared", () => {
+  it("takes at least two shared, and more than half", () => {
+    const of = (payeeId: string, shared: number, uses: number) => ({ payeeId, shared, uses });
+    expect([...usuallyShared([of("once", 1, 1), of("half", 5, 10), of("most", 6, 10), of("both", 2, 2)])]).toEqual([
+      "most",
+      "both",
+    ]);
   });
 });
 

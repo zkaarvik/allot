@@ -7,7 +7,7 @@ import { useOverSheet } from "./useOverSheet";
 
 /**
  * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. While a phone has a sheet
- * open, or a rule is offered over the list, it goes to the top, clear of their buttons. When the sheet reaches that far,
+ * open, it goes to the top, clear of its buttons. When the sheet reaches that far,
  * it goes above the sheet's buttons instead, so it never covers the sheet's title. The live region is always present, so
  * screen readers announce each new message.
  */
@@ -31,7 +31,6 @@ export function Toaster() {
         // Above the register's bar for selected transactions.
         "sm:[body:has(.bulk-bar)_&]:pb-24",
         "max-sm:[body:has(.app-dialog)_&]:top-0 max-sm:[body:has(.app-dialog)_&]:bottom-auto max-sm:[body:has(.app-dialog)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
-        "max-sm:[body:has(.rule-offer)_&]:top-0 max-sm:[body:has(.rule-offer)_&]:bottom-auto max-sm:[body:has(.rule-offer)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
         "max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:top-auto max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:bottom-(--over-sheet) max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:pb-3",
       )}
     >

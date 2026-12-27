@@ -88,13 +88,6 @@ async function signedIn(page: Page, baseURL: string): Promise<Allot> {
       const groupId = (await parseResponse(planApi.groups.$post({ param, json: { name: "Everyday" } }))).value.id;
       const groceries = await category("Groceries");
       const diningOut = await category("Dining out");
-      // Recognizes one of the statement's two shops; the other needs a category.
-      await parseResponse(
-        planApi.rules.$post({
-          param,
-          json: { match: "contains", pattern: "save on foods", payee: "Save-On-Foods", categoryId: groceries },
-        }),
-      );
       return { id: plan.id, name, accountId, groceries, diningOut };
     },
     async spend(plan, payee, dollars, categoryId) {
@@ -109,8 +102,12 @@ async function signedIn(page: Page, baseURL: string): Promise<Allot> {
   };
 }
 
+/** Gives one of the statement's two shops a history, for a suggested category; the other needs one. It spends nothing. */
+export const shopBefore = (allot: Allot, plan: TestPlan) => allot.spend(plan, "Save On Foods", 0, plan.groceries);
+
 /** Puts the statement's three transactions in the plan's account, waiting to be approved. */
 export async function importStatement(allot: Allot, plan: TestPlan) {
+  await shopBefore(allot, plan);
   const [account] = parseOfx(statement, "CAD");
   await parseResponse(
     allot.planApi.import.file.$post({

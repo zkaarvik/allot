@@ -12,7 +12,7 @@ describe("what's open in Settings at an address", () => {
   });
 
   it("is a screen from its menu, whatever is open in it", () => {
-    for (const screen of ["connections", "rules", "import"]) expect(at(`/${screen}`)).toBe(screen);
+    for (const screen of ["connections", "import"]) expect(at(`/${screen}`)).toBe(screen);
     expect(at("/import/report")).toBe("import");
   });
 

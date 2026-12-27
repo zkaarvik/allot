@@ -103,8 +103,8 @@ export interface PageInput {
    * (deleted ones too), and rows dated within `MATCH_DAYS` of the page's added transactions.
    */
   existing: readonly ExistingTxn[];
-  /** The payee a rule gives each added transaction, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
-  rulePayees?: ReadonlyMap<string, string>;
+  /** The payee someone gave each added transaction's bank name, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
+  givenPayees?: ReadonlyMap<string, string>;
 }
 
 /** Lowercase words of three or more letters or digits, without the ones every bank adds. */
@@ -180,7 +180,7 @@ function mayRepeat(feed: Feed, txn: IdentifiedTxn, e: ExistingTxn): boolean {
 function matchEntered(
   candidates: readonly { txn: IdentifiedTxn; accountId: string }[],
   existing: readonly ExistingTxn[],
-  rulePayees: ReadonlyMap<string, string> | undefined,
+  givenPayees: ReadonlyMap<string, string> | undefined,
 ): Map<IdentifiedTxn, ExistingTxn> {
   const key = (accountId: string, amount: number) => `${accountId}|${amount}`;
   const entered = new Map<string, ExistingTxn[]>();
@@ -195,7 +195,7 @@ function matchEntered(
       if (gap > MATCH_DAYS) return [];
       // An entry with no payee, or a transfer, says nothing either way.
       const named = !e.isTransfer && !!e.description?.trim();
-      const like = alike(txn, e) || (!!e.payeeId && rulePayees?.get(txn.providerTxnId) === e.payeeId);
+      const like = alike(txn, e) || (!!e.payeeId && givenPayees?.get(txn.providerTxnId) === e.payeeId);
       if (!like && e.source !== "settlement" && !e.scheduled) return [];
       return [{ txn, e, order, gap, rank: !like ? 2 : named ? 0 : 1 }];
     }),
@@ -298,7 +298,7 @@ export function planPage(input: PageInput): PageAction[] {
       return [{ txn, accountId: feed.accountId }];
     }),
     input.existing,
-    input.rulePayees,
+    input.givenPayees,
   );
 
   // A file's rows by day and amount, so a row doesn't take the transaction another row has the very day of.

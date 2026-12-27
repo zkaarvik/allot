@@ -353,8 +353,8 @@ export function updateSharedItem(
   });
 }
 
-/** What a payee rule needs to share a new line: the plan's pair, its usual share and its category mappings. */
-export async function ruleShareContext(db: Db, planId: string) {
+/** What sharing a new line takes: the plan's pair, its usual share and its category mappings. */
+async function shareContext(db: Db, planId: string) {
   const pair = await pairOfPlan(db, planId).catch(() => null);
   if (!pair) return null;
   const mappings = await db
@@ -371,10 +371,9 @@ export async function ruleShareContext(db: Db, planId: string) {
   };
 }
 
-/** The To share item for a new line, from a shared payee rule or a transaction shared as it's added. */
-export function ruleSharedItem(
-  context: NonNullable<Awaited<ReturnType<typeof ruleShareContext>>>,
-  rule: { shareBps: number | null },
+/** The To share item for the whole of a new line, at the usual split. */
+function newSharedItem(
+  context: NonNullable<Awaited<ReturnType<typeof shareContext>>>,
   line: Pick<s.TransactionLine, "id" | "amount" | "categoryId">,
   transaction: Pick<s.Transaction, "date" | "planId">,
   description: string,
@@ -389,7 +388,7 @@ export function ruleSharedItem(
     description,
     originalAmount: costOf(line.amount),
     sharedAmount: costOf(line.amount),
-    payerShareBps: rule.shareBps ?? context.usualShare,
+    payerShareBps: context.usualShare,
     sharedCategoryId: line.categoryId ? (context.sharedCategoryOf.get(line.categoryId) ?? null) : null,
     tabId: null,
     ...stamp(now),
@@ -406,16 +405,14 @@ export async function sharedItemsForNew(
   description: string,
   now: number,
 ): Promise<RowChange[]> {
-  const context = await ruleShareContext(db, plan.id);
+  const context = await shareContext(db, plan.id);
   if (!context)
     throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
   if (!account.onBudget)
     throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
   const shared = lines.filter((l) => l.amount !== 0);
   if (shared.length === 0) throw invalid("shared_amount_zero", "A transaction of zero has nothing to share.");
-  return shared.map((l) =>
-    created("shared_items", ruleSharedItem(context, { shareBps: null }, l, transaction, description, now)),
-  );
+  return shared.map((l) => created("shared_items", newSharedItem(context, l, transaction, description, now)));
 }
 
 /**

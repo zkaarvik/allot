@@ -145,7 +145,7 @@ export function Review({
             <>
               <p>
                 Importing again removes every change made in {planName} since the last import: amounts assigned, edits
-                to transactions, monthly targets, payee rules and notes. An import can't be undone.
+                to transactions, monthly targets, remembered payee names and notes. An import can't be undone.
               </p>
               {ownItems.length > 0 && <p>Also removed, because YNAB doesn't have them: {list(ownItems)}.</p>}
               {last.acceptedAt !== null && <p>Accounts linked to a bank have to be linked again.</p>}
