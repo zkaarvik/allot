@@ -351,6 +351,31 @@ describe("what's waiting for a job", () => {
   });
 });
 
+describe("an empty plan", () => {
+  it("is empty with categories and an account at $0.00, until money comes in", async () => {
+    expect(await monthOfPlan()).toMatchObject({ empty: true, waiting: 0 });
+
+    const group = (await parseResponse(planApi.groups.$post({ param: { planId }, json: { name: "Everyday" } }))).value;
+    const category = { groupId: group.id, name: "Groceries" };
+    const groceries = (await parseResponse(planApi.categories.$post({ param: { planId }, json: category }))).value.id;
+    const addAccount = (name: string, startingBalance: number) =>
+      parseResponse(
+        planApi.accounts.$post({
+          param: { planId },
+          json: { name, kind: "chequing", startingBalance, date: `${THIS_MONTH}-01` },
+        }),
+      );
+    await addAccount("Old chequing", 0);
+    expect(await monthOfPlan()).toMatchObject({ empty: true, waiting: 0 });
+
+    await addAccount("Chequing", 5000);
+    await parseResponse(assign(groceries, 5000));
+    // Every dollar has a job, in a month with nothing of its own too.
+    for (const month of [-1, 0, 1])
+      expect(await monthOfPlan(addMonths(THIS_MONTH, month))).toMatchObject({ empty: false, waiting: 0 });
+  });
+});
+
 describe("the plan screen's trips to the database", () => {
   it("reads a month in one batch", async () => {
     let batches = 0;

@@ -640,7 +640,7 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
 /** The coin with the money waiting, dropping as the last dollar gets a job. */
 function WaitingCoin({ planId, view }: { planId: string; view: MonthView }) {
   const coinDrop = useCoinDrop(planId, view);
-  return <Coin amount={cents(view.waiting)} size="bar" {...coinDrop} />;
+  return <Coin amount={cents(view.waiting)} empty={view.empty} size="bar" {...coinDrop} />;
 }
 
 /**
@@ -806,7 +806,7 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
     >
       {past && (
         <div className={cx(cell.name, "flex min-w-0 animate-[rise_220ms_var(--ease-settle)] items-center gap-2.5")}>
-          {view ? <CoinAmount amount={waiting} /> : <Blank className="w-20 text-subtitle" />}
+          {view ? <CoinAmount amount={waiting} empty={view.empty} /> : <Blank className="w-20 text-subtitle" />}
           <span className="hidden flex-none @min-[820px]/plan:block">{(takeBack ?? assign ?? cover)?.("primary")}</span>
         </div>
       )}

@@ -3,7 +3,7 @@
  * A month after the last stored one is worked out in memory from the stored month before it, so the
  * plan can be opened for any future month without writing anything.
  */
-import { and, asc, eq, inArray, isNull, lte, max, ne, or, sum } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, lte, max, ne, or, sum } from "drizzle-orm";
 import {
   type CategoryMonth,
   type EngineAccount,
@@ -161,6 +161,7 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
         assigned: sum(s.planMonths.assigned),
         uncategorised: sum(s.planMonths.uncategorised).as("uncategorised_ever"),
         needCategory: sum(s.planMonths.uncategorisedCount),
+        months: count(),
       })
       .from(s.planMonths)
       .where(eq(s.planMonths.planId, planId)),
@@ -192,6 +193,8 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
   return {
     month,
     waiting: waitingForAJob({ fundsToDate: cents(today.fundsToDate) }, cents(Number(ever?.assigned ?? 0))),
+    /** Nothing has happened in the plan, in any month: no transactions, and nothing assigned. */
+    empty: (ever?.months ?? 0) === 0,
     income: plan.income,
     assigned: plan.assigned,
     /** "Needs a category" (D19): this month's activity, and what's left in it (negative when overspent). */
