@@ -13,6 +13,7 @@ import { forgetPlans, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
 import { restoreSidebar } from "./lib/sidebar";
 import { watchRoom } from "./lib/useBeside";
 import { watchSaving } from "./lib/saving";
+import { NoPage } from "./NoPage";
 import { routeTree } from "./routeTree.gen";
 import { DataRemoved } from "./ui/DataRemoved";
 import { StatusBar } from "./ui/StatusBar";
@@ -42,7 +43,7 @@ const queryClient: QueryClient = new QueryClient({
   },
 });
 
-const router = createRouter({ routeTree, context: { queryClient } });
+const router = createRouter({ routeTree, context: { queryClient }, defaultNotFoundComponent: NoPage });
 
 declare module "@tanstack/react-router" {
   interface Register {
