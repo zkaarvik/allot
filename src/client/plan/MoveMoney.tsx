@@ -186,7 +186,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
               textValue={potName(option.pot)}
               className={cx(
                 "flex min-h-12 sm:min-h-8 cursor-default items-center justify-between gap-3 rounded-tab px-2 outline-none",
-                "data-hovered:bg-raised data-focused:bg-raised data-focus-visible:outline-2 data-focus-visible:outline-focus",
+                "data-hovered:bg-raised data-focused:bg-raised data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus",
                 option.pot.kind === "waiting" && "font-semibold",
               )}
             >

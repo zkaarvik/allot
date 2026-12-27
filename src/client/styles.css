@@ -354,3 +354,13 @@
     translate: 0 0;
   }
 }
+
+/*
+ * `outline-none` also sets the style that `outline-2` reads, so a control with `outline-none
+ * focus-visible:outline-2` would keep its outline hidden. This gives the style back while the focus shows. Outside
+ * every layer, so it wins over the class. What has only `outline-none` still shows none.
+ */
+:focus-visible,
+[data-focus-visible] {
+  --tw-outline-style: solid;
+}
