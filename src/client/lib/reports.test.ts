@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { earlierDates, fromFirstUsed, fullMonths, periodLabel, rangeDates, reportDates, toCsv } from "./reports";
+import {
+  earlierDates,
+  fromFirstUsed,
+  fullMonths,
+  netWorthChanges,
+  periodLabel,
+  rangeDates,
+  reportDates,
+  toCsv,
+} from "./reports";
 
 describe("rangeDates", () => {
   const today = "2026-12-18";
@@ -16,6 +25,18 @@ describe("rangeDates", () => {
       from: "2026-01-01",
       to: "2026-06-30",
     });
+  });
+});
+
+describe("netWorthChanges", () => {
+  it("counts from before the first month, so the total is what the months add up to", () => {
+    expect(netWorthChanges([1200, 1100, 1500], 1000)).toEqual({ months: [200, -100, 400], total: 500 });
+    expect(netWorthChanges([1200], 1000)).toEqual({ months: [200], total: 200 });
+    expect(netWorthChanges([1200, 1100], 0)).toEqual({ months: [1200, -100], total: 1100 });
+  });
+  it("counts from the end of the plan's first month, which has nothing before it", () => {
+    expect(netWorthChanges([1200, 1100, 1500], null)).toEqual({ months: [null, -100, 400], total: 300 });
+    expect(netWorthChanges([1200], null)).toEqual({ months: [null], total: 0 });
   });
 });
 
