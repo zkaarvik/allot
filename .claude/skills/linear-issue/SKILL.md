@@ -26,7 +26,15 @@ Use the Linear connector's tools, searching for them if they aren't loaded. The 
 
 Read its description, every comment and every image. Then move it to **In Progress**.
 
-If it already has an open pull request, this is a second round: read the owner's comments there and the newest ones on the issue, and update that branch instead of starting another. If its pull request was closed without merging, start over from `main`.
+If it already has an open pull request, this is a second round. Update that branch instead of starting another:
+
+1. Merge the latest `main` into it, and settle any conflicts so that both changes still work.
+2. Read the newest comments on the issue, and all of the owner's on the pull request. They're in three places: `pulls/<number>/comments` (on lines of the diff), `pulls/<number>/reviews` and `issues/<number>/comments`, each under `gh api --paginate repos/{owner}/{repo}/`.
+3. Do what each one asks. Skip those an earlier round dealt with: a reply starting with "Claude:" says so, unless the owner wrote again after it.
+
+With no new comments, a conflict was the reason it came back. If there wasn't one either, ask on the issue what's wanted, move it to **Needs you** and stop.
+
+If its pull request was closed without merging, start over from `main`.
 
 ## 2. Decide what it needs
 
@@ -68,7 +76,7 @@ If the change can't be seen, skip the screenshots and say what shows that it wor
 
 ## 5. Fix it
 
-- Fix what the issue asks and nothing else. Put anything else you notice in the closing comment.
+- Fix what the issue asks and nothing else. If you notice another problem, file it (step 7).
 - Update tests and docs that describe what you changed. `docs/development.md` says when a new end-to-end test is worth it.
 - Take the "after" the same way as the "before", and look at it. For a layout change, check both a phone and a desktop.
 - Before committing, run what "When to run what" in `docs/development.md` says. If a check fails for a reason that isn't yours, confirm that it fails on `main` too, and say so in the pull request. Never skip or loosen a check to get past it.
@@ -89,12 +97,19 @@ Title it as you would the commit, ending with the ID: `The register keeps its pl
 - **To check:** `npm run review <number>`, then where to go and what to select
 - The checks you ran, and anything you couldn't check
 
+In a second round, bring the pull request's description up to date. After pushing, reply to each comment on a line of the diff, starting with "Claude:", with what changed or why nothing did:
+
+```bash
+gh api repos/{owner}/{repo}/pulls/<number>/comments/<comment id>/replies -f body="Claude: …"
+```
+
 Never merge it, turn on auto-merge or push to `main`.
 
 ## 7. Finish on the issue
 
 1. For each screenshot, prepare a file upload with the Linear tools, then send the file with `curl -X PUT --data-binary @<file>` to the address it gives, with every header it gives. The address lasts five minutes.
-2. Add one comment: a sentence on what changed, the pull request's link, and the "before" and "after" images, using the Markdown each upload gave.
-3. Move the issue to **In Review**, and check that it's there.
+2. File each other problem you noticed as its own issue, unless one already covers it: search first, closed ones too. Put it in **Backlog**, never **Todo**, which would start work on it. Relate it to this issue, and say what happens, how to see it, what you expected, and whether you saw it or only suspect it from the code. Leave out matters of taste.
+3. Add one comment: a sentence on what changed, the pull request's link, the "before" and "after" images, using the Markdown each upload gave, and links to any issues you filed. In a second round, also answer any comments that weren't on a line of the diff.
+4. Move the issue to **In Review**, and check that it's there.
 
 If something stops you after step 1, don't leave the issue in **In Progress**: comment with how far you got and what's in the way, push any work worth keeping, and move it to **Needs you**.
