@@ -5,7 +5,7 @@
  */
 import { type Query, type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
-import { monthsChanging } from "./refreshPlan";
+import { planChanging } from "./refreshPlan";
 
 const old = new WeakSet<Query>();
 
@@ -37,7 +37,7 @@ export function isOld(queryClient: QueryClient, queryKey: QueryKey): boolean {
   if (!query || query.state.data === undefined || !old.has(query)) return false;
   if (query.state.fetchStatus === "fetching") return true;
   // Opened before the change is saved: it's read again right after.
-  return query.queryKey[2] === "month" && query.state.fetchStatus === "idle" && monthsChanging(String(queryKey[1]));
+  return query.queryKey[2] === "month" && query.state.fetchStatus === "idle" && planChanging(String(queryKey[1]));
 }
 
 /** `isOld` for what's on the screen. With the query's result, also while it shows another search's or range's figures. */

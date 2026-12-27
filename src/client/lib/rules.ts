@@ -9,7 +9,7 @@ export type RuleBody = InferRequestType<typeof planApi.rules.$post>["json"];
 export type RuleMatch = RuleBody["match"];
 
 export const ruleKeys = {
-  /** Under the plan's key, so every write's refresh of the plan refreshes the rules too. */
+  /** Under the plan's key, so a write's refresh of the plan refreshes the rules too. */
   rules: (planId: string) => ["plan", planId, "rules"] as const,
 };
 

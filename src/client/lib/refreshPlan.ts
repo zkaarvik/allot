@@ -1,9 +1,10 @@
 /**
- * Refreshing a plan after a change (technical design §14). Everything on the screen is read again,
- * except that a register someone has scrolled far back in reads only the pages the change shows on.
+ * Refreshing a plan after a change (technical design §14). What the change affects is read again, once the last of
+ * several quick changes is answered. A register someone has scrolled far back in reads only the pages they show on.
  */
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import { type PlanArea, planAreas } from "../../domain/planAreas";
 import { api, call } from "./api";
 import type { FilterQuery } from "./registerFilters";
 
@@ -60,28 +61,21 @@ export function touchedPages(data: RegisterData, touch: RegisterTouch): number[]
 }
 
 /**
- * Changes to registers shown before the server has answered, by plan. Reading pages while one is on its
- * way could show its transaction as it was, so the last one to finish refreshes for them all.
+ * Changes on their way to the server, by plan. Many show before they're answered, and reading while one is on its way
+ * could show things as they were for a moment, such as when Ctrl-Z is pressed twice. So the last one to be answered
+ * refreshes for them all.
  */
 const changing = new Map<string, number>();
-export const changingRegisters = {
-  start: (planId: string) => void changing.set(planId, (changing.get(planId) ?? 0) + 1),
-  end: (planId: string) => void changing.set(planId, Math.max(0, (changing.get(planId) ?? 0) - 1)),
-};
+export const planChanging = (planId: string) => (changing.get(planId) ?? 0) > 0;
 
-/**
- * Changes to the plan's months shown before the server has answered, by plan. Reading a month while one is on its way
- * would show it as it was for a moment, such as when Ctrl-Z is pressed twice, so the last one to finish refreshes for
- * them all.
- */
-const changingMonth = new Map<string, number>();
-export const changingMonths = {
-  start: (planId: string) => void changingMonth.set(planId, (changingMonth.get(planId) ?? 0) + 1),
-  end: (planId: string) => void changingMonth.set(planId, Math.max(0, (changingMonth.get(planId) ?? 0) - 1)),
-};
+/** Every change to a plan calls this first in its `onMutate`, and `changeSettled` in its `onSettled`. */
+export const changeStarted = (planId: string) => void changing.set(planId, (changing.get(planId) ?? 0) + 1);
 
-/** Whether a change to one of the plan's months is on its way. */
-export const monthsChanging = (planId: string) => (changingMonth.get(planId) ?? 0) > 0;
+/** A change was answered, or failed: refreshes the plan, or leaves it to the last one still on its way. */
+export function changeSettled(queryClient: QueryClient, planId: string, result: Refreshes | undefined) {
+  changing.set(planId, Math.max(0, (changing.get(planId) ?? 0) - 1));
+  return refreshPlan(queryClient, planId, result);
+}
 
 /** What each register still has to read again, and the refresh that's doing it. */
 const waiting = new WeakMap<Query, RegisterTouch[]>();
@@ -99,7 +93,7 @@ function readAll(queryClient: QueryClient, query: Query) {
 async function readTouched(queryClient: QueryClient, planId: string, query: Query): Promise<void> {
   const accountId = query.queryKey[3] === "all" ? undefined : String(query.queryKey[3]);
   for (;;) {
-    if ((changing.get(planId) ?? 0) > 0) return;
+    if (planChanging(planId)) return;
     const touches = waiting.get(query);
     if (!touches) return;
     const before = query.state.data as RegisterData | undefined;
@@ -146,8 +140,13 @@ async function readTouched(queryClient: QueryClient, planId: string, query: Quer
   }
 }
 
-function refreshRegister(queryClient: QueryClient, planId: string, query: Query, touch: RegisterTouch): Promise<void> {
-  waiting.set(query, [...(waiting.get(query) ?? []), touch]);
+function refreshRegister(
+  queryClient: QueryClient,
+  planId: string,
+  query: Query,
+  touches: readonly RegisterTouch[],
+): Promise<void> {
+  waiting.set(query, [...(waiting.get(query) ?? []), ...touches]);
   const current = running.get(query);
   // A refresh under way sees what was added when it finishes its pages, and reads those too.
   if (current) return current;
@@ -158,7 +157,7 @@ function refreshRegister(queryClient: QueryClient, planId: string, query: Query,
       running.delete(query);
     }
     // Added in the moment it was finishing.
-    if (waiting.has(query) && !running.has(query) && (changing.get(planId) ?? 0) === 0)
+    if (waiting.has(query) && !running.has(query) && !planChanging(planId))
       await readTouched(queryClient, planId, query);
   });
   running.set(query, next);
@@ -175,41 +174,81 @@ const mayMissWrite = (query: Query) =>
   (query.state.data === undefined || !query.isActive()) &&
   query.queryKey[2] !== "payee-category";
 
+/** What a write's answer says about refreshing. Without a part of it, everything that part covers is read again. */
+export interface Refreshes {
+  /** Where it shows in the registers. */
+  register?: RegisterTouch | null | undefined;
+  /** The areas of the plan it affects. */
+  affects?: readonly PlanArea[] | null | undefined;
+}
+
+/** What's to be read again for one or more changes. Null is everything, or every page of the registers. */
+interface Round {
+  areas: ReadonlySet<PlanArea> | null;
+  touches: readonly RegisterTouch[] | null;
+}
+
+/** What answered changes left for the last one on its way to read, by plan. */
+const leftOver = new Map<string, Round>();
+
+const together = (a: Round, b: Round): Round => ({
+  areas: a.areas && b.areas && new Set([...a.areas, ...b.areas]),
+  touches: a.touches && b.touches && [...a.touches, ...b.touches],
+});
+
+/** The area a plan's query is in. Null for one the server doesn't speak for, such as the activity: every change reads it again. */
+function areaOf({ queryKey }: Query): PlanArea | null {
+  const name = queryKey[2] === "settle" && queryKey[3] === "count" ? "settle-count" : queryKey[2];
+  return planAreas.find((area) => area === name) ?? null;
+}
+
 /**
- * Reads a plan's data again after a write. `result` is the write's answer, which says where it shows in
- * the registers; without it (the write failed, or wasn't one), they're read again in full. Searches
- * always are, since a change can move a transaction in or out of them.
+ * Reads a plan's data again after a write. `result` is the write's answer, which says what it affects and where it
+ * shows in the registers; without it (the write failed, or wasn't one), everything is read again. Searches always are
+ * when registers are affected, since a change can move a transaction in or out of them.
+ *
+ * While another change is on its way, this only marks what's out of date, so a screen opened meanwhile reads it.
  */
-export async function refreshPlan(
-  queryClient: QueryClient,
-  planId: string,
-  result?: { register?: RegisterTouch | null | undefined },
-) {
-  const touch = result?.register ?? null;
-  const partly = (query: Query) => touch !== null && isRegister(query, planId) && query.queryKey[4] === "any";
+export async function refreshPlan(queryClient: QueryClient, planId: string, result?: Refreshes) {
   // Shared expenses and settlements show in the other plan too, so it's read again when it's next opened.
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] !== planId,
     refetchType: "none",
   });
-  void queryClient.cancelQueries({
-    predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q),
-  });
-  const held = (query: Query) =>
-    monthsChanging(planId) && query.queryKey[2] === "month" && query.state.data !== undefined;
-  void queryClient.invalidateQueries({
-    predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && held(q),
-    refetchType: "none",
-  });
+
+  const own: Round = {
+    areas: result?.affects ? new Set(result.affects) : null,
+    touches: result?.register ? [result.register] : null,
+  };
+  const earlier = leftOver.get(planId);
+  const round = earlier ? together(earlier, own) : own;
+  const { areas, touches } = round;
+  const inPlan = (q: Query) => q.queryKey[0] === "plan" && q.queryKey[1] === planId;
+  const affected = (q: Query) => {
+    const area = areaOf(q);
+    return inPlan(q) && (areas === null || area === null || areas.has(area));
+  };
+  const partly = (q: Query) => touches !== null && isRegister(q, planId) && q.queryKey[4] === "any";
+
+  if (planChanging(planId)) {
+    leftOver.set(planId, round);
+    // One without data yet is left to finish: its screen is waiting for it, and the last change reads it again.
+    void queryClient.invalidateQueries({
+      predicate: (q) => affected(q) && !partly(q) && q.state.data !== undefined,
+      refetchType: "none",
+    });
+    return;
+  }
+
+  leftOver.delete(planId);
+  void queryClient.cancelQueries({ predicate: (q) => affected(q) && mayMissWrite(q) });
+  // Marked before but not read since, such as when that failed.
+  const unread = (q: Query) => inPlan(q) && q.state.isInvalidated && q.state.fetchStatus === "idle";
   await Promise.all([
-    queryClient.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && !partly(q) && !held(q),
-    }),
-    ...(touch
-      ? queryClient
-          .getQueryCache()
-          .findAll({ predicate: partly })
-          .map((q) => refreshRegister(queryClient, planId, q, touch))
-      : []),
+    queryClient.invalidateQueries({ predicate: (q) => (affected(q) || unread(q)) && !partly(q) }),
+    ...queryClient
+      .getQueryCache()
+      .findAll({ predicate: (q) => partly(q) && (affected(q) || unread(q) || waiting.has(q)) })
+      .map((q) => refreshRegister(queryClient, planId, q, touches ?? [])),
   ]);
 }

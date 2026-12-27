@@ -17,7 +17,7 @@ import {
   withKey,
   type Written,
 } from "./plan";
-import { refreshPlan } from "./refreshPlan";
+import { changeSettled, changeStarted } from "./refreshPlan";
 import { showToast } from "./toast";
 import { announceChange } from "./undoKey";
 
@@ -29,7 +29,7 @@ export type VanishedItem = ApprovalsView["vanished"][number];
 export const APPROVE_LIMIT = 100;
 
 export const approvalKeys = {
-  /** Under the plan's key, so every write's refresh of the plan refreshes these too. */
+  /** Under the plan's key, so a write's refresh of the plan refreshes these too. */
   all: (planId: string) => ["plan", planId, "approvals"] as const,
   approvals: (planId: string, accountId: string | undefined) =>
     ["plan", planId, "approvals", accountId ?? "all"] as const,
@@ -61,6 +61,7 @@ export function useApprovalWrites(planId: string) {
 
   /** Takes transactions off every approval list and out of the accounts' counts, until the server answers. */
   async function hide(ids: readonly string[], counted: boolean) {
+    changeStarted(planId);
     const gone = new Set(ids);
     await queryClient.cancelQueries({ queryKey: approvalKeys.all(planId) });
     await queryClient.cancelQueries({ queryKey: planKeys.accounts(planId) });
@@ -106,7 +107,7 @@ export function useApprovalWrites(planId: string) {
       showToast({ message: error.message, tone: "error" });
     },
     onSuccess: (result: Written) => announceChange(planId, result, undo),
-    onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+    onSettled: (result: Written | undefined) => changeSettled(queryClient, planId, result),
   };
 
   const approve = useMutation({

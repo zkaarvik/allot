@@ -11,7 +11,7 @@ import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
 import { otherMonthsOld } from "./oldFigures";
-import { changingMonths, refreshPlan, type RegisterTouch } from "./refreshPlan";
+import { changeSettled, changeStarted, type Refreshes } from "./refreshPlan";
 import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
 import { announceChange, changeRedone, type ChangeMade, changeUndone, forgetChange, forgetUndone } from "./undoKey";
@@ -112,7 +112,7 @@ function useOptimisticMonth(planId: string, month: Month) {
   const key = planKeys.month(planId, month);
   return {
     async apply(change: (view: MonthView) => MonthView) {
-      changingMonths.start(planId);
+      changeStarted(planId);
       otherMonthsOld(queryClient, planId, [month]);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<MonthView>(key);
@@ -122,11 +122,7 @@ function useOptimisticMonth(planId: string, month: Month) {
     restore(context: { previous?: MonthView } | undefined) {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
     },
-    /** Later months and account balances may change too, so refresh everything for the plan. */
-    settle: (result: Written | undefined) => {
-      changingMonths.end(planId);
-      return refreshPlan(queryClient, planId, result);
-    },
+    settle: (result: Written | undefined) => changeSettled(queryClient, planId, result),
   };
 }
 
@@ -137,7 +133,6 @@ const assignedBy = new Map<string, { month: Month; deltas: { categoryId: string;
 async function showAgain(queryClient: QueryClient, planId: string, activityIds: string[], sign: 1 | -1) {
   const made = activityIds.flatMap((id) => assignedBy.get(id) ?? []);
   if (made.length === 0) return null;
-  changingMonths.start(planId);
   otherMonthsOld(
     queryClient,
     planId,
@@ -159,11 +154,10 @@ async function showAgain(queryClient: QueryClient, planId: string, activityIds: 
     restore: () => {
       for (const { key, previous } of shown.reverse()) queryClient.setQueryData(key, previous);
     },
-    end: () => changingMonths.end(planId),
   };
 }
 
-export type Written = ChangeMade & { register?: RegisterTouch | null | undefined };
+export type Written = ChangeMade & Refreshes;
 
 /** After a write: remembers it for Ctrl-Z and says it (`announceChange`). After a failure: the error, in a toast. */
 function announce(planId: string, undo: (activityId: string) => void) {
@@ -181,7 +175,10 @@ export function useUndo(planId: string) {
     mutationFn: ({ activityId, key }: Keyed<{ activityId: string }>) =>
       call(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, keyHeader(key))),
     retry: retryWrite,
-    onMutate: ({ activityId }) => showAgain(queryClient, planId, [activityId], -1),
+    onMutate: ({ activityId }) => {
+      changeStarted(planId);
+      return showAgain(queryClient, planId, [activityId], -1);
+    },
     onSuccess: (result, { activityId }) => {
       changeUndone(planId, activityId);
       showToast({ message: result.summary });
@@ -192,11 +189,10 @@ export function useUndo(planId: string) {
       if (error instanceof ApiError && REFUSED_UNDOS.has(error.code)) forgetChange(planId, activityId);
       showToast({ message: error.message, tone: "error" });
     },
-    onSettled: (result, _error, _variables, shown) => {
-      shown?.end();
+    onSettled: (result) => {
       // Undoing a merge puts its shared category matches back.
       void queryClient.invalidateQueries({ queryKey: ["sharing"] });
-      return refreshPlan(queryClient, planId, result);
+      return changeSettled(queryClient, planId, result);
     },
   });
   return (activityId: string) => mutation.mutate(withKey({ activityId }));
@@ -226,13 +222,15 @@ export function useRedo(planId: string) {
       return result;
     },
     retry: retryWrite,
-    onMutate: ({ parts }) =>
-      showAgain(
+    onMutate: ({ parts }) => {
+      changeStarted(planId);
+      return showAgain(
         queryClient,
         planId,
         parts.map((p) => p.activityId),
         1,
-      ),
+      );
+    },
     onSuccess: (result) => {
       if (result) showToast({ message: result.summary });
     },
@@ -240,12 +238,11 @@ export function useRedo(planId: string) {
       shown?.restore();
       showToast({ message: error.message, tone: "error" });
     },
-    onSettled: (result, _error, { parts }, shown) => {
-      shown?.end();
+    onSettled: (result, _error, { parts }) => {
       // Redoing a merge moves its shared category matches again.
       void queryClient.invalidateQueries({ queryKey: ["sharing"] });
       // The answer is about the last part only.
-      return refreshPlan(queryClient, planId, parts.length === 1 ? result : undefined);
+      return changeSettled(queryClient, planId, parts.length === 1 ? result : undefined);
     },
   });
   return (activityIds: string[]) =>
@@ -322,11 +319,12 @@ export function useCreate(planId: string) {
     // One at a time, so names added quickly one after another keep their order.
     scope: { id: `create-${planId}` },
     retry: retryWrite,
+    onMutate: () => changeStarted(planId),
     onSuccess: announce(planId, undo).onSuccess,
     // Says which, since the next name may be in the field by now.
     onError: (error: Error, { name }: { name: string }) =>
       showToast({ message: `${name} wasn't added. ${error.message}`, tone: "error" }),
-    onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+    onSettled: (result: Written | undefined) => changeSettled(queryClient, planId, result),
   };
   const group = useMutation({
     mutationFn: ({ key, name }: Keyed<{ name: string }>) =>
@@ -358,11 +356,12 @@ export function usePlanWrite<I, R extends Written>(
   const mutation = useMutation({
     mutationFn: ({ input, key }: Keyed<{ input: I }>) => send(input, key),
     retry: retryWrite,
+    onMutate: () => changeStarted(planId),
     onSuccess: (result: R) => announceChange(planId, result, undo),
     onError: (error: Error) => {
       if (toastErrors) showToast({ message: error.message, tone: "error" });
     },
-    onSettled: (result: R | undefined) => refreshPlan(queryClient, planId, result),
+    onSettled: (result: R | undefined) => changeSettled(queryClient, planId, result),
   });
   return {
     run: (input: I) => mutation.mutateAsync(withKey({ input })),

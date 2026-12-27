@@ -15,9 +15,9 @@ import { call } from "./api";
 import { type Keyed, keyHeader, planApi, retryWrite, useUndo, withKey, type Written } from "./plan";
 import type { FilterQuery } from "./registerFilters";
 import {
-  changingRegisters,
+  changeSettled,
+  changeStarted,
   fetchRegisterPage,
-  refreshPlan,
   type RegisterPage,
   type RegisterTransaction,
 } from "./refreshPlan";
@@ -34,7 +34,7 @@ export type TransferChange = Omit<TransferBody, "fromAccountId" | "toAccountId">
 type Changed<T> = T & { opened?: T | undefined };
 
 export const registerKeys = {
-  /** Under the plan's key, so every write's refresh of the plan refreshes the registers too. */
+  /** Under the plan's key, so a write's refresh of the plan refreshes the registers too. */
   register: (planId: string, accountId: string | undefined, filters: FilterQuery | null = null) =>
     ["plan", planId, "register", accountId ?? "all", filters ?? "any"] as const,
   categories: (planId: string) => ["plan", planId, "categories"] as const,
@@ -70,8 +70,9 @@ export function useTransactionWrites(planId: string) {
   const undo = useUndo(planId);
   const options = {
     retry: retryWrite,
+    onMutate: () => changeStarted(planId),
     onSuccess: (result: Written) => announceChange(planId, result, undo),
-    onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+    onSettled: (result: Written | undefined) => changeSettled(queryClient, planId, result),
   };
 
   const create = useMutation({
@@ -141,7 +142,7 @@ export function useSetCleared(planId: string) {
         ),
       ),
     onMutate: async ({ transactionId, cleared }) => {
-      changingRegisters.start(planId);
+      changeStarted(planId);
       await queryClient.cancelQueries({ queryKey: registers });
       const previous = queryClient.getQueriesData<InfiniteData<RegisterPage>>({ queryKey: registers });
       queryClient.setQueriesData<InfiniteData<RegisterPage>>({ queryKey: registers }, (data) =>
@@ -154,10 +155,7 @@ export function useSetCleared(planId: string) {
       showToast({ message: error.message, tone: "error" });
     },
     onSuccess: (result) => announceChange(planId, result, undo),
-    onSettled: (result) => {
-      changingRegisters.end(planId);
-      return refreshPlan(queryClient, planId, result);
-    },
+    onSettled: (result) => changeSettled(queryClient, planId, result),
     retry: retryWrite,
   });
   return (transactionId: string, cleared: boolean) => mutation.mutate(withKey({ transactionId, cleared }));

@@ -6,7 +6,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import type { InferResponseType } from "hono/client";
 import { api, call } from "./api";
 import { keyHeader, planApi, retryWrite, useUndo, withKey, type Written } from "./plan";
-import { refreshPlan } from "./refreshPlan";
+import { changeSettled, changeStarted } from "./refreshPlan";
 import { showToast } from "./toast";
 import { announceChange } from "./undoKey";
 
@@ -45,9 +45,10 @@ export function useShareLines(planId: string) {
   const undo = useUndo(planId);
   const options = {
     retry: retryWrite,
+    onMutate: () => changeStarted(planId),
     onSuccess: (result: Written) => announceChange(planId, result, undo),
     onError: (error: Error) => showToast({ message: error.message, tone: "error" }),
-    onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
+    onSettled: (result: Written | undefined) => changeSettled(queryClient, planId, result),
   };
   const share = useMutation({
     mutationFn: ({ key, lineIds }: { key: string; lineIds: string[] }) =>
