@@ -11,17 +11,18 @@ import type { Field } from "./EditRow";
  * account goes under the payee. The usual date column is wide enough
  * for a date field when a row is changed in place; one set narrower widens in that row (`fieldsStyle`). Rows to approve end with an Approve or Categorize button instead
  * of the cleared toggle. The category column fits "Needs a category" with the shared marker beside it.
+ * The amounts' column grows for the longest one listed (`showAmountRoom`), which takes room from the names.
  * These are the usual widths; ones set by dragging a column's edge come first (`lib/columnWidths.ts`, which lists
  * the same columns). What waits to be approved follows the register's, and the last column is as wide in both
  * (it fits Categorize), so categories and amounts line up from one list to the other.
  */
 export const columns = {
-  one: "grid-cols-[var(--cols-one,130px_minmax(0,1.2fr)_minmax(0,1.4fr)_100px)_88px] roomy:grid-cols-[var(--cols-one-wide,130px_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_100px)_88px]",
-  all: "grid-cols-[var(--cols-all,130px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px)_88px] roomy:grid-cols-[var(--cols-all-wide,130px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.5fr)_100px)_88px]",
+  one: "grid-cols-[var(--cols-one,130px_minmax(0,1.2fr)_minmax(0,1.4fr)_max(100px,var(--amount-room,0px)))_88px] roomy:grid-cols-[var(--cols-one-wide,130px_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_max(100px,var(--amount-room,0px)))_88px]",
+  all: "grid-cols-[var(--cols-all,130px_minmax(0,1.2fr)_minmax(0,1.2fr)_max(100px,var(--amount-room,0px)))_88px] roomy:grid-cols-[var(--cols-all-wide,130px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.5fr)_max(100px,var(--amount-room,0px)))_88px]",
   approveOne:
-    "grid-cols-[var(--cols-one,130px_minmax(0,1.2fr)_minmax(0,1.4fr)_100px)_88px] roomy:grid-cols-[var(--cols-one-wide,130px_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_100px)_88px]",
+    "grid-cols-[var(--cols-one,130px_minmax(0,1.2fr)_minmax(0,1.4fr)_max(100px,var(--amount-room,0px)))_88px] roomy:grid-cols-[var(--cols-one-wide,130px_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_max(100px,var(--amount-room,0px)))_88px]",
   approveAll:
-    "grid-cols-[var(--cols-all,130px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px)_88px] roomy:grid-cols-[var(--cols-all-wide,130px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.5fr)_100px)_88px]",
+    "grid-cols-[var(--cols-all,130px_minmax(0,1.2fr)_minmax(0,1.2fr)_max(100px,var(--amount-room,0px)))_88px] roomy:grid-cols-[var(--cols-all-wide,130px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.5fr)_max(100px,var(--amount-room,0px)))_88px]",
 };
 
 /** Whether rows can be changed in place: on a wider screen. On a phone a row opens the dialog. */

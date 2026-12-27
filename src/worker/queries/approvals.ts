@@ -17,7 +17,7 @@ import { MATCH_DAYS, sameTransactions } from "../../domain/bank/apply";
 import { addDays } from "../../domain/dates";
 import { ruleFor } from "../../domain/payeeRules";
 import * as s from "../../db/schema";
-import { lineShared, withShared } from "./lists";
+import { lineShared, transferLines, withShared } from "./lists";
 import { among, checked, waitsForApproval } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
@@ -56,9 +56,7 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       // Named, as a batch can't tell it from the transaction's own `account_id`.
       transferAccountId: sql<string | null>`${other.accountId}`.as("other_account_id"),
       transferTransactionId: s.transactions.transferTransactionId,
-      transferCategoryId: sql<
-        string | null
-      >`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
+      transferLines: transferLines(other.id),
     })
     .from(s.transactions)
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))

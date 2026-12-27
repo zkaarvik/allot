@@ -63,6 +63,28 @@ test("split a transaction in its row, see its lines in the register, and change 
   await expect(page.getByRole("dialog")).toBeHidden();
   // The fresh row for the next one isn't a split.
   await expect(row.getByRole("group", { name: "Split across categories" })).toBeHidden();
+
+  // One added above the split moves it down whole, with its lines clear of the row below. The page is loaded again
+  // first, with a row over the split, so that every row's height is known by then.
+  const addAbove = async (payee: string, amount: string) => {
+    await row.getByRole("combobox", { name: "Payee" }).fill(payee);
+    await row.getByRole("textbox", { name: "Amount" }).fill(amount);
+    await page.keyboard.press("Enter");
+    await expect(list.getByText(`−$${amount}.00`)).toBeVisible();
+  };
+  await addAbove("Earls", "5");
+  await page.reload();
+  await expect(lines).toHaveCount(2);
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  await addAbove("Novus", "6");
+  const splitRow = list.locator("[data-register]").filter({ hasText: "Costco" });
+  const below = list.locator("[data-register]").filter({ hasText: "Starting balance" });
+  await expect
+    .poll(async () => {
+      const [split, next] = [await splitRow.boundingBox(), await below.boundingBox()];
+      return Math.abs(next!.y - (split!.y + split!.height));
+    })
+    .toBeLessThan(1);
   await page.keyboard.press("Escape");
 
   // Clicking a line's amount opens the row with the cursor there.

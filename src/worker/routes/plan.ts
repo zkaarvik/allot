@@ -80,6 +80,14 @@ const transfer = z.object({
   date,
   memo,
   categoryId: id.nullish(),
+  /** Instead of `categoryId`, for one split across categories: the budget side's lines. */
+  lines: transaction.shape.lines.optional(),
+});
+/** A transfer's amounts as cents. */
+const transferCents = <T extends z.infer<typeof transfer>>(input: T) => ({
+  ...input,
+  amount: toCents(input.amount),
+  lines: input.lines?.map((l) => ({ ...l, amount: toCents(l.amount) })),
 });
 
 const changedTransfer = transfer.extend({ opened: transfer.extend({ amount: cents }).optional() });
@@ -436,15 +444,14 @@ export const planRoutes = new Hono<AppEnv>()
   )
   .post("/:planId/transfers", valid("json", transfer.extend({ fromAccountId: id, toAccountId: id })), async (c) => {
     const input = c.req.valid("json");
-    return c.json(await createTransfer(writeContext(c), { ...input, amount: toCents(input.amount) }), 201);
+    return c.json(await createTransfer(writeContext(c), transferCents(input)), 201);
   })
   .put("/:planId/transfers/:transactionId", valid("json", changedTransfer), async (c) => {
     const { opened, ...input } = c.req.valid("json");
     return c.json(
       await updateTransfer(writeContext(c), c.req.param("transactionId"), {
-        ...input,
-        amount: toCents(input.amount),
-        opened: opened && { ...opened, amount: toCents(opened.amount) },
+        ...transferCents(input),
+        opened: opened && transferCents(opened),
       }),
     );
   })

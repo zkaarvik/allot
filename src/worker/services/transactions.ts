@@ -193,6 +193,28 @@ async function currentLines(db: Db, transactionId: string) {
   return db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, transactionId));
 }
 
+/** What saving a transaction's edited lines does to the ones it has: those kept, those removed, and the rows that change. */
+function editedLines(scope: WriteScope, current: s.TransactionLine[], after: s.Transaction, lines: LineInput[]) {
+  const { kept, added, removed } = matchLines(current, lines);
+  const keptRows = kept.map(({ before, input }) => ({
+    before,
+    after: {
+      ...before,
+      categoryId: input.categoryId,
+      amount: input.amount,
+      memo: input.memo?.trim() || null,
+      month: monthOf(after.date),
+      updatedAt: scope.now,
+    },
+  }));
+  const changes: RowChange[] = [
+    ...keptRows.map((k) => updated("transaction_lines", k.before, k.after)),
+    ...removed.map((l) => deleted("transaction_lines", l)),
+    ...lineRows(scope, after, added).map((l) => created("transaction_lines", l)),
+  ];
+  return { keptRows, removed, changes };
+}
+
 const memoOf = (memo: string | null | undefined) => memo?.trim() || null;
 
 /** Whether two sets of lines say the same. A form without line memos, as for one line, says nothing about them. */
@@ -285,27 +307,14 @@ export function updateTransaction(
       cleared: clearedAfter(before, { accountId: account.id, amount: total(input.lines), cleared: input.cleared }),
       updatedAt: now,
     };
-    const { kept, added, removed } = matchLines(current, input.lines);
-    const keptRows = kept.map(({ before: line, input: next }) => ({
-      before: line,
-      after: {
-        ...line,
-        categoryId: next.categoryId,
-        amount: next.amount,
-        memo: next.memo?.trim() || null,
-        month: monthOf(after.date),
-        updatedAt: now,
-      },
-    }));
+    const lines = editedLines(scope, current, after, input.lines);
     const description = input.payee?.trim() || after.memo || "";
     const changes: RowChange[] = [
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
-      ...(await sharedLineChanges(db, { date: after.date, description }, keptRows, removed, now)),
-      ...keptRows.map((k) => updated("transaction_lines", k.before, k.after)),
-      ...removed.map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, after, added).map((l) => created("transaction_lines", l)),
+      ...(await sharedLineChanges(db, { date: after.date, description }, lines.keptRows, lines.removed, now)),
+      ...lines.changes,
     ];
     return {
       value: after,
@@ -355,7 +364,9 @@ export interface TransferInput {
    * Required when exactly one side is a budget account: moving money to or from a tracking account is
    * spending (or a refund) in a category (product plan §4.5). Must be null otherwise.
    */
-  categoryId?: string | null;
+  categoryId?: string | null | undefined;
+  /** Instead of `categoryId`, the budget side's lines when it's split across categories. They add up to that side's amount. */
+  lines?: LineInput[] | undefined;
 }
 
 export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency">, input: TransferInput) {
@@ -367,23 +378,34 @@ export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency"
   const from = await usableAccount(db, planId, input.fromAccountId);
   const to = await usableAccount(db, planId, input.toAccountId);
   const crossesBudget = from.onBudget !== to.onBudget;
-  const categoryId = input.categoryId ?? null;
-  if (crossesBudget && categoryId === null) {
+  const plain = (amount: Cents): LineInput[] => [{ categoryId: null, amount }];
+  const budgetAmount = from.onBudget ? negate(input.amount) : input.amount;
+  const lines = input.lines ?? [{ categoryId: input.categoryId ?? null, amount: budgetAmount }];
+  if (crossesBudget && lines.some((l) => l.categoryId === null)) {
     const tracking = from.onBudget ? to : from;
     throw invalid(
       "category_required",
       `Moving money to or from ${tracking.name} counts in the plan, so choose a category.`,
     );
   }
-  if (!crossesBudget && categoryId !== null) {
+  if (!crossesBudget && lines.some((l) => l.categoryId !== null)) {
     throw invalid(
       "category_not_allowed",
       `A transfer from ${from.name} to ${to.name} doesn't change the plan, so it has no category.`,
     );
   }
-  if (categoryId !== null) await categoryInPlan(db, planId, categoryId);
-  // The category goes on the budget side only.
-  return { from, to, fromCategory: from.onBudget ? categoryId : null, toCategory: to.onBudget ? categoryId : null };
+  if (crossesBudget) {
+    await checkLines(db, planId, from.onBudget ? from : to, lines);
+    if (total(lines) !== budgetAmount)
+      throw invalid("lines_total", "A split transfer's lines must add up to the amount transferred.");
+  }
+  // The categories go on the budget side only.
+  return {
+    from,
+    to,
+    fromLines: crossesBudget && from.onBudget ? lines : plain(negate(input.amount)),
+    toLines: crossesBudget && to.onBudget ? lines : plain(input.amount),
+  };
 }
 
 export function createTransfer(ctx: WriteContext, input: TransferInput) {
@@ -403,12 +425,8 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
     const changes: RowChange[] = [
       created("transactions", out),
       created("transactions", into),
-      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
-      ...lineRows(scope, into, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
-        created("transaction_lines", l),
-      ),
+      ...lineRows(scope, out, sides.fromLines).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, into, sides.toLines).map((l) => created("transaction_lines", l)),
     ];
     return {
       value: { from: out, to: into },
@@ -419,38 +437,58 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
   });
 }
 
-interface TransferChange {
-  amount: Cents;
-  date: string;
-  memo?: string | null;
-  categoryId?: string | null;
+type TransferChange = Omit<TransferInput, "fromAccountId" | "toAccountId">;
+
+/** What a transfer moves: its amount, and its category or split. */
+type Moved = Pick<TransferChange, "amount" | "categoryId" | "lines">;
+
+function sameMoved(a: Moved, b: Moved) {
+  if (a.amount !== b.amount) return false;
+  if (a.lines && b.lines) return sameLines(a.lines, b.lines);
+  return !a.lines && !b.lines && (a.categoryId ?? null) === (b.categoryId ?? null);
 }
 
 /** `mergeTransaction` for a transfer, whose `one` side is the one the form was opened on. */
 function mergeTransfer(
   one: s.Transaction,
-  lines: s.TransactionLine[],
+  sides: s.TransactionLine[][],
   opened: TransferChange,
   form: TransferChange,
 ): TransferChange {
   const { field, refuseClashes } = mergeFields();
-  // The category is on the budget side's line only.
-  const categories = lines.flatMap((l) => (l.categoryId === null ? [] : [l.categoryId]));
-  const openedCategory = opened.categoryId ?? null;
-  const category =
-    openedCategory !== null && categories.includes(openedCategory) ? openedCategory : (categories[0] ?? null);
+  const amount = cents(Math.abs(one.amount));
+  // The category or split is on the budget side only.
+  const split = sides.find((lines) => lines.length > 1);
+  const category = sides.flat().find((l) => l.categoryId !== null)?.categoryId ?? null;
+  const moved: Moved =
+    opened.lines || split || form.lines
+      ? // A split's lines have to add up to the amount, so they're kept or replaced together with it.
+        field<Moved>(
+          "split",
+          opened,
+          split
+            ? { amount, lines: split.map((l) => ({ ...l, amount: cents(l.amount) })) }
+            : { amount, categoryId: category },
+          form,
+          sameMoved,
+        )
+      : {
+          amount: field("amount", opened.amount, amount, form.amount),
+          categoryId: field("category", opened.categoryId ?? null, category, form.categoryId ?? null),
+        };
   const merged = {
-    amount: field("amount", opened.amount, cents(Math.abs(one.amount)), form.amount),
+    amount: moved.amount,
+    categoryId: moved.categoryId,
+    lines: moved.lines,
     date: field("date", opened.date, one.date, form.date),
     memo: field("memo", memoOf(opened.memo), memoOf(one.memo), memoOf(form.memo)),
-    categoryId: field("category", openedCategory, category, form.categoryId ?? null),
   };
   refuseClashes("transfer");
   return merged;
 }
 
 /**
- * Changes a transfer's amount, date, memo or category. Its accounts are fixed; delete it to change them.
+ * Changes a transfer's amount, date, memo, or category or split. Its accounts are fixed; delete it to change them.
  * `opened` is as for `updateTransaction`.
  */
 export function updateTransfer(
@@ -463,15 +501,17 @@ export function updateTransfer(
     const one = await transactionInPlan(db, plan.id, transactionId);
     if (!one.transferTransactionId) throw invalid("not_transfer", "This transaction isn't a transfer.");
     const other = await transactionInPlan(db, plan.id, one.transferTransactionId);
-    const lines = [...(await currentLines(db, one.id)), ...(await currentLines(db, other.id))];
-    const input = form.opened ? mergeTransfer(one, lines, form.opened, form) : form;
     const [outBefore, intoBefore] = one.amount < 0 ? [one, other] : [other, one];
+    const outLines = await currentLines(db, outBefore.id);
+    const intoLines = await currentLines(db, intoBefore.id);
+    const input = form.opened ? mergeTransfer(one, [outLines, intoLines], form.opened, form) : form;
     const sides = await transferSides(db, plan, {
       fromAccountId: outBefore.accountId,
       toAccountId: intoBefore.accountId,
       amount: input.amount,
       date: input.date,
       categoryId: input.categoryId,
+      lines: input.lines,
     });
     const memo = input.memo?.trim() || null;
     const outAfter: s.Transaction = {
@@ -493,13 +533,8 @@ export function updateTransfer(
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
-      ...lines.map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
-      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
-        created("transaction_lines", l),
-      ),
+      ...editedLines(scope, outLines, outAfter, sides.fromLines).changes,
+      ...editedLines(scope, intoLines, intoAfter, sides.toLines).changes,
     ];
     return {
       value: { from: outAfter, to: intoAfter },

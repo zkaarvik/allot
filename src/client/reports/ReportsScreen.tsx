@@ -25,6 +25,7 @@ import {
   linesQuery,
   lookupsQuery,
   monthDates,
+  netWorthChanges,
   netWorthQuery,
   periodLabel,
   RANGE_LABELS,
@@ -1040,28 +1041,29 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   // Months left out at the start held nothing. Otherwise the plan's first month has nothing to compare with.
   const opening =
     months.length < ctx.months.length ? 0 : earlier.length > 0 ? earlier.reduce((t, r) => t + r.balance, 0) : null;
-  const change = net.map((n, i) => (i > 0 ? n - net[i - 1]! : opening === null ? "" : n - opening));
+  const change = netWorthChanges(net, opening);
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
-    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change[i]!]).reverse(),
+    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
     signed: [4],
     strong: 3,
   };
   useReportTable(ctx, table);
   if (worth.isError) return <Problem message={worth.error.message} />;
-  const first = net[0] ?? 0;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
   const endOf = (month: string) =>
     month === monthOf(to) && !endsMonth(to) ? dayLabel(to, today) : `End of ${monthLabel(month)}`;
+  const end = endOf(months[months.length - 1]!);
+  // The plan's first month on its own has no change to show.
+  const changed =
+    opening === null && months.length === 1
+      ? ""
+      : `: ${formatMoney(cents(change.total), ctx.currency, { sign: "always" })} since the ${opening === null ? "end" : "start"} of ${monthLabel(months[0]!)}`;
   return (
     <Dims old={old}>
-      <Heading
-        action={ctx.exporter}
-        title={formatMoney(cents(last), ctx.currency)}
-        note={`${endOf(months[months.length - 1]!)}: ${formatMoney(cents(last - first), ctx.currency, { sign: "always" })} since ${monthLabel(months[0]!)}.`}
-      />
+      <Heading action={ctx.exporter} title={formatMoney(cents(last), ctx.currency)} note={`${end}${changed}.`} />
       <div className="flex flex-col gap-3">
         <Legend
           items={[

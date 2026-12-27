@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchWords } from "./registerSearch";
+import { accentsFor, searchWords, withoutAccents } from "./registerSearch";
 
 const amount = (text: string, currency = "CAD") => searchWords(text, currency)[0]?.amount;
 
@@ -22,5 +22,23 @@ describe("searchWords", () => {
 
   it("leaves words that only contain digits as text", () => {
     for (const text of ["7-eleven", "#905", "1,2", "12/18", "99999999999999999999"]) expect(amount(text)).toBeNull();
+  });
+});
+
+describe("accents", () => {
+  it("come off a word, however they're encoded, and other letters stay", () => {
+    expect(withoutAccents("Café")).toBe("Cafe");
+    expect(withoutAccents("Cafe\u0301")).toBe("Cafe");
+    expect(withoutAccents("ÉCOLE Ÿ")).toBe("ECOLE Y");
+    expect(withoutAccents("Dvořák")).toBe("Dvorak");
+    expect(withoutAccents("Smørrebrød ÷ ß")).toBe("Smørrebrød ÷ ß");
+  });
+
+  it("are listed for the letters of a word only", () => {
+    const accents = accentsFor("NC");
+    expect(accents).toContainEqual(["Ç", "c"]);
+    expect(accents).toContainEqual(["ñ", "n"]);
+    expect(new Set(accents.map(([, plain]) => plain))).toEqual(new Set(["c", "n"]));
+    expect(accentsFor("42.17")).toEqual([]);
   });
 });

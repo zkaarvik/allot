@@ -220,6 +220,48 @@ describe("transfers", () => {
     await expectConsistent(planId);
   });
 
+  it("keeps a transfer's split, on its budget side, when something else changes", async () => {
+    const { ctx, planId, chequing, groceries, dining } = await setup();
+    const tfsa = (await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
+    const { value } = await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: tfsa,
+      amount: cents(4000),
+      date: "2026-12-01",
+      lines: [
+        { categoryId: groceries, amount: cents(-1500) },
+        { categoryId: dining, amount: cents(-2500), memo: "June" },
+      ],
+    });
+    const linesOf = (id: string) =>
+      db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, id));
+    const before = await linesOf(value.from.id);
+    const lines = before.map((l) => ({ id: l.id, categoryId: l.categoryId, amount: cents(l.amount), memo: l.memo }));
+    const change = { amount: cents(4000), date: "2026-12-02", memo: "Savings" };
+
+    // From either side.
+    await updateTransfer(ctx, value.to.id, { ...change, lines });
+    expect(await linesOf(value.from.id)).toEqual(before);
+    expect(await linesOf(value.to.id)).toMatchObject([{ categoryId: null, amount: 4000 }]);
+    const december = await stored(planId, DECEMBER);
+    expect([december.available(groceries), december.available(dining)]).toEqual([-1500, -2500]);
+
+    await expect(updateTransfer(ctx, value.from.id, { ...change, amount: cents(5000), lines })).rejects.toMatchObject({
+      code: "lines_total",
+    });
+    const uncategorized = lines.map((l) => ({ ...l, categoryId: null }));
+    await expect(updateTransfer(ctx, value.from.id, { ...change, lines: uncategorized })).rejects.toMatchObject({
+      code: "category_required",
+    });
+
+    const { activityId } = await updateTransfer(ctx, value.from.id, { ...change, categoryId: dining });
+    expect(await linesOf(value.from.id)).toMatchObject([{ categoryId: dining, amount: -4000 }]);
+    await expectConsistent(planId);
+    await undoActivity(ctx, activityId);
+    expect(await linesOf(value.from.id)).toHaveLength(2);
+    await expectConsistent(planId);
+  });
+
   it("deletes both sides of a transfer", async () => {
     const { ctx, planId, chequing, visa } = await setup();
     const { value } = await createTransfer(ctx, {
@@ -360,6 +402,50 @@ describe("saving a form over a change made while it was open", () => {
     await expect(updateTransfer(ctx, to.id, { ...form, amount: cents(7000), opened: form })).rejects.toThrow(
       "This transfer's amount changed",
     );
+    await expectConsistent(planId);
+  });
+
+  it("keeps or refuses a transfer's split together with its amount", async () => {
+    const { ctx, planId, chequing, groceries, dining } = await setup();
+    const tfsa = (await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
+    const details = { date: "2026-12-10", memo: null };
+    const form = { ...details, amount: cents(4000), categoryId: groceries };
+    const { from, to } = (await createTransfer(ctx, { ...form, fromAccountId: chequing, toAccountId: tfsa })).value;
+    const linesOf = async () =>
+      (await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, from.id)))
+        .map(({ id, categoryId, amount, memo }) => ({ id, categoryId, amount: cents(amount), memo }))
+        .sort((a, b) => a.amount - b.amount);
+    const lines = [
+      { categoryId: dining, amount: cents(-3500), memo: "June" },
+      { categoryId: groceries, amount: cents(-1500) },
+    ];
+
+    // Split, and a new amount, by someone else while a form with one category was open.
+    await updateTransfer(ctx, from.id, { ...details, amount: cents(5000), lines });
+    const split = await linesOf();
+    expect(split).toMatchObject(lines);
+    await updateTransfer(ctx, to.id, { ...form, memo: "Savings", opened: form });
+    expect(await linesOf()).toEqual(split);
+    await expect(updateTransfer(ctx, to.id, { ...form, categoryId: dining, opened: form })).rejects.toThrow(
+      "This transfer's split changed",
+    );
+
+    // The other way: one line changed by someone else while a form with the split was open.
+    const splitForm = { date: "2026-12-10", memo: "Savings", amount: cents(5000), lines: split };
+    const theirs = [{ ...split[0]!, amount: cents(-4000) }, split[1]!];
+    await updateTransfer(ctx, from.id, { ...splitForm, amount: cents(5500), lines: theirs });
+    await updateTransfer(ctx, from.id, { ...splitForm, date: "2026-12-11", opened: splitForm });
+    expect(await linesOf()).toEqual(theirs);
+    const mine = { ...splitForm, amount: cents(6000), lines: [split[0]!, { ...split[1]!, amount: cents(-2500) }] };
+    await expect(updateTransfer(ctx, from.id, { ...mine, opened: splitForm })).rejects.toMatchObject({
+      code: "changed_meanwhile",
+    });
+    expect(await linesOf()).toEqual(theirs);
+
+    // No longer split.
+    await updateTransfer(ctx, from.id, { ...details, amount: cents(5500), categoryId: groceries });
+    await updateTransfer(ctx, to.id, { ...splitForm, date: "2026-12-12", opened: splitForm });
+    expect(await linesOf()).toMatchObject([{ categoryId: groceries, amount: -5500 }]);
     await expectConsistent(planId);
   });
 });

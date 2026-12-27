@@ -17,6 +17,8 @@ interface Track {
   fixed: boolean;
   /** The least its field needs in a row that's changed in place, when that's more than the column's own least. */
   field?: number;
+  /** Never narrower than the longest amount in the register (`showAmountRoom`), whatever its width was set to. */
+  fitsAmounts?: boolean;
 }
 
 const px = (min: number, max = 220): Track => ({ min, max, fixed: true });
@@ -24,15 +26,16 @@ const flexible: Track = { min: 80, max: Infinity, fixed: false };
 /** A date can be narrower than its field. */
 const date: Track = { ...px(60), field: 124 };
 const amount = px(80);
+const registerAmount: Track = { ...amount, fitsAmounts: true };
 
 /** The columns that show in each layout, in order, without the last one that holds a toggle or a button. */
 export const LAYOUTS: Record<LayoutName, readonly Track[]> = {
   // Date, payee, category, amount; wide adds the memo.
-  one: [date, flexible, flexible, amount],
-  "one-wide": [date, flexible, flexible, flexible, amount],
+  one: [date, flexible, flexible, registerAmount],
+  "one-wide": [date, flexible, flexible, flexible, registerAmount],
   // The same, and wide has the account after the date.
-  all: [date, flexible, flexible, amount],
-  "all-wide": [date, flexible, flexible, flexible, flexible, amount],
+  all: [date, flexible, flexible, registerAmount],
+  "all-wide": [date, flexible, flexible, flexible, flexible, registerAmount],
   // Date, what, who paid (an initial, always one size), cost, your share; wide has the category after what, and a percentage in your share.
   settle: [px(60), flexible, px(28, 28), amount, amount],
   "settle-wide": [px(60), flexible, flexible, px(60), amount, px(108)],
@@ -63,9 +66,35 @@ export function resized(tracks: readonly Track[], widths: readonly number[], ind
   return widths.map((w, i) => (i === index ? w + by : i === partner ? w - by : w));
 }
 
+/** What the register's longest amount needs. On the page's root, where the widths that were set are worked out. */
+const AMOUNT_ROOM = "--amount-room";
+
+/** Gives the register's Amount column room for amounts this wide, in ems (`registerEms`), until the function it answers is called. */
+export function showAmountRoom(ems: number) {
+  const { style } = document.documentElement;
+  // The rows' text size, whatever the size of what's in the grid, with a little over for the bolder weight.
+  style.setProperty(AMOUNT_ROOM, `calc(${ems.toFixed(2)} * var(--text-body) + 4px)`);
+  return () => void style.removeProperty(AMOUNT_ROOM);
+}
+
+/** A layout's columns as they can be dragged now: one that fits the amounts stops at the longest one. `room` is its width in pixels. */
+export const tracksWithRoom = (tracks: readonly Track[], room: number): readonly Track[] =>
+  tracks.map((t) => (t.fitsAmounts ? { ...t, min: Math.max(t.min, room), max: Math.max(t.max, room) } : t));
+
+/** The room the longest amount has now, in pixels. */
+export function amountRoom(): number {
+  const [, ems] = /^calc\(([\d.]+)/.exec(document.documentElement.style.getPropertyValue(AMOUNT_ROOM)) ?? [];
+  return ems ? Number(ems) * parseFloat(getComputedStyle(document.body).fontSize) + 4 : 0;
+}
+
 /** The widths as grid tracks. */
 export function tracksCss(tracks: readonly Track[], widths: readonly number[]): string {
-  return tracks.map((t, i) => (t.fixed ? `${widths[i]}px` : `minmax(0,${widths[i]}fr)`)).join(" ");
+  return tracks
+    .map((t, i) => {
+      if (!t.fixed) return `minmax(0,${widths[i]}fr)`;
+      return t.fitsAmounts ? `max(${widths[i]}px,var(${AMOUNT_ROOM},0px))` : `${widths[i]}px`;
+    })
+    .join(" ");
 }
 
 /** What was saved for a layout, or null when it isn't one width for each of its columns. */
