@@ -52,9 +52,12 @@ export function Surface({ open, width = "max-w-[440px]", tall = false, children,
   );
 }
 
-/** A form's buttons, which on a phone stay at the bottom of the sheet, over its padding, while the rest scrolls under them. */
+/**
+ * A form's buttons, which on a phone stay at the bottom of the sheet, over its padding, while the rest scrolls under
+ * them. `sheet-footer` has no style of its own: the toast keeps above it (useOverSheet).
+ */
 export const sheetFooter =
-  "max-sm:sticky max-sm:-bottom-(--sheet-end) max-sm:z-10 max-sm:-mx-5 max-sm:-mb-(--sheet-end) max-sm:border-t max-sm:border-rule max-sm:bg-chalk max-sm:px-5 max-sm:pt-3 max-sm:pb-(--sheet-end)";
+  "sheet-footer max-sm:sticky max-sm:-bottom-(--sheet-end) max-sm:z-10 max-sm:-mx-5 max-sm:-mb-(--sheet-end) max-sm:border-t max-sm:border-rule max-sm:bg-chalk max-sm:px-5 max-sm:pt-3 max-sm:pb-(--sheet-end)";
 
 /** A dialog's name, with a way to close it on a phone, where a tall sheet leaves little outside it to press. */
 export function SurfaceTitle({ children, className }: { children: ReactNode; className?: string }) {

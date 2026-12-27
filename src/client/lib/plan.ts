@@ -318,11 +318,14 @@ export function useMove(planId: string, month: Month) {
 export function useCreate(planId: string) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
-  const messages = announce(planId, undo);
   const options = {
+    // One at a time, so names added quickly one after another keep their order.
+    scope: { id: `create-${planId}` },
     retry: retryWrite,
-    onSuccess: messages.onSuccess,
-    onError: messages.onError,
+    onSuccess: announce(planId, undo).onSuccess,
+    // Says which, since the next name may be in the field by now.
+    onError: (error: Error, { name }: { name: string }) =>
+      showToast({ message: `${name} wasn't added. ${error.message}`, tone: "error" }),
     onSettled: (result: Written | undefined) => refreshPlan(queryClient, planId, result),
   };
   const group = useMutation({

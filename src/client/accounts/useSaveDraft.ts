@@ -15,8 +15,10 @@ export function useSaveDraft(planId: string, today: string) {
         const body = scheduleBody(built, draft.repeat);
         await (draft.scheduledId ? scheduled.update.run({ id: draft.scheduledId, body }) : scheduled.create.run(body));
       } else if (built.kind === "transfer") {
-        const { amount, date, memo, categoryId } = built.body;
-        await (id ? writes.updateTransfer(id, { amount, date, memo, categoryId }) : writes.createTransfer(built.body));
+        const { amount, date, memo, categoryId, lines } = built.body;
+        await (id
+          ? writes.updateTransfer(id, { amount, date, memo, categoryId, lines })
+          : writes.createTransfer(built.body));
       } else {
         await (id ? writes.update(id, built.body) : writes.create(shared ? { ...built.body, shared } : built.body));
       }

@@ -35,7 +35,7 @@ const row = (fields: Partial<RegisterTransaction>): RegisterTransaction =>
     source: "manual",
     transferAccountId: null,
     transferTransactionId: null,
-    transferCategoryId: null,
+    transferLines: [],
     lines: [{ id: "l1", transactionId: "t1", categoryId: "groceries", amount: -31265, memo: null }],
     ...fields,
   }) as RegisterTransaction;
@@ -233,6 +233,29 @@ describe("scheduling", () => {
       lines: [{ categoryId: null, amount: -50000 }],
     });
   });
+
+  it("keeps a scheduled transfer's split, whichever way the money goes", () => {
+    const split = (sign: 1 | -1) => [
+      { id: "a", categoryId: "groceries", amount: sign * 1500, memo: null },
+      { id: "b", categoryId: "dining", amount: sign * 2500, memo: null },
+    ];
+    const transfer = (accountId: string, transferAccountId: string, sign: 1 | -1) =>
+      body(
+        draftFromScheduled(
+          { ...item, payee: null, accountId, transferAccountId, amount: sign * 4000, lines: split(sign) },
+          "CAD",
+        ),
+      );
+    const lines = [
+      { categoryId: "groceries", amount: -1500 },
+      { categoryId: "dining", amount: -2500 },
+    ];
+    const saved = { accountId: "chequing", transferAccountId: "tfsa", lines };
+    const taken = { accountId: "tfsa", transferAccountId: "chequing", lines };
+    expect(transfer("chequing", "tfsa", -1)).toMatchObject(saved);
+    expect(transfer("tfsa", "chequing", 1)).toMatchObject(saved);
+    expect(transfer("tfsa", "chequing", -1)).toMatchObject(taken);
+  });
 });
 
 describe("draftFrom", () => {
@@ -286,7 +309,7 @@ describe("draftFrom", () => {
         accountId: "tfsa",
         amount: 50000,
         transferAccountId: "chequing",
-        transferCategoryId: "savings",
+        transferLines: [{ id: "l1", categoryId: "savings", amount: -50000, memo: null }],
         lines: [],
       }),
       "CAD",
@@ -297,6 +320,50 @@ describe("draftFrom", () => {
       toAccountId: "tfsa",
       amount: "500.00",
       categoryId: "savings",
+    });
+  });
+
+  it("keeps a transfer's split, opened from either side", () => {
+    const lines = [
+      { id: "a", transactionId: "t1", categoryId: "groceries", amount: -1500, memo: null, shared: null },
+      { id: "b", transactionId: "t1", categoryId: "dining", amount: -2500, memo: "June", shared: null },
+    ];
+    const out = draftFrom(row({ amount: -4000, transferAccountId: "tfsa", lines }), "CAD");
+    const into = draftFrom(
+      row({
+        accountId: "tfsa",
+        amount: 4000,
+        transferAccountId: "chequing",
+        transferLines: lines,
+        lines: [{ ...lines[0]!, id: "c", categoryId: null, amount: 4000 }],
+      }),
+      "CAD",
+    );
+    for (const draft of [out, into]) {
+      expect(draft).toMatchObject({ kind: "transfer", split: true, direction: "outflow", categoryId: null });
+      expect(draft.lines.map((l) => l.amount)).toEqual(["15.00", "25.00"]);
+      expect(buildDraft({ ...draft, memo: "Savings" }, accounts, "CAD")).toMatchObject({
+        kind: "transfer",
+        body: {
+          fromAccountId: "chequing",
+          toAccountId: "tfsa",
+          amount: 4000,
+          memo: "Savings",
+          lines: [
+            { id: "a", categoryId: "groceries", amount: -1500 },
+            { id: "b", categoryId: "dining", amount: -2500, memo: "June" },
+          ],
+        },
+      });
+    }
+    expect(buildDraft({ ...out, amount: "50" }, accounts, "CAD")).toEqual({
+      ok: false,
+      problem: "The lines add up to $40.00, but the total is $50.00.",
+    });
+    const missing = out.lines.map((l, i) => (i === 1 ? { ...l, categoryId: null } : l));
+    expect(buildDraft({ ...out, lines: missing }, accounts, "CAD")).toEqual({
+      ok: false,
+      problem: "Choose a category on line 2 of the split.",
     });
   });
 });
@@ -312,6 +379,13 @@ describe("inline amounts", () => {
       amount: "20",
     });
   });
+
+  it("gives a transfer's amount no sign, from either side", () => {
+    for (const amount of [15000, -15000]) {
+      const transfer = draftFrom(row({ amount, transferAccountId: "visa", lines: [] }), "CAD");
+      expect(signedAmountText(transfer)).toBe("150.00");
+    }
+  });
 });
 
 describe("rowLabels", () => {
@@ -320,6 +394,12 @@ describe("rowLabels", () => {
     expect(rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, true)).toEqual({
       payee: "Transfer from chequing",
       category: { kind: "name", text: "Transfer" },
+    });
+    const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
+    expect(rowLabels(row({ transferAccountId: "tfsa", lines }), names, names, true)).toMatchObject({
+      payee: "Transfer to tfsa",
+      category: { kind: "name", text: "Split" },
+      lines: [{ id: "l1" }, { id: "l2" }],
     });
   });
 
