@@ -22,6 +22,13 @@ export const connectionsQuery = (planId: string) =>
     queryFn: () => call(planApi.connections.$get({ param: { planId } })),
   });
 
+/**
+ * Reads the plan's links again once a bank is linked. It's linked from then on, whether or not its accounts are
+ * given anything to feed.
+ */
+export const refreshLinks = (queryClient: QueryClient, planId: string) =>
+  queryClient.invalidateQueries({ queryKey: connectionsQuery(planId).queryKey });
+
 export type LinkProvider = "plaid" | "fake";
 
 export const providersQuery = (planId: string) =>
