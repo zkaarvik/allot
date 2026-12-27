@@ -267,6 +267,7 @@ export function ImportScreen({ planId }: { planId: string }) {
               planName={planName}
               ynab={source.state.plan}
               allowance={status.data.allowance}
+              last={last}
               choices={source.state.choices}
               onChoices={source.choose}
               onBack={source.back}
