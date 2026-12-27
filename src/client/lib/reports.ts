@@ -120,6 +120,19 @@ export function fromFirstUsed(months: Month[], used: ReadonlySet<Month>): Month[
   return first > 0 ? months.slice(first) : months;
 }
 
+/**
+ * How much net worth changed in each month, and in all of them, from what it was at the end of each.
+ * `opening` is what it was before the first month. It's null in the plan's first month, which has nothing
+ * to compare with: that month's change is null, and the total counts from its end.
+ */
+export function netWorthChanges(net: number[], opening: number | null): { months: (number | null)[]; total: number } {
+  const start = opening ?? net[0] ?? 0;
+  return {
+    months: net.map((n, i) => (i > 0 ? n - net[i - 1]! : opening === null ? null : n - opening)),
+    total: (net[net.length - 1] ?? start) - start,
+  };
+}
+
 /** The months that dates cover from their first day to their last: the ones a monthly average can count. */
 export const fullMonths = (months: Month[], { from, to }: { from: string; to: string }): Month[] =>
   months.filter((m) => `${m}-01` >= from && lastDay(m) <= to);
