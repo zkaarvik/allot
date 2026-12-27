@@ -6,7 +6,7 @@ import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { cents } from "../../domain/money";
-import { lastCategory, payeeList } from "../queries/lists";
+import { lastCategory, payeeList, register } from "../queries/lists";
 import { createAccount, updateAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
 import { type BulkChange, bulkEdit } from "./bulk";
@@ -133,6 +133,51 @@ describe("reconciling", () => {
     await undoActivity(at(), done.activityId);
     expect((await row(cleared)).cleared).toBe("cleared");
     expect((await reconcileView(db, planId, chequing)).lastReconciledAt).toBeNull();
+  });
+
+  it("reads what isn't reconciled yet, not the account's history", async () => {
+    const { at, planId, chequing, visa, spend } = await setup();
+    const rows = Array.from({ length: 300 }, () => ({
+      id: ulid(),
+      planId,
+      accountId: chequing,
+      date: "2026-11-20",
+      amount: -100,
+      cleared: "reconciled" as const,
+    }));
+    for (let i = 0; i < rows.length; i += 6) await db.insert(s.transactions).values(rows.slice(i, i + 6));
+    await db.batch([accountTotalsStatement(db, planId)]);
+    await spend(-5000, { cleared: "cleared" });
+    const open = [await spend(-700), await spend(-800, { date: "2026-12-12" })];
+    await deleteTransaction(at(), await spend(-900));
+    await deleteTransaction(at(), await spend(-950, { cleared: "cleared" }));
+    await spend(-600, { accountId: visa });
+
+    const queries: { text: string; params: unknown[] }[] = [];
+    const logged = drizzle(env.DB, {
+      schema: s,
+      logger: { logQuery: (text, params) => queries.push({ text, params }) },
+    });
+    // 3,000 less the 300 reconciled and the one cleared; what isn't cleared, or is deleted, doesn't count.
+    expect(await reconcileView(logged, planId, chequing)).toMatchObject({
+      clearedBalance: 265_000,
+      toReconcile: 2,
+      toApprove: 0,
+    });
+    const list = await register(logged, planId, { accountId: chequing, status: "uncleared", limit: 50 });
+    expect(list.transactions.map((t) => t.id)).toEqual(open.toReversed());
+    expect(list.total).toBe(2);
+    let read = 0;
+    for (const { text, params } of queries)
+      read += (
+        await env.DB.prepare(text)
+          .bind(...params)
+          .all()
+      ).meta.rows_read;
+    expect(read).toBeGreaterThan(0);
+    expect(read).toBeLessThan(50);
+    // Production D1 plans a query before it knows its bound values, so the index's condition has to be written in.
+    expect(queries.filter((q) => q.text.includes(`"cleared" <> 'reconciled'`))).toHaveLength(2);
   });
 
   it("only undoes its own marks", async () => {
