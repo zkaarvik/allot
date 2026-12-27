@@ -15,14 +15,15 @@ import {
   decodeFile,
   fileParts,
   guessDateOrder,
-  guessMapping,
   isOfx,
+  mappingFor,
   type OfxAccount,
   type ParsedFile,
   parseCsv,
   parseDate,
   parseOfx,
   readCsv,
+  withColumnNames,
 } from "../../domain/bank/file";
 import { MAX_PUSH_TRANSACTIONS } from "../../domain/bank/types";
 import { dayLabel } from "../../domain/dates";
@@ -171,19 +172,11 @@ function FileImport({
 
 // ── CSV columns ───────────────────────────────────────────────────────────────
 
-/** The saved mapping when it fits this file's columns, else a guess, else a plain start. */
+/** The remembered mapping if it fits this file, else a guess, else a plain start. */
 function startMapping(rows: string[][], saved: CsvMapping | null, currency: string): CsvMapping {
   const width = Math.max(...rows.map((r) => r.length));
-  const columns = saved
-    ? [
-        saved.date,
-        ...saved.description,
-        ...(saved.amount.kind === "one" ? [saved.amount.column] : [saved.amount.out, saved.amount.in]),
-      ]
-    : [];
-  if (saved && columns.every((c) => c < width)) return saved;
   return (
-    guessMapping(rows, currency) ?? {
+    mappingFor(rows, saved, currency) ?? {
       hasHeader: false,
       date: 0,
       dateOrder: "mdy",
@@ -318,7 +311,7 @@ function CsvStep({
         file={file}
         planId={planId}
         account={account}
-        mapping={mapping}
+        mapping={withColumnNames(rows, mapping)}
         onLeftOut={onLeftOut}
         onClose={onClose}
       />

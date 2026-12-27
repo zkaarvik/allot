@@ -63,6 +63,28 @@ test("split a transaction in its row, see its lines in the register, and change 
   await expect(page.getByRole("dialog")).toBeHidden();
   // The fresh row for the next one isn't a split.
   await expect(row.getByRole("group", { name: "Split across categories" })).toBeHidden();
+
+  // One added above the split moves it down whole, with its lines clear of the row below. The page is loaded again
+  // first, with a row over the split, so that every row's height is known by then.
+  const addAbove = async (payee: string, amount: string) => {
+    await row.getByRole("combobox", { name: "Payee" }).fill(payee);
+    await row.getByRole("textbox", { name: "Amount" }).fill(amount);
+    await page.keyboard.press("Enter");
+    await expect(list.getByText(`−$${amount}.00`)).toBeVisible();
+  };
+  await addAbove("Earls", "5");
+  await page.reload();
+  await expect(lines).toHaveCount(2);
+  await page.getByRole("button", { name: "Add a transaction" }).click();
+  await addAbove("Novus", "6");
+  const splitRow = list.locator("[data-register]").filter({ hasText: "Costco" });
+  const below = list.locator("[data-register]").filter({ hasText: "Starting balance" });
+  await expect
+    .poll(async () => {
+      const [split, next] = [await splitRow.boundingBox(), await below.boundingBox()];
+      return Math.abs(next!.y - (split!.y + split!.height));
+    })
+    .toBeLessThan(1);
   await page.keyboard.press("Escape");
 
   // Clicking a line's amount opens the row with the cursor there.
@@ -88,6 +110,33 @@ test("split a transaction in its row, see its lines in the register, and change 
   await change.getByRole("button", { name: "Save" }).click();
   await expect(lines).toHaveCount(0);
   await expect(list.getByText("Groceries")).toBeVisible();
+});
+
+test("saving a transaction keeps what someone else changed in it meanwhile", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await allot.spend(plan, "Corner shop", 8, plan.groceries);
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  const list = page.getByRole("region", { name: "Transactions" });
+  await list.getByText("Corner shop").click();
+  const row = page.getByRole("form", { name: "Change Corner shop" });
+  await expect(row).toBeVisible();
+
+  const param = { planId: plan.id };
+  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param, query: {} }));
+  const { id, accountId, date, payee, lines } = transactions.find((t) => t.payee === "Corner shop")!;
+  await parseResponse(
+    allot.planApi.transactions[":transactionId"].$put({
+      param: { ...param, transactionId: id },
+      json: { accountId, date, payee, lines: [{ id: lines[0]!.id, categoryId: plan.diningOut, amount: -12_50 }] },
+    }),
+  );
+
+  await row.getByRole("textbox", { name: "Memo" }).fill("Snacks");
+  await page.keyboard.press("Enter");
+  await expect(row).toBeHidden();
+  await expect(list.getByText("Snacks")).toBeVisible();
+  await expect(list.getByText("−$12.50")).toBeVisible();
+  await expect(list.getByText("Dining out")).toBeVisible();
 });
 
 test("change several transactions at once, and undo it", async ({ page, allot }) => {

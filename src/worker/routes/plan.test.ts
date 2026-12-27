@@ -168,7 +168,7 @@ describe("the plan API", () => {
     ).transactions.find((t) => t.amount === 50000);
     expect(into).toMatchObject({
       transferAccountId: chequing,
-      transferCategoryId: groceries,
+      transferLines: [{ id: expect.any(String), categoryId: groceries, amount: -50000, memo: null }],
       lines: [expect.objectContaining({ categoryId: null })],
     });
   });

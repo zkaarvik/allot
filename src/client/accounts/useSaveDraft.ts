@@ -10,15 +10,19 @@ export function useSaveDraft(planId: string, today: string) {
   return {
     pending: writes.pending || scheduled.create.pending || scheduled.update.pending || scheduled.remove.pending,
     async save(draft: TransactionDraft, built: Extract<Built, { ok: true }>, shared = false): Promise<void> {
-      const { id } = draft;
+      const { id, opened } = draft;
       if (isScheduled(draft, today)) {
         const body = scheduleBody(built, draft.repeat);
         await (draft.scheduledId ? scheduled.update.run({ id: draft.scheduledId, body }) : scheduled.create.run(body));
       } else if (built.kind === "transfer") {
-        const { amount, date, memo, categoryId } = built.body;
-        await (id ? writes.updateTransfer(id, { amount, date, memo, categoryId }) : writes.createTransfer(built.body));
+        const { amount, date, memo, categoryId, lines } = built.body;
+        await (id
+          ? writes.updateTransfer(id, { amount, date, memo, categoryId, lines, opened: opened?.transfer })
+          : writes.createTransfer(built.body));
       } else {
-        await (id ? writes.update(id, built.body) : writes.create(shared ? { ...built.body, shared } : built.body));
+        await (id
+          ? writes.update(id, { ...built.body, opened: opened?.transaction })
+          : writes.create(shared ? { ...built.body, shared } : built.body));
       }
       if (!id && !draft.scheduledId && built.kind === "transaction") rememberAccount(planId, built.body.accountId);
     },

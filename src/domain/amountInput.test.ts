@@ -13,6 +13,33 @@ describe("parseAmount", () => {
     expect(at("0")).toBe(0);
   });
 
+  it("reads a comma before one or two last digits as a decimal comma", () => {
+    expect(at("12,5")).toBe(1250);
+    expect(at("12,50")).toBe(1250);
+    expect(at("12,")).toBe(1200);
+    expect(at(",5")).toBe(50);
+    expect(at("1250,50")).toBe(125050);
+    expect(at("1.250,50")).toBe(125050);
+    expect(at("1.250.000,50 $")).toBe(125000050);
+    expect(at("-12,50")).toBe(-1250);
+    expect(at("+12,50", 25000)).toBe(26250);
+    expect(at("12,50 + 1,250.25")).toBe(126275);
+    expect(parseAmount("12,50", cents(0), "BHD")).toBe(12500);
+  });
+
+  it("reads a comma before three digits as a thousands separator", () => {
+    expect(at("1,250")).toBe(125000);
+    expect(at("1,250,000")).toBe(125000000);
+    expect(at("1,250.")).toBe(125000);
+  });
+
+  it("refuses a comma that's neither", () => {
+    for (const text of ["12,3456", "1,23.00", "1.23,45", "1250,500", "0,500", "1,2,3", "1,,250", ",", "12, 50"]) {
+      expect(at(text), text).toBeNull();
+    }
+    expect(parseAmount("12,50", cents(0), "JPY")).toBeNull();
+  });
+
   it("sets a typed amount even when the field held one", () => {
     expect(at("80", 25000)).toBe(8000);
   });

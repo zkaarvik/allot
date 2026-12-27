@@ -221,6 +221,8 @@ export const csvMappingSchema = z.object({
     /** Money out and money in, each in its own column. */
     z.object({ kind: z.literal("two"), out: z.number().int().min(0).max(99), in: z.number().int().min(0).max(99) }),
   ]),
+  /** What the first row called every column, for telling whether the next file is laid out the same. */
+  names: z.array(z.string().max(100)).max(100).optional(),
 });
 export type CsvMapping = z.infer<typeof csvMappingSchema>;
 
@@ -294,6 +296,72 @@ export function guessMapping(rows: readonly string[][], currency: CurrencyCode):
     description: second >= 0 ? [description, second] : [description],
     amount,
   };
+}
+
+const mappedColumns = ({ date, description, amount }: CsvMapping) => [
+  date,
+  ...description,
+  ...(amount.kind === "one" ? [amount.column] : [amount.out, amount.in]),
+];
+
+const columnNames = (row: readonly string[]) => row.slice(0, 100).map((c) => c.toLowerCase().slice(0, 100));
+
+/**
+ * The mapping with this file's names for its columns, to remember for the next file. A first row without
+ * a name for every column in use, such as a title that changes with each file, isn't kept.
+ */
+export function withColumnNames(rows: readonly string[][], mapping: CsvMapping): CsvMapping {
+  const { names: _last, ...rest } = mapping;
+  const names = columnNames(rows[0] ?? []);
+  return mapping.hasHeader && mappedColumns(mapping).every((c) => names[c]) ? { ...rest, names } : rest;
+}
+
+/**
+ * The account's remembered mapping if this file is laid out like the last one, else a new guess. It's laid
+ * out the same if the columns in use have the names they had. When the names aren't known, the remembered
+ * columns have to read the file as well as a guess does. Either way, the date order is changed if another
+ * one reads more of the dates.
+ */
+export function mappingFor(
+  rows: readonly string[][],
+  remembered: CsvMapping | null,
+  currency: CurrencyCode,
+): CsvMapping | null {
+  const guess = guessMapping(rows, currency);
+  if (!remembered) return guess;
+  // Whether a card writes spending as positive can't be guessed, so what was set for the account stays.
+  const fresh: CsvMapping | null =
+    guess?.amount.kind === "one" && remembered.amount.kind === "one"
+      ? { ...guess, amount: { ...guess.amount, flip: remembered.amount.flip } }
+      : guess;
+
+  const used = mappedColumns(remembered);
+  const width = rows.reduce((most, r) => Math.max(most, r.length), 0);
+  if (used.some((c) => c >= width)) return fresh;
+  const { names } = remembered;
+  const now = columnNames(rows[0] ?? []);
+  if (names && used.some((c) => names[c] !== now[c])) return fresh;
+
+  const data = rows.slice(remembered.hasHeader ? 1 : 0);
+  const dates = data.map((r) => r[remembered.date] ?? "");
+  const datesRead = (order: DateOrder) => dates.filter((d) => parseDate(d, order) !== null).length;
+  const dateOrder = dateOrders.reduce(
+    (best, order) => (datesRead(order) > datesRead(best) ? order : best),
+    remembered.dateOrder,
+  );
+  const kept: CsvMapping = { ...remembered, dateOrder };
+  if (names || !fresh) return kept;
+
+  // Money out and money in are rarely both in one row, but an amount and a balance are in every one.
+  const { amount } = kept;
+  if (amount.kind === "two") {
+    const filled = (cell: string | undefined) => !!parseAmount(cell ?? "", currency);
+    if (data.filter((r) => filled(r[amount.out]) && filled(r[amount.in])).length * 2 > data.length) return fresh;
+  }
+  const before = readCsv(rows, kept, currency);
+  const after = readCsv(rows, fresh, currency);
+  const more = after.transactions.length - before.transactions.length;
+  return more > 0 || (more === 0 && after.problems.length < before.problems.length) ? fresh : kept;
 }
 
 /** The transactions a mapping reads from the rows, and the rows it can't read. */

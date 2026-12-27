@@ -6,6 +6,7 @@ import {
   computeSettlement,
   legAmount,
   legLines,
+  parseShareBps,
   usualShareOf,
   type SettlementItem,
 } from "./settlement";
@@ -175,5 +176,17 @@ describe("usualShareOf", () => {
     const u = { usualSplitPlanId: "a", usualSplitBps: 6_000 };
     expect(usualShareOf(u, "a")).toBe(6_000);
     expect(usualShareOf(u, "b")).toBe(4_000);
+  });
+});
+
+describe("a typed share", () => {
+  it("is read in hundredths of a percent, with or without the sign", () => {
+    expect(["0", "60", "33.33", " 1.1 % ", "100%", ".5"].map(parseShareBps)).toEqual([
+      0, 6_000, 3_333, 110, 10_000, 50,
+    ]);
+  });
+  it("is refused when it's empty, over 100, negative, too precise or not a number", () => {
+    for (const text of ["", " ", "%", ".", "100.01", "-5", "33.333", "1e1", "half"])
+      expect(parseShareBps(text), text).toBeNull();
   });
 });

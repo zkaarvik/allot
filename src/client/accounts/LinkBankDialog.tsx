@@ -11,6 +11,7 @@ import {
   feedAccount,
   providersQuery,
   refreshAfterBackgroundSync,
+  refreshLinks,
   startLink,
   syncFailed,
   suggestedKind,
@@ -76,10 +77,16 @@ function LinkFlow({
   forAccount: AccountSummary | undefined;
   onClose: () => void;
 }) {
+  const queryClient = useQueryClient();
   const providers = useQuery(providersQuery(planId));
   const [linked, setLinked] = useState<Linked | null>(null);
   const [bankToday, setBankToday] = useState<string | null>(null);
   const realToday = useToday();
+
+  function finishLinking(result: Linked) {
+    setLinked(result);
+    void refreshLinks(queryClient, planId);
+  }
 
   if (providers.isPending) return <p className="text-slate">Opening the link…</p>;
   const available = providers.data?.providers ?? [];
@@ -110,13 +117,13 @@ function LinkFlow({
 
   return (
     <div className="flex flex-col gap-5">
-      {available.includes("plaid") && <PlaidStart planId={planId} onLinked={setLinked} />}
+      {available.includes("plaid") && <PlaidStart planId={planId} onLinked={finishLinking} />}
       {available.includes("fake") && (
         <FakeStart
           planId={planId}
           onLinked={(result, today) => {
             setBankToday(today);
-            setLinked(result);
+            finishLinking(result);
           }}
         />
       )}

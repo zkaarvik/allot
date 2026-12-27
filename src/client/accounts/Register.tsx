@@ -16,7 +16,9 @@ import {
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
+import { registerEms } from "../lib/amountEms";
 import { approvalsQuery, readyToApprove } from "../lib/approvals";
+import { showAmountRoom } from "../lib/columnWidths";
 import { useReadOnly } from "../lib/connection";
 import { connectionsQuery, sourcesByAccount } from "../lib/connections";
 import { lastAccount, startingAccount } from "../lib/lastAccount";
@@ -435,6 +437,12 @@ function TransactionList({
   const old = useOld(options.queryKey, register);
   const waiting = useQuery(approvalsQuery(planId, accountId));
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
+  // What waits to be approved has the same columns, so its amounts count too.
+  const amountsEms = useMemo(
+    () => registerEms([...rows, ...(waiting.data?.transactions ?? [])], currency),
+    [rows, waiting.data, currency],
+  );
+  useLayoutEffect(() => showAmountRoom(amountsEms), [amountsEms]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const categoryNames = useMemo(
     () => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name]))),
@@ -499,6 +507,8 @@ function TransactionList({
   }, [register.isPending, empty, filtered]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData } = register;
+  // A row's measured height stays with its transaction when one added or deleted above moves it.
+  const getItemKey = useCallback((index: number) => rows[index]?.id ?? "more", [rows]);
   // The rule warns that React Compiler would skip this component, but the app doesn't use the compiler.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useWindowVirtualizer({
@@ -507,6 +517,7 @@ function TransactionList({
       const lines = rows[index]?.lines.length ?? 1;
       return (wide ? 29 : 58) + (lines > 1 ? lines * (wide ? 22 : 20) + 4 : 0);
     },
+    getItemKey,
     overscan: 12,
     scrollMargin,
     rangeExtractor,
