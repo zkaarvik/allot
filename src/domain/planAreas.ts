@@ -11,7 +11,6 @@ export const planAreas = [
   "reconcile",
   "payees",
   "payee-category",
-  "rules",
   "reports",
   "scheduled",
   "settle",

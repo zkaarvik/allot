@@ -19,7 +19,6 @@ import { Route as PlansPlanIdAccountsRouteImport } from './routes/plans.$planId.
 import { Route as PlansPlanIdActivityRouteImport } from './routes/plans.$planId.activity'
 import { Route as PlansPlanIdConnectionsRouteImport } from './routes/plans.$planId.connections'
 import { Route as PlansPlanIdReportsRouteImport } from './routes/plans.$planId.reports'
-import { Route as PlansPlanIdRulesRouteImport } from './routes/plans.$planId.rules'
 import { Route as PlansPlanIdSettingsRouteImport } from './routes/plans.$planId.settings'
 import { Route as PlansPlanIdSettleRouteImport } from './routes/plans.$planId.settle'
 import { Route as PlansPlanIdAccountsIndexRouteImport } from './routes/plans.$planId.accounts.index'
@@ -79,11 +78,6 @@ const PlansPlanIdReportsRoute = PlansPlanIdReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => PlansPlanIdRoute,
 } as any)
-const PlansPlanIdRulesRoute = PlansPlanIdRulesRouteImport.update({
-  id: '/rules',
-  path: '/rules',
-  getParentRoute: () => PlansPlanIdRoute,
-} as any)
 const PlansPlanIdSettingsRoute = PlansPlanIdSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -139,7 +133,6 @@ export interface FileRoutesByFullPath {
   '/plans/$planId/activity': typeof PlansPlanIdActivityRoute
   '/plans/$planId/connections': typeof PlansPlanIdConnectionsRoute
   '/plans/$planId/reports': typeof PlansPlanIdReportsRoute
-  '/plans/$planId/rules': typeof PlansPlanIdRulesRoute
   '/plans/$planId/settings': typeof PlansPlanIdSettingsRouteWithChildren
   '/plans/$planId/settle': typeof PlansPlanIdSettleRoute
   '/plans/$planId/': typeof PlansPlanIdIndexRoute
@@ -158,7 +151,6 @@ export interface FileRoutesByTo {
   '/plans/$planId/activity': typeof PlansPlanIdActivityRoute
   '/plans/$planId/connections': typeof PlansPlanIdConnectionsRoute
   '/plans/$planId/reports': typeof PlansPlanIdReportsRoute
-  '/plans/$planId/rules': typeof PlansPlanIdRulesRoute
   '/plans/$planId/settings': typeof PlansPlanIdSettingsRouteWithChildren
   '/plans/$planId/settle': typeof PlansPlanIdSettleRoute
   '/plans/$planId': typeof PlansPlanIdIndexRoute
@@ -180,7 +172,6 @@ export interface FileRoutesById {
   '/plans/$planId/activity': typeof PlansPlanIdActivityRoute
   '/plans/$planId/connections': typeof PlansPlanIdConnectionsRoute
   '/plans/$planId/reports': typeof PlansPlanIdReportsRoute
-  '/plans/$planId/rules': typeof PlansPlanIdRulesRoute
   '/plans/$planId/settings': typeof PlansPlanIdSettingsRouteWithChildren
   '/plans/$planId/settle': typeof PlansPlanIdSettleRoute
   '/plans/$planId/': typeof PlansPlanIdIndexRoute
@@ -203,7 +194,6 @@ export interface FileRouteTypes {
     | '/plans/$planId/activity'
     | '/plans/$planId/connections'
     | '/plans/$planId/reports'
-    | '/plans/$planId/rules'
     | '/plans/$planId/settings'
     | '/plans/$planId/settle'
     | '/plans/$planId/'
@@ -222,7 +212,6 @@ export interface FileRouteTypes {
     | '/plans/$planId/activity'
     | '/plans/$planId/connections'
     | '/plans/$planId/reports'
-    | '/plans/$planId/rules'
     | '/plans/$planId/settings'
     | '/plans/$planId/settle'
     | '/plans/$planId'
@@ -243,7 +232,6 @@ export interface FileRouteTypes {
     | '/plans/$planId/activity'
     | '/plans/$planId/connections'
     | '/plans/$planId/reports'
-    | '/plans/$planId/rules'
     | '/plans/$planId/settings'
     | '/plans/$planId/settle'
     | '/plans/$planId/'
@@ -332,13 +320,6 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/plans/$planId/reports'
       preLoaderRoute: typeof PlansPlanIdReportsRouteImport
-      parentRoute: typeof PlansPlanIdRoute
-    }
-    '/plans/$planId/rules': {
-      id: '/plans/$planId/rules'
-      path: '/rules'
-      fullPath: '/plans/$planId/rules'
-      preLoaderRoute: typeof PlansPlanIdRulesRouteImport
       parentRoute: typeof PlansPlanIdRoute
     }
     '/plans/$planId/settings': {
@@ -430,7 +411,6 @@ interface PlansPlanIdRouteChildren {
   PlansPlanIdActivityRoute: typeof PlansPlanIdActivityRoute
   PlansPlanIdConnectionsRoute: typeof PlansPlanIdConnectionsRoute
   PlansPlanIdReportsRoute: typeof PlansPlanIdReportsRoute
-  PlansPlanIdRulesRoute: typeof PlansPlanIdRulesRoute
   PlansPlanIdSettingsRoute: typeof PlansPlanIdSettingsRouteWithChildren
   PlansPlanIdSettleRoute: typeof PlansPlanIdSettleRoute
   PlansPlanIdIndexRoute: typeof PlansPlanIdIndexRoute
@@ -445,7 +425,6 @@ const PlansPlanIdRouteChildren: PlansPlanIdRouteChildren = {
   PlansPlanIdActivityRoute: PlansPlanIdActivityRoute,
   PlansPlanIdConnectionsRoute: PlansPlanIdConnectionsRoute,
   PlansPlanIdReportsRoute: PlansPlanIdReportsRoute,
-  PlansPlanIdRulesRoute: PlansPlanIdRulesRoute,
   PlansPlanIdSettingsRoute: PlansPlanIdSettingsRouteWithChildren,
   PlansPlanIdSettleRoute: PlansPlanIdSettleRoute,
   PlansPlanIdIndexRoute: PlansPlanIdIndexRoute,

@@ -25,7 +25,7 @@ test("the daily approving on a phone: swipe to approve, and choose a category", 
   await expect(waiting.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
 
   // Right approves.
-  const ready = waiting.getByRole("listitem").filter({ hasText: "Save-On-Foods" });
+  const ready = waiting.getByRole("listitem").filter({ hasText: "Save On Foods" });
   await swipe(page, ready.first(), 170);
   await expect(waiting.getByRole("heading", { name: "2 transactions to approve" })).toBeVisible();
 
@@ -83,7 +83,7 @@ test("the details of one to approve can be saved without approving", async ({ pa
   await importStatement(allot, plan);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   const waiting = page.getByRole("region", { name: "To approve" });
-  const row = waiting.getByRole("listitem").filter({ hasText: "Save-On-Foods" }).first();
+  const row = waiting.getByRole("listitem").filter({ hasText: "Save On Foods" }).first();
   await row.getByRole("button").first().tap();
   const details = page.getByRole("dialog");
   await details.getByRole("textbox", { name: "Memo" }).fill("For the weekend");

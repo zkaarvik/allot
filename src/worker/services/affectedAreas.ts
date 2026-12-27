@@ -10,10 +10,11 @@ import type { RowChange, TableName } from "./changes";
 const readFrom: Record<TableName, readonly PlanArea[]> = {
   accounts: ["accounts", "month", "register", "approvals", "reconcile", "reports", "scheduled", "settle"],
   category_groups: ["categories", "month", "reports"],
-  // A deleted or hidden category is no longer suggested, by a rule or from history, and searches look at names.
+  // A deleted or hidden category is no longer suggested, and searches look at names.
   categories: ["categories", "month", "register", "approvals", "payee-category", "reports", "settle"],
-  payees: ["payees", "register", "approvals", "rules", "reports", "scheduled"],
-  payee_rules: ["rules", "approvals"],
+  payees: ["payees", "register", "approvals", "reports", "scheduled"],
+  // Read only when a bank syncs or a file is imported, for the payees of what comes in.
+  payee_names: [],
   transactions: [
     "accounts",
     "month",

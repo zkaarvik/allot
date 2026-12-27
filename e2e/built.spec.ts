@@ -36,7 +36,6 @@ test.describe("from the network", () => {
       ["/reports", "Reports"],
       ["/activity", "Activity"],
       ["/connections", "Bank links"],
-      ["/rules", "Payee rules"],
       ["/import", "Import from YNAB"],
       ["/settings", "Name and currency"],
       ["/settings/shared-expenses", "Shared expenses"],

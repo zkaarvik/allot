@@ -5,12 +5,14 @@
 import { eq } from "drizzle-orm";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { monthOf } from "../../domain/months";
+import { plural } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { mergeFields } from "./meanwhile";
 import { accountInPlan, categoriesInPlan, categoryNotFound, payeeNamed, stamp, transactionInPlan } from "./lookups";
+import { rememberPayee } from "./payeeNames";
 import { refuseSettlementChange, sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
@@ -316,18 +318,20 @@ export function updateTransaction(
     };
     const lines = editedLines(scope, current, after, input.lines);
     const description = input.payee?.trim() || after.memo || "";
+    const renamed = await rememberPayee(db, before, { id: payee.payeeId, name: description }, now);
     const changes: RowChange[] = [
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
       ...(await sharedLineChanges(db, { date: after.date, description }, lines.keptRows, lines.removed, now)),
       ...lines.changes,
+      ...renamed.changes,
     ];
     return {
       value: after,
       changes,
       action: "transaction.update",
-      summary: describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency),
+      summary: `${describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency)}${renamed.others > 0 ? `, and the payee of ${plural(renamed.others, "other", "others")} to approve` : ""}`,
     };
   });
 }

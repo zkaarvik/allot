@@ -83,7 +83,12 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         { activityId: entry.id },
       );
   }
-  return runWrite(
+  const refused = () =>
+    conflict(
+      "undo_conflict",
+      `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
+    );
+  const undoing = runWrite<null, ReturnType<typeof storedRowReads>>(
     {
       db: ctx.db,
       user: ctx.user,
@@ -99,10 +104,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       for (const change of [...recipe.changes].reverse()) {
         const current = stored(change);
         if (!sameRow(current, change.after)) {
-          throw conflict(
-            "undo_conflict",
-            `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
-          );
+          throw refused();
         }
         // As it was, when it was last changed included: the change before this one can then be undone too.
         inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
@@ -123,6 +125,11 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     },
     storedRowReads(ctx.db, recipe.changes),
   );
+  return undoing.catch((err: unknown) => {
+    // Such as a payee it added that a bank's transaction has been given since.
+    if (!(err instanceof ServiceError) && brokeConstraint(err)) throw refused();
+    throw err;
+  });
 }
 
 /** Changes that take more than their recipe to make again, and what to do instead. */

@@ -71,8 +71,6 @@ export interface OpenTransaction {
   draft: TransactionDraft;
   transaction?: RegisterTransaction;
   onApprove?: (categoryId: string | null, saved: boolean) => void;
-  /** Called when one waiting to be approved has been given a category, and still waits. */
-  onCategorised?: (categoryId: string) => void;
 }
 
 interface RegisterProps {
@@ -268,7 +266,6 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         draft={open?.draft ?? null}
         transaction={open?.transaction}
         onApprove={open?.onApprove}
-        onCategorised={open?.onCategorised}
         accounts={list}
         groups={categories.data?.groups ?? []}
         onClose={() => setOpen(null)}

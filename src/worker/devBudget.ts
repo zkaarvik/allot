@@ -219,7 +219,7 @@ export async function resetDevBudgets(db: Db) {
     db.delete(s.accountSources).where(inArray(s.accountSources.accountId, accountIds)),
     db.delete(s.connectionAccounts).where(inArray(s.connectionAccounts.connectionId, connectionIds)),
     db.delete(s.connections).where(inArray(s.connections.planId, ids)),
-    db.delete(s.payeeRules).where(inArray(s.payeeRules.planId, ids)),
+    db.delete(s.payeeNames).where(inArray(s.payeeNames.planId, ids)),
     db.delete(s.payees).where(inArray(s.payees.planId, ids)),
     db.delete(s.categories).where(inArray(s.categories.planId, ids)),
     db.delete(s.categoryGroups).where(inArray(s.categoryGroups.planId, ids)),

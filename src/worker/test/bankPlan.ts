@@ -1,5 +1,6 @@
-/** A plan fed by a bank, for the tests of approving, rules and importing a file. */
+/** A plan fed by a bank, for the tests of approving, remembered payees and importing a file. */
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { ulid } from "ulid";
 import { expect } from "vitest";
@@ -96,6 +97,33 @@ export async function setup() {
   ]);
   const sync = { db, connectionId, now: NOW };
   return { ctx, planId, chequing, visa, rrsp, groceries, dining, sync };
+}
+
+/** The plan from `setup`, sharing with a second plan at 60% for itself, Groceries mapped to a shared Groceries. */
+export async function sharingSetup() {
+  const base = await setup();
+  const plan = await db.query.plans.findFirst({ where: eq(s.plans.id, base.planId) });
+  const otherId = ulid();
+  const pairId = ulid();
+  const sharedGroceries = ulid();
+  await db.batch([
+    db
+      .insert(s.plans)
+      .values({ id: otherId, householdId: plan!.householdId, name: "Riley's plan", personName: "Riley" }),
+    db.insert(s.sharingPairs).values({
+      id: pairId,
+      householdId: plan!.householdId,
+      planAId: base.planId,
+      planBId: otherId,
+      usualSplitPlanId: base.planId,
+      usualSplitBps: 6000,
+    }),
+    db.insert(s.sharedCategories).values({ id: sharedGroceries, householdId: plan!.householdId, name: "Groceries" }),
+    db
+      .insert(s.sharedCategoryMappings)
+      .values({ planId: base.planId, kind: "import", categoryId: base.groceries, sharedCategoryId: sharedGroceries }),
+  ]);
+  return { ...base, pairId, sharedGroceries };
 }
 
 export const txn = (providerTxnId: string, over: Partial<BankTxn> = {}): BankTxn => ({
