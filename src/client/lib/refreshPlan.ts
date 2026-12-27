@@ -178,12 +178,14 @@ const mayMissWrite = (query: Query) =>
 /**
  * Reads a plan's data again after a write. `result` is the write's answer, which says where it shows in
  * the registers; without it (the write failed, or wasn't one), they're read again in full. Searches
- * always are, since a change can move a transaction in or out of them.
+ * always are, since a change can move a transaction in or out of them. What `stands` as it's shown is only marked,
+ * to be read again when it's next opened.
  */
 export async function refreshPlan(
   queryClient: QueryClient,
   planId: string,
   result?: { register?: RegisterTouch | null | undefined },
+  stands: (query: Query) => boolean = () => false,
 ) {
   const touch = result?.register ?? null;
   const partly = (query: Query) => touch !== null && isRegister(query, planId) && query.queryKey[4] === "any";
@@ -192,11 +194,18 @@ export async function refreshPlan(
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] !== planId,
     refetchType: "none",
   });
+  // Asked once, before anything below changes the queries.
+  const standing = new Set(
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: ["plan", planId] })
+      .filter(stands),
+  );
   void queryClient.cancelQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && mayMissWrite(q),
   });
   const held = (query: Query) =>
-    monthsChanging(planId) && query.queryKey[2] === "month" && query.state.data !== undefined;
+    standing.has(query) || (monthsChanging(planId) && query.queryKey[2] === "month" && query.state.data !== undefined);
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] === planId && held(q),
     refetchType: "none",
