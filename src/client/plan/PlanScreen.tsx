@@ -567,7 +567,8 @@ function moneyActions(
   const over = negate(firstOver?.available ?? cents(0));
   return {
     assign:
-      waiting > 0
+      // Without a category there's nowhere to assign it.
+      waiting > 0 && moveProps.categories.length > 0
         ? action(
             "assign",
             { fixed: { kind: "waiting" }, direction: "from", amount: waiting },

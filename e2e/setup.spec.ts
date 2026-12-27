@@ -30,6 +30,10 @@ test("someone new sets up their plan, then adds an account and categories", asyn
   await account.getByRole("textbox", { name: "Balance", exact: true }).fill("1000");
   await account.getByRole("button", { name: "Add", exact: true }).click();
   await expect(start.getByText("1 account added.")).toBeVisible();
+  // The money is waiting, but there's no category to assign it to yet.
+  const coin = page.getByRole("region", { name: "Waiting for a job" });
+  await expect(coin.getByText("$1,000.00", { exact: true })).toBeVisible();
+  await expect(coin.getByRole("button", { name: /^Assign/ })).toHaveCount(0);
   // Still offered, saying what it would replace.
   await expect(start.getByText(/which replaces what's here/)).toBeVisible();
   await expect(start.getByRole("button", { name: "Import from YNAB" })).toBeVisible();
