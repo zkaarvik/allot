@@ -246,6 +246,24 @@ describe("a plan that follows YNAB", () => {
     expect((await update(ynab)).counts).toEqual(nothing);
   });
 
+  it("removes the months ahead once YNAB has nothing assigned in them", async () => {
+    const far = "2040-01";
+    const ynab = ynabTestPlan();
+    const [month] = ynab.months;
+    const later = (budgeted: number) => ({
+      ...month!,
+      month: `${far}-01`,
+      categories: month!.categories.map((c) => ({ ...c, budgeted: c.id === "c-groceries" ? budgeted : 0 })),
+    });
+    await importPlan({ ...ynab, months: [...ynab.months, later(20_000)] });
+    const last = async () =>
+      (await db.select().from(s.planMonths).where(eq(s.planMonths.planId, planId)).orderBy(s.planMonths.month)).at(-1)!
+        .month;
+    expect(await last()).toBe(far);
+    await update({ ...ynab, months: [...ynab.months, later(0)] });
+    expect(await last()).toBe(currentMonth);
+  });
+
   it("deletes a category YNAB deleted, once its transactions have moved", async () => {
     await importPlan(ynabTestPlan());
     const ynab = ynabTestPlan();

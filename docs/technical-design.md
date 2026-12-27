@@ -171,6 +171,8 @@ Measured on a Mac, without D1's own time, in a plan with about 15,000 lines over
 | Edit 10 years back | 5.1 ms, 1.2 ms |
 | Full rebuild | 16.2 ms, 7.7 ms |
 
+**Where the stored months end:** at this month, or at the last later month with an assignment or a line that affects the plan. A change that touches the totals removes any after that, such as those an undone assignment stored. Each month kept ahead makes every later edit heavier, so money can be assigned only up to a year ahead (`domain/assignLimit.ts`). The services that assign and move money check it. Undo, redo, the YNAB import and updates from YNAB don't.
+
 **What needs no recalculating.** A change to a payee, a memo or a cleared mark leaves the monthly totals alone, so it reads none of them, however old the transaction (`earliestMonth`).
 
 **Account totals** need no engine: `totalsStatements` adds the difference each changed transaction makes to its account, in the same batch, and reads nothing for it. The YNAB import (when it finishes) and each update from YNAB add them up again from the transactions (`accountTotalsStatement`), since they store thousands at once. A reconciliation marks its transactions outside the change set, but they were cleared already, so no total changes.

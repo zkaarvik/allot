@@ -334,7 +334,7 @@ describe("what's waiting for a job", () => {
     await expectWaiting(200000);
     await assignIn(0, groceries, 10000);
     await assignIn(-14, dining, 2000);
-    await assignIn(14, groceries, 30000);
+    await assignIn(12, groceries, 30000);
     await expectWaiting(158000);
 
     await parseResponse(
@@ -344,7 +344,7 @@ describe("what's waiting for a job", () => {
       }),
     );
     await expectWaiting(158000);
-    const last = await assignIn(14, groceries, 0);
+    const last = await assignIn(12, groceries, 0);
     await expectWaiting(188000);
     await parseResponse(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId: last.activityId } }));
     await expectWaiting(158000);

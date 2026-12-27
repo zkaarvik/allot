@@ -9,7 +9,7 @@
  */
 import { type EngineLine, isEmptyMonth, type PlanMonth, rebuild } from "../budget";
 import { type Cents, cents } from "../money";
-import { laterMonth, type Month, monthOf } from "../months";
+import { type Month, monthOf } from "../months";
 import {
   type AllotCategory,
   type AllotLine,
@@ -77,6 +77,8 @@ export interface UpdateTotals {
     overspent: Cents;
   }[];
   removedCategoryMonths: { month: Month; categoryId: string }[];
+  /** Set when months are stored after the last one needed: those go. */
+  lastMonth?: Month;
 }
 /** One request. Each leaves the plan whole, with its totals right, so an update can stop between two. */
 export interface UpdateStep extends UpdateRows {
@@ -767,8 +769,7 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
   );
   const planMonths = new Map(state.planMonths);
   const categoryMonths = new Map(state.categoryMonths);
-  const stored = [...planMonths.keys()].sort();
-  const through = laterMonth(currentMonth, stored.at(-1) ?? currentMonth);
+  const [firstStored] = [...planMonths.keys()].sort();
 
   return steps.map((step) => {
     for (const a of step.accounts) accounts.set(a.id, a.onBudget);
@@ -795,9 +796,17 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
         lines: [...lines.values()].flat(),
         assignments: [...assignments.values()],
       },
-      through,
-      stored[0],
+      currentMonth,
+      firstStored,
     );
+    const lastMonth = next.planMonths.at(-1)!.month;
+    for (const month of planMonths.keys()) {
+      if (month <= lastMonth) continue;
+      totals.lastMonth = lastMonth;
+      planMonths.delete(month);
+    }
+    if (totals.lastMonth)
+      for (const [key, row] of categoryMonths) if (row.month > lastMonth) categoryMonths.delete(key);
     for (const row of next.planMonths) {
       const before = planMonths.get(row.month);
       if (
