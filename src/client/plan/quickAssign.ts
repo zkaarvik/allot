@@ -25,12 +25,16 @@ export function quickAssignOptions(category: MonthCategory): QuickAssign[] {
   return options;
 }
 
+/** How much less than its target a category is assigned: nothing without a target, even when Assigned is below zero. */
+export const underTarget = ({ monthlyTarget, assigned }: Pick<MonthCategory, "monthlyTarget" | "assigned">): Cents =>
+  cents(monthlyTarget === null ? 0 : Math.max(0, monthlyTarget - assigned));
+
 /** The categories assigned less than their target, with the amount that reaches it, and the total more needed. */
 export function targetShortfall(categories: MonthCategory[]) {
-  const below = categories.filter((c) => c.monthlyTarget !== null && c.assigned < c.monthlyTarget);
+  const below = categories.filter((c) => underTarget(c) > 0);
   return {
     amounts: below.map((c) => ({ categoryId: c.id, amount: cents(c.monthlyTarget as number) })),
-    total: cents(below.reduce((sum, c) => sum + ((c.monthlyTarget as number) - c.assigned), 0)),
+    total: cents(below.reduce((sum, c) => sum + underTarget(c), 0)),
     count: below.length,
   };
 }
