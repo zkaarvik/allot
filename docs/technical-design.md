@@ -159,7 +159,8 @@ Calculating all of this from every transaction on every page load would read the
 
 **Keeping an old edit cheap.** The free plan gives a request 10 ms of CPU time, and time D1 spends doesn't count. So:
 - **D1 adds up the lines** by month and category (`EngineSum`). Only the lines of the transactions being changed are read one by one.
-- **Only the touched categories are worked out:** where the change's lines and assignments were, and where they'll be. A category's months depend on no other's. The rest reach the plan's totals as one stored sum of assigned and overspent per month (`OtherCategories`).
+- **Only the touched categories are worked out:** where the change's lines and assignments were, and where they'll be. The other lines of a split count only when the transaction's date, account, transfer or deletion changes. A category's months depend on no other's. What the rest add to each month is the plan's stored total less what the touched ones had in it (`OtherCategories`), so their rows aren't read.
+- **The touched categories' months are named one by one,** so SQLite goes straight to them by the key (plan, month, category) instead of through every category's. An index by category would do the same, but costs a write for every stored row. A change that touches many of the plan's categories goes through the months whole, which then reads less.
 - **Every category is worked out** when the plan reaches a month that isn't stored yet (the first change of a month, or one dated ahead), and when an account or category starts to count differently.
 
 Measured on a Mac, without D1's own time, in a plan with about 15,000 lines over 12 years (first run, then warmed up). Cloudflare's own times will differ:
@@ -205,7 +206,7 @@ Then:
 | Reconciling and undoing it (`Planned.extra`) | Nothing to do: cleared and reconciled count the same |
 | Anything else: a statement in `extra`, a migration, a change made by hand in the database | **Nothing does it.** Add it to the change set, call one of the functions above, or rebuild after |
 
-**If one is missed,** the transactions are still right but the total is wrong, and an account's stays wrong: later changes add to it or take from it. (A category's months are worked out again when a change touches that category in that month or an earlier one.) So a new kind of write needs a test that ends with `rebuildStatements` finding nothing to change. A test that changes rows directly runs `accountTotalsStatement` after.
+**If one is missed,** the transactions are still right but the total is wrong, and an account's stays wrong: later changes add to it or take from it. (A category's months are worked out again when a change touches that category in that month or an earlier one. The plan's months aren't: the change is applied to their stored totals.) So a new kind of write needs a test that ends with `rebuildStatements` finding nothing to change. A test that changes rows directly runs `accountTotalsStatement` after.
 
 ### 6.3 Credit cards
 - A card is a budget account (`accounts.kind = credit_card`, `on_budget`) with no special rules in the engine. Its spending is activity in its categories; a payment is a transfer between budget accounts and doesn't touch the plan; a card in credit is money like any other.
