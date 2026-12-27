@@ -46,7 +46,8 @@ function title({ fixed, direction }: MoveRequest) {
 
 /**
  * Moves money in one step: the amount is filled in, and choosing the other category moves it
- * (product plan §5.1: cover overspending, move money between any two categories). On a phone it's a sheet.
+ * (product plan §5.1: cover overspending, move money between any two categories). Any amount is allowed, so what the
+ * side giving the money will be left with shows before that. On a phone it's a sheet.
  */
 export function MoveMoney({ request, categories, waiting, onMove, children }: MoveMoneyProps) {
   const wide = useWide();
@@ -89,6 +90,10 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
   const [problem, setProblem] = useState<string | null>(null);
   const fixedId = request.fixed.kind === "category" ? request.fixed.category.id : null;
 
+  const typed = parseAmount(text, request.amount, currency);
+  /** What a side with `available` has after giving the amount typed, or null while that isn't an amount to move. */
+  const leftOf = (available: Cents) => (typed === null || typed <= 0 ? null : cents(available - typed));
+
   const pots: { id: string; pot: Pot; available: Cents }[] = [
     ...(request.fixed.kind === "waiting"
       ? []
@@ -101,13 +106,12 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
   const options = request.direction === "to" ? sourcesFirst(pots, request.amount) : pots;
 
   function amount(): Cents | null {
-    const parsed = parseAmount(text, request.amount, currency);
-    if (parsed === null || parsed <= 0) {
+    if (typed === null || typed <= 0) {
       setProblem(`Type an amount above ${formatMoney(cents(0), currency)}.`);
       return null;
     }
     setProblem(null);
-    return parsed;
+    return typed;
   }
 
   function choose(id: string) {
@@ -120,7 +124,10 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
 
   const wide = useWide();
   const listId = useId();
-  const listLabel = request.direction === "from" ? "To" : "From";
+  const taking = request.direction === "to";
+  const fixedLeft = taking
+    ? null
+    : leftOf(request.fixed.kind === "waiting" ? waiting : cents(request.fixed.category.available));
 
   return (
     <form onSubmit={(e: FormEvent) => e.preventDefault()} className="flex flex-col gap-3 sm:gap-2">
@@ -137,10 +144,35 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
         />
         {problem && <p className="text-small text-negative">{problem}</p>}
       </TextField>
+      {!taking && (
+        // Keeps its line while there's no amount, so the list doesn't move under the pointer.
+        <p aria-live="polite" className="min-h-[1lh] text-right text-small text-slate">
+          {fixedLeft !== null &&
+            (request.fixed.kind === "waiting" ? (
+              <>
+                <FixedLeft amount={fixedLeft} /> will be left waiting for a job
+              </>
+            ) : (
+              <>
+                {request.fixed.category.name} will be left with <FixedLeft amount={fixedLeft} />
+              </>
+            ))}
+        </p>
+      )}
       <div className="flex flex-col gap-1">
-        <span id={listId} className="text-small font-semibold text-slate">
-          {listLabel}
-        </span>
+        <div className="flex items-end justify-between gap-3 text-small text-slate">
+          <span id={listId} className="min-w-0 flex-1 font-semibold">
+            {taking ? "From" : "To"}
+          </span>
+          {taking && (
+            <>
+              <span aria-hidden="true">Available</span>
+              <span aria-hidden="true" className={leftWidth}>
+                Will be left
+              </span>
+            </>
+          )}
+        </div>
         <ListBox
           aria-labelledby={listId}
           items={options}
@@ -158,12 +190,35 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
                 option.pot.kind === "waiting" && "font-semibold",
               )}
             >
-              <span className="min-w-0 truncate">{potName(option.pot)}</span>
+              <span className="min-w-0 flex-1 truncate">{potName(option.pot)}</span>
               <Money amount={option.available} tone="balance" className="text-small text-slate" />
+              {taking && <Left amount={leftOf(option.available)} />}
             </ListBoxItem>
           )}
         </ListBox>
       </div>
     </form>
+  );
+}
+
+/** What the side already known will be left with, in the sentence under the amount. */
+function FixedLeft({ amount }: { amount: Cents }) {
+  return <Money amount={amount} tone="balance" className={cx("font-semibold", amount >= 0 && "text-ink")} />;
+}
+
+/** Room for −$99,999.99, so the amounts line up under their heading. */
+const leftWidth = "min-w-20 flex-none text-right";
+
+/** What a category in the list will be left with, under "Will be left". */
+function Left({ amount }: { amount: Cents | null }) {
+  return (
+    <span className={cx(leftWidth, "text-small")}>
+      {amount !== null && (
+        <>
+          <span className="sr-only">will be left with </span>
+          <Money amount={amount} tone="balance" className="font-semibold" />
+        </>
+      )}
+    </span>
   );
 }
