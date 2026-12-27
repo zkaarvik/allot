@@ -48,6 +48,7 @@ const enterable = (planId: string) =>
     sql`not exists (select 1 from ynab_uploads y where y.plan_id = ${planId})`,
   );
 
+/** Each schedule with its lines, in the order they were typed. */
 async function withLines(db: Db, schedules: s.ScheduledTransaction[]): Promise<Scheduled[]> {
   const lines = new Map<string, s.ScheduledTransactionLine[]>();
   for (const part of chunks(schedules.map((t) => t.id))) {
@@ -55,7 +56,8 @@ async function withLines(db: Db, schedules: s.ScheduledTransaction[]): Promise<S
       .select()
       .from(s.scheduledTransactionLines)
       .where(inArray(s.scheduledTransactionLines.scheduledId, part))
-      .orderBy(asc(s.scheduledTransactionLines.id))) {
+      // The order they were written in. Their IDs don't say: ones made in the same millisecond sort at random.
+      .orderBy(sql`rowid`)) {
       lines.set(line.scheduledId, [...(lines.get(line.scheduledId) ?? []), line]);
     }
   }
@@ -250,7 +252,8 @@ export function updateScheduled(ctx: WriteContext, id: string, input: ScheduleIn
       changes: [
         ...payee.changes,
         updated("scheduled_transactions", before, after),
-        ...lines.map((l) => deleted("scheduled_transaction_lines", l)),
+        // Last first, because Undo goes through the changes backwards and so writes them again in their order.
+        ...lines.toReversed().map((l) => deleted("scheduled_transaction_lines", l)),
         ...scheduleLines(scope, id, input.lines).map((l) => created("scheduled_transaction_lines", l)),
       ],
       action: "scheduled.update",
