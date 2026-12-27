@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
 import { useReadOnly } from "../lib/connection";
 import { cx } from "./cx";
@@ -20,6 +21,7 @@ interface ButtonProps extends Omit<AriaButtonProps, "className"> {
   /** Pressing it saves a change (or opens what does), so it's off while Allot can't reach the server. */
   saves?: boolean;
   className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const variants: Record<ButtonVariant, string> = {

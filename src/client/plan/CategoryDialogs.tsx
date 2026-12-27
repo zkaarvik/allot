@@ -115,10 +115,13 @@ export type RemoveRequest = { category: MonthCategory; mode: "delete" | "merge" 
 export function RemoveCategoryDialog({
   planId,
   request,
+  onRemoved,
   onClose,
 }: {
   planId: string;
   request: RemoveRequest | null;
+  /** Called once it's gone, before the dialog closes. */
+  onRemoved: (request: RemoveRequest) => void;
   onClose: () => void;
 }) {
   const title = request
@@ -128,7 +131,7 @@ export function RemoveCategoryDialog({
     : undefined;
   return (
     <AppDialog isOpen={request !== null} onClose={onClose} title={title}>
-      {request && <RemoveCategoryForm planId={planId} request={request} onClose={onClose} />}
+      {request && <RemoveCategoryForm planId={planId} request={request} onRemoved={onRemoved} onClose={onClose} />}
     </AppDialog>
   );
 }
@@ -136,10 +139,12 @@ export function RemoveCategoryDialog({
 function RemoveCategoryForm({
   planId,
   request,
+  onRemoved,
   onClose,
 }: {
   planId: string;
   request: RemoveRequest;
+  onRemoved: (request: RemoveRequest) => void;
   onClose: () => void;
 }) {
   const currency = useCurrency();
@@ -169,6 +174,7 @@ function RemoveCategoryForm({
       });
       // Its shared category matches went with it.
       void queryClient.invalidateQueries({ queryKey: sharingQuery.queryKey });
+      onRemoved(request);
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.code === "history_needs_a_home") {

@@ -17,6 +17,7 @@ import { Blank } from "../ui/Blank";
 import { Button } from "../ui/Button";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
+import { keepFocus } from "../ui/focus";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
 import { Check, Cross } from "../ui/icons";
@@ -116,7 +117,8 @@ export function CategoryDetails({
 
       {spending && (
         <Section title="Set Assigned to">
-          <ul className="mt-1.5 flex flex-col gap-1">
+          {/* The one that's chosen turns off. */}
+          <ul ref={keepFocus} className="mt-1.5 flex flex-col gap-1">
             {quickAssignOptions(category).map((option) => {
               const current = option.amount === category.assigned;
               return (

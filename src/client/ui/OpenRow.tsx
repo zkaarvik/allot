@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { cx } from "./cx";
+import { useOpener } from "./focus";
 import { rowRule } from "./Panel";
 import { ArrowRight } from "./icons";
 
@@ -31,12 +32,7 @@ export function OpenRow({
   cue?: string | null;
 }) {
   const [open, setOpen] = useState(openFromOutside);
-  const button = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (wasOpen.current && !open) button.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
+  const button = useOpener(open);
   const close = () => {
     setOpen(false);
     onClose?.();

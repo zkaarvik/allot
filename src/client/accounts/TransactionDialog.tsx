@@ -30,7 +30,7 @@ import { Cross } from "../ui/icons";
 import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
-import { SplitNote } from "./SplitRows";
+import { removeLine, SplitNote } from "./SplitRows";
 import { useSaveDraft } from "./useSaveDraft";
 import {
   blankLine,
@@ -613,6 +613,7 @@ function SplitLines({ draft, groups, check, onChange, onStop }: SplitLinesProps)
       {lines.map((line, index) => (
         <div
           key={line.key}
+          data-line
           className="grid grid-cols-[minmax(0,1fr)_120px_40px] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_120px_40px]"
         >
           <CategoryPicker
@@ -639,7 +640,7 @@ function SplitLines({ draft, groups, check, onChange, onStop }: SplitLinesProps)
           <AriaButton
             aria-label={`Remove line ${index + 1}`}
             isDisabled={lines.length <= 1}
-            onPress={() => onChange(lines.filter((l) => l.key !== line.key))}
+            onPress={(e) => removeLine(e, index, () => onChange(lines.filter((l) => l.key !== line.key)))}
             className="grid size-10 place-items-center rounded-tab text-slate outline-none data-disabled:opacity-40 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised"
           >
             <Cross />

@@ -1,6 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
@@ -31,6 +40,7 @@ import { Coin, CoinAmount } from "../ui/Coin";
 import { ColumnTotal } from "../ui/ColumnTotal";
 import { CountedMoney, CountingScope } from "../ui/counting";
 import { cx } from "../ui/cx";
+import { keepFocus, nothingFocused, useOpener } from "../ui/focus";
 import { Dims } from "../ui/Dims";
 import { useSideways } from "../ui/useSideways";
 import { Money } from "../ui/Money";
@@ -177,6 +187,25 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     return true;
   });
 
+  // A deleted category takes its menu with it, so the focus goes to the next one in its group, the one before the
+  // last, or the group itself.
+  const nearRemoved = useRef<string[]>([]);
+  function onRemoved({ category }: RemoveRequest) {
+    const group = view.data?.groups.find((g) => g.categories.some((c) => c.id === category.id));
+    if (!group) return;
+    const ids = group.categories.map((c) => c.id);
+    const index = ids.indexOf(category.id);
+    const near = [...ids.slice(index + 1), ...ids.slice(0, index).reverse()];
+    nearRemoved.current = [...near.map(nameId), groupHeading(group.id)];
+  }
+  useEffect(() => {
+    if (removing) return;
+    // Hidden ones aren't on the page.
+    const near = nearRemoved.current.map((id) => document.getElementById(id)).find((element) => element !== null);
+    nearRemoved.current = [];
+    if (near && nothingFocused()) (near.matches("button") ? near : near.querySelector("button"))?.focus();
+  }, [removing]);
+
   function closeDetails() {
     // A sheet puts the focus back by itself.
     if (openId && beside) document.getElementById(nameId(openId))?.focus();
@@ -298,7 +327,12 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
             {details}
           </Surface>
         )}
-        <RemoveCategoryDialog planId={planId} request={removing} onClose={() => setRemoving(null)} />
+        <RemoveCategoryDialog
+          planId={planId}
+          request={removing}
+          onRemoved={onRemoved}
+          onClose={() => setRemoving(null)}
+        />
       </div>
     </Dims>
   );
@@ -324,10 +358,18 @@ interface PlanMonthProps {
 /** The open category's details, and the name in the plan that opens a category's. */
 const DETAILS = "category-details";
 const nameId = (categoryId: string) => `category-${categoryId}`;
+const groupHeading = (groupId: string) => `group-${groupId}`;
 
 function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onMove, actions }: PlanMonthProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [renaming, setRenaming] = useState<Group | null>(null);
+  // The menu it was opened from is gone by the time the dialog closes, so the focus goes back to the group's name.
+  const renamed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!renaming && renamed.current && nothingFocused())
+      document.getElementById(groupHeading(renamed.current))?.querySelector("button")?.focus();
+    renamed.current = renaming?.id ?? null;
+  }, [renaming]);
   const writes = useCategoryWrites(planId);
   const end = useRef<HTMLSpanElement>(null);
 
@@ -665,6 +707,8 @@ function useHeldHeight(loading: boolean) {
 /** On a wider screen: the month, the coin with the money waiting, and what to do about it, on one line. */
 function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const section = useHeldHeight(!view);
+  // What's been done is no longer offered.
+  useEffect(() => keepFocus(section.current), [section]);
   const { assign, takeBack, cover, reachTargets, categorise } = useActions({
     planId,
     month,
@@ -839,6 +883,7 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
   const planId = actions.planId;
   const create = useCreate(planId);
   const [adding, setAdding] = useState(false);
+  const opener = useOpener(adding);
   const totals = categoryTotals(fullGroup.categories);
   const addLabel = `Add a category to ${group.name}`;
   const addForm = adding && (
@@ -851,14 +896,14 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
   );
   return (
     <Panel
-      aria-labelledby={`group-${group.id}`}
+      aria-labelledby={groupHeading(group.id)}
       className={cx(asTable, group.hidden && !group.categories.some((c) => c.available < 0) && "opacity-70")}
     >
       <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
         {/* On a phone the name takes Assigned's place too, so most names fit; the bar still has the plan's total. */}
         <div className={cx(cell.name, fixedName, "flex min-w-0 items-center gap-1 max-sm:col-span-2")}>
           <h2
-            id={`group-${group.id}`}
+            id={groupHeading(group.id)}
             className="flex min-w-0 items-baseline font-display text-subtitle font-bold text-ink"
           >
             {group.system ? (
@@ -870,6 +915,7 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
           </h2>
           {!group.system && group.categories.length > 0 && (
             <Button
+              ref={opener}
               saves
               variant="quiet"
               size="small"
@@ -898,7 +944,7 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
         <div className={cx("flex flex-wrap items-center gap-x-3 py-1.5 text-small text-slate sm:px-2.5", rowRule())}>
           {group.name} has no categories yet.
           {!group.system && !adding && (
-            <Button saves variant="quiet" size="small" onPress={() => setAdding(true)}>
+            <Button ref={opener} saves variant="quiet" size="small" onPress={() => setAdding(true)}>
               {addLabel}
             </Button>
           )}
@@ -986,6 +1032,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
           ) : (
             // The whole height of the row opens it, and a long name takes two lines.
             <AriaButton
+              id={nameId(category.id)}
               aria-haspopup="dialog"
               onPress={() => actions.onDetails(category.id)}
               className={cx(
@@ -1124,9 +1171,17 @@ function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
 function AddGroup({ planId }: { planId: string }) {
   const create = useCreate(planId);
   const [open, setOpen] = useState(false);
+  const opener = useOpener(open);
   if (open) return <AddForm field="Group name" onAdd={(name) => create.group(name)} onClose={() => setOpen(false)} />;
   return (
-    <Button saves variant="quiet" size="small" onPress={() => setOpen(true)} className="self-start text-slate">
+    <Button
+      ref={opener}
+      saves
+      variant="quiet"
+      size="small"
+      onPress={() => setOpen(true)}
+      className="self-start text-slate"
+    >
       Add a group
     </Button>
   );
