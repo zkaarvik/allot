@@ -3,7 +3,7 @@ import { Input, Label, TextField } from "react-aria-components";
 import { parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
 import { cents, formatMoney } from "../../domain/money";
-import { FULL_BPS, usualShareOf } from "../../domain/settlement";
+import { FULL_BPS, parseShareBps, usualShareOf } from "../../domain/settlement";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import type { SettleItem, SettleView, SettleWrites } from "../lib/settle";
@@ -74,10 +74,7 @@ function shareFrom(choice: SplitChoice, percent: string, usual: number): number 
   if (choice === "half") return FULL_BPS / 2;
   if (choice === "usual") return usual;
   if (choice === "other_all") return 0;
-  const n = Number(percent.trim().replace(/%$/, ""));
-  if (!Number.isFinite(n) || n < 0 || n > 100 || Math.round(n * 100) !== n * 100)
-    return "The share is a percentage from 0 to 100, with at most two decimals.";
-  return Math.round(n * 100);
+  return parseShareBps(percent) ?? "The share is a percentage from 0 to 100, with at most two decimals.";
 }
 
 interface ItemFormProps {

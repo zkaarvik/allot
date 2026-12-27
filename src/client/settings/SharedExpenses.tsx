@@ -1,7 +1,7 @@
 /** Shared expenses (product plan §6, technical design §11): which plan this one shares with, the usual split, the account settling up uses, and the shared categories. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FULL_BPS, usualShareOf } from "../../domain/settlement";
+import { FULL_BPS, parseShareBps, usualShareOf } from "../../domain/settlement";
 import { api, call } from "../lib/api";
 import { accountsQuery } from "../lib/plan";
 import { meQuery } from "../lib/queries";
@@ -141,12 +141,6 @@ export function SharedExpenses({ planId }: { planId: string }) {
   );
 }
 
-/** A typed percentage in hundredths of a percent; null when it isn't one from 0 to 100 with at most two decimals. */
-function bpsOf(text: string): number | null {
-  const typed = text.trim().replace(/\s*%$/, "");
-  return /^\d+(\.\d{0,2})?$/.test(typed) && Number(typed) <= 100 ? Math.round(Number(typed) * 100) : null;
-}
-
 function ShareForm({
   personName,
   otherPerson,
@@ -161,7 +155,7 @@ function ShareForm({
   close: () => void;
 }) {
   const [percent, setPercent] = useState(String(initial / 100));
-  const share = bpsOf(percent);
+  const share = parseShareBps(percent);
   return (
     <RowForm
       title={`${personName}'s usual share`}
