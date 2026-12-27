@@ -1,19 +1,30 @@
+import { type CSSProperties, useRef } from "react";
 import { dismissToast, holdToast, undoToast, useSaving, useToast } from "../lib/toast";
 import { Button } from "./Button";
 import { cx } from "./cx";
 import { Cross } from "./icons";
+import { useOverSheet } from "./useOverSheet";
 
 /**
- * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. On a phone it goes to the
- * top while a dialog fills the screen or a rule is offered, as their buttons are at the bottom. The live region is
- * always present, so screen readers announce each new message.
+ * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. While a phone has a sheet
+ * open, or a rule is offered over the list, it goes to the top, clear of their buttons. When the sheet reaches that far,
+ * it goes above the sheet's buttons instead, so it never covers the sheet's title. The live region is always present, so
+ * screen readers announce each new message.
  */
 export function Toaster() {
   const toast = useToast();
   const saving = useSaving();
+  const toaster = useRef<HTMLDivElement>(null);
+  const overSheet = useOverSheet(toaster, toast !== null && !toast.quiet);
   return (
     <div
+      ref={toaster}
       role="status"
+      // React Aria turns off everything outside an open dialog but this. Without it, a press on Undo goes to what's
+      // behind.
+      data-react-aria-top-layer
+      data-over-sheet={overSheet === null ? undefined : true}
+      style={overSheet === null ? undefined : ({ "--over-sheet": `${overSheet}px` } as CSSProperties)}
       aria-live="polite"
       className={cx(
         "pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:pb-[calc(5.25rem+env(safe-area-inset-bottom))]",
@@ -21,6 +32,7 @@ export function Toaster() {
         "sm:[body:has(.bulk-bar)_&]:pb-24",
         "max-sm:[body:has(.app-dialog)_&]:top-0 max-sm:[body:has(.app-dialog)_&]:bottom-auto max-sm:[body:has(.app-dialog)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
         "max-sm:[body:has(.rule-offer)_&]:top-0 max-sm:[body:has(.rule-offer)_&]:bottom-auto max-sm:[body:has(.rule-offer)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
+        "max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:top-auto max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:bottom-(--over-sheet) max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:pb-3",
       )}
     >
       {toast?.quiet && (

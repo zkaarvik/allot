@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  type CsvMapping,
   decodeFile,
   fileParts,
   guessDateOrder,
   guessMapping,
   isOfx,
+  mappingFor,
   parseAmount,
   parseCsv,
   parseDate,
   parseOfx,
   readCsv,
+  withColumnNames,
 } from "./file";
 
 describe("amounts", () => {
@@ -203,6 +206,89 @@ describe("CSV", () => {
       { row: 4, message: 'The date "soon" can\'t be read.' },
       { row: 5, message: "The amount can't be read." },
     ]);
+  });
+});
+
+describe("the columns remembered for an account's next file", () => {
+  const rows = (...lines: string[]) => parseCsv(lines.join("\n"));
+  const read = (file: string[][], mapping: CsvMapping | null) =>
+    readCsv(file, mapping!, "CAD").transactions.map((t) => [t.date, t.amount]);
+  const oneColumn: CsvMapping = {
+    hasHeader: false,
+    date: 0,
+    dateOrder: "mdy",
+    description: [1],
+    amount: { kind: "one", column: 2, flip: true },
+  };
+
+  it("are worked out again for a file with money out and in apart, and its dates the other way", () => {
+    const file = rows(
+      "Transaction Date,Details,Debit,Credit",
+      "05/12/2026,HYDRO BILL,80.50,",
+      "15/12/2026,REFUND,,20.00",
+      "16/12/2026,BOOKSHOP,31.10,",
+    );
+    const mapping = mappingFor(file, oneColumn, "CAD");
+    expect(mapping).toEqual(guessMapping(file, "CAD"));
+    expect(read(file, mapping)).toEqual([
+      ["2026-12-05", -8050],
+      ["2026-12-15", 2000],
+      ["2026-12-16", -3110],
+    ]);
+  });
+
+  it("stay as they were set for a file laid out the same", () => {
+    const last = rows("Date,Posted,Details,Amount", "12/01/2026,12/02/2026,CAFE,4.25");
+    const set: CsvMapping = {
+      hasHeader: true,
+      date: 1,
+      dateOrder: "mdy",
+      description: [2],
+      amount: { kind: "one", column: 3, flip: true },
+    };
+    // The second row isn't posted yet, so a guess would read more of the file.
+    const next = rows(
+      "Date,Posted,Details,Amount,Balance",
+      "12/08/2026,12/09/2026,CAFE,4.25,10.00",
+      "12/09/2026,,BOOKSHOP,31.10,41.10",
+    );
+    const remembered = withColumnNames(last, set);
+    expect(mappingFor(next, remembered, "CAD")).toEqual(remembered);
+    expect(mappingFor(last, set, "CAD")).toEqual(set);
+    expect(mappingFor(rows("12/08/2026,CAFE,4.25"), oneColumn, "CAD")).toEqual(oneColumn);
+  });
+
+  it("are worked out again when their names change, even if every row could be read", () => {
+    const last = rows("Date,Details,Amount", "12/01/2026,CAFE,-4.25");
+    const remembered = withColumnNames(last, guessMapping(last, "CAD")!);
+    const debits = rows("Date,Details,Debit,Credit", "12/08/2026,CAFE,4.25,");
+    expect(read(debits, mappingFor(debits, remembered, "CAD"))).toEqual([["2026-12-08", -425]]);
+    const balance = rows("Date,Details,Balance,Amount", "12/08/2026,CAFE,95.75,-4.25");
+    expect(read(balance, mappingFor(balance, remembered, "CAD"))).toEqual([["2026-12-08", -425]]);
+  });
+
+  it("aren't used as money out and in when the file has an amount and a balance there", () => {
+    const two: CsvMapping = { ...oneColumn, amount: { kind: "two", out: 2, in: 3 } };
+    const file = rows("12/08/2026,CAFE,-4.25,95.75", "12/09/2026,PAY,100.00,195.75");
+    expect(read(file, mappingFor(file, two, "CAD"))).toEqual([
+      ["2026-12-08", -425],
+      ["2026-12-09", 10000],
+    ]);
+  });
+
+  it("keep their places and take the date order that reads more dates", () => {
+    const file = rows("08/12/2026,CAFE,4.25", "15/12/2026,BOOKSHOP,31.10");
+    expect(mappingFor(file, oneColumn, "CAD")).toEqual({ ...oneColumn, dateOrder: "dmy" });
+  });
+
+  it("keep that spending is positive when one amount column moves", () => {
+    const file = rows("Date,Card,Details,Amount", "12/08/2026,Visa,CAFE,4.25");
+    expect(read(file, mappingFor(file, oneColumn, "CAD"))).toEqual([["2026-12-08", -425]]);
+  });
+
+  it("don't take a title in the first row for the columns' names", () => {
+    const set: CsvMapping = { ...oneColumn, hasHeader: true };
+    expect(withColumnNames(rows("Card ending 1234", "12/08/2026,CAFE,4.25"), set)).toEqual(set);
   });
 });
 

@@ -4,7 +4,7 @@
 
 Allot can bring in the full history of a [YNAB](https://www.ynab.com) plan, and check the result against YNAB's own figures.
 
-> **Caution:** an import replaces everything in the plan it goes into.
+> **Caution:** an import replaces everything in the plan it goes into, and can't be undone. Importing again removes the changes made in Allot since the last import, so Allot asks first.
 
 ## Import a plan
 

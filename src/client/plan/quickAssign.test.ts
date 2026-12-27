@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import type { MonthCategory } from "../lib/plan";
-import { quickAssignOptions, reachableTargets, targetShortfall } from "./quickAssign";
+import { quickAssignOptions, reachableTargets, targetShortfall, underTarget } from "./quickAssign";
 
 const category = (fields: Partial<MonthCategory>): MonthCategory =>
   ({
@@ -59,6 +59,14 @@ describe("quick-assign", () => {
 });
 
 describe("targets", () => {
+  it("say how much is missing, and nothing for a category without one", () => {
+    expect(underTarget(category({ assigned: cents(10000), monthlyTarget: 50000 }))).toBe(40000);
+    expect(underTarget(category({ assigned: cents(-20000), monthlyTarget: 50000 }))).toBe(70000);
+    expect(underTarget(category({ assigned: cents(60000), monthlyTarget: 50000 }))).toBe(0);
+    // Money carried over can be moved out, which takes Assigned below zero.
+    expect(underTarget(category({ assigned: cents(-20000), monthlyTarget: null }))).toBe(0);
+  });
+
   it("assigns all targets only where the assigned amount is short", () => {
     const shortfall = targetShortfall([
       category({ id: "a", assigned: cents(10000), monthlyTarget: 50000 }),
