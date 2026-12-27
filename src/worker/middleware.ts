@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { JWTVerifyGetKey } from "jose";
@@ -55,17 +56,15 @@ export function verifyEmail(keys?: JWTVerifyGetKey) {
   });
 }
 
-/** Finds the user with the verified email and sets `c.var.user`. An email that's new to Allot has to be set up first. */
+/** The answer to an email that's new to Allot, which has to be set up first. */
+export const unknownUser = (c: Context<AppEnv>) =>
+  apiError(c, 403, "unknown_user", "This email is new to Allot. Open Allot's home page to set up your plan.");
+
+/** Finds the user with the verified email and sets `c.var.user`, unless `planScope` or the dev picker has already. */
 export const identify = createMiddleware<AppEnv>(async (c, next) => {
   if (!c.var.user) {
     const user = await c.var.db.query.users.findFirst({ where: eq(schema.users.email, c.var.email) });
-    if (!user)
-      return apiError(
-        c,
-        403,
-        "unknown_user",
-        "This email is new to Allot. Open Allot's home page to set up your plan.",
-      );
+    if (!user) return unknownUser(c);
     c.set("user", user);
   }
   return next();

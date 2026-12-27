@@ -4,23 +4,30 @@ import { and, eq } from "drizzle-orm";
 import type { Context, ValidationTargets } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { households, plans } from "../../db/schema";
+import { households, plans, users } from "../../db/schema";
 import type { AppEnv } from "../env";
 import { apiError } from "../errors";
+import { unknownUser } from "../middleware";
 import { invalid } from "../services/errors";
 import type { WriteContext } from "../services/write";
 import { syncWorkflowOf } from "../workflows/start";
 
-/** Loads the plan named in the URL, if it's in the signed-in user's household (technical design §5). */
+/**
+ * Finds the user with the verified email and the plan named in the URL, if it's in their household (technical
+ * design §5). They're read in one trip to the database, so it goes before `identify`, which then has nothing to read.
+ */
 export const planScope = createMiddleware<AppEnv>(async (c, next) => {
-  const planId = c.req.param("planId");
-  if (!planId) return apiError(c, 404, "plan_not_found", "This plan doesn't exist in your household.");
+  const planId = c.req.param("planId") ?? "";
   const [found] = await c.var.db
-    .select({ plan: plans, household: households })
-    .from(plans)
-    .innerJoin(households, eq(households.id, plans.householdId))
-    .where(and(eq(plans.id, planId), eq(plans.householdId, c.var.user.householdId)));
-  if (!found) return apiError(c, 404, "plan_not_found", "This plan doesn't exist in your household.");
+    .select({ user: users, plan: plans, household: households })
+    .from(users)
+    .leftJoin(plans, and(eq(plans.id, planId), eq(plans.householdId, users.householdId)))
+    .leftJoin(households, eq(households.id, plans.householdId))
+    .where(eq(users.email, c.var.email));
+  if (!found) return unknownUser(c);
+  if (!found.plan || !found.household)
+    return apiError(c, 404, "plan_not_found", "This plan doesn't exist in your household.");
+  c.set("user", found.user);
   c.set("plan", found.plan);
   c.set("household", found.household);
   await next();

@@ -14,7 +14,7 @@ import {
   updatePair,
   updateSharedCategory,
 } from "../services/sharing";
-import { id, planScope, valid } from "./shared";
+import { id, valid } from "./shared";
 
 const name = z.string().trim().min(1).max(100);
 const bps = z.number().int().min(0).max(10_000);
@@ -51,7 +51,6 @@ export const sharingRoutes = new Hono<AppEnv>()
       });
     },
   )
-  .use("/plans/:planId/*", planScope)
   .put(
     "/plans/:planId/mappings",
     valid(
