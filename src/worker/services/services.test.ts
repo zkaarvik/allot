@@ -17,7 +17,15 @@ import {
 } from "./categories";
 import { setMonthNotes } from "./notes";
 import { reconcile } from "./reconcile";
-import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  setCleared,
+  type TransactionInput,
+  updateTransaction,
+  updateTransfer,
+} from "./transactions";
 import { rebuildStatements } from "./totals";
 import { createRule } from "./rules";
 import { createScheduled } from "./scheduled";
@@ -224,6 +232,134 @@ describe("transfers", () => {
     const sides = await db.select().from(s.transactions).where(eq(s.transactions.planId, planId));
     expect(sides.filter((t) => t.transferTransactionId).every((t) => t.deletedAt !== null)).toBe(true);
     expect((await stored(planId, DECEMBER)).waiting).toBe(300000);
+    await expectConsistent(planId);
+  });
+});
+
+describe("saving a form over a change made while it was open", () => {
+  /** A $8.00 purchase, and what a form opened on it holds. */
+  async function opened() {
+    const made = await setup();
+    const { ctx, chequing, groceries } = made;
+    const input: TransactionInput = {
+      accountId: chequing,
+      date: "2026-12-10",
+      payee: "Corner shop",
+      memo: null,
+      cleared: "uncleared",
+      lines: [{ categoryId: groceries, amount: cents(-800) }],
+    };
+    const { id } = (await createTransaction(ctx, input)).value;
+    const linesOf = () => db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, id));
+    const line = { id: (await linesOf())[0]!.id, categoryId: groceries, amount: cents(-800) };
+    const form: TransactionInput = { ...input, lines: [line] };
+    const saved = async () => ({
+      ...(await db.query.transactions.findFirst({ where: eq(s.transactions.id, id) }))!,
+      lines: await linesOf(),
+    });
+    return { ...made, id, form, line, saved };
+  }
+
+  it("keeps the other change when the form changed something else", async () => {
+    const { ctx, planId, id, form, line, saved, visa, dining } = await opened();
+    await updateTransaction(ctx, id, {
+      ...form,
+      accountId: visa,
+      date: "2026-12-09",
+      payee: "Corner store",
+      cleared: "cleared",
+      lines: [{ ...line, categoryId: dining, amount: cents(-1250) }],
+    });
+    await updateTransaction(ctx, id, { ...form, memo: "Snacks", opened: form });
+
+    const after = await saved();
+    expect(after).toMatchObject({
+      accountId: visa,
+      date: "2026-12-09",
+      memo: "Snacks",
+      cleared: "cleared",
+      amount: -1250,
+      lines: [{ id: line.id, categoryId: dining, amount: -1250 }],
+    });
+    const payee = await db.query.payees.findFirst({ where: eq(s.payees.id, after.payeeId!) });
+    expect(payee?.name).toBe("Corner store");
+    await expectConsistent(planId);
+  });
+
+  it("puts a new category and a new amount together", async () => {
+    const { ctx, planId, id, form, line, saved, dining } = await opened();
+    await updateTransaction(ctx, id, { ...form, lines: [{ ...line, amount: cents(-1250) }] });
+    await updateTransaction(ctx, id, { ...form, lines: [{ ...line, categoryId: dining }], opened: form });
+    expect(await saved()).toMatchObject({ amount: -1250, lines: [{ categoryId: dining, amount: -1250 }] });
+    await expectConsistent(planId);
+  });
+
+  it("refuses when both changed the same thing, naming it, and changes nothing", async () => {
+    const { ctx, id, form, line, saved } = await opened();
+    await updateTransaction(ctx, id, { ...form, memo: "Theirs", lines: [{ ...line, amount: cents(-1250) }] });
+    const mine = { ...form, date: "2026-12-08", memo: "Mine", lines: [{ ...line, amount: cents(-900) }], opened: form };
+    await expect(updateTransaction(ctx, id, mine)).rejects.toMatchObject({
+      status: 409,
+      code: "changed_meanwhile",
+      message:
+        "This transaction's memo and amount changed after you opened it. Close the transaction and open it again to see what changed.",
+    });
+    expect(await saved()).toMatchObject({ date: "2026-12-10", memo: "Theirs", amount: -1250 });
+  });
+
+  it("saves the same change made in both", async () => {
+    const { ctx, id, form, line, saved } = await opened();
+    const change = { ...form, lines: [{ ...line, amount: cents(-1250) }] };
+    await updateTransaction(ctx, id, change);
+    await updateTransaction(ctx, id, { ...change, memo: "Snacks", opened: form });
+    expect(await saved()).toMatchObject({ amount: -1250, memo: "Snacks" });
+  });
+
+  it("keeps or refuses a split's lines together", async () => {
+    const { ctx, planId, id, form, line, saved, dining } = await opened();
+    const split = [
+      { ...line, amount: cents(-500) },
+      { categoryId: dining, amount: cents(-300), memo: "Coffee" },
+    ];
+    await updateTransaction(ctx, id, { ...form, lines: split });
+    await updateTransaction(ctx, id, { ...form, memo: "Snacks", opened: form });
+    const after = await saved();
+    expect(after).toMatchObject({ amount: -800, memo: "Snacks" });
+    expect(after.lines.map((l) => [l.amount, l.memo]).sort()).toEqual([
+      [-300, "Coffee"],
+      [-500, null],
+    ]);
+    await expect(
+      updateTransaction(ctx, id, { ...form, lines: [{ ...line, amount: cents(-900) }], opened: form }),
+    ).rejects.toThrow("This transaction's split changed");
+    await expectConsistent(planId);
+  });
+
+  it("keeps the reconciled mark made meanwhile", async () => {
+    const { ctx, id, form, saved } = await opened();
+    await db.update(s.transactions).set({ cleared: "reconciled" }).where(eq(s.transactions.id, id));
+    await updateTransaction(ctx, id, { ...form, memo: "Snacks", opened: form });
+    expect(await saved()).toMatchObject({ cleared: "reconciled", memo: "Snacks" });
+  });
+
+  it("does the same for a transfer, from either side", async () => {
+    const { ctx, planId, chequing, groceries, dining } = await setup();
+    const tfsa = (await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
+    const form = { amount: cents(5000), date: "2026-12-10", memo: null, categoryId: groceries };
+    const { from, to } = (await createTransfer(ctx, { ...form, fromAccountId: chequing, toAccountId: tfsa })).value;
+    await updateTransfer(ctx, from.id, { ...form, amount: cents(6000), categoryId: dining });
+    await updateTransfer(ctx, to.id, { ...form, memo: "December", opened: form });
+    const sides = await db.query.transactions.findMany({ where: eq(s.transactions.memo, "December") });
+    expect(
+      sides
+        .filter((t) => t.planId === planId)
+        .map((t) => t.amount)
+        .sort((a, b) => a - b),
+    ).toEqual([-6000, 6000]);
+    expect((await stored(planId, DECEMBER)).available(dining)).toBe(-6000);
+    await expect(updateTransfer(ctx, to.id, { ...form, amount: cents(7000), opened: form })).rejects.toThrow(
+      "This transfer's amount changed",
+    );
     await expectConsistent(planId);
   });
 });

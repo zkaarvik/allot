@@ -9,6 +9,7 @@ import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
+import { mergeFields } from "./meanwhile";
 import { accountInPlan, categoryInPlan, payeeNamed, stamp, transactionInPlan } from "./lookups";
 import { sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
@@ -192,13 +193,84 @@ async function currentLines(db: Db, transactionId: string) {
   return db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, transactionId));
 }
 
-/** Replaces a transaction's details and lines. Transfers are changed with `updateTransfer`. */
-export function updateTransaction(ctx: WriteContext, transactionId: string, input: TransactionInput) {
+const memoOf = (memo: string | null | undefined) => memo?.trim() || null;
+
+/** Whether two sets of lines say the same. A form without line memos, as for one line, says nothing about them. */
+function sameLines(a: readonly LineInput[], b: readonly LineInput[]) {
+  return (
+    a.length === b.length &&
+    a.every((line) => {
+      const other = b.find((l) => l.id === line.id);
+      return (
+        line.id !== undefined &&
+        other !== undefined &&
+        other.categoryId === line.categoryId &&
+        other.amount === line.amount &&
+        (line.memo === undefined || other.memo === undefined || memoOf(line.memo) === memoOf(other.memo))
+      );
+    })
+  );
+}
+
+/** The form's changes since it was opened, on top of the transaction as it is now. */
+async function mergeTransaction(
+  db: Db,
+  before: s.Transaction,
+  current: s.TransactionLine[],
+  opened: TransactionInput,
+  form: TransactionInput,
+): Promise<TransactionInput> {
+  const { field, refuseClashes } = mergeFields();
+  const payee = await payeeName(db, before.payeeId);
+  const [openedLine, line, formLine] = [opened.lines[0], current[0], form.lines[0]];
+  const oneLine =
+    openedLine && line && formLine && [opened.lines, current, form.lines].every((lines) => lines.length === 1);
+  const merged: TransactionInput = {
+    accountId: field("account", opened.accountId, before.accountId, form.accountId),
+    date: field("date", opened.date, before.date, form.date),
+    payee: field("payee", memoOf(opened.payee), memoOf(payee), memoOf(form.payee)),
+    memo: field("memo", memoOf(opened.memo), memoOf(before.memo), memoOf(form.memo)),
+    // Left out when the form didn't change it, which keeps the mark a reconciled one has.
+    cleared: form.cleared === opened.cleared ? undefined : form.cleared,
+    lines:
+      oneLine && openedLine.id === line.id && formLine.id === line.id
+        ? [
+            {
+              id: line.id,
+              categoryId: field("category", openedLine.categoryId, line.categoryId, formLine.categoryId),
+              amount: field("amount", openedLine.amount, cents(line.amount), formLine.amount),
+              memo: formLine.memo === undefined ? line.memo : formLine.memo,
+            },
+          ]
+        : // A split's lines have to add up, so they're kept or replaced together.
+          field<LineInput[]>(
+            opened.lines.length > 1 || current.length > 1 ? "split" : "category or amount",
+            opened.lines,
+            current.map((l) => ({ ...l, amount: cents(l.amount) })),
+            form.lines,
+            sameLines,
+          ),
+  };
+  refuseClashes("transaction");
+  return merged;
+}
+
+/**
+ * Changes a transaction's details and lines. Transfers are changed with `updateTransfer`. With `opened`, what
+ * the form held when it was opened, only what differs from it is changed; without it, everything is replaced.
+ */
+export function updateTransaction(
+  ctx: WriteContext,
+  transactionId: string,
+  form: TransactionInput & { opened?: TransactionInput | undefined },
+) {
   return runWrite(ctx, async (scope) => {
     const { db, plan, now } = scope;
     const before = await transactionInPlan(db, plan.id, transactionId);
     if (before.transferTransactionId)
       throw invalid("is_transfer", "This transaction is one side of a transfer. Change the transfer instead.");
+    const current = await currentLines(db, before.id);
+    const input = form.opened ? await mergeTransaction(db, before, current, form.opened, form) : form;
     requireDate(input.date);
     const account = await usableAccount(db, plan.id, input.accountId);
     await checkLines(db, plan.id, account, input.lines);
@@ -213,7 +285,7 @@ export function updateTransaction(ctx: WriteContext, transactionId: string, inpu
       cleared: clearedAfter(before, { accountId: account.id, amount: total(input.lines), cleared: input.cleared }),
       updatedAt: now,
     };
-    const { kept, added, removed } = matchLines(await currentLines(db, before.id), input.lines);
+    const { kept, added, removed } = matchLines(current, input.lines);
     const keptRows = kept.map(({ before: line, input: next }) => ({
       before: line,
       after: {
@@ -347,17 +419,52 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
   });
 }
 
-/** Changes a transfer's amount, date, memo or category. Its accounts are fixed; delete it to change them. */
+interface TransferChange {
+  amount: Cents;
+  date: string;
+  memo?: string | null;
+  categoryId?: string | null;
+}
+
+/** `mergeTransaction` for a transfer, whose `one` side is the one the form was opened on. */
+function mergeTransfer(
+  one: s.Transaction,
+  lines: s.TransactionLine[],
+  opened: TransferChange,
+  form: TransferChange,
+): TransferChange {
+  const { field, refuseClashes } = mergeFields();
+  // The category is on the budget side's line only.
+  const categories = lines.flatMap((l) => (l.categoryId === null ? [] : [l.categoryId]));
+  const openedCategory = opened.categoryId ?? null;
+  const category =
+    openedCategory !== null && categories.includes(openedCategory) ? openedCategory : (categories[0] ?? null);
+  const merged = {
+    amount: field("amount", opened.amount, cents(Math.abs(one.amount)), form.amount),
+    date: field("date", opened.date, one.date, form.date),
+    memo: field("memo", memoOf(opened.memo), memoOf(one.memo), memoOf(form.memo)),
+    categoryId: field("category", openedCategory, category, form.categoryId ?? null),
+  };
+  refuseClashes("transfer");
+  return merged;
+}
+
+/**
+ * Changes a transfer's amount, date, memo or category. Its accounts are fixed; delete it to change them.
+ * `opened` is as for `updateTransaction`.
+ */
 export function updateTransfer(
   ctx: WriteContext,
   transactionId: string,
-  input: { amount: Cents; date: string; memo?: string | null; categoryId?: string | null },
+  form: TransferChange & { opened?: TransferChange | undefined },
 ) {
   return runWrite(ctx, async (scope) => {
     const { db, plan, now } = scope;
     const one = await transactionInPlan(db, plan.id, transactionId);
     if (!one.transferTransactionId) throw invalid("not_transfer", "This transaction isn't a transfer.");
     const other = await transactionInPlan(db, plan.id, one.transferTransactionId);
+    const lines = [...(await currentLines(db, one.id)), ...(await currentLines(db, other.id))];
+    const input = form.opened ? mergeTransfer(one, lines, form.opened, form) : form;
     const [outBefore, intoBefore] = one.amount < 0 ? [one, other] : [other, one];
     const sides = await transferSides(db, plan, {
       fromAccountId: outBefore.accountId,
@@ -386,8 +493,7 @@ export function updateTransfer(
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
-      ...(await currentLines(db, outBefore.id)).map((l) => deleted("transaction_lines", l)),
-      ...(await currentLines(db, intoBefore.id)).map((l) => deleted("transaction_lines", l)),
+      ...lines.map((l) => deleted("transaction_lines", l)),
       ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
         created("transaction_lines", l),
       ),

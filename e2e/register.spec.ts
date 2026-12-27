@@ -90,6 +90,33 @@ test("split a transaction in its row, see its lines in the register, and change 
   await expect(list.getByText("Groceries")).toBeVisible();
 });
 
+test("saving a transaction keeps what someone else changed in it meanwhile", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await allot.spend(plan, "Corner shop", 8, plan.groceries);
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  const list = page.getByRole("region", { name: "Transactions" });
+  await list.getByText("Corner shop").click();
+  const row = page.getByRole("form", { name: "Change Corner shop" });
+  await expect(row).toBeVisible();
+
+  const param = { planId: plan.id };
+  const { transactions } = await parseResponse(allot.planApi.transactions.$get({ param, query: {} }));
+  const { id, accountId, date, payee, lines } = transactions.find((t) => t.payee === "Corner shop")!;
+  await parseResponse(
+    allot.planApi.transactions[":transactionId"].$put({
+      param: { ...param, transactionId: id },
+      json: { accountId, date, payee, lines: [{ id: lines[0]!.id, categoryId: plan.diningOut, amount: -12_50 }] },
+    }),
+  );
+
+  await row.getByRole("textbox", { name: "Memo" }).fill("Snacks");
+  await page.keyboard.press("Enter");
+  await expect(row).toBeHidden();
+  await expect(list.getByText("Snacks")).toBeVisible();
+  await expect(list.getByText("−$12.50")).toBeVisible();
+  await expect(list.getByText("Dining out")).toBeVisible();
+});
+
 test("change several transactions at once, and undo it", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   for (const payee of ["Aritzia", "Best Buy", "Costco"]) await allot.spend(plan, payee, 10, plan.groceries);

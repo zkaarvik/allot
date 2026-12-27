@@ -251,6 +251,21 @@ describe("draftFrom", () => {
     });
   });
 
+  it("holds what was opened as it would be saved, whatever is typed after", () => {
+    const lines = [
+      { id: "a", transactionId: "t1", categoryId: "groceries", amount: -9000, memo: null, shared: null },
+      { id: "b", transactionId: "t1", categoryId: null, amount: 1000, memo: "return", shared: null },
+    ];
+    for (const t of [row({}), row({ cleared: "reconciled", payee: null }), row({ amount: -8000, lines })]) {
+      const draft = draftFrom(t, "CAD");
+      expect(buildDraft(draft, accounts, "CAD")).toMatchObject({ body: draft.opened!.transaction! });
+      expect({ ...draft, amount: "1.00", memo: "Mine" }.opened).toEqual(draft.opened);
+    }
+    const transfer = draftFrom(row({ transferAccountId: "visa", lines: [] }), "CAD");
+    expect(buildDraft(transfer, accounts, "CAD")).toMatchObject({ body: transfer.opened!.transfer! });
+    expect(newDraft("chequing", "2026-12-14").opened).toBeNull();
+  });
+
   it("round-trips a split, including a line going the other way", () => {
     const lines = [
       { id: "a", transactionId: "t1", categoryId: "groceries", amount: -9000, memo: null, shared: null },
