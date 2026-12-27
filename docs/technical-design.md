@@ -311,7 +311,7 @@ A transaction is the money movement in one account. Its **lines** carry categori
   - **Pairing:** a new bank transaction with the same account and amount, within 4 days of `next_date`, enters that date early with the bank's details (`bankSync.ts`, `pairSchedules`). One that arrives after the date matches the entered transaction like any typed by hand.
   - An account with scheduled transactions can't be closed. Deleting a category moves its scheduled lines with its history.
   - `ynab_id` marks rows brought in from YNAB, so an import can clear them and run again.
-- `scheduled_transaction_lines` (id, scheduled_id, plan_id, category_id, amount, memo): like `transaction_lines`, so scheduled splits need no special case. Lines add up to the scheduled amount. No `month`: a schedule has no month until it becomes a transaction.
+- `scheduled_transaction_lines` (id, scheduled_id, plan_id, category_id, amount, memo): like `transaction_lines`, so scheduled splits need no special case. Lines add up to the scheduled amount, and are read in the order they were written (`rowid`), since IDs made in the same millisecond sort at random. No `month`: a schedule has no month until it becomes a transaction.
 
 **Assignments and monthly totals** (§6.2)
 - `assignments` (plan_id, month, category_id, amount): what was assigned, the engine's input

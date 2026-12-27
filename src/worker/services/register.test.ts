@@ -26,7 +26,7 @@ import {
 import { createPair } from "./sharing";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
 import { createTransaction, createTransfer, deleteTransaction, updateTransaction } from "./transactions";
-import { undoActivity } from "./undo";
+import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
 
 const db = drizzle(env.DB, { schema: s });
@@ -480,22 +480,39 @@ describe("scheduled transactions", () => {
       { categoryId: groceries, amount: cents(sign * 1500) },
       { categoryId: rent, amount: cents(sign * 2500) },
     ];
-    // Lines made in the same millisecond come in either order.
-    const inOrder = <T extends { amount: number }>(lines: T[]) =>
-      lines.toSorted((a, b) => Math.abs(a.amount) - Math.abs(b.amount));
     const once = { ...input, payee: null, date: "2026-12-20", frequency: "never" as const };
     await updateScheduled(at(), id, { ...once, accountId: chequing, transferAccountId: tfsa, lines: split(-1) });
     const [changed] = await next();
     expect(changed!.amount).toBe(-4000);
-    expect(inOrder(changed!.lines)).toMatchObject(split(-1));
+    expect(changed!.lines).toMatchObject(split(-1));
     await createScheduled(at(), { ...once, accountId: tfsa, transferAccountId: chequing, lines: split(-1) });
     await enterDue(at(on("2026-12-20")));
     const [one, two] = await live(tfsa);
     const [into, out] = one!.amount > 0 ? [one!, two!] : [two!, one!];
-    expect(inOrder(await linesOf(into.transferTransactionId!))).toMatchObject(split(-1));
-    expect(inOrder(await linesOf(out.transferTransactionId!))).toMatchObject(split(1));
+    expect(await linesOf(into.transferTransactionId!)).toMatchObject(split(-1));
+    expect(await linesOf(out.transferTransactionId!)).toMatchObject(split(1));
     expect(await linesOf(into.id)).toMatchObject([{ categoryId: null, amount: 4000 }]);
     await expectConsistent(planId);
+  });
+
+  it("keeps a split's lines in the order they were typed, when changed, undone and entered", async () => {
+    const { at, id, input, chequing, groceries, rent, next } = await withRent();
+    // Enough lines that they wouldn't come out in order by chance.
+    const split = (amounts: number[]) =>
+      amounts.map((amount, i) => ({ categoryId: i % 2 ? rent : groceries, amount: cents(amount) }));
+    const first = split([-500, -200, -900, -100, -700, -300, -800, -400]);
+    const second = split([-300, -800, -100, -600, -900, -200, -700, -500]);
+    await updateScheduled(at(), id, { ...input, lines: first });
+    expect((await next())[0]!.lines).toMatchObject(first);
+    const changed = await updateScheduled(at(), id, { ...input, lines: second });
+    expect((await next())[0]!.lines).toMatchObject(second);
+    await undoActivity(at(), changed.activityId);
+    expect((await next())[0]!.lines).toMatchObject(first);
+    await redoActivity(at(), changed.activityId);
+    expect((await next())[0]!.lines).toMatchObject(second);
+
+    await enterDue(at(on("2027-01-01")));
+    expect(await linesOf((await live(chequing)).at(-1)!.id)).toMatchObject(second);
   });
 
   it("changes, skips, enters early and deletes, each with Undo", async () => {
