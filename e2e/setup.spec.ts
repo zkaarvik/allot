@@ -34,6 +34,12 @@ test("someone new sets up their plan, then adds an account and categories", asyn
   await expect(start.getByText(/which replaces what's here/)).toBeVisible();
   await expect(start.getByRole("button", { name: "Import from YNAB" })).toBeVisible();
 
+  // A group with nothing in it isn't a category yet.
+  await start.getByRole("button", { name: "Add a group" }).click();
+  await start.getByRole("textbox", { name: "Group name" }).fill("Cottage");
+  await start.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Cottage has no categories yet.")).toBeVisible();
+
   await start.getByRole("button", { name: "Choose categories" }).click();
   const choose = page.getByRole("dialog", { name: "Choose categories" });
   await choose.getByRole("textbox", { name: "Name for Mortgage" }).fill("Strata fees");
