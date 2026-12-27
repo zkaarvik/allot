@@ -10,7 +10,7 @@ import { AssignedField } from "./AssignedField";
 
 beforeEach(() => page.viewport(400, 800));
 
-function Harness({ groceries = 0 }: { groceries?: number }) {
+function Harness({ groceries = 0, limit }: { groceries?: number; limit?: string }) {
   const [assigned, setAssigned] = useState<Record<string, Cents>>({
     Groceries: cents(groceries),
     "Dining out": cents(0),
@@ -23,6 +23,7 @@ function Harness({ groceries = 0 }: { groceries?: number }) {
           categoryId={name}
           categoryName={name}
           assigned={amount}
+          limit={limit}
           onAssign={(next) => setAssigned((all) => ({ ...all, [name]: next }))}
         />
       ))}
@@ -45,6 +46,19 @@ test("Next saves and goes to the next category, and Save finishes", async () => 
   await press("Save");
   await expect.element(keys()).not.toBeInTheDocument();
   await expect.element(field("Dining out")).toHaveValue("$0.00");
+});
+
+test("too far ahead, an amount can be lowered but not raised, and an empty one can't be changed", async () => {
+  await render(<Harness groceries={300_00} limit="Too far ahead." />);
+  await expect.element(field("Dining out")).toHaveAttribute("readonly");
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("400");
+  await press("Save");
+  // Still there to be fixed.
+  await expect.element(field("Groceries")).toHaveFocus();
+  await userEvent.keyboard("200");
+  await press("Save");
+  await expect.element(field("Groceries")).toHaveValue("$200.00");
 });
 
 test("the field itself is as tall as a row, so a tap near its edge can't reach the one beside it", async () => {

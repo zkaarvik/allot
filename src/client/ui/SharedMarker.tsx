@@ -19,10 +19,13 @@ export function SharedMarker({
   state,
   onToggle,
   description,
+  usual = false,
 }: {
   state: SharedState | null;
   onToggle: (shared: boolean) => void;
   description: string;
+  /** Whether the payee's transactions are usually shared: while this one isn't, the marker says so and always shows. */
+  usual?: boolean;
 }) {
   const readOnly = useReadOnly();
   const size = "h-[26px] px-2 sm:h-5 sm:px-1.5";
@@ -47,7 +50,7 @@ export function SharedMarker({
       isSelected={shared}
       isDisabled={readOnly}
       onChange={onToggle}
-      aria-label={`Shared, ${description}`}
+      aria-label={`${usual && !shared ? "Usually shared" : "Shared"}, ${description}`}
       onClick={(e) => e.stopPropagation()}
       className={cx(
         base,
@@ -58,11 +61,22 @@ export function SharedMarker({
           : cx(
               "border-dashed text-slate",
               // Only the untouched "Share" waits for hover in a row; "Shared" always shows.
-              "border-edge opacity-0 group-hover:opacity-100 data-focus-visible:opacity-100 data-hovered:opacity-100",
+              "border-edge",
+              !usual && "opacity-0 group-hover:opacity-100 data-focus-visible:opacity-100 data-hovered:opacity-100",
             ),
       )}
     >
-      {shared ? LABELS.to_share : "Share"}
+      {shared ? (
+        LABELS.to_share
+      ) : usual ? (
+        // The category needs the room on a narrower screen.
+        <>
+          <span className="tight:hidden">Usually shared</span>
+          <span className="roomy:hidden">Share?</span>
+        </>
+      ) : (
+        "Share"
+      )}
     </ToggleButton>
   );
 }

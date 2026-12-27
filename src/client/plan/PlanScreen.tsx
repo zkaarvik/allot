@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { assignLimitText, lastAssignable } from "../../domain/assignLimit";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
 import { columnEms } from "../lib/amountEms";
@@ -159,8 +160,10 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const loadingGroup =
     beside && view.isPending ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
   const loadingOpen = loadingGroup?.categories.find((c) => c.id === openId);
+  const limit = useAssignLimit(month);
   const actions: RowActions = {
     planId,
+    limit,
     onAssign: (category, amount) => assign({ categoryId: category.id, amount, delta: amount - category.assigned }),
     onEdit: setEditing,
     onRemove: (category, mode) => setRemoving({ category, mode }),
@@ -238,6 +241,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
       waiting={view.data.waiting}
       onMove={onMove}
       onAssign={(amount) => actions.onAssign(open, amount)}
+      limit={limit}
       menu={
         <CategoryMenu
           planId={planId}
@@ -544,8 +548,16 @@ function Sideways({
   );
 }
 
+/** Why money can't be assigned in this month, when it's too far ahead, or null when it can. */
+function useAssignLimit(month: Month): string | null {
+  const today = useThisMonth();
+  return month > lastAssignable(today) ? assignLimitText(today) : null;
+}
+
 interface RowActions {
   planId: string;
+  /** Why more can't be assigned, in a month too far ahead. */
+  limit: string | null;
   onAssign: (category: MonthCategory, amount: Cents) => void;
   onEdit: (category: MonthCategory) => void;
   /** Opens a category's details, wherever they go. */
@@ -643,6 +655,7 @@ function moneyActions(
 function useActions({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const formatMoney = useFormatMoney();
   const assignMany = useAssignMany(planId, month);
+  const limit = useAssignLimit(month);
   const waiting = cents(view?.waiting ?? 0);
   const reachable = reachableTargets(targets, waiting);
   const reachTargets: Action | null = reachable
@@ -678,7 +691,9 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
           </p>
         )
       : null;
-  return { ...moneyActions(waiting, overspent[0], moveProps, formatMoney), reachTargets, categorise };
+  // Too far ahead, nothing can be assigned or moved, so the reason is there instead.
+  if (limit) return { assign: null, takeBack: null, cover: null, reachTargets: null, categorise, limit };
+  return { ...moneyActions(waiting, overspent[0], moveProps, formatMoney), reachTargets, categorise, limit };
 }
 
 /** The coin with the money waiting, dropping as the last dollar gets a job. */
@@ -709,7 +724,7 @@ function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit
   const section = useHeldHeight(!view);
   // What's been done is no longer offered.
   useEffect(() => keepFocus(section.current), [section]);
-  const { assign, takeBack, cover, reachTargets, categorise } = useActions({
+  const { assign, takeBack, cover, reachTargets, categorise, limit } = useActions({
     planId,
     month,
     view,
@@ -737,6 +752,7 @@ function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit
         {(assign ?? takeBack)?.("primary")}
         {cover?.("secondary")}
         {reachTargets?.("quiet")}
+        {view && limit && <p className="text-small text-slate">{limit}</p>}
       </div>
       {categorise?.("secondary")}
     </section>
@@ -748,7 +764,7 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
   const [showRest, setShowRest] = useState(false);
   const restId = useId();
   const section = useHeldHeight(!view);
-  const { assign, takeBack, cover, reachTargets, categorise } = useActions({
+  const { assign, takeBack, cover, reachTargets, categorise, limit } = useActions({
     planId,
     month,
     view,
@@ -793,6 +809,7 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
           {rest.map((action) => action("secondary"))}
         </div>
       )}
+      {view && limit && <p className="text-small text-slate">{limit}</p>}
     </section>
   );
 }
@@ -833,7 +850,8 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
   const past = useScrolledPast(end);
   const totals = view ? planTotals(view) : null;
   const waiting = cents(view?.waiting ?? 0);
-  const { assign, takeBack, cover } = moneyActions(waiting, firstOver, moveProps, formatMoney);
+  const limit = useAssignLimit(month);
+  const actions = limit ? null : moneyActions(waiting, firstOver, moveProps, formatMoney);
   // Totals are longer than the rows' amounts, which the columns go by. Long ones are smaller, to stay apart.
   const long = totals && [totals.assigned, totals.available].some((a) => formatMoney(a).length > "$99,999.99".length);
   const size = long && "text-small";
@@ -854,7 +872,9 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
       {past && (
         <div className={cx(cell.name, "flex min-w-0 animate-[rise_220ms_var(--ease-settle)] items-center gap-2.5")}>
           {view ? <CoinAmount amount={waiting} empty={view.empty} /> : <Blank className="w-20 text-subtitle" />}
-          <span className="hidden flex-none @min-[820px]/plan:block">{(takeBack ?? assign ?? cover)?.("primary")}</span>
+          <span className="hidden flex-none @min-[820px]/plan:block">
+            {(actions?.takeBack ?? actions?.assign ?? actions?.cover)?.("primary")}
+          </span>
         </div>
       )}
       <ColumnTotal label="Assigned" amount={totals?.assigned ?? null} className={cx(cell.assigned, size, "pr-[7px]")} />
@@ -978,7 +998,7 @@ interface CategoryRowProps {
 function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
   const readOnly = useReadOnly();
   const formatMoney = useFormatMoney();
-  const { planId, onAssign, details: beside } = actions;
+  const { planId, onAssign, limit, details: beside } = actions;
   const open = beside?.openId === category.id;
   const available = cents(category.available);
   const overspent = available < 0;
@@ -1075,13 +1095,14 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
         categoryName={category.name}
         assigned={cents(category.assigned)}
         onAssign={(amount) => onAssign(category, amount)}
+        limit={limit}
       />
       <span className={cx(cell.spent, "text-right text-slate")}>
         <Money amount={negate(category.activity)} />
       </span>
       <MoveMoney request={request} {...moveProps}>
         <AriaButton
-          isDisabled={readOnly}
+          isDisabled={readOnly || limit !== null}
           aria-label={`${category.name}: ${formatMoney(available)} available. ${overspent ? `Cover ${category.name}` : `Move money from ${category.name}`}`}
           className={cx(
             cell.available,

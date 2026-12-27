@@ -12,7 +12,7 @@ import * as s from "../../db/schema";
 import { checked, chunks } from "../chunks";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
-import { accountInPlan, categoryInPlan, transactionInPlan } from "./lookups";
+import { accountInPlan, categoriesInPlan, categoryNotFound, transactionInPlan } from "./lookups";
 import { bankData } from "./bankSync";
 import { refuseSettlementChange, sharedChangesForDelete, sharedLineChanges } from "./sharedItems";
 import { lineRows, transferSides } from "./transactions";
@@ -80,7 +80,11 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       ).map((o) => [o.id, o.accountId]),
     );
     const chosen = new Map(items.map((i) => [i.transactionId, i.categoryId]));
-    const checkedCategories = new Set<string>();
+    const categories = await categoriesInPlan(
+      db,
+      plan.id,
+      waiting.flatMap((r) => chosen.get(r.t.id) ?? []),
+    );
 
     const changes: RowChange[] = [];
     for (const { t, payee } of waiting) {
@@ -98,10 +102,7 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
             "is_split",
             `${label(payee, t, today)} is split. Choose each line's category in the transaction.`,
           );
-        if (!checkedCategories.has(categoryId)) {
-          await categoryInPlan(db, plan.id, categoryId);
-          checkedCategories.add(categoryId);
-        }
+        if (!categories.has(categoryId)) throw categoryNotFound();
         const line = own[0]!;
         if (line.categoryId !== categoryId) {
           const after = { ...line, categoryId, updatedAt: now };

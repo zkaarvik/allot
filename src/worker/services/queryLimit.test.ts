@@ -8,10 +8,12 @@ import { expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { cents } from "../../domain/money";
 import { createAccount } from "./accounts";
+import { APPROVE_LIMIT, approve } from "./approvals";
 import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategories, deleteCategory } from "./categories";
 import { rebuildStatements } from "./totals";
+import { createTransaction } from "./transactions";
 import { redoActivity, redoInPlan, undoActivity, undoInPlan } from "./undo";
 import type { WriteContext } from "./write";
 
@@ -51,7 +53,7 @@ function counting() {
   return { db: drizzle(d1, { schema: s }), count };
 }
 
-it("bulk edits, assigning to every category, deleting a category and undoing each", async () => {
+it("bulk edits, approving, a large split, assigning to every category, deleting a category and undoing each", async () => {
   const householdId = ulid();
   const planId = ulid();
   const user: s.User = {
@@ -72,13 +74,13 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
   let now = NOW;
   const ctx = (): WriteContext => ({ db, user, planId, now: ++now });
   await createCategories(ctx(), {
-    groups: [{ name: "Everyday", categories: Array.from({ length: 60 }, (_, i) => `Category ${i}`) }],
+    groups: [{ name: "Everyday", categories: Array.from({ length: 100 }, (_, i) => `Category ${i}`) }],
   });
   const categories = await real
     .select()
     .from(s.categories)
     .where(and(eq(s.categories.planId, planId), eq(s.categories.role, "spending"), isNull(s.categories.deletedAt)));
-  expect(categories.length).toBeGreaterThanOrEqual(60);
+  expect(categories.length).toBeGreaterThanOrEqual(APPROVE_LIMIT);
   const [first, second] = categories as [s.Category, s.Category];
   const accountId = (
     await createAccount(ctx(), { name: "Chequing", kind: "chequing", startingBalance: cents(0), date: "2026-11-01" })
@@ -100,6 +102,27 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
           month: "2026-11",
         })),
       ),
+    ]);
+  }
+  // As many as one approval takes, each waiting for a category.
+  const waiting = Array.from({ length: APPROVE_LIMIT }, () => ulid());
+  for (let i = 0; i < waiting.length; i += 6) {
+    const part = waiting.slice(i, i + 6);
+    await real.batch([
+      real.insert(s.transactions).values(
+        part.map((id) => ({
+          id,
+          planId,
+          accountId,
+          date: "2026-11-05",
+          amount: -100,
+          needsReview: true,
+          updatedAt: NOW,
+        })),
+      ),
+      real
+        .insert(s.transactionLines)
+        .values(part.map((id) => ({ id: ulid(), transactionId: id, planId, amount: -100, month: "2026-11" }))),
     ]);
   }
   // Money assigned to both categories in more months than the 100 values a D1 query can hold.
@@ -145,6 +168,18 @@ it("bulk edits, assigning to every category, deleting a category and undoing eac
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "cleared", cleared: true } }),
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "categorise", categoryId: second.id } }),
     () => bulkEdit(ctx(), { transactionIds: ids, change: { kind: "delete" } }),
+    () =>
+      approve(
+        ctx(),
+        waiting.map((transactionId, i) => ({ transactionId, categoryId: categories[i]!.id })),
+      ),
+    // The most lines a split can have.
+    () =>
+      createTransaction(ctx(), {
+        accountId,
+        date: "2026-12-10",
+        lines: categories.slice(0, 50).map((c) => ({ categoryId: c.id, amount: cents(-100) })),
+      }),
     () =>
       assignMany(ctx(), {
         month: "2026-12",

@@ -27,7 +27,6 @@ import {
   updateTransfer,
 } from "./transactions";
 import { rebuildStatements } from "./totals";
-import { createRule } from "./rules";
 import { createScheduled } from "./scheduled";
 import { createSharedCategories, setMappings } from "./sharing";
 import { redoActivity, undoActivity } from "./undo";
@@ -133,6 +132,24 @@ describe("accounts", () => {
 });
 
 describe("assigning and spending", () => {
+  it("refuses a split with a line in another plan's category or a deleted one", async () => {
+    const { ctx, chequing, groceries, dining } = await setup();
+    const elsewhere = await setup();
+    await deleteCategory(ctx, dining, {});
+    for (const categoryId of [elsewhere.groceries, dining]) {
+      await expect(
+        createTransaction(ctx, {
+          accountId: chequing,
+          date: "2026-12-10",
+          lines: [
+            { categoryId: groceries, amount: cents(-1000) },
+            { categoryId, amount: cents(-1000) },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 404, code: "category_not_found" });
+    }
+  });
+
   it("covers overspending by moving money between categories", async () => {
     const { ctx, planId, chequing, groceries, dining } = await setup();
     await assign(ctx, { categoryId: groceries, month: DECEMBER, amount: cents(70000) });
@@ -739,11 +756,10 @@ describe("managing categories", () => {
     expect(await category()).toBe(dining);
   });
 
-  it("moves payee rules and shared category matches when merging, and undoes", async () => {
+  it("moves shared category matches when merging, and undoes", async () => {
     const { ctx, planId, user, groceries, dining } = await setup();
     const plan = (await db.query.plans.findFirst({ where: eq(s.plans.id, planId) }))!;
     const [food, fun] = await createSharedCategories(db, user, ["Food", "Fun"], NOW);
-    await createRule(ctx, { match: "contains", pattern: "earls", categoryId: dining });
     await setMappings(
       db,
       user,
@@ -757,8 +773,6 @@ describe("managing categories", () => {
       },
       NOW,
     );
-    const rule = async () =>
-      (await db.query.payeeRules.findFirst({ where: eq(s.payeeRules.planId, planId) }))?.categoryId;
     const matches = async () =>
       (await db.select().from(s.sharedCategoryMappings).where(eq(s.sharedCategoryMappings.planId, planId)))
         .map(
@@ -768,10 +782,8 @@ describe("managing categories", () => {
         .sort();
 
     const result = await deleteCategory(ctx, dining, { moveTo: groceries, merge: true });
-    expect(await rule()).toBe(groceries);
     expect(await matches()).toEqual(["import Food Groceries", "settlement Food Groceries", "settlement Fun Groceries"]);
     await undoActivity(ctx, result.activityId);
-    expect(await rule()).toBe(dining);
     expect(await matches()).toEqual([
       "import Food Dining out",
       "settlement Food Dining out",

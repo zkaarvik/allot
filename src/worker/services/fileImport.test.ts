@@ -7,7 +7,6 @@ import { approvals } from "../queries/approvals";
 import { applyBankPage } from "./bankSync";
 import { createTransaction } from "./transactions";
 import { importFile } from "./fileImport";
-import { createRule } from "./rules";
 import { undoActivity } from "./undo";
 import { db, expectConsistent, NOW, setup, TODAY, txn } from "../test/bankPlan";
 
@@ -97,10 +96,9 @@ describe("file import", () => {
     await expectConsistent(planId);
   });
 
-  it("matches what was entered by hand, uses rules, and skips what the bank already sent", async () => {
-    const { ctx, planId, chequing, groceries, dining, sync } = await setup();
+  it("matches what was entered by hand, and skips what the bank already sent", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
     const fileCtx = { db, planId, userId: ctx.user.id, now: NOW };
-    await createRule(ctx, { match: "contains", pattern: "starbucks", categoryId: dining });
     await createTransaction(ctx, {
       accountId: chequing,
       date: "2026-12-05",
@@ -129,7 +127,7 @@ describe("file import", () => {
     expect(result).toMatchObject({ matched: 1, duplicates: 1, inserted: 1 });
     const waiting = await approvals(db, planId, { today: TODAY, accountId: chequing });
     const starbucks = waiting.transactions.find((t) => t.payee === "Starbucks")!;
-    expect(starbucks.lines[0]?.categoryId).toBe(dining);
+    expect(starbucks.needsCategory).toBe(true);
     await expectConsistent(planId);
 
     // Later, the bank sends the Starbucks one too: it takes over the file's row instead of adding another.

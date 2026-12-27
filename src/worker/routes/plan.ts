@@ -50,7 +50,6 @@ import { createPlan, planHoldsMoney, updatePlan } from "../services/settings";
 import { redoInPlan, undoInPlan } from "../services/undo";
 import { approvalRoutes } from "./approvals";
 import { connectionRoutes } from "./connections";
-import { ruleRoutes } from "./rules";
 import { reportRoutes } from "./reports";
 import { scheduledRoutes } from "./scheduled";
 import { settleRoutes } from "./settle";
@@ -471,8 +470,6 @@ export const planRoutes = new Hono<AppEnv>()
   // Approving (product plan §5.2)
   .route("/:planId/approvals", approvalRoutes)
 
-  // Payee rules (product plan §5.4)
-  .route("/:planId/rules", ruleRoutes)
   // Scheduled transactions (product plan §5.3)
   .route("/:planId/scheduled", scheduledRoutes)
   // Reports (product plan §5.7).

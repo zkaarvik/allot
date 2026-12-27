@@ -55,6 +55,21 @@ export function suggestedCategories(history: readonly PayeeHistory[]): Map<strin
   return new Map([...best].map(([payeeId, row]) => [payeeId, row.categoryId]));
 }
 
+/** The fewest shared transactions that make a payee usually shared: once may have been the exception. */
+export const USUALLY_SHARED_USES = 2;
+
+/** How many of a payee's latest approved transactions there are, and how many of them were shared. */
+export interface SharedHistory {
+  payeeId: string;
+  uses: number;
+  shared: number;
+}
+
+/** The payees whose latest transactions were mostly shared, to suggest sharing the next one. */
+export function usuallyShared(history: readonly SharedHistory[]): Set<string> {
+  return new Set(history.filter((h) => h.shared >= USUALLY_SHARED_USES && h.shared * 2 > h.uses).map((h) => h.payeeId));
+}
+
 /** A transaction that could be one side of a transfer: not already a transfer, and not split. */
 export interface PairCandidate {
   id: string;

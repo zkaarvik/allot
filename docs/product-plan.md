@@ -160,8 +160,8 @@ This is the core of the product and must be precise.
 - **Income** goes into "Waiting for a job" for the month it arrives. It never goes straight into a category.
 - **Per category, per month:** `Available = last month's Available + Assigned − Spent`.
 - **Positive balances roll over** with no limit and no expiry.
-- **Assigning into future months** is allowed, so you can get a month ahead.
-- **Assigning ahead of income is allowed** (decided D31), as far ahead as you like, for money you expect to have. "Waiting for a job" goes below $0 and turns brick red, and stays red until income or money taken back from categories brings it to $0. Allot never takes money out of categories by itself.
+- **Assigning into future months** is allowed, up to a year ahead: this month and the 12 after it. Later months can be opened, but nothing can be assigned or moved there. Money already assigned there, or imported from YNAB, stays, and can be lowered or removed.
+- **Assigning ahead of income is allowed** (decided D31), up to that limit, for money you expect to have. "Waiting for a job" goes below $0 and turns brick red, and stays red until income or money taken back from categories brings it to $0. Allot never takes money out of categories by itself.
 - **"Waiting for a job" is the same in every month**: today's figure, as YNAB shows Ready to Assign. A past month's own figure is usually income that got its jobs the month after, so it isn't shown.
 
 ### 4.3 Overspending
@@ -212,10 +212,11 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - New transactions from the bank or a file import wait **to approve**, pinned to the top of their own account, newest first.
 - **Every account shows its count** in the account list, so the account with new activity is one click or tap away. The navigation shows the total.
 - **All accounts** lists everything to approve from every account, for clearing it all in one pass.
-- Each one shows a **suggested category** from payee rules and history. One tap approves it; tap the category to change it.
+- Each one shows a **suggested category**, the one its payee's latest transactions used most. One tap approves it; tap the category to change it.
 - **On desktop, one key does each thing** to the row in focus: J moves down and K up (or the arrows), A approves and goes to the next one, C changes the category, S shares, T makes the suggested transfer, M says it is the same as the one offered, and Ctrl-Z (Cmd-Z on a Mac) undoes, as everywhere, with Shift to redo. A row that needs a category goes to choosing one instead of being approved. Moving down from the last one goes on into the register below, and up from the register's first row comes back. C and S work on the register's rows too, and L there marks one cleared or not cleared, but leaves a reconciled one alone. Each list has its own list of keys.
 - **Approve all** approves the ones that are ready. Any transaction that needs a category stays until it has one.
-- **Mark as shared** while approving (§6.1). Payee rules can mark something shared by default (for example, the grocery store or Hydro).
+- **Usually shared:** when most of a payee's latest transactions were shared (at least two of the last 10), its next one says so, and one tap or S shares it at the usual split. Approving never shares by itself.
+- **Mark as shared** while approving (§6.1).
 - Split, add a memo, or mark as a transfer while approving.
 - Sync problems ("Reconnect Scotiabank") show at the top of that account and in the account list.
 
@@ -230,12 +231,12 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked.
 - **Scheduled transactions** (rent, salary) appear as upcoming and don't affect the plan until their date. A bank transaction that matches a scheduled one is paired with it automatically. A new transaction dated after today is scheduled; on its date it's entered, not cleared, with nothing to approve.
 
-### 5.4 Payee rules
+### 5.4 Payees
 - **Clean names:** `TIM HORTONS #4412 TORONTO ON` becomes "Tim Hortons".
-- **Default category**, and optionally **default shared** with a default ratio.
+- **Remembered names:** change a bank transaction's payee and the next one from there gets that payee too, as do the others from there waiting to be approved. The last change wins, so changing it back corrects it. Names that could be anyone's, such as "Interac e-Transfer sent", aren't remembered.
+- **No rules to manage:** the category and sharing suggested come from the payee's own history (§5.2), so they follow a change of habit. Nothing is filled in until it's approved.
 - **Canadian bank descriptors** handled out of the box: Interac e-Transfer sent/received, pre-authorized debits, bill payments, and cross-border card purchases (already converted to CAD).
-- Rules are created while approving ("Always categorize Tim Hortons as Coffee?") and edited on a Rules screen.
-- **Rules are seeded from the YNAB history:** each payee's most common category over the last couple of years.
+- **YNAB's history counts** from the first day: suggestions look back over the last couple of years.
 
 ### 5.5 Bank sync
 - **Link a bank** through the provider's linking screen. Each bank login becomes one **connection**, and you choose which of its accounts to add (budget, tracking, or skip). Choosing **"link to an existing account"** connects it to an account brought over from YNAB, so history and new transactions end up in one register.
@@ -263,7 +264,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - Filters for account, category and date range on every report. Export to CSV.
 
 ### 5.8 Data
-- **Full export** (CSV and JSON) of the plan, transactions, categories, rules and tabs. _Not built yet:_ only reports can be exported, as CSV.
+- **Full export** (CSV and JSON) of the plan, transactions, categories and tabs. _Not built yet:_ only reports can be exported, as CSV.
 - **Backups:** weekly, encrypted, kept in Cloudflare R2 for a year. Cloudflare's own Time Travel covers the last 7 days to the minute. Losing the server must never mean losing years of history. Details in the technical design §16.
 
 ### 5.9 YNAB history import (one-time migration)
@@ -304,7 +305,7 @@ The model comes from Evenly, an earlier app by Allot's author that splits shared
 
 ### 6.1 Marking something as shared
 - **Shared expenses stay in their normal category**, at the full amount, like any other transaction.
-- Mark a transaction, or one line of a split, as **shared** with a tick while adding or changing it, while approving, in the register, or by a payee rule. It then shows as "Shared" (§6.2).
+- Mark a transaction, or one line of a split, as **shared** with a tick while adding or changing it, while approving, or in the register. It then shows as "Shared" (§6.2).
 - **Share ratio:** defaults to the usual split (50/50 unless changed in Settings). Per item, choose 50/50, the usual split, "partner owes all of it", or a custom percentage.
 - **Partial sharing:** share only part of a transaction (for example, $40 of a $100 Costco run).
 - **Refunds** of shared purchases are shared too, and they reduce what's owed.
@@ -315,7 +316,7 @@ A shared item moves through three states, and the state is always visible wherev
 
 | State | Meaning | How it gets there | Marker |
 |---|---|---|---|
-| **Shared** | Ticked as shared, but not on a tab yet | Ticking the shared box, or a payee rule | Filled marker, wheat: the one that needs something done |
+| **Shared** | Ticked as shared, but not on a tab yet | Ticking the shared box | Filled marker, wheat: the one that needs something done |
 | **On a tab** | Part of an open tab and counted in who owes whom | Added to a tab on the Settle up screen | Outlined marker, wheat: waiting to be settled |
 | **Settled** | Its tab has been settled | Settling the tab | Muted text with a tick, no marker |
 
@@ -448,7 +449,7 @@ The Fake provider has to be good enough to build and test almost everything with
 | Reports | All reports, with their dates and filters | All reports, and export to CSV |
 | Bank connections | Status and reconnect | Full, including linking new banks |
 | Plan switcher (any plan in the household) | Yes | Yes |
-| YNAB import, payee rules, settings | — | Desktop only |
+| YNAB import, settings | — | Desktop only |
 
 The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen). It isn't the desktop screen squeezed down.
 
@@ -474,7 +475,7 @@ These are also logged in §12.
 - Loan and debt payoff planner
 - Multi-currency: one plan in several currencies, or converting between them (cross-border purchases are handled in the plan's currency, as the bank converted them). A bank account in another currency than the plan's can't feed it.
 - Investment holdings and performance (balances only)
-- AI auto-categorization beyond payee rules and history
+- AI auto-categorization beyond history
 - Native mobile apps
 - Cash-flow forecasting
 - A shared household plan (each person keeps their own plan, and shared spending is settled up)
@@ -514,7 +515,7 @@ Missing numbers no longer apply.
 | D28 | Design and copy? | Design must be distinctive and delightful without putting function second; copy must be clear and precise with no AI tics (§3.1, §3.2). |
 | D29 | Visual direction? | **Coin slot**, chosen from three explored directions, with the **Sage** palette and **Gabarito and Figtree**, each chosen from four options. Kept clearly apart from YNAB's look (§3.1). |
 | D30 | Where are new transactions approved? | **In each account**, pinned to the top of its register, with a count per account and **All accounts** for one pass. No separate inbox (§5.2). |
-| D31 | Assigning money you don't have yet? | Allowed, as far ahead as you like. "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
+| D31 | Assigning money you don't have yet? | Allowed, up to a year ahead (§4.2). "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
 | D32 | Banks Plaid doesn't cover? | **Entered by hand, or imported from files.** The browser extension can come later. |
 | D33 | Plans outside Canada? | A plan's currency (any ISO 4217 currency) is chosen when the plan is made in Settings, and is fixed once the plan holds money. The household chooses the country whose banks Plaid offers and the time zone "today" follows; both default to Canada and Vancouver. One currency per plan and no conversion: a bank account or a YNAB plan in another currency can't come into it. |
 | D34 | How dense should the screens be? | **Flat and dense on a wider screen**, like a ledger: small corners, 28 px rows, the plan as one table, and a sidebar with the sections and every account beside every screen. It replaces D29's soft, rounded look there; the coin, the slot, the palette and the typefaces stay, and so does the phone's roomier layout. Targets show only what's missing. |

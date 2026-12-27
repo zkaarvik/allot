@@ -1,10 +1,11 @@
 import { parseResponse } from "hono/client";
 import { addDays } from "../src/domain/dates";
 import { parseOfx } from "../src/domain/bank/file";
-import { type Allot, expect, importStatement, statement, test, type TestPlan, today } from "./fixtures";
+import { type Allot, expect, importStatement, shopBefore, statement, test, type TestPlan, today } from "./fixtures";
 
 test("import a bank file, then approve what it brought", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
+  await shopBefore(allot, plan);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
 
   await page.getByRole("button", { name: "Change account" }).click();
@@ -17,7 +18,7 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
   const waiting = page.getByRole("region", { name: "To approve" });
   await expect(waiting.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
 
-  // The rule filled these two in, so they're ready.
+  // These two have a suggested category, so they're ready.
   await waiting.getByRole("button", { name: "Approve 2 transactions" }).click();
   await expect(waiting.getByRole("heading", { name: "1 transaction to approve" })).toBeVisible();
 
@@ -119,7 +120,7 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
   await heading("3 transactions");
 
   // The browser's own shortcuts are left alone.
-  const ready = waiting.getByRole("button", { name: /^Change Save-On-Foods/ }).first();
+  const ready = waiting.getByRole("button", { name: /^Change Save On Foods/ }).first();
   await ready.focus();
   await page.keyboard.press("Control+a");
   await heading("3 transactions");

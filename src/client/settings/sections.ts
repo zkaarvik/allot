@@ -5,7 +5,7 @@ export const SECTIONS = ["plan", "shared-expenses", "household", "backups", "dev
 export type SectionId = (typeof SECTIONS)[number];
 
 /** The plan's other screens in the menu, which keep addresses of their own: /plans/$planId/<id>. */
-export const SCREENS = ["connections", "rules", "import"] as const;
+export const SCREENS = ["connections", "import"] as const;
 export type SettingsItem = SectionId | (typeof SCREENS)[number];
 
 export const SECTION_TITLES: Record<SectionId, string> = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, normalise, type RuleShape, ruleFor, tidyCase } from "./payeeRules";
+import { bankNameKey, cleanName, tidyCase } from "./bankNames";
 
 describe("cleanName", () => {
   it.each([
@@ -15,6 +15,8 @@ describe("cleanName", () => {
     ["REAL CDN SUPERSTORE #1523", "Real Cdn Superstore"],
     ["SPOTIFY STOCKHOLM", "Spotify Stockholm"],
     ["MONTHLY ACCOUNT FEE", "Monthly Account Fee"],
+    ["SQ *BLUEBIRD CAFE VANCOUVER BC", "Bluebird Cafe"],
+    ["PAYPAL *STEAM GAMES 4029357733", "Steam Games"],
   ])("tidies a merchant: %s", (description, name) => {
     expect(cleanName(description)).toBe(name);
   });
@@ -51,32 +53,12 @@ describe("cleanName", () => {
   });
 });
 
-describe("ruleFor", () => {
-  const rule = (id: string, match: RuleShape["match"], pattern: string): RuleShape => ({
-    id,
-    match,
-    pattern: normalise(pattern),
-    payeeId: null,
-    categoryId: null,
-  });
-
-  it("matches the bank's text or the payee's name, ignoring case and spacing", () => {
-    const rules = [rule("r1", "contains", "tim hortons")];
-    expect(ruleFor(rules, { description: "TIM  HORTONS #2241" })?.id).toBe("r1");
-    expect(ruleFor(rules, { description: "THE BAY", name: "Tim Hortons" })?.id).toBe("r1");
-    expect(ruleFor(rules, { description: "STARBUCKS" })).toBeNull();
-  });
-
-  it("chooses the most specific rule", () => {
-    const rules = [
-      rule("c", "contains", "uber"),
-      rule("c2", "contains", "ubereats"),
-      rule("s", "starts_with", "uber canada"),
-      rule("e", "exact", "uber canada/ubereats"),
-    ];
-    expect(ruleFor(rules, { description: "UBER CANADA/UBEREATS" })?.id).toBe("e");
-    expect(ruleFor(rules, { description: "UBER CANADA/UBEREATS TORONTO" })?.id).toBe("s");
-    expect(ruleFor(rules, { description: "SQ *UBEREATS" })?.id).toBe("c2");
-    expect(ruleFor(rules, { description: "UBER TRIP" })?.id).toBe("c");
+describe("bankNameKey", () => {
+  it("is the same for the same shop, and null for a name that could be anyone's", () => {
+    expect(bankNameKey("TIM HORTONS #4412 TORONTO ON")).toBe("tim hortons");
+    expect(bankNameKey("Tim Hortons  #2241")).toBe("tim hortons");
+    expect(bankNameKey("INTERAC E-TRANSFER FROM ILONA SMITH")).toBe("interac e-transfer from ilona smith");
+    for (const text of ["", "SEND E-TFR ***Q3x", "PAYMENT RECEIVED - THANK YOU", "CHEQUE 104", "PAYPAL *", "SQ *"])
+      expect(bankNameKey(text)).toBeNull();
   });
 });
