@@ -196,7 +196,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
 - **A reminder under the banner** when transactions need a category, with their count and total (for example, "3 transactions need a category ($64.20)"). It opens them (D19).
 - Edit amounts inline. Fields accept math (`+50`, `*2`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`).
-- **Cover overspending:** tap a red Available amount and pick a category with money to pull from.
+- **Cover overspending:** tap a red Available amount and pick a category with money to pull from. A hidden category shows while it's overspent, so it can be covered too.
 - **Move money** between any two categories.
 - **Quick-assign** per category: last month's assigned, last month's spent, the 3-month average spent, or enough to bring it to $0.
 - **Monthly target** per category ("I want $X here each month") plus an "assign all targets" button. Targets stay quiet (D34): a category only says how much is missing from its target, and nothing once it's reached. Richer goal types aren't included (§11).
