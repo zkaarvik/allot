@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FULL_BPS, parseShareBps, usualShareOf } from "../../domain/settlement";
 import { api, call } from "../lib/api";
-import { accountsQuery } from "../lib/plan";
+import { accountsQuery, planKeys } from "../lib/plan";
 import { meQuery } from "../lib/queries";
 import { sharingQuery } from "../lib/sharing";
 import { showToast } from "../lib/toast";
@@ -61,7 +61,13 @@ export function SharedExpenses({ planId }: { planId: string }) {
                       onSave={async (otherId) => {
                         if (otherId === NONE) return;
                         await call(api.sharing.pairs.$post({ json: { planAId: planId, planBId: otherId } }));
-                        await refresh();
+                        // Settle up joins both plans' menus, and Activity says they share now.
+                        await Promise.all([
+                          refresh(),
+                          ...[planId, otherId].map((id) =>
+                            queryClient.invalidateQueries({ queryKey: planKeys.all(id) }),
+                          ),
+                        ]);
                         showToast({ message: "Sharing is set up. Choose the usual split and shared categories next." });
                       }}
                       close={close}

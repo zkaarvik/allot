@@ -31,6 +31,35 @@ test("each setting is a row that opens in place, and asks before leaving changes
   await expect(page.getByRole("button", { name: /^Time zone/ })).toBeFocused();
 });
 
+test("Settle up joins the menu of both plans as soon as sharing is turned on", async ({ page, allot }) => {
+  const mine = await allot.newPlan("Robin");
+  const theirs = await allot.newPlan("Jamie");
+  const settleUp = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Settle up/ });
+  const header = page.getByRole("banner");
+  const openPlan = async (from: string, to: string) => {
+    await header.getByRole("button", { name: from }).click();
+    await page.getByRole("menuitem", { name: to }).click();
+    await expect(header.getByRole("button", { name: to })).toBeVisible();
+  };
+  // The other plan is opened first, so what it had before sharing is still in memory.
+  await page.goto(`/plans/${theirs.id}`);
+  await openPlan(theirs.name, mine.name);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: /^Shared expenses/ }).click();
+  await expect(settleUp).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Shares expenses with/ }).click();
+  await page
+    .getByRole("button", { name: /Shares expenses with/ })
+    .last()
+    .click();
+  await page.getByRole("option", { name: theirs.name }).click();
+  await page.getByRole("button", { name: "Start sharing" }).click();
+  await expect(settleUp).toBeVisible();
+  await openPlan(mine.name, theirs.name);
+  await expect(settleUp).toBeVisible();
+});
+
 test("choose which categories belong in a shared one, and where settling up goes", async ({ page, allot }) => {
   const { mine } = await pairedPlans(allot);
   const { name: food } = await newSharedCategory(allot, mine, "Food");
