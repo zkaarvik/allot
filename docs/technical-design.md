@@ -642,12 +642,12 @@ The Import page reads the plan from YNAB's API in the browser (`client/import/yn
 ### 10.2 Flow
 On the Import page (`client/import/`, `/plans/:planId/import`):
 1. **Connect to YNAB** and choose a plan, or choose a saved file. The browser checks it with zod (`domain/ynab/schema.ts`) and maps it to Allot rows (`domain/ynab/map.ts`), in under half a second for a real plan.
-2. **Look it over.** The counts in a sentence, anything that blocks the import, and a type picker for only the accounts whose YNAB type is vague (`kindIsUnsure`: other assets and debts, lines of credit on budget). The rest is under Details. A tick box replaces what the plan holds when `own-data` isn't empty. The page says how many days it takes. What the Worker would refuse (`domain/limits.ts`: name, memo and note lengths, 50 lines a split) is an error here, because by the time the Worker sees it the plan has been cleared.
+2. **Look it over.** The counts in a sentence, anything that blocks the import, and a type picker for only the accounts whose YNAB type is vague (`kindIsUnsure`: other assets and debts, lines of credit on budget). The rest is under Details. When `own-data` isn't empty, or the plan was imported before, the page names what would be lost, and a tick box has to be ticked before importing. The page says how many days it takes. What the Worker would refuse (`domain/limits.ts`: name, memo and note lengths, 50 lines a split) is an error here, because by the time the Worker sees it the plan has been cleared.
 3. **Upload** (below), with a progress bar.
 4. **Verify** (§10.5): the report opens by itself, as the page that says the plan is ready.
 5. **Follow YNAB** (§10.6) for as long as it helps, then **stop following it** (§10.7).
 
-Re-running an import **replaces** everything in the plan.
+Re-running an import **replaces** everything in the plan. The page always asks first: `own-data` counts only rows that didn't come from YNAB, not changes made in Allot to the ones that did.
 
 **The upload** (`worker/services/importYnab.ts`, routes in `worker/routes/importYnab.ts`, requests from `domain/ynab/batches.ts`):
 - **An import replaces everything in the plan**, not only earlier imported rows: groups have no YNAB marker, and a plan that mixes made-up and imported rows would make the verification meaningless. If the plan holds anything that didn't come from YNAB (no `ynab_id`, or `source` other than `ynab`), `start` answers 409 `plan_has_own_data` with the counts, and the page asks before sending `replaceOwnData: true`. A plan with shared items or settlements is refused (`plan_has_shared`): they belong to both people. Earlier activity entries stay listed but are marked not undoable.

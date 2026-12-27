@@ -317,4 +317,16 @@ test("a plan that follows YNAB is updated, keeps what was changed in Allot until
     allot.planApi.transactions.$get({ param: { planId: plan.id }, query: {} }),
   );
   expect(transactions.map((t) => t.amount)).toContain(-4567);
+
+  // Importing again would lose what was done in Allot, so it waits until that's agreed to.
+  await page.getByText("Import again", { exact: true }).click();
+  await page.getByRole("button", { name: "Choose what to import" }).click();
+  await page.getByRole("button", { name: "Find my YNAB plans" }).click();
+  await page.getByRole("button", { name: `Choose ${ynab.name}` }).click();
+  await expect(page.getByText(/^Importing again removes every change made in /)).toBeVisible();
+  const again = page.getByRole("button", { name: /^Import \d+ transactions$/ });
+  await expect(again).toBeDisabled();
+  await page.getByText(`Replace everything in ${plan.name}`).click();
+  await again.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your plan is ready" })).toBeVisible();
 });
