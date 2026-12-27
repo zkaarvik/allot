@@ -258,7 +258,14 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   if (items.length === 0 && vanished.length === 0 && !offer && !categorising) return null;
 
   const ruleOffer = offer && (
-    <Panel aria-label="Make a rule" className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 pb-2">
+    <Panel
+      aria-label="Make a rule"
+      // `rule-offer` has no style of its own: on a phone the toast moves out of the way when there is one (Toaster).
+      className={cx(
+        "rule-offer flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 pb-2",
+        !wide && "sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-10 border-2 border-ink shadow-pop",
+      )}
+    >
       <p className="min-w-0 flex-1 max-sm:basis-full">
         Always categorize <span className="font-semibold">{offer.payee}</span> as{" "}
         <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
@@ -538,7 +545,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           </ul>
         </Panel>
       )}
-      {/* After the list on a phone, so the next row to approve doesn't move from under a thumb. */}
+      {/* After the list on a phone, so the next row to approve doesn't move from under a thumb. While the list's end is
+          off the screen, it stays over the list, above the tab bar. */}
       {!wide && ruleOffer}
     </>
   );

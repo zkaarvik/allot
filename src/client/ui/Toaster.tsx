@@ -4,9 +4,9 @@ import { cx } from "./cx";
 import { Cross } from "./icons";
 
 /**
- * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. While a dialog fills a phone's screen
- * it goes to the top, as the dialog's buttons are at the bottom. The live region is always present, so screen
- * readers announce each new message.
+ * Shows the current toast at the bottom of the screen, above a phone's tab bar and its coin. On a phone it goes to the
+ * top while a dialog fills the screen or a rule is offered, as their buttons are at the bottom. The live region is
+ * always present, so screen readers announce each new message.
  */
 export function Toaster() {
   const toast = useToast();
@@ -20,6 +20,7 @@ export function Toaster() {
         // Above the register's bar for selected transactions.
         "sm:[body:has(.bulk-bar)_&]:pb-24",
         "max-sm:[body:has(.app-dialog)_&]:top-0 max-sm:[body:has(.app-dialog)_&]:bottom-auto max-sm:[body:has(.app-dialog)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
+        "max-sm:[body:has(.rule-offer)_&]:top-0 max-sm:[body:has(.rule-offer)_&]:bottom-auto max-sm:[body:has(.rule-offer)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
       )}
     >
       {toast?.quiet && (
