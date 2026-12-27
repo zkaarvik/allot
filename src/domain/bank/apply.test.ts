@@ -198,12 +198,12 @@ describe("planPage: added transactions", () => {
       ]);
     });
 
-    it("leaves an entry named something else for the person, unless a rule gives its payee", () => {
+    it("leaves an entry named something else for the person, unless its payee is remembered", () => {
       const lunch = row({ description: "Lunch", payeeId: "p-lunch" });
       const added = [bank({ providerTxnId: "a" })];
       expect(kinds(planPage({ feeds: [feed], added, existing: [lunch] }))).toEqual(["insert a"]);
       expect(
-        kinds(planPage({ feeds: [feed], added, existing: [lunch], rulePayees: new Map([["a", "p-lunch"]]) })),
+        kinds(planPage({ feeds: [feed], added, existing: [lunch], givenPayees: new Map([["a", "p-lunch"]]) })),
       ).toEqual([`match ${lunch.id}`]);
       const unnamed = row({ date: "2026-12-12" });
       expect(kinds(planPage({ feeds: [feed], added, existing: [lunch, unnamed] }))).toEqual([`match ${unnamed.id}`]);

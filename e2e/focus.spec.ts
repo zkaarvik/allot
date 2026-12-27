@@ -138,15 +138,14 @@ test("in an account, the focus stays by a button that goes away", async ({ page,
   await press(page, page.getByRole("button", { name: "Deselect" }));
   await expect(register.getByRole("button", { name: /^Change Best Buy/ })).toBeFocused();
 
-  // Making a rule goes on to what's still to approve.
+  // Approving goes on to what's still to approve.
   const waiting = page.getByRole("region", { name: "To approve" });
   await press(page, waiting.getByRole("button", { name: /^Categorize Starbucks/ }));
   await waiting.getByRole("combobox", { name: "Category" }).fill("dining");
   await page.getByRole("option", { name: /Dining out/ }).click();
   await page.keyboard.press("Enter");
-  await press(page, page.getByRole("button", { name: "Make rule" }));
-  await expect(page.getByRole("button", { name: "Make rule" })).toHaveCount(0);
-  await expect(waiting.getByRole("button", { name: /^Change / }).first()).toBeFocused();
+  await expect(waiting.getByRole("button", { name: /^Change Starbucks/ })).toHaveCount(0);
+  await expect(waiting.locator("[data-approve]:focus-within")).toHaveCount(1);
 
   // Scheduled transactions, down to the last one.
   await press(page, page.getByRole("button", { name: /2 upcoming/ }));
@@ -158,26 +157,8 @@ test("in an account, the focus stays by a button that goes away", async ({ page,
   await expect(waiting.getByRole("button", { name: /^Change / }).first()).toBeFocused();
 });
 
-test("in payee rules and Settle up, the focus stays by a button that goes away", async ({ page, allot }) => {
+test("in Settle up, the focus stays by a button that goes away", async ({ page, allot }) => {
   const { mine, theirs } = await pairedPlans(allot);
-  const param = { planId: mine.id };
-  await parseResponse(
-    allot.planApi.rules.$post({
-      param,
-      json: { match: "contains", pattern: "zellers", payee: "Zellers", categoryId: mine.groceries },
-    }),
-  );
-  await page.goto(`/plans/${mine.id}/rules`);
-  const rules = page.getByRole("button", { name: /^Change the rule/ });
-  await press(page, rules.first());
-  await press(page, page.getByRole("button", { name: "Remove", exact: true }));
-  await expect(rules).toHaveCount(1);
-  await expect(rules.first()).toBeFocused();
-  await page.keyboard.press("Enter");
-  await press(page, page.getByRole("button", { name: "Remove", exact: true }));
-  await expect(page.getByRole("heading", { name: "No rules yet" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add a rule" })).toBeFocused();
-
   const { id: shared } = await newSharedCategory(allot, mine, "Food");
   for (const plan of [mine, theirs])
     await parseResponse(

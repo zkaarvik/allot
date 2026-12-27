@@ -11,7 +11,7 @@ import { cents, type Cents, formatMoney } from "../../domain/money";
 import { MATCH_DAYS } from "../../domain/bank/apply";
 import { addDays, daysBetween } from "../../domain/dates";
 import { monthOf } from "../../domain/months";
-import { cleanName } from "../../domain/payeeRules";
+import { cleanName } from "../../domain/bankNames";
 import {
   combineByTarget,
   computeSettlement,

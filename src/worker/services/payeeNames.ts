@@ -3,7 +3,7 @@
  * bank's text is remembered for the name in that text, so the next one from there gets the same payee.
  */
 import { and, eq, isNull, ne } from "drizzle-orm";
-import { bankNameKey } from "../../domain/payeeRules";
+import { bankNameKey } from "../../domain/bankNames";
 import * as s from "../../db/schema";
 import { among, waitsForApproval } from "../chunks";
 import type { Db } from "../env";

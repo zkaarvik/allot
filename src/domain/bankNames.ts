@@ -1,21 +1,10 @@
 /**
- * Payee rules (product plan §5.4). Pure: a clean payee name from a bank's text, with Canadian bank
- * descriptors handled out of the box, and the rule that applies to a transaction.
+ * The names in a bank's text (product plan §5.4). Pure: a clean payee name, with Canadian bank descriptors
+ * handled out of the box, and the name that a payee someone gives it is remembered by.
  */
 
-export type RuleMatch = "exact" | "starts_with" | "contains";
-
-export interface RuleShape {
-  id: string;
-  match: RuleMatch;
-  /** Stored normalized: see `normalise`. */
-  pattern: string;
-  payeeId: string | null;
-  categoryId: string | null;
-}
-
-/** Text as rules compare it: lower case, single spaces, trimmed. */
-export function normalise(text: string): string {
+/** Text as names are compared: lower case, single spaces, trimmed. */
+function normalise(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
@@ -225,41 +214,4 @@ const NOBODY = new Set([
 export function bankNameKey(description: string): string | null {
   const key = normalise(cleanName(description));
   return key && !NOBODY.has(key) ? key : null;
-}
-
-const specificity: Record<RuleMatch, number> = { exact: 0, starts_with: 1, contains: 2 };
-
-/** Whether a rule matches any of the texts (each already normalized). */
-export function ruleMatches(rule: Pick<RuleShape, "match" | "pattern">, texts: readonly string[]): boolean {
-  return texts.some((text) => {
-    if (!text) return false;
-    if (rule.match === "exact") return text === rule.pattern;
-    if (rule.match === "starts_with") return text.startsWith(rule.pattern);
-    return text.includes(rule.pattern);
-  });
-}
-
-/**
- * The rule for a transaction: of the rules that match its bank text or its payee's name, the most
- * specific (exact, then starts with, then contains, then the longest pattern). Null when none match.
- */
-export function ruleFor<R extends RuleShape>(
-  rules: readonly R[],
-  text: { description?: string | null; name?: string | null },
-): R | null {
-  const texts = [text.description, text.name].filter((t): t is string => !!t).map(normalise);
-  let best: R | null = null;
-  for (const rule of rules) {
-    if (!ruleMatches(rule, texts)) continue;
-    if (
-      !best ||
-      specificity[rule.match] < specificity[best.match] ||
-      (specificity[rule.match] === specificity[best.match] &&
-        (rule.pattern.length > best.pattern.length ||
-          (rule.pattern.length === best.pattern.length && rule.id < best.id)))
-    ) {
-      best = rule;
-    }
-  }
-  return best;
 }

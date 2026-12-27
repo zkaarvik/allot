@@ -74,7 +74,7 @@ function PlanLayout() {
   const toApprove = importing ? 0 : (accounts.data?.accounts.reduce((sum, a) => sum + a.toApprove, 0) ?? 0);
   const ynabUpdatedAt = plan?.ynabUpdatedAt ?? null;
   const at = (section: string) => pathname.startsWith(`/plans/${planId}/${section}`);
-  // Bank links, payee rules and the YNAB import are in the menu of Settings too.
+  // Bank links and the YNAB import are in the menu of Settings too.
   const settingsItem = settingsItemAt(pathname);
   const on: Section =
     settingsItem !== undefined

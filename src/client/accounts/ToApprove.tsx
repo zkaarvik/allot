@@ -14,7 +14,6 @@ import { useCurrency } from "../lib/planSettings";
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
-import { cleanName } from "../../domain/payeeRules";
 import {
   APPROVE_LIMIT,
   type ApprovalItem,
@@ -29,7 +28,6 @@ import type { AccountSummary } from "../lib/plan";
 import { useBulkEdit } from "../lib/reconcile";
 import type { CategoryGroup } from "../lib/register";
 import { useShortcuts } from "../lib/shortcuts";
-import { useRuleWrites } from "../lib/rules";
 import { showToast } from "../lib/toast";
 import { undoKeys } from "../lib/undoKey";
 import { Button } from "../ui/Button";
@@ -84,9 +82,6 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const pair = usePlanPair(planId);
   const shareLines = useShareLines(planId).now;
   const { editing, nudge } = editor;
-  /** After giving one a category no rule gave: the rule to offer (product plan §5.4). */
-  const [offer, setOffer] = useState<RuleOffer | null>(null);
-  const ruleWrites = useRuleWrites(planId);
   const [swiped, setSwiped] = useState(hasSwiped);
   const [showKeys, setShowKeys] = useState(false);
   /** On a phone: the transaction a category is being chosen for, and the one chosen so far. */
@@ -120,27 +115,16 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     className: wide ? "min-h-6! px-2! py-0!" : "size-11 flex-none px-0!",
   } as const;
 
-  /** Offers to make a rule of a category someone chose. */
-  const offerRule = (t: ApprovalItem, categoryId: string | null) => {
-    const bankText = t.payeeRaw?.trim();
-    const pattern = bankText ? cleanName(bankText) : "";
-    if (categoryId && !t.ruleId && pattern && !t.transferAccountId && t.lines.length === 1) {
-      setOffer({ pattern, payee: t.payee ?? pattern, categoryId });
-    }
-  };
-
   /** Approves one; `saved` when its category was saved with other changes just before. */
   const approveOne = (t: ApprovalItem, categoryId = categoryFor(t), saved = false) => {
     writes.approve([{ transactionId: t.id, categoryId: t.needsCategory && !saved ? categoryId : undefined }]);
-    offerRule(t, categoryId);
   };
 
   /** Gives one its category and leaves it waiting to be approved. */
   const saveCategory = (t: ApprovalItem, categoryId: string) => {
-    bulk.run({ transactionIds: [t.id], change: { kind: "categorise", categoryId } }).then(
-      () => offerRule(t, categoryId),
-      (error: unknown) => showToast({ message: errorMessage(error), tone: "error" }),
-    );
+    bulk
+      .run({ transactionIds: [t.id], change: { kind: "categorise", categoryId } })
+      .catch((error: unknown) => showToast({ message: errorMessage(error), tone: "error" }));
   };
 
   /** Does something with the category chosen in the sheet, which closes. */
@@ -157,7 +141,6 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
       draft: suggested ? { ...draft, categoryId: suggested } : draft,
       transaction: t,
       onApprove: (categoryId, saved) => approveOne(t, categoryId, saved),
-      onCategorised: (categoryId) => offerRule(t, categoryId),
     });
   };
 
@@ -173,24 +156,6 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     } catch {
       // Without storage the hint comes back next time.
     }
-  };
-
-  /** Its buttons go with it, so the focus moves on to the first row. */
-  const closeOffer = () => {
-    if (wide) focusRow(rowsOf("approve")[0] ?? rowsOf("register")[0]);
-    setOffer(null);
-  };
-
-  const makeRule = (o: RuleOffer) => {
-    closeOffer();
-    ruleWrites.create
-      .run({
-        match: "contains",
-        pattern: o.pattern,
-        payee: o.payee === o.pattern ? null : o.payee,
-        categoryId: o.categoryId,
-      })
-      .catch((error: unknown) => showToast({ message: errorMessage(error), tone: "error" }));
   };
 
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */
@@ -261,32 +226,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     return true;
   });
 
-  if (items.length === 0 && vanished.length === 0 && !offer && !categorising) return null;
-
-  const ruleOffer = offer && (
-    <Panel
-      aria-label="Make a rule"
-      // `rule-offer` has no style of its own: on a phone the toast moves out of the way when there is one (Toaster).
-      className={cx(
-        "rule-offer flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 pb-2",
-        !wide && "sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-10 border-2 border-ink shadow-pop",
-      )}
-    >
-      <p className="min-w-0 flex-1 max-sm:basis-full">
-        Always categorize <span className="font-semibold">{offer.payee}</span> as{" "}
-        <span className="font-semibold">{categoryName(offer.categoryId)}</span>?
-        <span className="block text-small text-slate">For bank text containing "{offer.pattern.toLowerCase()}".</span>
-      </p>
-      <div className="flex gap-2 max-sm:ml-auto">
-        <Button variant="quiet" size="small" onPress={closeOffer}>
-          No thanks
-        </Button>
-        <Button saves variant="primary" size="small" onPress={() => makeRule(offer)}>
-          Make rule
-        </Button>
-      </div>
-    </Panel>
-  );
+  if (items.length === 0 && vanished.length === 0 && !categorising) return null;
 
   return (
     <>
@@ -338,7 +278,6 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           onDismiss={() => writes.dismiss(vanished.map((v) => v.id))}
         />
       )}
-      {wide && ruleOffer}
       {items.length > 0 && (
         <Panel tone="approve" aria-label="To approve" className="overflow-hidden pt-1.5 pb-1.5">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-sm:py-1.5 sm:min-h-8">
@@ -558,18 +497,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           </ul>
         </Panel>
       )}
-      {/* After the list on a phone, so the next row to approve doesn't move from under a thumb. While the list's end is
-          off the screen, it stays over the list, above the tab bar. */}
-      {!wide && ruleOffer}
     </>
   );
-}
-
-interface RuleOffer {
-  /** The cleaned name from the bank's text, which the rule looks for. */
-  pattern: string;
-  payee: string;
-  categoryId: string;
 }
 
 interface RowProps {

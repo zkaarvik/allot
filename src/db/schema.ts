@@ -218,9 +218,8 @@ export const payeeNames = sqliteTable(
 export const ruleMatches = ["exact", "starts_with", "contains"] as const;
 
 /**
- * A payee rule (product plan §5.4): bank text that matches its pattern gets its payee and category.
- * The pattern is stored normalized (lower case, single spaces). A rule can also mark what it matches
- * as shared, at its own split (product plan §6.1).
+ * Payee rules, which Allot had before it remembered names and went by each payee's history. Nothing reads or
+ * makes them any more. The table stays until the version that did is no longer running.
  */
 export const payeeRules = sqliteTable(
   "payee_rules",
@@ -259,7 +258,7 @@ export const transactions = sqliteTable(
     date: text("date").notNull(),
     amount: integer("amount").notNull(),
     payeeId: text("payee_id").references(() => payees.id),
-    /** The payee text as the bank or file gave it, before rules. */
+    /** The payee text as the bank or file gave it. */
     payeeRaw: text("payee_raw"),
     memo: text("memo"),
     status: text("status", { enum: ["pending", "posted"] })

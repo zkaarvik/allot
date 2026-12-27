@@ -1,4 +1,4 @@
-/** A plan fed by a bank, for the tests of approving, rules and importing a file. */
+/** A plan fed by a bank, for the tests of approving, remembered payees and importing a file. */
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
