@@ -13,6 +13,7 @@ import { shareLines } from "../services/sharedItems";
 import { createPair } from "../services/sharing";
 import { createTransaction, createTransfer } from "../services/transactions";
 import type { WriteContext } from "../services/write";
+import { readsNoted } from "../test/rowsRead";
 import { incomeRows, netWorthRows, reportLines, sameDaysRows, spendingRows } from "./reports";
 
 const db = drizzle(env.DB, { schema: s });
@@ -141,6 +142,39 @@ describe("reports", () => {
       ["2026-11", "Acme payroll", 300_000],
       ["2026-11", "Interest", 2_500],
     ]);
+  });
+
+  it("income: reads the income, not every line of spending", async () => {
+    // Lines of nothing, so the other figures stay as they are.
+    const transactionId = ulid();
+    await db.insert(s.transactions).values({
+      id: transactionId,
+      planId: ctx.planId,
+      accountId: chequing,
+      date: "2026-10-06",
+      amount: 0,
+    });
+    const ids = Array.from({ length: 300 }, () => ulid());
+    for (let i = 0; i < ids.length; i += 10)
+      await db.insert(s.transactionLines).values(
+        ids.slice(i, i + 10).map((id) => ({
+          id,
+          transactionId,
+          planId: ctx.planId,
+          categoryId: groceries,
+          amount: 0,
+          month: "2026-10",
+        })),
+      );
+    // A long range isn't narrowed to its months, so it's read in another way.
+    for (const from of [range.from, "2016-01-01"]) {
+      const noted = readsNoted();
+      expect(sum(await incomeRows(noted.db, ctx.planId, { ...range, from }))).toBe(602_500);
+      expect(noted.of("transaction_lines")).toHaveLength(1);
+      expect(noted.of("transaction_lines")[0]).toBeLessThan(60);
+    }
+    await db.delete(s.transactionLines).where(eq(s.transactionLines.transactionId, transactionId));
+    await db.delete(s.transactions).where(eq(s.transactions.id, transactionId));
   });
 
   it("net worth: each account's month-end balance, tracking accounts included", async () => {
