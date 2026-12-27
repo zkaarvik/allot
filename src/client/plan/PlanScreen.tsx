@@ -59,7 +59,7 @@ import { GettingStarted } from "./GettingStarted";
 import { MonthNav } from "./MonthNav";
 import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
-import { reachableTargets } from "./quickAssign";
+import { reachableTargets, underTarget } from "./quickAssign";
 import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
 
@@ -934,7 +934,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
     ? { fixed: { kind: "category", category }, direction: "to", amount: negate(available) }
     : { fixed: { kind: "category", category }, direction: "from", amount: available };
   // A target is quiet: only how much is missing from one that isn't reached.
-  const short = cents(Math.max(0, (category.monthlyTarget ?? 0) - category.assigned));
+  const short = underTarget(category);
   const details = short > 0 || category.owed !== 0;
   /** Whether using a part of the row opens its details: any part once they have their room, and until then what isn't a control of its own. */
   const opens = (target: EventTarget) =>
