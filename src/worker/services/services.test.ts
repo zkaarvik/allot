@@ -133,6 +133,24 @@ describe("accounts", () => {
 });
 
 describe("assigning and spending", () => {
+  it("refuses a split with a line in another plan's category or a deleted one", async () => {
+    const { ctx, chequing, groceries, dining } = await setup();
+    const elsewhere = await setup();
+    await deleteCategory(ctx, dining, {});
+    for (const categoryId of [elsewhere.groceries, dining]) {
+      await expect(
+        createTransaction(ctx, {
+          accountId: chequing,
+          date: "2026-12-10",
+          lines: [
+            { categoryId: groceries, amount: cents(-1000) },
+            { categoryId, amount: cents(-1000) },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 404, code: "category_not_found" });
+    }
+  });
+
   it("covers overspending by moving money between categories", async () => {
     const { ctx, planId, chequing, groceries, dining } = await setup();
     await assign(ctx, { categoryId: groceries, month: DECEMBER, amount: cents(70000) });

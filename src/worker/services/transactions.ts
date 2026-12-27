@@ -10,7 +10,7 @@ import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { mergeFields } from "./meanwhile";
-import { accountInPlan, categoryInPlan, payeeNamed, stamp, transactionInPlan } from "./lookups";
+import { accountInPlan, categoriesInPlan, categoryNotFound, payeeNamed, stamp, transactionInPlan } from "./lookups";
 import { refuseSettlementChange, sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
@@ -54,6 +54,11 @@ export async function usableAccount(db: Db, planId: string, accountId: string) {
 
 export async function checkLines(db: Db, planId: string, account: s.Account, lines: LineInput[]) {
   if (lines.length === 0) throw invalid("lines_required", "A transaction needs at least one line.");
+  const found = await categoriesInPlan(
+    db,
+    planId,
+    lines.flatMap((l) => l.categoryId ?? []),
+  );
   for (const line of lines) {
     if (!Number.isSafeInteger(line.amount)) throw invalid("amount_invalid", "Amounts must be whole cents.");
     if (line.categoryId === null) continue;
@@ -62,7 +67,7 @@ export async function checkLines(db: Db, planId: string, account: s.Account, lin
         "tracking_category",
         `${account.name} is a tracking account, so its transactions don't have categories.`,
       );
-    await categoryInPlan(db, planId, line.categoryId);
+    if (!found.has(line.categoryId)) throw categoryNotFound();
   }
 }
 
