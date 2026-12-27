@@ -356,6 +356,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
   const categories = visible.flatMap((g) => g.categories);
   const overspent = categories.filter((c) => c.available < 0);
   const groups = view?.groups ?? [];
+  // Hidden ones count: the plan has them, and "Show hidden categories" brings them back.
+  const hasCategories = groups.some((g) => g.categories.length > 0);
   const hiddenCount = groups.reduce(
     (n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length),
     0,
@@ -421,11 +423,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
           <Sideways table={body} covered={covered}>
             <NeedsCategory planId={planId} view={view} />
             <OwedUnplaced planId={planId} view={view} />
-            <GettingStarted
-              planId={planId}
-              hasCategories={visible.length > 0}
-              addGroup={<AddGroup planId={planId} />}
-            />
+            <GettingStarted planId={planId} hasCategories={hasCategories} addGroup={<AddGroup planId={planId} />} />
             {shown.map((group) => (
               <GroupPanel
                 key={group.id}
@@ -440,7 +438,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
             ))}
           </Sideways>
           <div className="flex flex-wrap items-center gap-2">
-            {visible.length > 0 && <AddGroup planId={planId} />}
+            {/* Until there's a category, it's in Getting started. */}
+            {hasCategories && <AddGroup planId={planId} />}
             {hiddenCount > 0 && (
               <Button variant="quiet" size="small" onPress={() => setShowHidden((v) => !v)} className="text-slate">
                 {showHidden ? "Leave out hidden categories" : `Show hidden categories (${hiddenCount})`}
