@@ -454,9 +454,8 @@ export async function clearForImport(ctx: ImportContext, uploadId: string): Prom
     db.delete(s.monthNotes).where(eq(s.monthNotes.planId, planId)),
     // Bank connections and their accounts stay; the accounts they fed are replaced, so they're linked again.
     db.delete(s.accountSources).where(sql`${s.accountSources.accountId} IN ${accountIds}`),
-    // Remembered names, old payee rules and shared categories point at the payees and categories being replaced; they're set again after.
+    // Remembered names and shared categories point at the payees and categories being replaced; they're set again after.
     db.delete(s.payeeNames).where(eq(s.payeeNames.planId, planId)),
-    db.delete(s.payeeRules).where(eq(s.payeeRules.planId, planId)),
     db.delete(s.sharedCategoryMappings).where(eq(s.sharedCategoryMappings.planId, planId)),
     db.delete(s.categories).where(eq(s.categories.planId, planId)),
     db.delete(s.categoryGroups).where(eq(s.categoryGroups.planId, planId)),

@@ -297,7 +297,6 @@ IDs are ULIDs (text). Dates are `YYYY-MM-DD` text. Months are `YYYY-MM`. Money i
 **Payees**
 - `payees` (id, plan_id, name, ynab_id)
 - `payee_names` (plan_id, bank_name, payee_id), primary key (plan_id, bank_name): the payee someone gave what the bank calls by a name. `bank_name` is `bankNameKey` of the bank's text: the cleaned name, normalized.
-- `payee_rules`: left from when Allot had payee rules. Nothing reads or makes them; the table goes in a later release.
 
 **Transactions**
 

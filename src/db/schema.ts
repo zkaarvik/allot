@@ -215,33 +215,6 @@ export const payeeNames = sqliteTable(
   (t) => [primaryKey({ columns: [t.planId, t.bankName] }), index("payee_names_payee").on(t.payeeId)],
 );
 
-export const ruleMatches = ["exact", "starts_with", "contains"] as const;
-
-/**
- * Payee rules, which Allot had before it remembered names and went by each payee's history. Nothing reads or
- * makes them any more. The table stays until the version that did is no longer running.
- */
-export const payeeRules = sqliteTable(
-  "payee_rules",
-  {
-    id: text("id").primaryKey(),
-    planId: text("plan_id")
-      .notNull()
-      .references(() => plans.id),
-    match: text("match", { enum: ruleMatches }).notNull(),
-    pattern: text("pattern").notNull(),
-    /** The payee to use instead of the bank's name; null keeps the cleaned name. */
-    payeeId: text("payee_id").references(() => payees.id),
-    categoryId: text("category_id").references(() => categories.id),
-    /** Marks what the rule matches as shared (To share). */
-    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
-    /** The payer's share for a shared match, in basis points; null uses the usual split. */
-    shareBps: integer("share_bps"),
-    ...timestamps,
-  },
-  (t) => [uniqueIndex("payee_rules_plan_pattern").on(t.planId, t.match, t.pattern)],
-);
-
 export const transactionSources = ["manual", "bank", "file", "ynab", "settlement", "adjustment"] as const;
 
 /** The money movement in one account. Its lines carry the categories (technical design §7). */
@@ -694,7 +667,6 @@ export type Transaction = typeof transactions.$inferSelect;
 export type TransactionLine = typeof transactionLines.$inferSelect;
 export type ScheduledTransaction = typeof scheduledTransactions.$inferSelect;
 export type ScheduledTransactionLine = typeof scheduledTransactionLines.$inferSelect;
-export type PayeeRule = typeof payeeRules.$inferSelect;
 
 /**
  * Mutations sent with an Idempotency-Key header (technical design §8). The key is stored in the same

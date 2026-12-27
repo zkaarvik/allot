@@ -1,6 +1,4 @@
-import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
-import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
@@ -116,31 +114,5 @@ describe("remembered payees", () => {
       code: "undo_conflict",
     });
     expect(await payeeOf(planId, "a")).toBe("Bluebird");
-  });
-
-  it("start with the payees that rules gave", async () => {
-    const { planId } = await setup();
-    const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith("0003"))!;
-    const copy = migration.queries.find((q) => q.includes("INSERT OR IGNORE"))!;
-    const payee = async (name: string) => {
-      const id = ulid();
-      await db.insert(s.payees).values({ id, planId, name });
-      return id;
-    };
-    const [whole, part] = [await payee("Whole"), await payee("Part")];
-    const rule = (match: s.PayeeRule["match"], pattern: string, payeeId: string | null) =>
-      db.insert(s.payeeRules).values({ id: ulid(), planId, match, pattern, payeeId });
-    await rule("contains", "bluebird cafe", part);
-    await rule("exact", "bluebird cafe", whole);
-    await rule("contains", "earls", part);
-    await rule("contains", "sq", part);
-    await rule("starts_with", "tim", part);
-    await rule("exact", "costco", null);
-    await env.DB.prepare(copy).run();
-    const names = await db.select().from(s.payeeNames).where(eq(s.payeeNames.planId, planId));
-    expect(names.map((n) => [n.bankName, n.payeeId]).sort()).toEqual([
-      ["bluebird cafe", whole],
-      ["earls", part],
-    ]);
   });
 });
