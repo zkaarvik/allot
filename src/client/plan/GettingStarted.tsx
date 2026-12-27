@@ -1,7 +1,7 @@
 /** What a new plan needs before its money can be assigned: accounts and categories, or a whole plan from YNAB. */
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AddAccountDialog } from "../accounts/AddAccountDialog";
 import { LinkBankDialog } from "../accounts/LinkBankDialog";
 import { providersQuery } from "../lib/connections";
@@ -177,21 +177,36 @@ function StarterCategories({ planId, onClose }: { planId: string; onClose: () =>
   const writes = useCategoryWrites(planId);
   const [groups, setGroups] = useState(STARTER_GROUPS);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The ticked category that needs a name. Each try to add makes a new one, so the focus goes back to it. */
+  const [unnamed, setUnnamed] = useState<{ at: number; index: number } | null>(null);
+  const unnamedRow = useRef<HTMLLIElement>(null);
+  const unnamedId = useId();
   const chosen = chosenGroups(groups);
   const count = chosen.reduce((n, g) => n + g.categories.length, 0);
 
-  const change = (at: number, index: number, to: Partial<{ name: string; ticked: boolean }>) =>
+  // The list can be taller than the window, so the field and what's wrong with it are brought into view together.
+  useEffect(() => {
+    if (!unnamed) return;
+    unnamedRow.current?.querySelector<HTMLElement>("[data-invalid]")?.focus();
+    unnamedRow.current?.scrollIntoView({ block: "nearest" });
+  }, [unnamed]);
+
+  const change = (at: number, index: number, to: Partial<{ name: string; ticked: boolean }>) => {
+    if (unnamed?.at === at && unnamed.index === index) setUnnamed(null);
     setGroups((all) =>
       all.map((g, i) =>
         i === at ? { ...g, categories: g.categories.map((c, j) => (j === index ? { ...c, ...to } : c)) } : g,
       ),
     );
+  };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (chosen.some((g) => g.categories.includes("")))
-      return setProblem("Give every ticked category a name, or untick it.");
     setProblem(null);
+    for (const [at, group] of groups.entries()) {
+      const index = group.categories.findIndex((c) => c.ticked && c.name.trim() === "");
+      if (index >= 0) return setUnnamed({ at, index });
+    }
     try {
       await writes.addMany.run(chosen);
       onClose();
@@ -208,26 +223,39 @@ function StarterCategories({ planId, onClose }: { planId: string; onClose: () =>
           <fieldset key={group.name} className="min-w-0">
             <legend className="mb-1.5 font-display text-subtitle font-bold">{group.name}</legend>
             <ul className="flex flex-col gap-1">
-              {group.categories.map((category, index) => (
-                <li key={index} className="flex items-center gap-2">
-                  <Checkbox
-                    isSelected={category.ticked}
-                    onChange={(ticked) => change(at, index, { ticked })}
-                    className="flex-none gap-0!"
-                  >
-                    <span className="sr-only">Add {category.name}</span>
-                  </Checkbox>
-                  <input
-                    aria-label={`Name for ${STARTER_GROUPS[at]?.categories[index]?.name}`}
-                    value={category.name}
-                    maxLength={100}
-                    autoComplete="off"
-                    // Changing a name means wanting the category.
-                    onChange={(event) => change(at, index, { name: event.target.value, ticked: true })}
-                    className={cx(inputClass, !category.ticked && "text-slate")}
-                  />
-                </li>
-              ))}
+              {group.categories.map((category, index) => {
+                const needsName = unnamed?.at === at && unnamed.index === index;
+                return (
+                  <li key={index} ref={needsName ? unnamedRow : undefined} className="scroll-my-4">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        isSelected={category.ticked}
+                        onChange={(ticked) => change(at, index, { ticked })}
+                        className="flex-none gap-0!"
+                      >
+                        <span className="sr-only">Add {category.name}</span>
+                      </Checkbox>
+                      <input
+                        aria-label={`Name for ${STARTER_GROUPS[at]?.categories[index]?.name}`}
+                        aria-invalid={needsName || undefined}
+                        aria-describedby={needsName ? unnamedId : undefined}
+                        data-invalid={needsName || undefined}
+                        value={category.name}
+                        maxLength={100}
+                        autoComplete="off"
+                        // Changing a name means wanting the category.
+                        onChange={(event) => change(at, index, { name: event.target.value, ticked: true })}
+                        className={cx(inputClass, !category.ticked && "text-slate")}
+                      />
+                    </div>
+                    {needsName && (
+                      <div id={unnamedId} className="py-1">
+                        <Problem message="Give every ticked category a name, or untick it." />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </fieldset>
         ))}
