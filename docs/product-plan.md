@@ -61,6 +61,7 @@ The palette is **Sage**, chosen from four options (D29). Each colour has a dark-
 **Voice:** calm, a little dry, encouraging and never preachy. Examples (following the writing rules in §3.2):
 
 - Everything assigned: *"Every dollar has a job."*
+- Nothing in the plan yet: *"No money yet."*
 - Money to assign: *"$412 is waiting for a job."*
 - Overspent: *"Groceries is $38 over. Cover the $38 from another category?"*
 - New from the bank: *"6 new transactions from RBC to review."*

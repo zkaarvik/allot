@@ -24,6 +24,8 @@ test("someone new sets up their plan, then adds an account and categories", asyn
   await expect(start).toBeVisible();
   await expect(start.getByRole("button", { name: "Import from YNAB" })).toBeVisible();
 
+  await expect(page.getByRole("region", { name: "Waiting for a job" })).toContainText("no money yet");
+
   await start.getByRole("button", { name: "Add an account" }).click();
   const account = page.getByRole("dialog", { name: "Add an account" });
   await account.getByRole("textbox", { name: "Account name" }).fill("Chequing");

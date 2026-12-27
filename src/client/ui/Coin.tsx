@@ -7,6 +7,8 @@ import { Money } from "./Money";
 interface CoinProps {
   /** The plan's money waiting for a job. Below zero means more was assigned than the plan has. */
   amount: Cents;
+  /** Nothing has happened in the plan yet, so its $0.00 isn't every dollar having a job. */
+  empty?: boolean;
   /** "bar" is a small piece with its amount beside it instead of inside, on the plan. */
   size?: "large" | "small" | "bar";
   className?: string;
@@ -30,19 +32,26 @@ function amountSize(size: "large" | "small", text: string) {
   return text.length <= 7 ? steps[0] : text.length <= 9 ? steps[1] : text.length <= 10 ? steps[2] : steps[3];
 }
 
-const coinState = (amount: Cents) => (amount < 0 ? "over" : amount === 0 ? "done" : "waiting");
-const coinLabel = { over: "assigned more than you have", done: "every dollar has a job", waiting: "waiting for a job" };
+const coinState = (amount: Cents, empty: boolean) =>
+  amount < 0 ? "over" : amount > 0 ? "waiting" : empty ? "empty" : "done";
+const coinLabel = {
+  over: "assigned more than you have",
+  done: "every dollar has a job",
+  empty: "no money yet",
+  waiting: "waiting for a job",
+};
 /** For the bar where the plan is narrow, so it stays two lines high. */
-const coinShortLabel = { over: "over-assigned", done: "all assigned", waiting: "to assign" };
+const coinShortLabel = { over: "over-assigned", done: "all assigned", empty: "no money yet", waiting: "to assign" };
 const coinColour = {
   over: "bg-brick text-on-brick [--coin-ring:var(--color-brick-stripe)]",
   done: "bg-sage text-ink [--coin-ring:var(--color-sage-deep)]",
+  empty: "bg-sage text-ink [--coin-ring:var(--color-sage-deep)]",
   waiting: "bg-marigold text-coin-text [--coin-ring:var(--color-marigold-light)]",
 };
 
 /** The coin as a small piece beside its amount, where there's only a line for it: the plan's bar. */
-export function CoinAmount({ amount }: { amount: Cents }) {
-  const state = coinState(amount);
+export function CoinAmount({ amount, empty = false }: Pick<CoinProps, "amount" | "empty">) {
+  const state = coinState(amount, empty);
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <span
@@ -71,11 +80,11 @@ export function CoinAmount({ amount }: { amount: Cents }) {
  * The coin from the logo, holding the plan's "Waiting for a job" amount (product plan §5.1):
  * marigold with money to assign, sage at $0.00, brick when more was assigned than the plan has.
  */
-export function Coin({ amount, size = "large", className, dropping, onDropped }: CoinProps) {
+export function Coin({ amount, empty = false, size = "large", className, dropping, onDropped }: CoinProps) {
   const formatMoney = useFormatMoney();
   // The $0.00 coin rises out of the slot with its amount already on it.
   const shown = useCounted(amount, dropping && size !== "bar");
-  const state = coinState(amount);
+  const state = coinState(amount, empty);
   const label = coinLabel[state];
   const narrowLabel = state === "over" ? coinShortLabel.over : label;
   const piece = (
