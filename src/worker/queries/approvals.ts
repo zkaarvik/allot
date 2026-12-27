@@ -10,6 +10,7 @@ import {
   needsCategory,
   type PairCandidate,
   suggestedCategories,
+  usuallyShared,
   TRANSFER_PAIR_DAYS,
   transferPairs,
 } from "../../domain/approvals";
@@ -137,12 +138,32 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
   );
   const open = accounts.filter((a) => !a.closed).map((a) => a.id);
 
+  // What could be shared and isn't.
+  const sharable = new Map(
+    items.flatMap((i) =>
+      i.payeeId &&
+      !i.transferTransactionId &&
+      i.amount !== 0 &&
+      (onBudget.get(i.accountId) ?? true) &&
+      i.lines.every((l) => l.shared === null)
+        ? [[i.id, i.payeeId] as const]
+        : [],
+    ),
+  );
+
   const found = await together(db, {
+    sharedHistory: sharedHistoryRead(
+      db,
+      planId,
+      [...new Set(sharable.values())],
+      addDays(options.today, -HISTORY_DAYS),
+    ),
     history: payeeHistoryRead(db, planId, payeeIds, addDays(options.today, -HISTORY_DAYS)),
     same: sameRead(db, planId, fromBank),
     partners: partnersRead(db, planId, pairable, open),
   });
   const suggestions = suggestedCategories(found.history);
+  const oftenShared = usuallyShared(found.sharedHistory);
   const same = possiblySame(fromBank, found.same);
   const partners = transferPartners(pairable, found.partners);
 
@@ -155,6 +176,8 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
         i.needsCategory && i.lines.length === 1
           ? (ruleOf.get(i.id)?.categoryId ?? (payeeId ? suggestions.get(payeeId) : undefined) ?? null)
           : null,
+      /** Whether its payee's are usually shared, and this one isn't. */
+      suggestedShared: oftenShared.has(sharable.get(i.id) ?? ""),
       suggestedSame: same.get(i.id) ?? null,
       suggestedTransfer: same.has(i.id) ? null : (partners.get(i.id) ?? null),
     })),
@@ -252,6 +275,38 @@ function payeeHistoryRead(db: Db, planId: string, payeeIds: string[], since: str
       )`,
     )
     .groupBy(s.transactions.payeeId, s.transactionLines.categoryId);
+}
+
+/**
+ * How many of each payee's latest approved transactions since `since` were shared, of `HISTORY_USES` at most.
+ * Transfers and tracking accounts, which can't be shared, are left out. Finds nothing for a plan that doesn't share.
+ */
+function sharedHistoryRead(db: Db, planId: string, payeeIds: string[], since: string) {
+  if (payeeIds.length === 0) return null;
+  return db
+    .select({
+      payeeId: sql<string>`${s.transactions.payeeId}`,
+      uses: sql<number>`count(*)`,
+      shared: sql<number>`sum(exists (
+        select 1 from transaction_lines l join shared_items i on i.line_id = l.id where l.transaction_id = transactions.id
+      ))`,
+    })
+    .from(s.transactions)
+    .where(
+      sql`exists (select 1 from sharing_pairs where plan_a_id = ${planId} or plan_b_id = ${planId})
+        and ${s.transactions.id} in (
+        select latest.id from json_each(${JSON.stringify(payeeIds)}) payee
+        cross join transactions latest on latest.id in (
+          select t.id from transactions t
+          cross join accounts a on a.id = t.account_id
+          where t.payee_id = payee.value and t.deleted_at is null and t.date >= ${since}
+            and +t.plan_id = ${planId} and t.needs_review = 0 and t.transfer_transaction_id is null
+            and a.on_budget = 1
+          order by t.date desc, t.id desc limit ${HISTORY_USES}
+        )
+      )`,
+    )
+    .groupBy(s.transactions.payeeId);
 }
 
 interface PartnerOf {

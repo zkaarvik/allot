@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
@@ -8,7 +7,7 @@ import { applyBankPage } from "./bankSync";
 import { createTransaction, createTransfer } from "./transactions";
 import { createRule, deleteRule, rulesFromHistory, updateRule } from "./rules";
 import { undoActivity } from "./undo";
-import { db, expectConsistent, NOW, setup, TODAY, txn } from "../test/bankPlan";
+import { db, expectConsistent, NOW, setup, sharingSetup, TODAY, txn } from "../test/bankPlan";
 
 describe("payee rules", () => {
   it("name and categorize new bank transactions, which still wait to be approved", async () => {
@@ -117,33 +116,6 @@ describe("payee rules", () => {
 });
 
 describe("shared payee rules", () => {
-  /** The plan from `setup`, sharing with a second plan at 60% for itself, Groceries mapped to a shared Groceries. */
-  async function sharingSetup() {
-    const base = await setup();
-    const plan = await db.query.plans.findFirst({ where: eq(s.plans.id, base.planId) });
-    const otherId = ulid();
-    const pairId = ulid();
-    const sharedGroceries = ulid();
-    await db.batch([
-      db
-        .insert(s.plans)
-        .values({ id: otherId, householdId: plan!.householdId, name: "Riley's plan", personName: "Riley" }),
-      db.insert(s.sharingPairs).values({
-        id: pairId,
-        householdId: plan!.householdId,
-        planAId: base.planId,
-        planBId: otherId,
-        usualSplitPlanId: base.planId,
-        usualSplitBps: 6000,
-      }),
-      db.insert(s.sharedCategories).values({ id: sharedGroceries, householdId: plan!.householdId, name: "Groceries" }),
-      db
-        .insert(s.sharedCategoryMappings)
-        .values({ planId: base.planId, kind: "import", categoryId: base.groceries, sharedCategoryId: sharedGroceries }),
-    ]);
-    return { ...base, pairId, sharedGroceries };
-  }
-
   const itemOf = async (planId: string, amount: number) => {
     const waiting = await approvals(db, planId, { today: TODAY });
     return waiting.transactions.find((t) => t.amount === amount)!.lines[0]!.shared;

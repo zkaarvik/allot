@@ -60,7 +60,7 @@ describe("approving", () => {
     await applyBankPage(sync, { added: [txn("a", { amount: -1500 })], nextCursor: "c1" });
     const { logged, queries, trips } = watched();
     expect((await approvals(logged, planId, { today: TODAY })).transactions).toHaveLength(1);
-    expect(queries).toHaveLength(9);
+    expect(queries).toHaveLength(10);
     expect(trips.count).toBe(2);
     for (const query of queries) {
       const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${query}`)

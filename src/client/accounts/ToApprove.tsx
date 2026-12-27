@@ -409,6 +409,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                 <SharedMarker
                   state={transactionSharedState(t.lines)}
                   description={`${labels.payee}, ${date}`}
+                  usual={t.suggestedShared}
                   onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
                 />
               ) : null;
@@ -446,7 +447,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                   {dayLabel(same.date, today)}. Approve it only if it's a different transaction.
                 </Suggestion>
               ) : (
-                partner && (
+                (partner && (
                   <TransferSuggestion
                     grid={wide ? grid : null}
                     partner={partner}
@@ -456,7 +457,13 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                       writes.pair({ transactionId: t.id, otherTransactionId: partner.id, categoryId: categoryFor(t) })
                     }
                   />
-                )
+                )) ||
+                // On a wider screen the row's own marker says so.
+                (!wide && t.suggestedShared && canShare(t) && (
+                  <Suggestion grid={null} action="Share" onAccept={() => shareLines(sharedLineIds(t, true), true)}>
+                    Usually shared.
+                  </Suggestion>
+                ))
               );
               // The first swipe also puts the hint away.
               const swipe = (act: () => void) => () => {
