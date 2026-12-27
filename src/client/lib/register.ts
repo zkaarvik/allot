@@ -29,7 +29,9 @@ export type CategoryGroup = InferResponseType<typeof planApi.categories.$get, 20
 
 export type TransactionBody = InferRequestType<typeof planApi.transactions.$post>["json"];
 export type TransferBody = InferRequestType<typeof planApi.transfers.$post>["json"];
-type TransferChange = Omit<TransferBody, "fromAccountId" | "toAccountId">;
+export type TransferChange = Omit<TransferBody, "fromAccountId" | "toAccountId">;
+/** A change, with what the form held when it was opened: what someone else changed since is kept. */
+type Changed<T> = T & { opened?: T | undefined };
 
 export const registerKeys = {
   /** Under the plan's key, so every write's refresh of the plan refreshes the registers too. */
@@ -78,7 +80,7 @@ export function useTransactionWrites(planId: string) {
     ...options,
   });
   const update = useMutation({
-    mutationFn: ({ key, transactionId, ...json }: Keyed<TransactionBody & { transactionId: string }>) =>
+    mutationFn: ({ key, transactionId, ...json }: Keyed<Changed<TransactionBody> & { transactionId: string }>) =>
       call(planApi.transactions[":transactionId"].$put({ param: { planId, transactionId }, json }, keyHeader(key))),
     ...options,
   });
@@ -93,17 +95,18 @@ export function useTransactionWrites(planId: string) {
     ...options,
   });
   const updateTransfer = useMutation({
-    mutationFn: ({ key, transactionId, ...json }: Keyed<TransferChange & { transactionId: string }>) =>
+    mutationFn: ({ key, transactionId, ...json }: Keyed<Changed<TransferChange> & { transactionId: string }>) =>
       call(planApi.transfers[":transactionId"].$put({ param: { planId, transactionId }, json }, keyHeader(key))),
     ...options,
   });
 
   return {
     create: (body: TransactionBody) => create.mutateAsync(withKey(body)),
-    update: (transactionId: string, body: TransactionBody) => update.mutateAsync(withKey({ ...body, transactionId })),
+    update: (transactionId: string, body: Changed<TransactionBody>) =>
+      update.mutateAsync(withKey({ ...body, transactionId })),
     remove: (transactionId: string) => remove.mutateAsync(withKey({ transactionId })),
     createTransfer: (body: TransferBody) => createTransfer.mutateAsync(withKey(body)),
-    updateTransfer: (transactionId: string, body: TransferChange) =>
+    updateTransfer: (transactionId: string, body: Changed<TransferChange>) =>
       updateTransfer.mutateAsync(withKey({ ...body, transactionId })),
     pending:
       create.isPending || update.isPending || remove.isPending || createTransfer.isPending || updateTransfer.isPending,

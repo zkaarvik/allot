@@ -6,7 +6,7 @@ import { parseAmount } from "../../domain/amountInput";
 import { type Cents, type CurrencyCode, amountText as moneyText, cents, formatMoney } from "../../domain/money";
 import type { ScheduleFrequency } from "../../domain/schedule";
 import type { AccountSummary } from "../lib/plan";
-import type { RegisterTransaction, TransactionBody, TransferBody } from "../lib/register";
+import type { RegisterTransaction, TransactionBody, TransferBody, TransferChange } from "../lib/register";
 import type { ScheduleBody, ScheduledItem } from "../lib/scheduled";
 
 export interface LineDraft {
@@ -46,6 +46,8 @@ export interface TransactionDraft {
   repeat: ScheduleFrequency;
   /** The scheduled transaction being changed. */
   scheduledId: string | null;
+  /** The saved transaction or transfer as it was when it was opened, sent along so only what's changed is saved. */
+  opened: { transaction?: TransactionBody; transfer?: TransferChange } | null;
 }
 
 let lineCount = 0;
@@ -75,6 +77,7 @@ export function newDraft(accountId: string, date: string): TransactionDraft {
     reconciled: false,
     repeat: "never",
     scheduledId: null,
+    opened: null,
   };
 }
 
@@ -92,7 +95,7 @@ type DraftSource = Pick<
 /** A draft holding a scheduled transaction, for changing it. */
 export function draftFromScheduled(item: ScheduledItem, currency: CurrencyCode): TransactionDraft {
   const draft = draftFrom({ ...item, date: item.nextDate, cleared: "uncleared", transferLines: [] }, currency);
-  return { ...draft, id: null, lineId: null, scheduledId: item.id, repeat: item.frequency };
+  return { ...draft, id: null, lineId: null, opened: null, scheduledId: item.id, repeat: item.frequency };
 }
 
 /** The API's input for scheduling what `buildDraft` made. */
@@ -145,6 +148,15 @@ function splitFrom(
   };
 }
 
+/** The saved lines as the form sends them: only a split's have memos of their own. */
+const openedLines = (lines: DraftSource["lines"]): TransactionBody["lines"] =>
+  lines.map(({ id, categoryId, amount, memo }) => ({
+    id,
+    categoryId,
+    amount,
+    ...(lines.length > 1 ? { memo } : {}),
+  }));
+
 /** A draft holding a register row, for changing it. */
 export function draftFrom(t: DraftSource, currency: CurrencyCode): TransactionDraft {
   const base = {
@@ -156,13 +168,23 @@ export function draftFrom(t: DraftSource, currency: CurrencyCode): TransactionDr
   };
   if (t.transferAccountId) {
     const out = t.amount < 0;
+    const categoryId = t.lines[0]?.categoryId ?? t.transferLines[0]?.categoryId ?? null;
+    const split = [t.lines, t.transferLines].find((lines) => lines.length > 1);
     return {
       ...base,
+      opened: {
+        transfer: {
+          amount: Math.abs(t.amount),
+          date: t.date,
+          memo: t.memo,
+          ...(split ? { lines: openedLines(split) } : { categoryId }),
+        },
+      },
       kind: "transfer",
       accountId: out ? t.accountId : t.transferAccountId,
       toAccountId: out ? t.transferAccountId : t.accountId,
       amount: amountText(t.amount, currency),
-      categoryId: t.lines[0]?.categoryId ?? t.transferLines[0]?.categoryId ?? null,
+      categoryId,
       // Split on its budget side, which is this one or the other, going the other way.
       ...(splitFrom(t.lines, out ? "outflow" : "inflow", currency) ??
         splitFrom(t.transferLines, out ? "inflow" : "outflow", currency)),
@@ -171,6 +193,16 @@ export function draftFrom(t: DraftSource, currency: CurrencyCode): TransactionDr
   const direction = t.amount > 0 ? "inflow" : "outflow";
   return {
     ...base,
+    opened: {
+      transaction: {
+        accountId: t.accountId,
+        date: t.date,
+        payee: t.payee,
+        memo: t.memo,
+        cleared: t.cleared === "uncleared" ? "uncleared" : "cleared",
+        lines: openedLines(t.lines),
+      },
+    },
     payee: t.payee ?? "",
     direction,
     amount: amountText(t.amount, currency),
