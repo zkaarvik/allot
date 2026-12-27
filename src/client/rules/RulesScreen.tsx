@@ -18,6 +18,7 @@ import { OpenRow } from "../ui/OpenRow";
 import { RowForm } from "../ui/RowForm";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
+import { keepFocus } from "../ui/focus";
 import { Panel } from "../ui/Panel";
 import { inputClass, labelClass } from "../ui/fieldStyles";
 
@@ -54,7 +55,7 @@ export function RulesScreen({ planId }: { planId: string }) {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={keepFocus} className="flex flex-col gap-4">
       <SettingsHeader
         title="Payee rules"
         about="Rules fill in new bank transactions. You still approve each one."

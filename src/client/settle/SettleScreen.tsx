@@ -19,6 +19,7 @@ import { Button } from "../ui/Button";
 import { ColumnTotal } from "../ui/ColumnTotal";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
+import { keepFocus } from "../ui/focus";
 import { AppDialog } from "../ui/Dialog";
 import { ActionItem, ActionMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
@@ -113,7 +114,7 @@ function OpenTab({
     : ({ variant: "outline" } as const);
 
   return (
-    <main className="flex w-full flex-col gap-[18px] sm:gap-3">
+    <main ref={keepFocus} className="flex w-full flex-col gap-[18px] sm:gap-3">
       {v.tabs.length > 1 && (
         <nav aria-label="Open tabs" className="flex flex-wrap gap-1.5">
           {v.tabs.map((t) => (

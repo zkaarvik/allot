@@ -43,6 +43,7 @@ import { clipped } from "../ui/clipped";
 import { ColumnName, ColumnNames } from "../ui/ColumnName";
 import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
+import { useOpener } from "../ui/focus";
 import { Key } from "../ui/Key";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
@@ -106,6 +107,9 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
     if (editing?.id === NEW_ROW) done();
   }
 
+  const addingNow = wide && editing?.id === NEW_ROW;
+  const opener = useOpener(addingNow);
+
   /** Changes the filters, unless a row has changes that aren't saved: filtering could take the row away. */
   const changeFilters = (change: RegisterFilters) => {
     if (editor.dirty) {
@@ -138,7 +142,6 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
 
   const start = account ?? startingAccount(list, lastAccount(planId));
   const canAdd = start !== undefined && !start.closed;
-  const addingNow = wide && editor.editing?.id === NEW_ROW;
   const add = () => {
     const draft = newDraft(start?.id ?? "", today);
     if (editor.dirty) editor.hold();
@@ -176,7 +179,14 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   // One main button at a time: while something is ready to approve, that's it.
   const approving = !query && readyToApprove(waiting.data?.transactions ?? []).length > 0;
   const addButton = (
-    <Button saves variant={approving ? "secondary" : "primary"} size="small" isDisabled={!canAdd} onPress={add}>
+    <Button
+      ref={opener}
+      saves
+      variant={approving ? "secondary" : "primary"}
+      size="small"
+      isDisabled={!canAdd}
+      onPress={add}
+    >
       Add a transaction
     </Button>
   );
@@ -836,6 +846,11 @@ function TransactionList({
             groups={groups}
             sharing={pair !== null}
             onClear={() => setSelection(NOTHING)}
+            onLeave={() => {
+              // The one last used stays rendered however far it's scrolled away.
+              const ids = [focusedId ?? undefined, ...selected.map((t) => t.id)];
+              focusRow(ids.map(rowElement).find((row) => row !== null));
+            }}
           />
           {/* Room to scroll the last rows clear of the bar. */}
           <div aria-hidden="true" className="h-16" />

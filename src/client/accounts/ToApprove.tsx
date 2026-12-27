@@ -175,8 +175,14 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     }
   };
 
-  const makeRule = (o: RuleOffer) => {
+  /** Its buttons go with it, so the focus moves on to the first row. */
+  const closeOffer = () => {
+    if (wide) focusRow(rowsOf("approve")[0] ?? rowsOf("register")[0]);
     setOffer(null);
+  };
+
+  const makeRule = (o: RuleOffer) => {
+    closeOffer();
     ruleWrites.create
       .run({
         match: "contains",
@@ -265,7 +271,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
         <span className="block text-small text-slate">For bank text containing "{offer.pattern.toLowerCase()}".</span>
       </p>
       <div className="flex gap-2 max-sm:ml-auto">
-        <Button variant="quiet" size="small" onPress={() => setOffer(null)}>
+        <Button variant="quiet" size="small" onPress={closeOffer}>
           No thanks
         </Button>
         <Button saves variant="primary" size="small" onPress={() => makeRule(offer)}>

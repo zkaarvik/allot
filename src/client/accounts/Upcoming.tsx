@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
@@ -10,12 +10,14 @@ import type { CategoryGroup } from "../lib/register";
 import { repeatNames, type ScheduledItem, scheduledQuery, useScheduledWrites } from "../lib/scheduled";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
+import { keepFocus, nothingFocused } from "../ui/focus";
 import { ActionItem, ActionMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
 import { ArrowRight } from "../ui/icons";
 import type { OpenTransaction } from "./Register";
+import { focusRow, rowsOf } from "./rows";
 import { draftFromScheduled } from "./transactionForm";
 
 interface UpcomingProps {
@@ -45,6 +47,13 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
   const [open, setOpen] = useState(wasOpen);
   const items = accountId ? all.filter((t) => t.accountId === accountId || t.transferAccountId === accountId) : all;
   const first = items[0];
+  // Nothing is left here to keep the focus when the last one goes, so it moves on to the first row below or above.
+  const had = useRef<string | null>(null);
+  useEffect(() => {
+    const here = accountId ?? "all";
+    if (!first && had.current === here && nothingFocused()) focusRow(rowsOf("approve")[0] ?? rowsOf("register")[0]);
+    had.current = first ? here : null;
+  }, [first, accountId]);
   if (!first) return null;
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "another account";
@@ -92,7 +101,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
         </AriaButton>
       </h2>
       {open && (
-        <ul>
+        <ul ref={keepFocus}>
           {items.map((t) => {
             const date = dayLabel(t.nextDate, today);
             const detail = [accountId ? null : accountName(t.accountId), category(t), repeatNames[t.frequency], t.memo]

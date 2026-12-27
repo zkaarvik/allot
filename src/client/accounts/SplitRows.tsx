@@ -3,13 +3,15 @@
  * row that's changed in place. They use the row's own columns, and a branch drawn down from the word "Split"
  * joins each one to the transaction it's part of.
  */
-import { Button as AriaButton, Input, TextField } from "react-aria-components";
+import { flushSync } from "react-dom";
+import { Button as AriaButton, Input, type PressEvent, TextField } from "react-aria-components";
 import { amountText, cents, formatMoney } from "../../domain/money";
 import { fieldsStyle } from "../lib/columnWidths";
 import { useCurrency } from "../lib/planSettings";
 import type { CategoryGroup } from "../lib/register";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
+import { byKeyboard } from "../ui/focus";
 import { Money } from "../ui/Money";
 import { compactInputClass } from "../ui/fieldStyles";
 import { Cross } from "../ui/icons";
@@ -93,6 +95,19 @@ export function SplitRows({ lines, payee, grid, showAccount, onEdit }: SplitRows
   );
 }
 
+/**
+ * Removes the line whose button was pressed. By keyboard, the focus goes to the button of the line that takes its
+ * place, or to the amount when only one is left, which can't be removed. The lines are marked `data-line`, in a group.
+ */
+export function removeLine(event: PressEvent, index: number, remove: () => void) {
+  const group = event.target.closest("[role=group], fieldset");
+  if (!group || !byKeyboard(event)) return remove();
+  flushSync(remove);
+  const lines = [...group.querySelectorAll("[data-line]")];
+  const line = lines[Math.min(index, lines.length - 1)];
+  [...(line?.querySelectorAll<HTMLElement>("input, button:enabled") ?? [])].at(-1)?.focus();
+}
+
 interface SplitFieldsProps {
   lines: LineDraft[];
   groups: CategoryGroup[];
@@ -113,7 +128,7 @@ export function SplitFields({ lines, groups, grid, showAccount, focus, onChange 
       {lines.map((line, index) => {
         const starts = (field: Field) => focus?.key === line.key && focus.field === field;
         return (
-          <div key={line.key} className={cx("grid items-center gap-x-2.5", grid)}>
+          <div key={line.key} data-line className={cx("grid items-center gap-x-2.5", grid)}>
             <Before showAccount={showAccount} />
             <span className="flex min-w-0 items-center gap-1.5 self-stretch pt-1.5">
               <Branch last={index === lines.length - 1} from="-top-1.5" />
@@ -155,7 +170,7 @@ export function SplitFields({ lines, groups, grid, showAccount, focus, onChange 
             <AriaButton
               aria-label={`Remove line ${index + 1}`}
               isDisabled={lines.length <= 1}
-              onPress={() => onChange(lines.filter((l) => l.key !== line.key))}
+              onPress={(e) => removeLine(e, index, () => onChange(lines.filter((l) => l.key !== line.key)))}
               className="mt-1.5 grid size-8 place-items-center justify-self-end rounded-tab text-slate outline-none data-disabled:opacity-40 data-focus-visible:outline-2 data-focus-visible:outline-focus data-hovered:bg-raised"
             >
               <Cross className="size-4" />

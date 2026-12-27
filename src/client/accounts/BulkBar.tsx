@@ -7,6 +7,7 @@ import type { CategoryGroup, RegisterTransaction } from "../lib/register";
 import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { AppDialog } from "../ui/Dialog";
+import { byKeyboard } from "../ui/focus";
 import { ActionItem, ActionMenu } from "../ui/Menu";
 import { CategoryPicker } from "./fields";
 
@@ -19,10 +20,12 @@ interface BulkBarProps {
   /** Whether the plan shares expenses with another. */
   sharing: boolean;
   onClear: () => void;
+  /** Puts the focus on a ticked row, when the bar goes with the button that had it. */
+  onLeave: () => void;
 }
 
 /** What can be done with the selected rows, at the bottom of the screen while any are selected. */
-export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarProps) {
+export function BulkBar({ planId, selected, groups, sharing, onClear, onLeave }: BulkBarProps) {
   const money = useFormatMoney();
   const bulk = useBulkEdit(planId);
   const [categorising, setCategorising] = useState(false);
@@ -77,7 +80,15 @@ export function BulkBar({ planId, selected, groups, sharing, onClear }: BulkBarP
           >
             Delete
           </Button>
-          <Button variant="quiet" size="small" onPress={onClear}>
+          <Button
+            variant="quiet"
+            size="small"
+            onPress={(event) => {
+              // A click leaves the page where it's scrolled to.
+              if (byKeyboard(event)) onLeave();
+              onClear();
+            }}
+          >
             Deselect
           </Button>
         </section>
