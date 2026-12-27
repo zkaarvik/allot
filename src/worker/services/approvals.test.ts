@@ -72,6 +72,20 @@ describe("approving", () => {
     }
   });
 
+  it("refuses another plan's category, and approves nothing", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    const elsewhere = await setup();
+    await applyBankPage(sync, { added: [txn("a"), txn("b", { amount: -1500 })], nextCursor: "c1" });
+    const [one, two] = (await approvals(db, planId, { accountId: chequing, today: TODAY })).transactions;
+    await expect(
+      approve(ctx, [
+        { transactionId: one!.id, categoryId: groceries },
+        { transactionId: two!.id, categoryId: elsewhere.groceries },
+      ]),
+    ).rejects.toMatchObject({ status: 404, code: "category_not_found" });
+    expect(await row(one!.id)).toMatchObject({ needsReview: true });
+  });
+
   it("suggests the payee's usual category, approves with it, and keeps the totals right", async () => {
     const { ctx, planId, chequing, groceries, dining, sync } = await setup();
     // Save-On-Foods was Groceries twice and Dining out once; a split doesn't count.

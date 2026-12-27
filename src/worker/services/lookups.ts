@@ -1,6 +1,7 @@
 /** Reads that several services share. Each one checks the row belongs to the plan being changed. */
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "../../db/schema";
+import { among, checked } from "../chunks";
 import type { Db } from "../env";
 import { created, type RowChange } from "./changes";
 import { invalid, notFound } from "./errors";
@@ -27,6 +28,22 @@ export async function categoryInPlan(db: Db, planId: string, categoryId: string)
   const [category] = await categoryRead(db, planId, categoryId);
   if (!category) throw categoryNotFound();
   return category;
+}
+
+/** Which of these are categories of the plan, read together however many there are. */
+export async function categoriesInPlan(db: Db, planId: string, categoryIds: readonly string[]): Promise<Set<string>> {
+  if (categoryIds.length === 0) return new Set();
+  const found = await db
+    .select({ id: s.categories.id })
+    .from(s.categories)
+    .where(
+      and(
+        among(s.categories.id, [...new Set(categoryIds)]),
+        checked(s.categories.planId, planId),
+        isNull(s.categories.deletedAt),
+      ),
+    );
+  return new Set(found.map((c) => c.id));
 }
 
 export async function groupInPlan(db: Db, planId: string, groupId: string): Promise<s.CategoryGroup> {
