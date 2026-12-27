@@ -249,6 +249,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
                 names={names}
                 openId={loadingOpen?.id}
                 covered={over}
+                inColumns={inColumns}
                 onMove={onMove}
                 actions={actions}
               />
@@ -258,12 +259,13 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
         {beside && (
           <aside
             aria-label="Details, notes and accounts"
-            // Beside a long plan it stays in view, and scrolls on its own when it's taller than the screen.
+            // Beside a long plan it stays in view under the money waiting, and scrolls on its own when it's taller than the screen.
+            // It can use the room below the page (112px, less 10), so the end of the page doesn't push it up over the money.
             className={cx(
               "flex flex-col gap-2.5",
               !inColumns && "w-full max-w-[320px]",
               inColumns &&
-                "sticky top-[calc(var(--status-bar,0px)+10px)] max-h-[calc(100dvh-var(--status-bar,0px)-20px)] w-[290px] flex-none overflow-y-auto rounded-panel",
+                "sticky top-[calc(var(--status-bar,0px)+var(--waiting-bar,0px)+10px)] mt-[var(--waiting-bar,0px)] max-h-[calc(100dvh-var(--status-bar,0px)-var(--waiting-bar,0px)-20px)] mb-[-102px] w-[290px] flex-none overflow-y-auto rounded-panel",
             )}
           >
             <div
@@ -320,6 +322,8 @@ interface PlanMonthProps {
   openId: string | undefined;
   /** Whether a category's details are over the plan's right side. Its table then ends where they start. */
   covered: boolean;
+  /** Whether the details and notes are in a column beside the plan. What's at the top then goes over both. */
+  inColumns: boolean;
   onMove: (from: Pot, to: Pot, amount: Cents) => void;
   actions: RowActions;
 }
@@ -346,7 +350,7 @@ const visibleGroups = <G extends NamedGroup>({ groups }: { groups: G[] }) =>
 const DETAILS = "category-details";
 const nameId = (categoryId: string) => `category-${categoryId}`;
 
-function PlanMonth({ planId, month, view, names, openId, covered, onMove, actions }: PlanMonthProps) {
+function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onMove, actions }: PlanMonthProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [renaming, setRenaming] = useState<Group | null>(null);
   const writes = useCategoryWrites(planId);
@@ -363,6 +367,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
   const wide = useWide();
+  const waitingBar = useWaitingBarHeight(wide);
   // A plan without categories has no columns.
   const hasColumns = view ? visible.length > 0 : names?.length !== 0;
   const { head, body } = useSideways(`${wide}/${hasColumns}/${view === undefined}`);
@@ -384,14 +389,16 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
       {wide ? (
         // One piece that stays at the top: the month with its money waiting, over the columns' names and totals.
         <div data-plan-bar className="sticky top-[var(--status-bar,0px)] z-20 -mt-2.5 bg-mist pt-1.5">
-          <WaitingBar
-            planId={planId}
-            month={month}
-            view={view}
-            overspent={overspent}
-            targets={categories}
-            moveProps={moveProps}
-          />
+          <div ref={waitingBar} className={cx("@container/plan flow-root", inColumns && overColumn)}>
+            <WaitingBar
+              planId={planId}
+              month={month}
+              view={view}
+              overspent={overspent}
+              targets={categories}
+              moveProps={moveProps}
+            />
+          </div>
           {hasColumns && (
             // Apart from the table, so it can stay at the top of the page; it moves sideways with it.
             <div className={cx("@container/plan", covered && besideDetails)}>
@@ -470,6 +477,29 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
 
 /** Leaves the room that the details take over the plan, from the window's edge: their 290px, less the page's margin. */
 const besideDetails = "mr-[276px]";
+
+/** Reaches over the column of details and notes too: its 290px, and the gap before it. */
+const overColumn = "w-[calc(100%+306px)]";
+
+/** Gives the height of the bar with the money waiting as --waiting-bar, for the details and notes to stay under it. */
+function useWaitingBarHeight(wide: boolean) {
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (!wide || !bar.current) return;
+    const { current } = bar;
+    const measure = () => root.style.setProperty("--waiting-bar", `${current.offsetHeight}px`);
+    // Once before the first paint, so the column doesn't start under the bar.
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(current);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--waiting-bar");
+    };
+  }, [wide]);
+  return bar;
+}
 
 /** The plan's groups. On a wider screen they scroll sideways when there isn't room for the last of their columns. */
 function Sideways({
@@ -675,7 +705,8 @@ function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit
     <section
       ref={section}
       aria-label="Waiting for a job"
-      className="flex min-h-13 flex-wrap items-center gap-x-5 gap-y-1 pb-1.5"
+      // Between lines there's room for the way back to this month, which hangs below the month's name.
+      className="flex min-h-13 flex-wrap items-center gap-x-5 gap-y-2.5 pb-1.5"
     >
       <MonthNav planId={planId} month={month} />
       {view ? (
