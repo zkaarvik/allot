@@ -123,6 +123,17 @@ export interface PlanData {
 const monthsOf = (data: PlanData): Month[] =>
   [...data.lines, ...(data.sums ?? []), ...data.assignments].map((x) => x.month);
 
+/** Whether a line changes the plan: not one in a tracking account, or a transfer between budget accounts. */
+export const countsInPlan = (line: Pick<EngineLine, "categoryId" | "isTransfer">, onBudget: boolean): boolean =>
+  onBudget && (line.categoryId !== null || !line.isTransfer);
+
+/** The last month the totals are kept for: `through`, or a later one with an assignment or a line that counts. */
+function lastMonthOf(data: PlanData, through: Month): Month {
+  const onBudget = new Set(data.accounts.filter((a) => a.onBudget).map((a) => a.id));
+  const lines = data.lines.filter((l) => countsInPlan(l, onBudget.has(l.accountId)));
+  return monthsOf({ ...data, lines }).reduce(laterMonth, through);
+}
+
 /** "Waiting for a job" in a month: money in to date, less everything ever assigned (product plan §4.2). */
 export function waitingForAJob(planMonth: Pick<PlanMonth, "fundsToDate">, assignedEver: Cents): Cents {
   return cents(planMonth.fundsToDate - assignedEver);
@@ -130,7 +141,8 @@ export function waitingForAJob(planMonth: Pick<PlanMonth, "fundsToDate">, assign
 
 /**
  * Recalculates every stored total from transactions and assignments alone, from the first month with
- * data (or `earliest`, if that's sooner, so a plan's stored range never shrinks) through `through`.
+ * data (or `earliest`, if that's sooner, so a plan's stored range never starts later) through `through`, or
+ * through the last month with data if that's later.
  */
 export function rebuild(data: PlanData, through: Month, earliest?: Month): BudgetState {
   const months = monthsOf(data);
@@ -138,7 +150,7 @@ export function rebuild(data: PlanData, through: Month, earliest?: Month): Budge
     (a, b) => (b < a ? b : a),
     earliest !== undefined && earliest < through ? earliest : through,
   );
-  const last = months.reduce(laterMonth, through);
+  const last = lastMonthOf(data, through);
   return compute(data, first, last, { available: new Map(), uncategorisedAvailable: 0, fundsToDate: 0 });
 }
 
@@ -170,7 +182,7 @@ export function recalculateFrom(
   previous: PreviousMonth,
   others: readonly OtherCategories[] = [],
 ): BudgetState {
-  const last = monthsOf(data).reduce(laterMonth, through);
+  const last = lastMonthOf(data, through);
   return compute(
     data,
     from,

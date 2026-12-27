@@ -1,14 +1,15 @@
 /** Assigning money to categories, and moving it between them (product plan §4.2, §4.3). */
 import { and, eq, isNull } from "drizzle-orm";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
-import { isMonth, type Month, monthLabel } from "../../domain/months";
+import { assignLimitText, canAssign } from "../../domain/assignLimit";
+import { isMonth, type Month, monthLabel, monthOf } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { categoryNotFound, categoryRead, stamp } from "./lookups";
-import { runWrite, type WriteContext } from "./write";
+import { runWrite, type WriteContext, type WriteScope } from "./write";
 
 function requireMonth(month: Month) {
   if (!isMonth(month)) throw invalid("month_invalid", `A month must look like 2026-12, not "${month}".`);
@@ -31,15 +32,20 @@ const assignmentRead = (db: Db, planId: string, month: Month, categoryId: string
       and(eq(s.assignments.planId, planId), eq(s.assignments.month, month), eq(s.assignments.categoryId, categoryId)),
     );
 
-/** The change that sets a category's assigned amount in a month ($0 removes the row), given the row it has now. */
+/**
+ * The change that sets a category's assigned amount in a month ($0 removes the row), given the row it has now.
+ * Refused past the limit on how far ahead money can be assigned.
+ */
 function assignedChange(
   before: typeof s.assignments.$inferSelect | undefined,
   wanted: { planId: string; month: Month; categoryId: string; amount: number },
-  now: number,
+  { now, today }: Pick<WriteScope, "now" | "today">,
 ): { change: RowChange | null; previous: number } {
   const { amount } = wanted;
   const previous = before?.amount ?? 0;
   if (amount === previous) return { change: null, previous };
+  const thisMonth = monthOf(today);
+  if (!canAssign(wanted.month, thisMonth, previous, amount)) throw invalid("month_too_far", assignLimitText(thisMonth));
   if (!before) return { change: created("assignments", { ...wanted, ...stamp(now) }), previous };
   if (amount === 0) return { change: deleted("assignments", before), previous };
   return { change: updated("assignments", before, { ...before, amount, updatedAt: now }), previous };
@@ -47,7 +53,7 @@ function assignedChange(
 
 /** Sets how much is assigned to a category in a month. */
 export function assign(ctx: WriteContext, input: { categoryId: string; month: Month; amount: Cents }) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
+  return runWrite(ctx, async ({ db, plan, now, today }) => {
     requireMonth(input.month);
     const { found, before } = await together(db, {
       found: categoryRead(db, plan.id, input.categoryId),
@@ -57,7 +63,7 @@ export function assign(ctx: WriteContext, input: { categoryId: string; month: Mo
     const { change } = assignedChange(
       before[0],
       { planId: plan.id, month: input.month, categoryId: category.id, amount: input.amount },
-      now,
+      { now, today },
     );
     return {
       value: { assigned: input.amount },
@@ -76,7 +82,7 @@ export function moveMoney(
   ctx: WriteContext,
   input: { fromCategoryId: string; toCategoryId: string; month: Month; amount: Cents },
 ) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
+  return runWrite(ctx, async ({ db, plan, now, today }) => {
     requireMonth(input.month);
     if (input.amount <= 0)
       throw invalid("amount_positive", `Move an amount above ${formatMoney(cents(0), plan.currency)}.`);
@@ -93,7 +99,7 @@ export function moveMoney(
       assignedChange(
         before,
         { planId: plan.id, month: input.month, categoryId: category.id, amount: (before?.amount ?? 0) + by },
-        now,
+        { now, today },
       ).change;
     const changes = [
       changed(from, fromAssigned[0], negate(input.amount)),
@@ -119,7 +125,7 @@ export function assignMany(
   ctx: WriteContext,
   input: { month: Month; amounts: { categoryId: string; amount: Cents }[]; reason?: "targets" },
 ) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
+  return runWrite(ctx, async ({ db, plan, now, today }) => {
     requireMonth(input.month);
     if (input.amounts.length > ASSIGN_MANY_LIMIT)
       throw invalid("too_many", `Assign to at most ${ASSIGN_MANY_LIMIT} categories at once.`);
@@ -148,7 +154,7 @@ export function assignMany(
       const { change, previous } = assignedChange(
         assigned.get(category.id),
         { planId: plan.id, month: input.month, categoryId: category.id, amount },
-        now,
+        { now, today },
       );
       if (change) {
         changes.push(change);

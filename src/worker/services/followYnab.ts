@@ -31,7 +31,7 @@ import {
   totalsQueries,
   unique,
 } from "./importYnab";
-import { accountTotalsStatement } from "./totals";
+import { accountTotalsStatement, laterMonthsRemoved } from "./totals";
 import { newId, planRevision } from "./write";
 
 // ——— What following turns off ———
@@ -152,6 +152,7 @@ export const updateInput = z.object({
     planMonths: some(shape.planMonth),
     categoryMonths: some(shape.categoryMonth, 30_000),
     removedCategoryMonths: some(monthCategory, 30_000),
+    lastMonth: month.optional(),
   }),
   /** With the last request: YNAB's figures now, and what the whole update changed, for the activity list. */
   finish: z
@@ -428,6 +429,7 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
     ...(totals.removedCategoryMonths.length > 0
       ? [db.delete(s.categoryMonths).where(atMonthCategory(s.categoryMonths, totals.removedCategoryMonths))]
       : []),
+    ...(totals.lastMonth ? laterMonthsRemoved(db, planId, totals.lastMonth) : []),
     // These read the whole plan several times over, so an update that found nothing to change goes without.
     ...(changesPlan(input)
       ? [

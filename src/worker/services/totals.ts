@@ -5,11 +5,28 @@
  * stored data, applies the change in memory, runs the engine from the earliest month the change touches, for
  * the categories it touches, and returns statements for only the rows whose values differ.
  */
-import { and, asc, eq, getTableColumns, gte, isNotNull, isNull, max, min, not, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  max,
+  min,
+  not,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
   type BudgetState,
+  countsInPlan,
   type EngineAccount,
   type EngineAssignment,
   type EngineCategory,
@@ -228,7 +245,6 @@ async function monthStatements(
   const facts = options.facts ?? (await together(db, planFactReads(db, planId)));
   const storedFirst = facts.first[0]?.month ?? null;
   const storedLast = facts.last[0]?.month ?? null;
-  const through = storedLast ? laterMonth(currentMonth, storedLast) : currentMonth;
 
   const changed = await loadChanged(db, facts, changes);
   if (touched === "all" || storedFirst === null || storedLast === null || touched < storedFirst) {
@@ -237,7 +253,8 @@ async function monthStatements(
       ...storedReads(db, planId, null, null),
     });
     const data = planData(found, changed, null, null);
-    return diffStatements(db, planId, rebuild(data, through, storedFirst ?? undefined), found);
+    const state = rebuild(data, currentMonth, storedFirst ?? undefined);
+    return diffStatements(db, planId, state, found, state.planMonths.at(-1)!.month, storedLast);
   }
 
   // Start no later than the month after the last stored one, so the engine always has the month before.
@@ -247,12 +264,20 @@ async function monthStatements(
   // A category's months depend on no other's, so only the ones the change touches are worked out: on Cloudflare's
   // free plan a request has 10 ms of CPU time, too little for every category since a month years ago. A month
   // that isn't stored yet needs every category, to carry its money into it.
-  const last = [...changed.lines, ...changed.assignments.values()].reduce((m, x) => laterMonth(m, x.month), through);
-  const only = last === storedLast ? [...changed.touchedCategories] : null;
+  const reached = [...countedLines(changed), ...changed.assignments.values()].reduce(
+    (m, x) => laterMonth(m, x.month),
+    currentMonth,
+  );
+  const only = reached <= storedLast ? [...changed.touchedCategories] : null;
 
-  const { previous, planBefore, others, ...found } = await together(db, {
+  // Months stored ahead that nothing is in any more aren't worked out, and go (`diffStatements`).
+  const ahead = storedLast > currentMonth ? lastMonthReads(db, planId, changed, currentMonth) : null;
+
+  const { previous, planBefore, others, lastLine, lastAssignment, ...found } = await together(db, {
     ...planDataReads(db, planId, changed, from, only),
     ...storedReads(db, planId, from, only),
+    lastLine: ahead?.lastLine ?? null,
+    lastAssignment: ahead?.lastAssignment ?? null,
     previous: db
       .select({ categoryId: s.categoryMonths.categoryId, available: s.categoryMonths.available })
       .from(s.categoryMonths)
@@ -286,6 +311,7 @@ async function monthStatements(
       : null,
   });
   const [planMonth] = planBefore;
+  const through = [...lastLine, ...lastAssignment].reduce((m, x) => laterMonth(m, x.month), currentMonth);
   const state = recalculateFrom(
     planData(found, changed, from, only),
     from,
@@ -298,7 +324,7 @@ async function monthStatements(
     },
     others.map((o) => ({ month: o.month, assigned: cents(o.assigned), overspent: cents(o.overspent) })),
   );
-  return diffStatements(db, planId, state, found);
+  return diffStatements(db, planId, state, found, state.planMonths.at(-1)?.month ?? through, storedLast);
 }
 
 interface Changed {
@@ -414,18 +440,59 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
 
 const assignmentKey = (a: { month: string; categoryId: string }) => `${a.month}|${a.categoryId}`;
 
+/** The lines of the transactions a change touches that affect the plan. */
+const countedLines = ({ accounts, lines }: Changed) =>
+  lines.filter((l) => countsInPlan(l, accounts.get(l.accountId)?.onBudget ?? false));
+
+/** The last month after this one with a line that affects the plan, and with an assignment, besides what the change touches. */
+function lastMonthReads(db: Db, planId: string, changed: Changed, currentMonth: Month) {
+  const l = s.transactionLines;
+  const a = s.assignments;
+  return {
+    lastLine: db
+      .select({ month: l.month })
+      .from(l)
+      .innerJoin(s.transactions, eq(s.transactions.id, l.transactionId))
+      .where(and(eq(l.planId, planId), gt(l.month, currentMonth), countedElsewhere(changed)))
+      .orderBy(desc(l.month))
+      .limit(1),
+    lastAssignment: db
+      .select({ month: a.month })
+      .from(a)
+      .where(
+        and(
+          eq(a.planId, planId),
+          gt(a.month, currentMonth),
+          not(among(sql`(${a.month} || '|' || ${a.categoryId})`, [...changed.assignments.keys()])),
+        ),
+      )
+      .orderBy(desc(a.month))
+      .limit(1),
+  };
+}
+
 /** The categories income goes to. */
 const incomeOf = (categories: Changed["categories"]) =>
   [...categories.values()].filter((c) => c.role === "income").map((c) => c.id);
+
+/** Which lines, joined with their transactions, affect the plan and aren't in a transaction the change touches. */
+const countedElsewhere = ({ accounts, transactionIds }: Changed) =>
+  and(
+    not(among(s.transactionLines.transactionId, transactionIds)),
+    isNull(s.transactions.deletedAt),
+    among(
+      s.transactions.accountId,
+      [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id),
+    ),
+    or(isNotNull(s.transactionLines.categoryId), isNull(s.transactions.transferTransactionId)),
+  );
 
 /**
  * Reads what the engine needs from a month on (or from the start), for these categories (or all), for `planData`.
  * D1 adds up the lines the change doesn't touch: its time doesn't count as the Worker's.
  */
 function planDataReads(db: Db, planId: string, changed: Changed, from: Month | null, only: readonly string[] | null) {
-  const { accounts, categories, transactionIds } = changed;
-  const income = incomeOf(categories);
-  const onBudget = [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id);
+  const income = incomeOf(changed.categories);
   const l = s.transactionLines;
   const tx = s.transactions;
   const sumsOf = (which: SQL | undefined) =>
@@ -439,15 +506,7 @@ function planDataReads(db: Db, planId: string, changed: Changed, from: Month | n
       .from(l)
       .innerJoin(tx, eq(tx.id, l.transactionId))
       .where(
-        and(
-          eq(l.planId, planId),
-          from === null ? undefined : gte(l.month, from),
-          which,
-          not(among(l.transactionId, transactionIds)),
-          isNull(tx.deletedAt),
-          among(tx.accountId, onBudget),
-          or(isNotNull(l.categoryId), isNull(tx.transferTransactionId)),
-        ),
+        and(eq(l.planId, planId), from === null ? undefined : gte(l.month, from), which, countedElsewhere(changed)),
       )
       .groupBy(l.categoryId, l.month);
   return {
@@ -533,14 +592,17 @@ const storedReads = (db: Db, planId: string, from: Month | null, only: readonly 
     .orderBy(asc(s.planMonths.month)),
 });
 
-/** Statements for the rows that differ from what's stored. */
+/** Statements for the rows that differ from what's stored, and to remove every month stored after `last`. */
 function diffStatements(
   db: Db,
   planId: string,
   state: BudgetState,
   { storedCategoryMonths, storedPlanMonths }: Found<ReturnType<typeof storedReads>>,
+  last: Month,
+  storedLast: Month | null,
 ) {
-  const stored = new Map(storedCategoryMonths.map((r) => [`${r.month}|${r.categoryId}`, r]));
+  const kept = (row: { month: Month }) => row.month <= last;
+  const stored = new Map(storedCategoryMonths.filter(kept).map((r) => [`${r.month}|${r.categoryId}`, r]));
 
   const upsertCategories: (typeof s.categoryMonths.$inferInsert)[] = [];
   const deleteCategories: { month: string; categoryId: string }[] = [];
@@ -556,7 +618,7 @@ function diffStatements(
   }
   for (const leftover of stored.values()) deleteCategories.push(leftover);
 
-  const storedPlanRows = new Map(storedPlanMonths.map((r) => [r.month, r]));
+  const storedPlanRows = new Map(storedPlanMonths.filter(kept).map((r) => [r.month, r]));
   const upsertPlan: (typeof s.planMonths.$inferInsert)[] = [];
   for (const row of state.planMonths) {
     const existing = storedPlanRows.get(row.month);
@@ -602,8 +664,16 @@ function diffStatements(
   for (const month of storedPlanRows.keys()) {
     statements.push(db.delete(s.planMonths).where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, month))));
   }
+  // Every category's, also those the change doesn't touch, which weren't read.
+  if (storedLast !== null && storedLast > last) statements.push(...laterMonthsRemoved(db, planId, last));
   return statements;
 }
+
+/** Statements that remove the months stored after `last`. */
+export const laterMonthsRemoved = (db: Db, planId: string, last: Month): BatchItem<"sqlite">[] => [
+  db.delete(s.categoryMonths).where(and(eq(s.categoryMonths.planId, planId), gt(s.categoryMonths.month, last))),
+  db.delete(s.planMonths).where(and(eq(s.planMonths.planId, planId), gt(s.planMonths.month, last))),
+];
 
 /**
  * Statements that would make the stored totals equal a rebuild from scratch. None means the stored

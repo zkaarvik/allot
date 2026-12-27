@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { closerToZero } from "../../domain/assignLimit";
 import { dayLabel } from "../../domain/dates";
 import { type Cents, cents, negate } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthName, monthRange } from "../../domain/months";
@@ -43,6 +44,8 @@ interface CategoryDetailsProps {
   waiting: Cents;
   onMove: (from: Pot, to: Pot, amount: Cents) => void;
   onAssign: (amount: Cents) => void;
+  /** Why more can't be assigned, in a month too far ahead. */
+  limit: string | null;
   /** The menu of ways to change the category. */
   menu: ReactNode;
   onClose: () => void;
@@ -58,6 +61,7 @@ export function CategoryDetails({
   waiting,
   onMove,
   onAssign,
+  limit,
   menu,
   onClose,
 }: CategoryDetailsProps) {
@@ -94,7 +98,7 @@ export function CategoryDetails({
           waiting={waiting}
           onMove={onMove}
         >
-          <Button saves size="small" variant={available < 0 ? "primary" : "secondary"}>
+          <Button saves size="small" isDisabled={limit !== null} variant={available < 0 ? "primary" : "secondary"}>
             {available < 0 ? "Cover" : "Move money"}
           </Button>
         </MoveMoney>
@@ -124,7 +128,9 @@ export function CategoryDetails({
               return (
                 <li key={option.id}>
                   <AriaButton
-                    isDisabled={readOnly || current}
+                    isDisabled={
+                      readOnly || current || (limit !== null && !closerToZero(category.assigned, option.amount))
+                    }
                     onPress={() => onAssign(option.amount)}
                     className={cx(
                       "flex min-h-7 w-full cursor-default items-center gap-2 rounded-control border px-2 text-left max-sm:min-h-11 max-sm:px-3 outline-none transition-colors data-focus-visible:outline-2 data-focus-visible:outline-focus",

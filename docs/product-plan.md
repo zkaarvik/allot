@@ -160,8 +160,8 @@ This is the core of the product and must be precise.
 - **Income** goes into "Waiting for a job" for the month it arrives. It never goes straight into a category.
 - **Per category, per month:** `Available = last month's Available + Assigned − Spent`.
 - **Positive balances roll over** with no limit and no expiry.
-- **Assigning into future months** is allowed, so you can get a month ahead.
-- **Assigning ahead of income is allowed** (decided D31), as far ahead as you like, for money you expect to have. "Waiting for a job" goes below $0 and turns brick red, and stays red until income or money taken back from categories brings it to $0. Allot never takes money out of categories by itself.
+- **Assigning into future months** is allowed, up to a year ahead: this month and the 12 after it. Later months can be opened, but nothing can be assigned or moved there. Money already assigned there, or imported from YNAB, stays, and can be lowered or removed.
+- **Assigning ahead of income is allowed** (decided D31), up to that limit, for money you expect to have. "Waiting for a job" goes below $0 and turns brick red, and stays red until income or money taken back from categories brings it to $0. Allot never takes money out of categories by itself.
 - **"Waiting for a job" is the same in every month**: today's figure, as YNAB shows Ready to Assign. A past month's own figure is usually income that got its jobs the month after, so it isn't shown.
 
 ### 4.3 Overspending
@@ -514,7 +514,7 @@ Missing numbers no longer apply.
 | D28 | Design and copy? | Design must be distinctive and delightful without putting function second; copy must be clear and precise with no AI tics (§3.1, §3.2). |
 | D29 | Visual direction? | **Coin slot**, chosen from three explored directions, with the **Sage** palette and **Gabarito and Figtree**, each chosen from four options. Kept clearly apart from YNAB's look (§3.1). |
 | D30 | Where are new transactions approved? | **In each account**, pinned to the top of its register, with a count per account and **All accounts** for one pass. No separate inbox (§5.2). |
-| D31 | Assigning money you don't have yet? | Allowed, as far ahead as you like. "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
+| D31 | Assigning money you don't have yet? | Allowed, up to a year ahead (§4.2). "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
 | D32 | Banks Plaid doesn't cover? | **Entered by hand, or imported from files.** The browser extension can come later. |
 | D33 | Plans outside Canada? | A plan's currency (any ISO 4217 currency) is chosen when the plan is made in Settings, and is fixed once the plan holds money. The household chooses the country whose banks Plaid offers and the time zone "today" follows; both default to Canada and Vancouver. One currency per plan and no conversion: a bank account or a YNAB plan in another currency can't come into it. |
 | D34 | How dense should the screens be? | **Flat and dense on a wider screen**, like a ledger: small corners, 28 px rows, the plan as one table, and a sidebar with the sections and every account beside every screen. It replaces D29's soft, rounded look there; the coin, the slot, the palette and the typefaces stay, and so does the phone's roomier layout. Targets show only what's missing. |

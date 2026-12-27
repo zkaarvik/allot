@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { parseAmount } from "../../domain/amountInput";
+import { closerToZero } from "../../domain/assignLimit";
 import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
 import { useReadOnly } from "../lib/connection";
 import { useCurrency } from "../lib/planSettings";
@@ -16,6 +17,8 @@ interface AssignedFieldProps {
   categoryName: string;
   assigned: Cents;
   onAssign: (amount: Cents) => void;
+  /** Why more can't be assigned, in a month too far ahead: what's there can then only be lowered or removed. */
+  limit?: string | null;
   className?: string;
 }
 
@@ -53,9 +56,17 @@ const SIGN = /^[+\-−–*×/÷]$/;
  * arrow keys save and move to the next category, and the arrows stay in the first and last; Escape puts the amount
  * back. A phone's number pad has none of those keys, so they're above it (AssignKeys).
  */
-export function AssignedField({ categoryId, categoryName, assigned, onAssign, className }: AssignedFieldProps) {
+export function AssignedField({
+  categoryId,
+  categoryName,
+  assigned,
+  onAssign,
+  limit = null,
+  className,
+}: AssignedFieldProps) {
   const currency = useCurrency();
-  const readOnly = useReadOnly();
+  const offline = useReadOnly();
+  const readOnly = offline || (limit !== null && assigned === 0);
   const wide = useWide();
   const dimmed = useDimmed();
   const [editing, setEditing] = useState(false);
@@ -126,6 +137,12 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
         tone: "error",
         message: `"${draft.trim()}" isn't an amount. Type one such as 250, or +50 to add to ${categoryName}.`,
       });
+      if (keepInvalid) input.select();
+      return false;
+    }
+    if (limit !== null && amount !== assigned && !closerToZero(assigned, amount)) {
+      if (!keepInvalid) stop();
+      showToast({ tone: "error", message: limit });
       if (keepInvalid) input.select();
       return false;
     }
@@ -223,6 +240,8 @@ export function AssignedField({ categoryId, categoryName, assigned, onAssign, cl
           // Room for both parts of a sum, over the end of the category's name (`fixedName` in PlanScreen is at z-2).
           sum ? "relative -ml-16 sm:z-3 w-[calc(100%+4rem)]" : "w-full",
           !editing && assigned === 0 ? "text-slate" : "text-ink",
+          // Nothing can be typed here, so it doesn't look like a field.
+          limit !== null && assigned === 0 && "bg-transparent! max-sm:inset-ring-transparent! sm:border-transparent!",
           // What's being typed is new.
           !editing && dimmed,
           className,

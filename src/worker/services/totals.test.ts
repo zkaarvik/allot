@@ -15,14 +15,14 @@ import { approvals } from "../queries/approvals";
 import { spendingRows } from "../queries/reports";
 import { settleView } from "../queries/settle";
 import { createAccount } from "./accounts";
-import { assign } from "./assign";
+import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createCategory, createGroup } from "./categories";
 import { createPair } from "./sharing";
 import { reconcile } from "./reconcile";
 import { rebuildStatements } from "./totals";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
-import { undoActivity } from "./undo";
+import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
 
 const db = drizzle(env.DB, { schema: s });
@@ -336,6 +336,158 @@ describe("the stored months", () => {
   });
 });
 
+describe("months ahead", () => {
+  const storedMonths = async (planId: string) => {
+    const plan = await db
+      .select({ month: s.planMonths.month })
+      .from(s.planMonths)
+      .where(eq(s.planMonths.planId, planId))
+      .orderBy(s.planMonths.month);
+    const categories = await db
+      .select({ month: s.categoryMonths.month })
+      .from(s.categoryMonths)
+      .where(eq(s.categoryMonths.planId, planId));
+    const last = plan.at(-1)!.month;
+    // No category's month is left behind by the plan's.
+    expect(categories.filter((c) => c.month > last)).toEqual([]);
+    return { last, count: plan.length };
+  };
+  /** The plan with a second category that has money, which every stored month carries. */
+  async function ahead() {
+    const plan = await setup();
+    const { ctx, planId, groceries } = plan;
+    const groupId = (await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.planId, planId) }))!.id;
+    const dining = (await createCategory(ctx(), { groupId, name: "Dining out" })).value.id;
+    await assign(ctx(), { month: DECEMBER, categoryId: dining, amount: cents(9_000) });
+    await assign(ctx(), { month: DECEMBER, categoryId: groceries, amount: cents(5_000) });
+    const right = async () => expect(await rebuildStatements(db, planId, DECEMBER)).toHaveLength(0);
+    /** An assignment made before there was a limit. */
+    const assignedBefore = async (month: string, categoryId: string, amount: number) => {
+      await db.insert(s.assignments).values({ planId, month, categoryId, amount });
+      await db.batch(
+        (await rebuildStatements(db, planId, DECEMBER)) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+      );
+    };
+    return { ...plan, dining, right, assignedBefore };
+  }
+
+  it("are stored up to the last assignment, and go when it's undone", async () => {
+    const { ctx, user, planId, groceries, right } = await ahead();
+    const before = await storedMonths(planId);
+    expect(before.last).toBe(DECEMBER);
+    const far = await assign(ctx(), { month: "2027-12", categoryId: groceries, amount: cents(100) });
+    expect((await storedMonths(planId)).last).toBe("2027-12");
+    const near = await assign(ctx(), { month: "2027-03", categoryId: groceries, amount: cents(100) });
+    await right();
+    await undoActivity(ctx(), far.activityId);
+    expect((await storedMonths(planId)).last).toBe("2027-03");
+    await right();
+    await undoActivity(ctx(), near.activityId);
+    expect(await storedMonths(planId)).toEqual(before);
+    await right();
+    await redoActivity({ db, user, now: ctx().now! }, far.activityId);
+    expect((await storedMonths(planId)).last).toBe("2027-12");
+    await right();
+  });
+
+  it("follow transactions that affect the plan, not transfers or ones in tracking accounts", async () => {
+    const { ctx, planId, chequing, card, groceries, right } = await ahead();
+    const tracking = (
+      await createAccount(ctx(), { name: "TFSA", kind: "investment", startingBalance: cents(0), date: "2026-12-01" })
+    ).value.id;
+    const spend = async (accountId: string, date: string, categoryId: string | null) =>
+      (await createTransaction(ctx(), { accountId, date, lines: [{ categoryId, amount: cents(-100) }] })).value.id;
+    const later = await spend(chequing, "2027-02-05", groceries);
+    expect((await storedMonths(planId)).last).toBe("2027-02");
+    await spend(tracking, "2027-04-05", null);
+    await createTransfer(ctx(), { fromAccountId: chequing, toAccountId: card, date: "2027-05-05", amount: cents(100) });
+    expect((await storedMonths(planId)).last).toBe("2027-02");
+    await right();
+    // A change to another month and category leaves it.
+    await assign(ctx(), { month: DECEMBER, categoryId: groceries, amount: cents(6_000) });
+    expect((await storedMonths(planId)).last).toBe("2027-02");
+    await updateTransaction(ctx(), later, {
+      accountId: chequing,
+      date: "2027-01-05",
+      lines: [{ categoryId: null, amount: cents(-100) }],
+    });
+    expect((await storedMonths(planId)).last).toBe("2027-01");
+    await right();
+    await deleteTransaction(ctx(), later);
+    expect((await storedMonths(planId)).last).toBe(DECEMBER);
+    await right();
+  });
+
+  it("stored without need go at the next change, whichever category it's in", async () => {
+    const { ctx, planId, groceries, right, assignedBefore } = await ahead();
+    await assignedBefore("2036-12", groceries, 100);
+    await db.delete(s.assignments).where(eq(s.assignments.month, "2036-12"));
+    expect((await storedMonths(planId)).last).toBe("2036-12");
+    await assign(ctx(), { month: DECEMBER, categoryId: groceries, amount: cents(5_500) });
+    expect((await storedMonths(planId)).last).toBe(DECEMBER);
+    await right();
+  });
+
+  it("equal a rebuild after any mix of changes", async () => {
+    const { ctx, planId, chequing, groceries, dining, right } = await ahead();
+    // The same mix every time: a small generator with a fixed seed.
+    let seed = 7;
+    const pick = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const months = ["2026-11", DECEMBER, "2027-01", "2027-04", "2027-08", "2027-12"];
+    const made: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const month = months[pick(months.length)]!;
+      const categoryId = [groceries, dining][pick(2)]!;
+      const what = pick(4);
+      if (what === 0) {
+        const lines = [{ categoryId: pick(3) ? categoryId : null, amount: cents(pick(9_000) - 6_000) }];
+        made.push((await createTransaction(ctx(), { accountId: chequing, date: `${month}-10`, lines })).activityId);
+      } else if (what === 1 && made.length > 0) await undoActivity(ctx(), made.pop()!).catch(() => {});
+      else {
+        const amount = cents(pick(2) ? 0 : pick(9_000));
+        made.push((await assign(ctx(), { month, categoryId, amount })).activityId);
+      }
+      await right();
+      const rows = await db.select().from(s.assignments).where(eq(s.assignments.planId, planId));
+      expect((await storedMonths(planId)).last >= rows.reduce((m, r) => (r.month > m ? r.month : m), DECEMBER)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("past a year can't be assigned more, only less", async () => {
+    const { ctx, user, planId, groceries, dining, right, assignedBefore } = await ahead();
+    const month = "2028-01";
+    const refused = {
+      code: "month_too_far",
+      message: "Money can be assigned up to a year ahead, to December 2027.",
+    };
+    const set = (amount: number, categoryId = groceries) => assign(ctx(), { month, categoryId, amount: cents(amount) });
+    await assign(ctx(), { month: "2027-12", categoryId: groceries, amount: cents(100) });
+    await expect(set(100)).rejects.toMatchObject(refused);
+    await expect(set(-100)).rejects.toMatchObject(refused);
+    await expect(
+      assignMany(ctx(), { month, amounts: [{ categoryId: dining, amount: cents(100) }], reason: "targets" }),
+    ).rejects.toMatchObject(refused);
+
+    await assignedBefore(month, groceries, 500);
+    await expect(set(600)).rejects.toMatchObject(refused);
+    await expect(set(-1)).rejects.toMatchObject(refused);
+    await expect(
+      moveMoney(ctx(), { fromCategoryId: groceries, toCategoryId: dining, month, amount: cents(100) }),
+    ).rejects.toMatchObject(refused);
+    await set(300);
+    const removed = await set(0);
+    expect((await storedMonths(planId)).last).toBe("2027-12");
+    // Undo and redo aren't limited.
+    await undoActivity(ctx(), removed.activityId);
+    expect((await storedMonths(planId)).last).toBe(month);
+    await redoActivity({ db, user, now: ctx().now! }, removed.activityId);
+    expect((await storedMonths(planId)).last).toBe("2027-12");
+    await right();
+  });
+});
+
 describe("rows read", () => {
   /** D1, adding up the rows every query reads, and a plan with 300 transactions in 2020 besides. */
   async function measured() {
@@ -418,6 +570,19 @@ describe("rows read", () => {
       ),
     ).toBeGreaterThan(300);
     expect(await rebuildStatements(db, planId, DECEMBER)).toHaveLength(0);
+  });
+
+  it("are as few after money assigned a year ahead is taken back", async () => {
+    const { ctx, groceries, readBy } = await measured();
+    const edit = (amount: number) =>
+      readBy((c) => assign(c, { month: DECEMBER, categoryId: groceries, amount: cents(amount) }));
+    await edit(100);
+    const before = await edit(200);
+    const far = await assign(ctx(), { month: "2027-12", categoryId: groceries, amount: cents(100) });
+    expect(await edit(300)).toBeGreaterThan(before);
+    await undoActivity(ctx(), far.activityId);
+    // The change after it, too: the undo itself removed the months.
+    expect(await edit(400)).toBe(before);
   });
 
   it("are only the chosen transactions' in a bulk edit", async () => {
