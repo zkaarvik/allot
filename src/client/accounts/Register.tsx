@@ -16,7 +16,9 @@ import {
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
+import { registerEms } from "../lib/amountEms";
 import { approvalsQuery, readyToApprove } from "../lib/approvals";
+import { showAmountRoom } from "../lib/columnWidths";
 import { useReadOnly } from "../lib/connection";
 import { connectionsQuery, sourcesByAccount } from "../lib/connections";
 import { lastAccount, startingAccount } from "../lib/lastAccount";
@@ -435,6 +437,12 @@ function TransactionList({
   const old = useOld(options.queryKey, register);
   const waiting = useQuery(approvalsQuery(planId, accountId));
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
+  // What waits to be approved has the same columns, so its amounts count too.
+  const amountsEms = useMemo(
+    () => registerEms([...rows, ...(waiting.data?.transactions ?? [])], currency),
+    [rows, waiting.data, currency],
+  );
+  useLayoutEffect(() => showAmountRoom(amountsEms), [amountsEms]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const categoryNames = useMemo(
     () => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name]))),

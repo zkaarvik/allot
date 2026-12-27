@@ -13,6 +13,7 @@ import {
 import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
+import { columnEms } from "../lib/amountEms";
 import { useReadOnly } from "../lib/connection";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
@@ -49,7 +50,6 @@ import { Surface } from "../ui/Surface";
 import { useScrolledPast } from "../ui/useScrolledPast";
 import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
-import { columnEms } from "./amountEms";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
 import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";

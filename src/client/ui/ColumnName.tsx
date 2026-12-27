@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import {
+  amountRoom,
   LAYOUTS,
   layoutNow,
   partnerOf,
@@ -8,6 +9,7 @@ import {
   saveWidths,
   showWidths,
   type TableName,
+  tracksWithRoom,
 } from "../lib/columnWidths";
 import { clipped } from "./clipped";
 import { cx } from "./cx";
@@ -52,7 +54,7 @@ export function ColumnName({ children, resizes, className }: ColumnNameProps) {
 /** The columns as they are now, with the one this edge belongs to. */
 function measure(edge: HTMLElement, table: TableName) {
   const layout = layoutNow(table);
-  const tracks = LAYOUTS[layout];
+  const tracks = tracksWithRoom(LAYOUTS[layout], amountRoom());
   const cells = [...(edge.closest("[data-column-names]")?.children ?? [])].filter((c) => c.getClientRects().length > 0);
   const index = cells.findIndex((c) => c.contains(edge));
   const widths = cells.slice(0, tracks.length).map((c) => c.getBoundingClientRect().width);
