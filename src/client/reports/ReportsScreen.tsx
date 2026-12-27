@@ -11,6 +11,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { addDays, dayLabel } from "../../domain/dates";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { useWide } from "../accounts/rows";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
@@ -370,7 +371,7 @@ function Filters({
           slim
           label="Categories"
           all="All categories"
-          options={categoryOptions}
+          options={[{ id: NEEDS_CATEGORY, name: "Needs a category" }, ...categoryOptions]}
           value={search.categories ?? []}
           onChange={(categories) => setSearch({ categories })}
         />
@@ -441,12 +442,16 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="py-10 text-center text-slate">{children}</p>;
 }
 
+/** A category's name, or the plan's name for the row of spending that has none yet. */
+const categoryName = (names: ReturnType<typeof nameMaps>, id: string) =>
+  id === NEEDS_CATEGORY ? "Needs a category" : (names.category.get(id)?.name ?? "A deleted category");
+
 const nameMaps = (lookups: ReportLookups) => ({
   category: new Map(lookups.categories.map((c) => [c.id, c])),
   group: new Map(lookups.groups.map((g) => [g.id, g.name])),
 });
 
-/** Spending rows, filtered to the chosen categories, keyed by category or group. */
+/** Spending rows, filtered to the chosen categories, keyed by category or group. What needs a category is a row of its own in both. */
 function useSpending(ctx: Context) {
   const { search } = ctx;
   const mine = search.mine ? { mine: "true" as const } : {};
@@ -457,11 +462,11 @@ function useSpending(ctx: Context) {
   const chosen = new Set(search.categories ?? []);
   const rows = (spending.data?.rows ?? []).filter((r) => chosen.size === 0 || chosen.has(r.categoryId));
   const keyOf = (categoryId: string) =>
-    search.by === "group" ? (names.category.get(categoryId)?.groupId ?? "none") : categoryId;
+    search.by === "group" && categoryId !== NEEDS_CATEGORY
+      ? (names.category.get(categoryId)?.groupId ?? "no-group")
+      : categoryId;
   const nameOf = (key: string) =>
-    search.by === "group"
-      ? (names.group.get(key) ?? "No group")
-      : (names.category.get(key)?.name ?? "A deleted category");
+    search.by === "group" && key !== NEEDS_CATEGORY ? (names.group.get(key) ?? "No group") : categoryName(names, key);
   return { spending, old, rows, keyOf, nameOf, names, mine, chosen };
 }
 
@@ -528,7 +533,10 @@ function SpendingReport({ ctx }: { ctx: Context }) {
             byGroup
               ? ctx.setSearch({
                   by: undefined,
-                  categories: ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id),
+                  categories:
+                    key === NEEDS_CATEGORY
+                      ? [NEEDS_CATEGORY]
+                      : ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id),
                 })
               : setOpen(open === key ? null : key)
           }
@@ -563,7 +571,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const names = nameMaps(lookups);
-  const nameOf = (id: string) => names.category.get(id)?.name ?? "A deleted category";
+  const nameOf = (id: string) => categoryName(names, id);
   const chosen = new Set(search.categories ?? []);
   // Another month's figures, shown while this one's load, would all read as nothing spent.
   const rows = spent.isPlaceholderData ? [] : (spent.data?.rows ?? []);
@@ -668,7 +676,9 @@ function ChangesReport({ ctx }: { ctx: Context }) {
         ))}
     </div>
   );
-  const causes = mainCauses(changes).map((c) => nameOf(c.categoryId));
+  const causes = mainCauses(changes).map((c) =>
+    c.categoryId === NEEDS_CATEGORY ? "spending that needs a category" : nameOf(c.categoryId),
+  );
   const against = lastYear
     ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12))
     : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
