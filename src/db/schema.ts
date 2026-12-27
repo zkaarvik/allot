@@ -196,32 +196,23 @@ export const payees = sqliteTable(
   (t) => [uniqueIndex("payees_plan_name").on(t.planId, t.name)],
 );
 
-export const ruleMatches = ["exact", "starts_with", "contains"] as const;
-
 /**
- * A payee rule (product plan §5.4): bank text that matches its pattern gets its payee and category.
- * The pattern is stored normalized (lower case, single spaces). A rule can also mark what it matches
- * as shared, at its own split (product plan §6.1).
+ * The payee someone gave what a bank calls by a name (product plan §5.4), for the next transaction from there.
+ * `bank_name` is the name in the bank's text, as `bankNameKey` has it.
  */
-export const payeeRules = sqliteTable(
-  "payee_rules",
+export const payeeNames = sqliteTable(
+  "payee_names",
   {
-    id: text("id").primaryKey(),
     planId: text("plan_id")
       .notNull()
       .references(() => plans.id),
-    match: text("match", { enum: ruleMatches }).notNull(),
-    pattern: text("pattern").notNull(),
-    /** The payee to use instead of the bank's name; null keeps the cleaned name. */
-    payeeId: text("payee_id").references(() => payees.id),
-    categoryId: text("category_id").references(() => categories.id),
-    /** Marks what the rule matches as shared (To share). */
-    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
-    /** The payer's share for a shared match, in basis points; null uses the usual split. */
-    shareBps: integer("share_bps"),
+    bankName: text("bank_name").notNull(),
+    payeeId: text("payee_id")
+      .notNull()
+      .references(() => payees.id),
     ...timestamps,
   },
-  (t) => [uniqueIndex("payee_rules_plan_pattern").on(t.planId, t.match, t.pattern)],
+  (t) => [primaryKey({ columns: [t.planId, t.bankName] }), index("payee_names_payee").on(t.payeeId)],
 );
 
 export const transactionSources = ["manual", "bank", "file", "ynab", "settlement", "adjustment"] as const;
@@ -240,7 +231,7 @@ export const transactions = sqliteTable(
     date: text("date").notNull(),
     amount: integer("amount").notNull(),
     payeeId: text("payee_id").references(() => payees.id),
-    /** The payee text as the bank or file gave it, before rules. */
+    /** The payee text as the bank or file gave it. */
     payeeRaw: text("payee_raw"),
     memo: text("memo"),
     status: text("status", { enum: ["pending", "posted"] })
@@ -676,7 +667,6 @@ export type Transaction = typeof transactions.$inferSelect;
 export type TransactionLine = typeof transactionLines.$inferSelect;
 export type ScheduledTransaction = typeof scheduledTransactions.$inferSelect;
 export type ScheduledTransactionLine = typeof scheduledTransactionLines.$inferSelect;
-export type PayeeRule = typeof payeeRules.$inferSelect;
 
 /**
  * Mutations sent with an Idempotency-Key header (technical design §8). The key is stored in the same

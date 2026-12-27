@@ -153,9 +153,6 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
             <ActionItem onAction={() => void navigate({ to: "/plans/$planId/connections", params: { planId } })}>
               Bank links
             </ActionItem>
-            <ActionItem onAction={() => void navigate({ to: "/plans/$planId/rules", params: { planId } })}>
-              Payee rules
-            </ActionItem>
             <ActionItem onAction={() => void navigate({ to: "/plans/$planId/import", params: { planId } })}>
               Import from YNAB
             </ActionItem>

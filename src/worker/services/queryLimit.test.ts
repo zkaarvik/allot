@@ -348,6 +348,27 @@ it("adding, changing and approving transactions make few trips to the database, 
   const approved = await trips(() => approve(ctx(), [{ transactionId: waiting, categoryId: second.id }]));
   expect(approved.trips).toBe(4);
 
+  // The payee given to a bank's transaction is remembered: what that takes is read with what the form names.
+  const fromBank = async () => {
+    const { value } = await createTransaction(ctx(), input);
+    await real
+      .update(s.transactions)
+      .set({ payeeRaw: "SQ *BLUEBIRD CAFE VANCOUVER BC", needsReview: true })
+      .where(eq(s.transactions.id, value.id));
+    return value.id;
+  };
+  const bankId = await fromBank();
+  const renamed = await trips(() => updateTransaction(ctx(), bankId, { ...input, payee: "Bluebird" }));
+  expect(renamed.trips).toBe(3);
+  // One more for what's shared of the others waiting, which get the new payee too.
+  const [nextId] = [await fromBank(), await fromBank()];
+  const renamedAll = await trips(() => updateTransaction(ctx(), nextId, { ...input, payee: "Bluebird" }));
+  expect(renamedAll.trips).toBe(4);
+  expect(renamedAll.result.summary).toContain("and the payee of 1 other to approve");
+  await real.batch(
+    (await rebuildStatements(real, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+  );
+
   const scheduled = await createScheduled(ctx(), { ...input, frequency: "monthly", date: "2026-12-20" });
   const entered = await trips(() => enterNow(ctx(), scheduled.value.id));
   expect(entered.trips).toBe(4);

@@ -10,7 +10,6 @@ import * as s from "../../db/schema";
 import { createAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
 import { createCategory, createGroup } from "./categories";
-import { createRule } from "./rules";
 import { createTransaction, updateTransaction } from "./transactions";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
 import type { WriteContext } from "./write";
@@ -196,28 +195,6 @@ describe("applyBankPage", () => {
       needsReview: false,
     });
     expect(await linesOf(entered.id)).toMatchObject([{ categoryId: groceries, month: "2026-12" }]);
-    await expectConsistent(planId);
-  });
-
-  it("matches an entry with the payee a rule gives, whatever the bank's text", async () => {
-    const { ctx, planId, chequing, groceries, sync } = await setup();
-    await createRule(ctx, { match: "contains", pattern: "sq *blue", payee: "Corner Café", categoryId: groceries });
-    const entered = (
-      await createTransaction(ctx, {
-        accountId: chequing,
-        date: "2026-12-10",
-        payee: "Corner Café",
-        lines: [{ categoryId: groceries, amount: cents(-900) }],
-      })
-    ).value;
-    expect(
-      await applyBankPage(sync, {
-        added: [txn("a", { amount: -900, description: "SQ *BLUE 4412", merchantName: undefined })],
-      }),
-    ).toMatchObject({ matched: 1, inserted: 0 });
-    expect(await db.query.transactions.findFirst({ where: eq(s.transactions.id, entered.id) })).toMatchObject({
-      externalId: "a",
-    });
     await expectConsistent(planId);
   });
 

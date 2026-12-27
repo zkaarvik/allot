@@ -58,8 +58,6 @@ interface TransactionDialogProps {
    * only saves, and leaves it to approve.
    */
   onApprove?: ((categoryId: string | null, saved: boolean) => void) | undefined;
-  /** For a transaction to approve: called when it's been given a category without being approved. */
-  onCategorised?: ((categoryId: string) => void) | undefined;
 }
 
 /** Adds or changes a transaction, a split or a transfer (product plan §5.3). */
@@ -79,7 +77,6 @@ function TransactionForm({
   onClose,
   transaction,
   onApprove,
-  onCategorised,
 }: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
   const currency = useCurrency();
   const [draft, setDraft] = useState(initial);
@@ -170,7 +167,6 @@ function TransactionForm({
       await saveShared();
       await saving.save(draft, built, sharesNew && shared !== null);
       if (approving) onApprove?.(category, true);
-      else if (categorising && category) onCategorised?.(category);
     });
   }
 

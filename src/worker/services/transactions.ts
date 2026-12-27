@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { monthOf } from "../../domain/months";
+import { plural } from "../../domain/words";
 import * as s from "../../db/schema";
 import { checked } from "../chunks";
 import type { Db } from "../env";
@@ -24,6 +25,7 @@ import {
   transactionFrom,
   transactionRead,
 } from "./lookups";
+import { rememberPayee, rememberPayeeReads } from "./payeeNames";
 import {
   itemsFrom,
   itemsOnTransactionsRead,
@@ -396,7 +398,12 @@ export function updateTransaction(
       : form;
     requireDate(input.date);
     // What it names is only known once it's merged with what's saved.
-    const named = await together(db, { ...inputReads(db, plan.id, input), legs: settledRead(db, [before]) });
+    const oldPayee = found.payee[0]?.name ?? null;
+    const named = await together(db, {
+      ...inputReads(db, plan.id, input),
+      legs: settledRead(db, [before]),
+      ...rememberPayeeReads(db, before, memoOf(input.payee) !== oldPayee),
+    });
     const account = usable(named.account);
     checkLines(account, input.lines, named.chosen);
     const amount = total(input.lines);
@@ -414,6 +421,7 @@ export function updateTransaction(
     };
     const lines = editedLines(scope, current, after, input.lines);
     const description = input.payee?.trim() || after.memo || "";
+    const renamed = await rememberPayee(db, before, { id: payee.payeeId, name: description }, named, now);
     const changes: RowChange[] = [
       ...payee.changes,
       updated("transactions", before, after),
@@ -426,12 +434,13 @@ export function updateTransaction(
         now,
       ),
       ...lines.changes,
+      ...renamed.changes,
     ];
     return {
       value: after,
       changes,
       action: "transaction.update",
-      summary: describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency),
+      summary: `${describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency)}${renamed.others > 0 ? `, and the payee of ${plural(renamed.others, "other", "others")} to approve` : ""}`,
     };
   };
   return runWrite(ctx, build, reads);

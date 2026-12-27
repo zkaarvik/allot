@@ -13,7 +13,7 @@ import { FULL_BPS, usualShareOf, validateShareBps } from "../../domain/settlemen
 import * as s from "../../db/schema";
 import { among, checked, chunks } from "../chunks";
 import type { Db } from "../env";
-import { type Found, together } from "../together";
+import type { Found } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { stamp } from "./lookups";
@@ -403,14 +403,9 @@ export function shareContextFrom({ pairs, mappings }: Found<ReturnType<typeof sh
   };
 }
 
-/** What a payee rule needs to share a new line. */
-export const ruleShareContext = async (db: Db, planId: string) =>
-  shareContextFrom(await together(db, shareContextReads(db, planId)), planId);
-
-/** The To share item for a new line, from a shared payee rule or a transaction shared as it's added. */
-export function ruleSharedItem(
+/** The To share item for the whole of a new line, at the usual split. */
+function newSharedItem(
   context: NonNullable<ReturnType<typeof shareContextFrom>>,
-  rule: { shareBps: number | null },
   line: Pick<s.TransactionLine, "id" | "amount" | "categoryId">,
   transaction: Pick<s.Transaction, "date" | "planId">,
   description: string,
@@ -425,7 +420,7 @@ export function ruleSharedItem(
     description,
     originalAmount: costOf(line.amount),
     sharedAmount: costOf(line.amount),
-    payerShareBps: rule.shareBps ?? context.usualShare,
+    payerShareBps: context.usualShare,
     sharedCategoryId: line.categoryId ? (context.sharedCategoryOf.get(line.categoryId) ?? null) : null,
     tabId: null,
     ...stamp(now),
@@ -448,9 +443,7 @@ export function sharedItemsForNew(
     throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
   const shared = lines.filter((l) => l.amount !== 0);
   if (shared.length === 0) throw invalid("shared_amount_zero", "A transaction of zero has nothing to share.");
-  return shared.map((l) =>
-    created("shared_items", ruleSharedItem(context, { shareBps: null }, l, transaction, description, now)),
-  );
+  return shared.map((l) => created("shared_items", newSharedItem(context, l, transaction, description, now)));
 }
 
 /**
