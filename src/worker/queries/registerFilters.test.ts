@@ -271,10 +271,32 @@ describe("searching for accented letters", () => {
     await spend("école", "École Élan");
   });
 
-  it("finds accented letters in either case", async () => {
+  it("finds the same with accents or without, in either case", async () => {
     expect(await find({ search: "café" })).toEqual(["accents"]);
     expect(await find({ search: "Métro CAFÉ" })).toEqual(["accents"]);
     expect(await find({ search: "ÉCOLE élan" })).toEqual(["école"]);
-    expect(await find({ search: "é ".repeat(8) })).toEqual(["accents", "école"]);
+    for (const search of ["cafe", "café", "CAFE", "Cafè metro"]) expect(await find({ search })).toEqual(["accents"]);
+    expect(await find({ search: "ecole elan" })).toEqual(["école"]);
+    // An accent that's typed doesn't have to be there either.
+    expect(await find({ search: "Côstco" })).toEqual(["split"]);
+  });
+
+  it("finds accents in memos, categories and the bank's text too", async () => {
+    // The memo is "école", and the payee "École Élan".
+    await db.update(s.transactions).set({ payeeRaw: "DÉPANNEUR Nº 5" }).where(eq(s.transactions.memo, "école"));
+    expect(await find({ search: "depanneur" })).toEqual(["école"]);
+    await db.update(s.categories).set({ name: "Épicerie" }).where(eq(s.categories.id, groceries));
+    expect(await find({ search: "epicerie costco" })).toEqual(["split"]);
+    await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, groceries));
+  });
+
+  it("finds other letters in either case", async () => {
+    await db.update(s.transactions).set({ payeeRaw: "SMØRREBRØD" }).where(eq(s.transactions.memo, "accents"));
+    expect(await find({ search: "smørrebrød" })).toEqual(["accents"]);
+  });
+
+  it("takes eight words with every letter that can have an accent, within D1's limits", async () => {
+    expect(await find({ search: "zyuotsrnæ ".repeat(8) })).toEqual([]);
+    expect(await find({ search: "é ".repeat(8), from: "2026-06-01" })).toEqual(["accents", "école"]);
   });
 });

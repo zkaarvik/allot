@@ -10,7 +10,7 @@ import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { accountInPlan, categoryInPlan, payeeNamed, stamp, transactionInPlan } from "./lookups";
-import { sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
+import { refuseSettlementChange, sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
 export interface LineInput {
@@ -192,6 +192,28 @@ async function currentLines(db: Db, transactionId: string) {
   return db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, transactionId));
 }
 
+/** What saving a transaction's edited lines does to the ones it has: those kept, those removed, and the rows that change. */
+async function editedLines(scope: WriteScope, after: s.Transaction, lines: LineInput[]) {
+  const { kept, added, removed } = matchLines(await currentLines(scope.db, after.id), lines);
+  const keptRows = kept.map(({ before, input }) => ({
+    before,
+    after: {
+      ...before,
+      categoryId: input.categoryId,
+      amount: input.amount,
+      memo: input.memo?.trim() || null,
+      month: monthOf(after.date),
+      updatedAt: scope.now,
+    },
+  }));
+  const changes: RowChange[] = [
+    ...keptRows.map((k) => updated("transaction_lines", k.before, k.after)),
+    ...removed.map((l) => deleted("transaction_lines", l)),
+    ...lineRows(scope, after, added).map((l) => created("transaction_lines", l)),
+  ];
+  return { keptRows, removed, changes };
+}
+
 /** Replaces a transaction's details and lines. Transfers are changed with `updateTransfer`. */
 export function updateTransaction(ctx: WriteContext, transactionId: string, input: TransactionInput) {
   return runWrite(ctx, async (scope) => {
@@ -202,38 +224,27 @@ export function updateTransaction(ctx: WriteContext, transactionId: string, inpu
     requireDate(input.date);
     const account = await usableAccount(db, plan.id, input.accountId);
     await checkLines(db, plan.id, account, input.lines);
+    const amount = total(input.lines);
+    if (amount !== before.amount) await refuseSettlementChange(db, [before], "its amount can't change", amount);
     const payee = await payeeNamed(db, plan.id, input.payee, now);
     const after: s.Transaction = {
       ...before,
       accountId: account.id,
       date: input.date,
-      amount: total(input.lines),
+      amount,
       payeeId: payee.payeeId,
       memo: input.memo?.trim() || null,
-      cleared: clearedAfter(before, { accountId: account.id, amount: total(input.lines), cleared: input.cleared }),
+      cleared: clearedAfter(before, { accountId: account.id, amount, cleared: input.cleared }),
       updatedAt: now,
     };
-    const { kept, added, removed } = matchLines(await currentLines(db, before.id), input.lines);
-    const keptRows = kept.map(({ before: line, input: next }) => ({
-      before: line,
-      after: {
-        ...line,
-        categoryId: next.categoryId,
-        amount: next.amount,
-        memo: next.memo?.trim() || null,
-        month: monthOf(after.date),
-        updatedAt: now,
-      },
-    }));
+    const lines = await editedLines(scope, after, input.lines);
     const description = input.payee?.trim() || after.memo || "";
     const changes: RowChange[] = [
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
-      ...(await sharedLineChanges(db, { date: after.date, description }, keptRows, removed, now)),
-      ...keptRows.map((k) => updated("transaction_lines", k.before, k.after)),
-      ...removed.map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, after, added).map((l) => created("transaction_lines", l)),
+      ...(await sharedLineChanges(db, { date: after.date, description }, lines.keptRows, lines.removed, now)),
+      ...lines.changes,
     ];
     return {
       value: after,
@@ -254,6 +265,7 @@ export function deleteTransaction(ctx: WriteContext, transactionId: string) {
       const other = await transactionInPlan(db, plan.id, before.transferTransactionId);
       rows.push(other);
     }
+    await refuseSettlementChange(db, rows, "it can't be deleted");
     const account = await accountInPlan(db, plan.id, before.accountId);
     return {
       value: null,
@@ -283,7 +295,9 @@ export interface TransferInput {
    * Required when exactly one side is a budget account: moving money to or from a tracking account is
    * spending (or a refund) in a category (product plan §4.5). Must be null otherwise.
    */
-  categoryId?: string | null;
+  categoryId?: string | null | undefined;
+  /** Instead of `categoryId`, the budget side's lines when it's split across categories. They add up to that side's amount. */
+  lines?: LineInput[] | undefined;
 }
 
 export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency">, input: TransferInput) {
@@ -295,23 +309,34 @@ export async function transferSides(db: Db, plan: Pick<s.Plan, "id" | "currency"
   const from = await usableAccount(db, planId, input.fromAccountId);
   const to = await usableAccount(db, planId, input.toAccountId);
   const crossesBudget = from.onBudget !== to.onBudget;
-  const categoryId = input.categoryId ?? null;
-  if (crossesBudget && categoryId === null) {
+  const plain = (amount: Cents): LineInput[] => [{ categoryId: null, amount }];
+  const budgetAmount = from.onBudget ? negate(input.amount) : input.amount;
+  const lines = input.lines ?? [{ categoryId: input.categoryId ?? null, amount: budgetAmount }];
+  if (crossesBudget && lines.some((l) => l.categoryId === null)) {
     const tracking = from.onBudget ? to : from;
     throw invalid(
       "category_required",
       `Moving money to or from ${tracking.name} counts in the plan, so choose a category.`,
     );
   }
-  if (!crossesBudget && categoryId !== null) {
+  if (!crossesBudget && lines.some((l) => l.categoryId !== null)) {
     throw invalid(
       "category_not_allowed",
       `A transfer from ${from.name} to ${to.name} doesn't change the plan, so it has no category.`,
     );
   }
-  if (categoryId !== null) await categoryInPlan(db, planId, categoryId);
-  // The category goes on the budget side only.
-  return { from, to, fromCategory: from.onBudget ? categoryId : null, toCategory: to.onBudget ? categoryId : null };
+  if (crossesBudget) {
+    await checkLines(db, planId, from.onBudget ? from : to, lines);
+    if (total(lines) !== budgetAmount)
+      throw invalid("lines_total", "A split transfer's lines must add up to the amount transferred.");
+  }
+  // The categories go on the budget side only.
+  return {
+    from,
+    to,
+    fromLines: crossesBudget && from.onBudget ? lines : plain(negate(input.amount)),
+    toLines: crossesBudget && to.onBudget ? lines : plain(input.amount),
+  };
 }
 
 export function createTransfer(ctx: WriteContext, input: TransferInput) {
@@ -331,12 +356,8 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
     const changes: RowChange[] = [
       created("transactions", out),
       created("transactions", into),
-      ...lineRows(scope, out, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
-      ...lineRows(scope, into, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
-        created("transaction_lines", l),
-      ),
+      ...lineRows(scope, out, sides.fromLines).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, into, sides.toLines).map((l) => created("transaction_lines", l)),
     ];
     return {
       value: { from: out, to: into },
@@ -347,11 +368,11 @@ export function createTransfer(ctx: WriteContext, input: TransferInput) {
   });
 }
 
-/** Changes a transfer's amount, date, memo or category. Its accounts are fixed; delete it to change them. */
+/** Changes a transfer's amount, date, memo, or category or split. Its accounts are fixed; delete it to change them. */
 export function updateTransfer(
   ctx: WriteContext,
   transactionId: string,
-  input: { amount: Cents; date: string; memo?: string | null; categoryId?: string | null },
+  input: Omit<TransferInput, "fromAccountId" | "toAccountId">,
 ) {
   return runWrite(ctx, async (scope) => {
     const { db, plan, now } = scope;
@@ -365,6 +386,7 @@ export function updateTransfer(
       amount: input.amount,
       date: input.date,
       categoryId: input.categoryId,
+      lines: input.lines,
     });
     const memo = input.memo?.trim() || null;
     const outAfter: s.Transaction = {
@@ -386,14 +408,8 @@ export function updateTransfer(
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
-      ...(await currentLines(db, outBefore.id)).map((l) => deleted("transaction_lines", l)),
-      ...(await currentLines(db, intoBefore.id)).map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: negate(input.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
-      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: input.amount }]).map((l) =>
-        created("transaction_lines", l),
-      ),
+      ...(await editedLines(scope, outAfter, sides.fromLines)).changes,
+      ...(await editedLines(scope, intoAfter, sides.toLines)).changes,
     ];
     return {
       value: { from: outAfter, to: intoAfter },

@@ -7,12 +7,14 @@ import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
 import { createAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
+import { pairAsTransfer } from "./approvals";
+import { bulkEdit } from "./bulk";
 import { createCategory, createGroup } from "./categories";
-import { addAllToDefault, moveItems } from "./settle";
+import { addAllToDefault, createTab, moveItems } from "./settle";
 import { settlementDetails, settlementPreview, settleTab, undoSettlement } from "./settlements";
-import { shareLines } from "./sharedItems";
+import { refuseSettlementChange, shareLines } from "./sharedItems";
 import { createPair, createSharedCategories, setMappings, setSettlementAccount } from "./sharing";
-import { createTransaction } from "./transactions";
+import { createTransaction, deleteTransaction, updateTransaction } from "./transactions";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
 import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
@@ -383,6 +385,53 @@ describe("settling a tab", () => {
     await expect(undoSettlement(riley.ctx, settled.value.settlementId)).rejects.toMatchObject({
       code: "already_undone",
     });
+    await expectConsistent();
+  });
+
+  it("keeps its transactions as they are in both plans, apart from what the other plan doesn't need", async () => {
+    // Only groceries, so each transaction has one line and could be one side of a transfer.
+    const tab = (await createTab(sam.ctx, "Camping")).value;
+    const item = await spend(sam, sam.groceries, 3_600);
+    await moveItems(sam.ctx, { itemIds: [item], tabId: tab.id });
+    const settled = await settleTab(sam.ctx, tab.id, { netA: 1_800 });
+    const live = async () => (await settlementRows(sam.plan.id)).find((t) => t.deletedAt === null)!;
+    const leg = await live();
+    const other = (
+      await createTransaction(sam.ctx, {
+        accountId: sam.chequing,
+        date: "2026-12-15",
+        lines: [{ categoryId: null, amount: cents(-1_800) }],
+      })
+    ).value;
+    const change = (amount: number, categoryId = sam.groceries) =>
+      updateTransaction(sam.ctx, leg.id, {
+        accountId: leg.accountId,
+        date: "2026-12-14",
+        payee: "Riley",
+        lines: [{ categoryId, amount: cents(amount) }],
+      });
+
+    const refused = { code: "settlement_transaction", message: expect.stringContaining("Undo the settlement") };
+    await expect(change(4_100)).rejects.toMatchObject(refused);
+    await expect(deleteTransaction(sam.ctx, leg.id)).rejects.toMatchObject(refused);
+    await expect(
+      bulkEdit(sam.ctx, { transactionIds: [other.id, leg.id], change: { kind: "delete" } }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      pairAsTransfer(sam.ctx, { transactionId: other.id, otherTransactionId: leg.id }),
+    ).rejects.toMatchObject(refused);
+    expect(await live()).toEqual(leg);
+
+    await change(1_800, sam.dining);
+    expect(await live()).toMatchObject({ amount: 1_800, date: "2026-12-14" });
+    // One changed before this was refused, or by the bank, can go back to what was settled.
+    await expect(refuseSettlementChange(db, [leg], "its amount can't change", 1_800)).resolves.toBeUndefined();
+
+    await undoSettlement(sam.ctx, settled.value.settlementId);
+    expect(await live()).toBeUndefined();
+    await deleteTransaction(sam.ctx, other.id);
+    // With the settlement undone, nothing holds its transaction any more.
+    await expect(refuseSettlementChange(db, [leg], "it can't be deleted")).resolves.toBeUndefined();
     await expectConsistent();
   });
 

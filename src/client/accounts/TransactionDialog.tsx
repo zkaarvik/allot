@@ -102,6 +102,8 @@ function TransactionForm({
   const noun = `${scheduled ? "scheduled " : ""}${transfer ? "transfer" : "transaction"}`;
   const crossesBudget = transfer && account && toAccount && account.onBudget !== toAccount.onBudget;
   const categorised = account?.onBudget ?? true;
+  /** A transfer has its split only while it's between a budget and a tracking account. */
+  const split = draft.split && (!transfer || crossesBudget);
 
   const pair = usePlanPair(planId);
   const shareLines = useShareLines(planId).save;
@@ -138,7 +140,7 @@ function TransactionForm({
     const category = transfer || draft.split ? null : draft.categoryId;
     const unchanged = JSON.stringify(draft) === JSON.stringify(initial);
     if (onApprove && approving) {
-      const needed = crossesBudget || (!transfer && !draft.split && categorised);
+      const needed = !split && (crossesBudget || (!transfer && categorised));
       if (needed && !draft.categoryId) {
         setProblem("Choose a category first.");
         return;
@@ -178,7 +180,7 @@ function TransactionForm({
 
   const amountField = (
     <AmountField
-      label={draft.split ? "Total" : "Amount"}
+      label={split ? "Total" : "Amount"}
       value={draft.amount}
       onChange={(amount) => set({ amount })}
       autoFocus={!wide && !editing}
@@ -423,7 +425,7 @@ function TransactionForm({
           <>
             {!onApprove && amountField}
             {!onApprove && fromAndTo}
-            {crossesBudget && category}
+            {crossesBudget && (split ? splitLines : category)}
             {onApprove && !all ? null : (
               <>
                 {onApprove && fromAndTo}
@@ -482,7 +484,7 @@ function TransactionForm({
             {date}
             {amountField}
           </div>
-          {crossesBudget && category}
+          {crossesBudget && (split ? splitLines : category)}
         </>
       ) : (
         <>

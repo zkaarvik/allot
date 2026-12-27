@@ -78,6 +78,14 @@ const transfer = z.object({
   date,
   memo,
   categoryId: id.nullish(),
+  /** Instead of `categoryId`, for one split across categories: the budget side's lines. */
+  lines: transaction.shape.lines.optional(),
+});
+/** A transfer's amounts as cents. */
+const transferCents = <T extends z.infer<typeof transfer>>(input: T) => ({
+  ...input,
+  amount: toCents(input.amount),
+  lines: input.lines?.map((l) => ({ ...l, amount: toCents(l.amount) })),
 });
 
 /** Ids separated by commas. */
@@ -426,13 +434,11 @@ export const planRoutes = new Hono<AppEnv>()
   )
   .post("/:planId/transfers", valid("json", transfer.extend({ fromAccountId: id, toAccountId: id })), async (c) => {
     const input = c.req.valid("json");
-    return c.json(await createTransfer(writeContext(c), { ...input, amount: toCents(input.amount) }), 201);
+    return c.json(await createTransfer(writeContext(c), transferCents(input)), 201);
   })
   .put("/:planId/transfers/:transactionId", valid("json", transfer), async (c) => {
     const input = c.req.valid("json");
-    return c.json(
-      await updateTransfer(writeContext(c), c.req.param("transactionId"), { ...input, amount: toCents(input.amount) }),
-    );
+    return c.json(await updateTransfer(writeContext(c), c.req.param("transactionId"), transferCents(input)));
   })
 
   // Stored totals: rewrite them from transactions and assignments, after a migration that changes how

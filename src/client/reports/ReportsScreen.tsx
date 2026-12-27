@@ -11,6 +11,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { addDays, dayLabel } from "../../domain/dates";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { useWide } from "../accounts/rows";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
@@ -25,6 +26,7 @@ import {
   linesQuery,
   lookupsQuery,
   monthDates,
+  netWorthChanges,
   netWorthQuery,
   periodLabel,
   RANGE_LABELS,
@@ -369,7 +371,7 @@ function Filters({
           slim
           label="Categories"
           all="All categories"
-          options={categoryOptions}
+          options={[{ id: NEEDS_CATEGORY, name: "Needs a category" }, ...categoryOptions]}
           value={search.categories ?? []}
           onChange={(categories) => setSearch({ categories })}
         />
@@ -440,12 +442,16 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="py-10 text-center text-slate">{children}</p>;
 }
 
+/** A category's name, or the plan's name for the row of spending that has none yet. */
+const categoryName = (names: ReturnType<typeof nameMaps>, id: string) =>
+  id === NEEDS_CATEGORY ? "Needs a category" : (names.category.get(id)?.name ?? "A deleted category");
+
 const nameMaps = (lookups: ReportLookups) => ({
   category: new Map(lookups.categories.map((c) => [c.id, c])),
   group: new Map(lookups.groups.map((g) => [g.id, g.name])),
 });
 
-/** Spending rows, filtered to the chosen categories, keyed by category or group. */
+/** Spending rows, filtered to the chosen categories, keyed by category or group. What needs a category is a row of its own in both. */
 function useSpending(ctx: Context) {
   const { search } = ctx;
   const mine = search.mine ? { mine: "true" as const } : {};
@@ -456,11 +462,11 @@ function useSpending(ctx: Context) {
   const chosen = new Set(search.categories ?? []);
   const rows = (spending.data?.rows ?? []).filter((r) => chosen.size === 0 || chosen.has(r.categoryId));
   const keyOf = (categoryId: string) =>
-    search.by === "group" ? (names.category.get(categoryId)?.groupId ?? "none") : categoryId;
+    search.by === "group" && categoryId !== NEEDS_CATEGORY
+      ? (names.category.get(categoryId)?.groupId ?? "no-group")
+      : categoryId;
   const nameOf = (key: string) =>
-    search.by === "group"
-      ? (names.group.get(key) ?? "No group")
-      : (names.category.get(key)?.name ?? "A deleted category");
+    search.by === "group" && key !== NEEDS_CATEGORY ? (names.group.get(key) ?? "No group") : categoryName(names, key);
   return { spending, old, rows, keyOf, nameOf, names, mine, chosen };
 }
 
@@ -527,7 +533,10 @@ function SpendingReport({ ctx }: { ctx: Context }) {
             byGroup
               ? ctx.setSearch({
                   by: undefined,
-                  categories: ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id),
+                  categories:
+                    key === NEEDS_CATEGORY
+                      ? [NEEDS_CATEGORY]
+                      : ctx.lookups.categories.filter((c) => c.groupId === key).map((c) => c.id),
                 })
               : setOpen(open === key ? null : key)
           }
@@ -562,7 +571,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const names = nameMaps(lookups);
-  const nameOf = (id: string) => names.category.get(id)?.name ?? "A deleted category";
+  const nameOf = (id: string) => categoryName(names, id);
   const chosen = new Set(search.categories ?? []);
   // Another month's figures, shown while this one's load, would all read as nothing spent.
   const rows = spent.isPlaceholderData ? [] : (spent.data?.rows ?? []);
@@ -667,7 +676,9 @@ function ChangesReport({ ctx }: { ctx: Context }) {
         ))}
     </div>
   );
-  const causes = mainCauses(changes).map((c) => nameOf(c.categoryId));
+  const causes = mainCauses(changes).map((c) =>
+    c.categoryId === NEEDS_CATEGORY ? "spending that needs a category" : nameOf(c.categoryId),
+  );
   const against = lastYear
     ? (whole ? "" : "the same days in ") + monthLabel(addMonths(month, -12))
     : `${whole ? "" : "the same days in "}the ${compared.length} months before`;
@@ -1040,28 +1051,29 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   // Months left out at the start held nothing. Otherwise the plan's first month has nothing to compare with.
   const opening =
     months.length < ctx.months.length ? 0 : earlier.length > 0 ? earlier.reduce((t, r) => t + r.balance, 0) : null;
-  const change = net.map((n, i) => (i > 0 ? n - net[i - 1]! : opening === null ? "" : n - opening));
+  const change = netWorthChanges(net, opening);
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
-    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change[i]!]).reverse(),
+    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
     signed: [4],
     strong: 3,
   };
   useReportTable(ctx, table);
   if (worth.isError) return <Problem message={worth.error.message} />;
-  const first = net[0] ?? 0;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
   const endOf = (month: string) =>
     month === monthOf(to) && !endsMonth(to) ? dayLabel(to, today) : `End of ${monthLabel(month)}`;
+  const end = endOf(months[months.length - 1]!);
+  // The plan's first month on its own has no change to show.
+  const changed =
+    opening === null && months.length === 1
+      ? ""
+      : `: ${formatMoney(cents(change.total), ctx.currency, { sign: "always" })} since the ${opening === null ? "end" : "start"} of ${monthLabel(months[0]!)}`;
   return (
     <Dims old={old}>
-      <Heading
-        action={ctx.exporter}
-        title={formatMoney(cents(last), ctx.currency)}
-        note={`${endOf(months[months.length - 1]!)}: ${formatMoney(cents(last - first), ctx.currency, { sign: "always" })} since ${monthLabel(months[0]!)}.`}
-      />
+      <Heading action={ctx.exporter} title={formatMoney(cents(last), ctx.currency)} note={`${end}${changed}.`} />
       <div className="flex flex-col gap-3">
         <Legend
           items={[

@@ -154,6 +154,31 @@ export async function sharedChangesForDelete(db: Db, transactionIds: readonly st
   });
 }
 
+/**
+ * Refuses to delete a settlement's own transaction, make it a transfer or change its amount, which would leave the
+ * other plan's as it was: undoing the settlement changes both. `what` finishes the sentence. The amount it was
+ * settled at is always allowed.
+ */
+export async function refuseSettlementChange(
+  db: Db,
+  transactions: readonly Pick<s.Transaction, "id" | "source">[],
+  what: string,
+  newAmount?: number,
+) {
+  const ids = transactions.filter((t) => t.source === "settlement").map((t) => t.id);
+  if (ids.length === 0) return;
+  const legs = await db
+    .select({ amount: s.settlementLegs.amount })
+    .from(s.settlementLegs)
+    .innerJoin(s.settlements, eq(s.settlements.id, s.settlementLegs.settlementId))
+    .where(and(among(s.settlementLegs.transactionId, ids), eq(s.settlements.status, "done")));
+  if (legs.every((leg) => leg.amount === newAmount)) return;
+  throw conflict(
+    "settlement_transaction",
+    `${transactions.length === 1 ? "This transaction is" : "One of these transactions is"} from settling up, so ${what}. Undo the settlement on the Settle up screen instead.`,
+  );
+}
+
 export interface ShareInput {
   lineIds: string[];
   /** The payer's own share; the pair's usual split when left out. */
