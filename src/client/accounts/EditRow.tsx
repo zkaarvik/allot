@@ -349,7 +349,7 @@ function RowForm({
         </TextField>
         <TextField
           aria-label={draft.split ? "Total" : "Amount"}
-          aria-describedby={helpId}
+          aria-describedby={transfer ? undefined : helpId}
           value={amountText}
           onChange={setAmountText}
           autoFocus={
@@ -388,9 +388,11 @@ function RowForm({
           onChange={(lines) => set({ lines })}
         />
       )}
-      <span id={helpId} className="sr-only">
-        Start with a plus sign for money in, or a minus sign for money out.
-      </span>
+      {!transfer && (
+        <span id={helpId} className="sr-only">
+          Start with a plus sign for money in, or a minus sign for money out.
+        </span>
+      )}
 
       {held && dirty && !problem && (
         <p role="status" className="mt-2 rounded-tab bg-approve px-3 py-2 text-small font-semibold">

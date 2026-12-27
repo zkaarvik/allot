@@ -312,6 +312,13 @@ describe("inline amounts", () => {
       amount: "20",
     });
   });
+
+  it("gives a transfer's amount no sign, from either side", () => {
+    for (const amount of [15000, -15000]) {
+      const transfer = draftFrom(row({ amount, transferAccountId: "visa", lines: [] }), "CAD");
+      expect(signedAmountText(transfer)).toBe("150.00");
+    }
+  });
 });
 
 describe("rowLabels", () => {

@@ -223,9 +223,12 @@ export function checkSplit(draft: TransactionDraft, currency: CurrencyCode): Spl
   return difference > 0 ? { kind: "left", amount: cents(difference) } : { kind: "over", amount: cents(-difference) };
 }
 
-/** A transaction's amount for an inline field: "-84.17" for an outflow, "+2800.00" for an inflow. */
+/**
+ * A transaction's amount for an inline field: "-84.17" for an outflow, "+2800.00" for an inflow. A transfer's
+ * has no sign, because its accounts say which way the money goes.
+ */
 export function signedAmountText(draft: TransactionDraft): string {
-  if (draft.amount === "") return "";
+  if (draft.amount === "" || draft.kind === "transfer") return draft.amount;
   return `${draft.direction === "outflow" ? "-" : "+"}${draft.amount}`;
 }
 
