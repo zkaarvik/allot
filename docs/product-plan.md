@@ -195,7 +195,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - Month grid: category groups and categories, with **Assigned / Spent / Available** columns.
 - A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
 - **A reminder under the banner** when transactions need a category, with their count and total (for example, "3 transactions need a category ($64.20)"). It opens them (D19).
-- Edit amounts inline. Fields accept math (`+50`, `*2`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`).
+- Edit amounts inline. Fields accept math (`+50`, `*2`), and a decimal comma (`12,50`, `1.250,50`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`).
 - **Cover overspending:** tap a red Available amount and pick a category with money to pull from.
 - **Move money** between any two categories.
 - **Quick-assign** per category: last month's assigned, last month's spent, the 3-month average spent, or enough to bring it to $0.
@@ -222,8 +222,8 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - A register per account plus an "All accounts" view: date, payee, category, memo, outflow, inflow, cleared/pending status, and a shared marker.
 - **Manual entry** is supported for cash, accounts without sync, and corrections. Payee autocomplete fills in the last category used. It never replaces a category the person chose.
 - **Split transactions** across categories. The lines show under the transaction, joined to it, with their categories and amounts, and on desktop they're entered and changed there too. Each split line can be shared or not.
-- **Transfers** between accounts.
-- **Search and filter** by payee, category, amount, date, memo, account, status, or shared.
+- **Transfers** between accounts. One between a budget and a tracking account that came from YNAB split across categories shows its lines like any split, and they're changed the same way.
+- **Search and filter** by payee, category, amount, date, memo, account, status, or shared. Capitals and accents make no difference to a search.
 - **Bulk edit:** recategorize, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted.
 - **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked.
 - **Scheduled transactions** (rent, salary) appear as upcoming and don't affect the plan until their date. A bank transaction that matches a scheduled one is paired with it automatically. A new transaction dated after today is scheduled; on its date it's entered, not cleared, with nothing to approve.
@@ -255,7 +255,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **What changed:** one month's spending in each category against its usual, the median of the 6 months before. A month that isn't over goes with the same days of those months. Each change is a bar from one line, right for more and left for less, the largest first; the smaller ones fold into one line. A category opens on its months, how many purchases it had and its transactions. What isn't spent on in most months, such as a yearly bill, has no usual, so it's listed apart and not counted in the total. A menu compares with the last 12 months instead, or with the same month last year, where everything counts and a category lists last year's transactions too. Moving money to and from savings isn't spending, so it has its own list, "Saved and withdrawn", outside the total: any transfer with a tracking account that isn't a debt. Paying a debt, such as a mortgage, is spending.
 - **Spending over time:** monthly trend per category or group. With 10 years of history, long ranges and year-over-year comparisons must be fast.
 - **Income vs spending:** monthly bars with the net amount.
-- **Net worth:** budget plus tracking accounts, minus debts, over time.
+- **Net worth:** budget plus tracking accounts, minus debts, over time. The change at the top counts from the start of the range, so it's what the months in the table add up to. In the plan's first month there's nothing before it to count from, so a range that begins there counts from that month's end.
 - **Shared vs personal:** a toggle on spending reports to show **my share only** (shared transactions counted at your percentage, after settlement) or **full amounts**.
 - Filters for account, category and date range on every report. Export to CSV.
 

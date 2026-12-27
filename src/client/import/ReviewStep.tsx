@@ -34,6 +34,7 @@ export function Review({
   planName,
   ynab,
   allowance,
+  last,
   choices: { kinds, replace },
   onChoices,
   onBack,
@@ -45,6 +46,8 @@ export function Review({
   ynab: YnabPlan;
   /** Rows written today, and the day's limit: null when it's turned off. */
   allowance: { used: number; limit: number | null };
+  /** The import this one would replace, with everything done in Allot since. */
+  last: { acceptedAt: number | null } | null;
   choices: Choices;
   onChoices: (change: (choices: Choices) => Choices) => void;
   onBack: () => void;
@@ -66,7 +69,17 @@ export function Review({
 
   const ownData = useQuery(ownDataQuery(planId));
   const own = ownData.data;
-  const ownCount = own ? Object.values(own).reduce((a, b) => a + b, 0) : 0;
+  const ownItems = own
+    ? [
+        own.accounts > 0 && count(own.accounts, "account"),
+        own.categories > 0 && count(own.categories, "category", "categories"),
+        own.transactions > 0 && count(own.transactions, "transaction"),
+        own.payees > 0 && count(own.payees, "payee"),
+        own.scheduled > 0 && count(own.scheduled, "scheduled transaction"),
+      ].filter((x): x is string => Boolean(x))
+    : [];
+  // What came from YNAB may have been changed in Allot since, which the counts leave out.
+  const asks = last !== null || ownItems.length > 0;
 
   const accounts = ynab.accounts
     .filter((a) => !a.deleted)
@@ -126,21 +139,23 @@ export function Review({
         </section>
       )}
 
-      {plan && own && ownCount > 0 && (
+      {plan && asks && (
         <div className="flex flex-col gap-3 rounded-control bg-needs px-4 py-3 text-needs-text">
-          <p>
-            {planName} already has{" "}
-            {list(
-              [
-                own.accounts > 0 && count(own.accounts, "account"),
-                own.categories > 0 && count(own.categories, "category", "categories"),
-                own.transactions > 0 && count(own.transactions, "transaction"),
-                own.payees > 0 && count(own.payees, "payee"),
-                own.scheduled > 0 && count(own.scheduled, "scheduled transaction"),
-              ].filter((x): x is string => Boolean(x)),
-            )}{" "}
-            that didn't come from YNAB. Importing removes them, with the plan's monthly history and notes.
-          </p>
+          {last ? (
+            <>
+              <p>
+                Importing again removes every change made in {planName} since the last import: amounts assigned, edits
+                to transactions, monthly targets, payee rules and notes. An import can't be undone.
+              </p>
+              {ownItems.length > 0 && <p>Also removed, because YNAB doesn't have them: {list(ownItems)}.</p>}
+              {last.acceptedAt !== null && <p>Accounts linked to a bank have to be linked again.</p>}
+            </>
+          ) : (
+            <p>
+              {planName} already has {list(ownItems)} that didn't come from YNAB. Importing removes them, with the
+              plan's monthly history and notes.
+            </p>
+          )}
           <Checkbox isSelected={replace} onChange={(on) => onChoices((c) => ({ ...c, replace: on }))}>
             Replace everything in {planName}
           </Checkbox>
@@ -175,7 +190,7 @@ export function Review({
           <Button
             saves
             variant="primary"
-            isDisabled={ownData.isPending || (ownCount > 0 && !replace)}
+            isDisabled={ownData.isPending || (asks && !replace)}
             onPress={() =>
               onImport(
                 { uploadId: ulid(), ynabPlanName: ynab.name, ynabPlanId: ynab.id, requests, finish: finishBody(plan) },

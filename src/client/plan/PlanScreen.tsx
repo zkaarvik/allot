@@ -1,15 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  type CSSProperties,
-  type FormEvent,
-  type ReactNode,
-  type RefObject,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
@@ -50,6 +41,7 @@ import { Surface } from "../ui/Surface";
 import { useScrolledPast } from "../ui/useScrolledPast";
 import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
+import { AddForm } from "./AddForm";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
 import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";
@@ -356,6 +348,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
   const categories = visible.flatMap((g) => g.categories);
   const overspent = categories.filter((c) => c.available < 0);
   const groups = view?.groups ?? [];
+  // Hidden ones count: the plan has them, and "Show hidden categories" brings them back.
+  const hasCategories = groups.some((g) => g.categories.length > 0);
   const hiddenCount = groups.reduce(
     (n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length),
     0,
@@ -421,11 +415,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
           <Sideways table={body} covered={covered}>
             <NeedsCategory planId={planId} view={view} />
             <OwedUnplaced planId={planId} view={view} />
-            <GettingStarted
-              planId={planId}
-              hasCategories={visible.length > 0}
-              addGroup={<AddGroup planId={planId} />}
-            />
+            <GettingStarted planId={planId} hasCategories={hasCategories} addGroup={<AddGroup planId={planId} />} />
             {shown.map((group) => (
               <GroupPanel
                 key={group.id}
@@ -440,7 +430,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, onMove, action
             ))}
           </Sideways>
           <div className="flex flex-wrap items-center gap-2">
-            {visible.length > 0 && <AddGroup planId={planId} />}
+            {/* Until there's a category, it's in Getting started. */}
+            {hasCategories && <AddGroup planId={planId} />}
             {hiddenCount > 0 && (
               <Button variant="quiet" size="small" onPress={() => setShowHidden((v) => !v)} className="text-slate">
                 {showHidden ? "Leave out hidden categories" : `Show hidden categories (${hiddenCount})`}
@@ -1112,53 +1103,6 @@ function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
       </Link>
     </p>
   ));
-}
-
-interface AddFormProps {
-  field: string;
-  onAdd: (name: string) => Promise<unknown>;
-  onClose: () => void;
-  className?: string;
-}
-
-/** The name of a new group or category. It stays open after adding one, ready for the next. */
-function AddForm({ field, onAdd, onClose, className }: AddFormProps) {
-  const [name, setName] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
-    try {
-      await onAdd(name.trim());
-      setName("");
-    } catch {
-      // The toast already says what went wrong; keep the name so it can be fixed.
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className={cx("flex flex-wrap items-center gap-2", className)}>
-      <input
-        autoFocus
-        aria-label={field}
-        placeholder={field}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
-        className="h-9 min-w-0 flex-1 rounded-tab bg-raised px-3 outline-none focus-visible:outline-2 focus-visible:outline-focus"
-      />
-      <Button type="submit" variant="primary" size="small" isDisabled={saving || !name.trim()}>
-        Add
-      </Button>
-      <Button variant="quiet" size="small" onPress={onClose}>
-        Close
-      </Button>
-    </form>
-  );
 }
 
 /** "Add a group", which its name field takes the place of. */

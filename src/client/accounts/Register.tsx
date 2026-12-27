@@ -507,6 +507,8 @@ function TransactionList({
   }, [register.isPending, empty, filtered]);
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData } = register;
+  // A row's measured height stays with its transaction when one added or deleted above moves it.
+  const getItemKey = useCallback((index: number) => rows[index]?.id ?? "more", [rows]);
   // The rule warns that React Compiler would skip this component, but the app doesn't use the compiler.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useWindowVirtualizer({
@@ -515,6 +517,7 @@ function TransactionList({
       const lines = rows[index]?.lines.length ?? 1;
       return (wide ? 29 : 58) + (lines > 1 ? lines * (wide ? 22 : 20) + 4 : 0);
     },
+    getItemKey,
     overscan: 12,
     scrollMargin,
     rangeExtractor,

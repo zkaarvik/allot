@@ -1,8 +1,8 @@
 /** Reads for accounts, categories, the register and the activity list. */
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
-import { caseVariants, NEEDS_CATEGORY, type SearchWord } from "../../domain/registerSearch";
+import { accentsFor, caseVariants, NEEDS_CATEGORY, type SearchWord, withoutAccents } from "../../domain/registerSearch";
 import { among, checked } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
@@ -147,6 +147,15 @@ export function withShared<T extends SharedColumns>({
   };
 }
 
+/**
+ * The lines of a transfer's other side, none for what isn't one. Its categories are on its budget side only, so
+ * the tracking side reads them from there.
+ */
+export const transferLines = (otherId: SQLWrapper) =>
+  sql`(select json_group_array(json_object('id', id, 'categoryId', category_id, 'amount', amount, 'memo', memo)) from transaction_lines where transaction_id = ${otherId})`.mapWith(
+    (lines: string) => JSON.parse(lines) as Pick<s.TransactionLine, "id" | "categoryId" | "amount" | "memo">[],
+  );
+
 /** At most this many transactions per page, so a page's line lookup stays within D1's 100 bound values. */
 export const REGISTER_PAGE_LIMIT = 90;
 
@@ -172,6 +181,37 @@ const otherAccount = alias(s.accounts, "other_account");
 const linesWith = (planId: string, line: SQL) =>
   sql`${s.transactions.id} in (select tl.transaction_id from transaction_lines tl where tl.plan_id = ${planId} and (${line}))`;
 
+/** How many letters `foldedText` replaces at each step: more would nest deeper than D1 allows, 100 in all. */
+const LETTERS_AT_ONCE = 16;
+
+/**
+ * A text in small letters, with these accented letters made plain. SQLite can't take accents off, so each one is
+ * replaced in turn: only those that matter to the word looked for, and only in a text with more than ASCII in it,
+ * which has more bytes than characters. A recursive query takes them a few at a time, since D1 limits how deeply
+ * calls nest, and counts each step as a row read. The letters are our own list, written into the query for D1's
+ * limit of 100 bound values.
+ */
+function foldedText(text: SQL, accents: ReturnType<typeof accentsFor>): SQL {
+  const lower = sql`lower(coalesce(${text}, ''))`;
+  if (accents.length === 0) return lower;
+  const from = sql.raw(`'${accents.map(([accented]) => accented).join("")}'`);
+  const to = sql.raw(`'${accents.map(([, plain]) => plain).join("")}'`);
+  const count = sql.raw(String(accents.length));
+  // Past the last letter there's nothing to replace, which leaves the text as it is.
+  let step = "t";
+  for (let n = 0; n < Math.min(LETTERS_AT_ONCE, accents.length); n++)
+    step = `replace(${step}, substr(a, i + ${n}, 1), substr(b, i + ${n}, 1))`;
+  const plain = sql`(
+    with recursive folded(t, i, a, b) as (
+      select ${lower}, 1, ${from}, ${to}
+      union all
+      select ${sql.raw(step)}, i + ${sql.raw(String(LETTERS_AT_ONCE))}, a, b from folded where i <= ${count}
+    )
+    select t from folded where i > ${count}
+  )`;
+  return sql`case when length(${text}) < length(cast(${text} as blob)) then ${plain} else ${lower} end`;
+}
+
 /**
  * The filters as conditions. What's on the lines, payees and categories is looked up once, as a list of the
  * transactions it's on, rather than for each transaction in turn: that reads each row once.
@@ -187,12 +227,16 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
       coalesce(case when ${t.amount} < 0 then 'transfer to ' else 'transfer from ' end || ${otherAccount.name}, '')`;
     for (const { text: word, amount } of search) {
       // `instr` rather than LIKE: D1 limits LIKE patterns to 50 bytes, and "%" and "_" need no escaping.
-      // `lower` only knows A to Z, so a word with accents is looked for in each case. As one JSON value, for D1's limit of 100.
-      const variants = caseVariants(word);
-      const has = (text: SQL) =>
-        variants.length === 1
-          ? sql`instr(lower(coalesce(${text}, '')), ${variants[0]!}) > 0`
-          : sql`exists (select 1 from json_each(${JSON.stringify(variants)}) v where instr(lower(coalesce(${text}, '')), v.value) > 0)`;
+      // `lower` only knows A to Z, so a word with other letters is looked for in each case. As one JSON value, for D1's limit of 100.
+      const plainWord = withoutAccents(word);
+      const variants = caseVariants(plainWord);
+      const accents = accentsFor(plainWord);
+      const has = (text: SQL) => {
+        const folded = foldedText(text, accents);
+        return variants.length === 1
+          ? sql`instr(${folded}, ${variants[0]!}) > 0`
+          : sql`exists (select 1 from json_each(${JSON.stringify(variants)}) v where instr(${folded}, v.value) > 0)`;
+      };
       // The amounts are whole numbers, written into the query: eight words' worth of bound values would pass D1's 100.
       const isAmount = (column: SQL) =>
         amount
@@ -297,10 +341,7 @@ export async function register(
       source: s.transactions.source,
       transferAccountId: other.accountId,
       transferTransactionId: s.transactions.transferTransactionId,
-      /** A transfer's category is on its budget side only, so the tracking side reads it from there. */
-      transferCategoryId: sql<
-        string | null
-      >`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
+      transferLines: transferLines(other.id),
     })
     .from(s.transactions)
     .leftJoin(other, eq(other.id, s.transactions.transferTransactionId))
