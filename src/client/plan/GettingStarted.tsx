@@ -28,7 +28,6 @@ interface GettingStartedProps {
 /** Shown until the plan has an account and a category. After that, the money waiting says what to do next. */
 export function GettingStarted({ planId, hasCategories, addGroup }: GettingStartedProps) {
   const accounts = useQuery(accountsQuery(planId));
-  const providers = useQuery(providersQuery(planId));
   const navigate = useNavigate();
   const [open, setOpen] = useState<"account" | "bank" | "categories" | null>(null);
   const close = () => setOpen(null);
@@ -36,6 +35,8 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
   // The dialogs stay mounted below, so the one that finishes the last step can close by itself.
   const count = accounts.data?.accounts.length ?? 0;
   const needed = !accounts.isPending && !(hasCategories && (count > 0 || accounts.isError));
+  // Only for its own button: a plan that's under way would ask for nothing, and seem to be missing it offline.
+  const providers = useQuery({ ...providersQuery(planId), enabled: needed });
   const begun = count > 0 || hasCategories;
   const importButton = (variant: "primary" | "quiet") => (
     <Button

@@ -7,6 +7,7 @@ import {
   completeLink,
   finishUpdateLink,
   refreshAfterBackgroundSync,
+  refreshLinks,
   syncFailed,
   syncSummary,
 } from "../lib/connections";
@@ -74,6 +75,7 @@ function OAuthReturn() {
         }
         if (session.purpose.kind === "new") {
           setLinked(await completeLink(session.planId, "plaid", outcome.publicToken, outcome));
+          void refreshLinks(queryClient, session.planId);
         } else {
           const { sync } = await finishUpdateLink(session.planId, session.purpose.connectionId);
           showToast({

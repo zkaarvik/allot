@@ -5,17 +5,19 @@
  * - A leading operator works on the current amount: "+50" adds $50, "-20" takes off $20, "*2" doubles
  *   it, "/2" halves it.
  * - Expressions: "120 - 15.50", "3 * 40 + 10", with brackets.
+ * - A comma separates thousands ("1,250"), or marks the cents when fewer than three digits end the number
+ *   after it ("12,5", "1.250,50"). A comma anywhere else ("12,3456") makes it not an amount.
  *
  * Returns whole minor units of `currency` (cents for CAD, yen for JPY), rounded half away from zero, or
  * null when the text isn't an amount. A plain parser, never `eval`.
  */
-import { type Cents, type CurrencyCode, amountText, fromDecimal } from "./money";
+import { type Cents, type CurrencyCode, amountText, fromDecimal, minorUnits } from "./money";
 
 export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
   // "2 3" is a typo, not 23.
-  if (/[\d.]\s+[\d.]/.test(text)) return null;
+  if (/[\d.,]\s+[\d.,]/.test(text)) return null;
   const source = text
-    .replace(/[\s,\p{Sc}]/gu, "")
+    .replace(/[\s\p{Sc}]/gu, "")
     .replace(/[−–]/g, "-")
     .replace(/×/g, "*")
     .replace(/÷/g, "/");
@@ -24,7 +26,7 @@ export function parseAmount(text: string, current: Cents, currency: CurrencyCode
   // A leading +, * or / changes the current amount. A leading "-" takes off the current amount too,
   // except in a field holding $0.00, where "-20" means −$20.00.
   const relative = /^[+*/]/.test(source) || (source.startsWith("-") && current !== 0);
-  const tokens = tokenize(relative ? `${amountText(current, currency)}${source}` : source);
+  const tokens = tokenize(relative ? `${amountText(current, currency)}${source}` : source, currency);
   if (!tokens) return null;
 
   let index = 0;
@@ -72,13 +74,27 @@ export function parseAmount(text: string, current: Cents, currency: CurrencyCode
 
 type Token = number | "+" | "-" | "*" | "/" | "(" | ")";
 
-function tokenize(source: string): Token[] | null {
+function tokenize(source: string, currency: CurrencyCode): Token[] | null {
   const tokens: Token[] = [];
-  const pattern = /(\d+\.?\d*|\.\d+)|([+\-*/()])/y;
+  const pattern = /([\d.,]+)|([+\-*/()])/y;
   while (pattern.lastIndex < source.length) {
     const match = pattern.exec(source);
     if (!match) return null;
-    tokens.push(match[1] !== undefined ? Number(match[1]) : (match[2] as Token));
+    if (match[1] === undefined) tokens.push(match[2] as Token);
+    else {
+      const number = readNumber(match[1], currency);
+      if (number === null) return null;
+      tokens.push(number);
+    }
   }
   return tokens;
+}
+
+/** One number's digits, with its commas and points, or null when they aren't where a number has them. */
+function readNumber(text: string, currency: CurrencyCode): number | null {
+  if (/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?$|^\.\d+$/.test(text)) return Number(text.replaceAll(",", ""));
+  // A decimal comma, for a currency with decimals: "12,5" yen is more likely a slip than 12.5.
+  if (minorUnits(currency) > 0 && /^(\d+|[1-9]\d{0,2}(\.\d{3})+),\d{0,2}$|^,\d{1,2}$/.test(text))
+    return Number(text.replaceAll(".", "").replace(",", "."));
+  return null;
 }

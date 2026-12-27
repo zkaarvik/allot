@@ -179,6 +179,12 @@ test("choose a category and split for an item, add it to a second tab, and take 
   const dialog = page.getByRole("dialog", { name: "Earls Kitchen" });
   await dialog.getByRole("button", { name: /Shared category/ }).click();
   await page.getByRole("option", { name }).click();
+  // A custom share left empty is asked for, not saved as 0%.
+  await dialog.getByRole("button", { name: /Split/ }).click();
+  await page.getByRole("option", { name: "Custom share for Robin" }).click();
+  await dialog.getByRole("textbox", { name: "Robin's share (%)" }).fill("");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("The share is a percentage from 0 to 100")).toBeVisible();
   await dialog.getByRole("button", { name: /Split/ }).click();
   await page.getByRole("option", { name: "Jamie owes all of it" }).click();
   await expect(dialog.getByText("Your share: $0.00")).toBeVisible();

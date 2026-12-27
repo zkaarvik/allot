@@ -73,11 +73,29 @@ const transaction = z.object({
   lines: z.array(line).min(1).max(50),
 });
 const newTransaction = transaction.extend({ shared: z.boolean().optional() });
+/** What the form held when it was opened, so what someone else changed since is kept (technical design §6.4). */
+const changedTransaction = transaction.extend({ opened: transaction.optional() });
 const transfer = z.object({
   amount: cents.refine((n) => n > 0, "must be above 0"),
   date,
   memo,
   categoryId: id.nullish(),
+  /** Instead of `categoryId`, for one split across categories: the budget side's lines. */
+  lines: transaction.shape.lines.optional(),
+});
+/** A transfer's amounts as cents. */
+const transferCents = <T extends z.infer<typeof transfer>>(input: T) => ({
+  ...input,
+  amount: toCents(input.amount),
+  lines: input.lines?.map((l) => ({ ...l, amount: toCents(l.amount) })),
+});
+
+const changedTransfer = transfer.extend({ opened: transfer.extend({ amount: cents }).optional() });
+
+/** Lines with their amounts as `Cents`. */
+const withCents = <T extends { lines: z.infer<typeof line>[] }>(input: T) => ({
+  ...input,
+  lines: input.lines.map((l) => ({ ...l, amount: toCents(l.amount) })),
 });
 
 /** Ids separated by commas. */
@@ -364,12 +382,12 @@ export const planRoutes = new Hono<AppEnv>()
       201,
     );
   })
-  .put("/:planId/transactions/:transactionId", valid("json", transaction), async (c) => {
-    const input = c.req.valid("json");
+  .put("/:planId/transactions/:transactionId", valid("json", changedTransaction), async (c) => {
+    const { opened, ...input } = c.req.valid("json");
     return c.json(
       await updateTransaction(writeContext(c), c.req.param("transactionId"), {
-        ...input,
-        lines: input.lines.map((l) => ({ ...l, amount: toCents(l.amount) })),
+        ...withCents(input),
+        opened: opened && withCents(opened),
       }),
     );
   })
@@ -426,12 +444,15 @@ export const planRoutes = new Hono<AppEnv>()
   )
   .post("/:planId/transfers", valid("json", transfer.extend({ fromAccountId: id, toAccountId: id })), async (c) => {
     const input = c.req.valid("json");
-    return c.json(await createTransfer(writeContext(c), { ...input, amount: toCents(input.amount) }), 201);
+    return c.json(await createTransfer(writeContext(c), transferCents(input)), 201);
   })
-  .put("/:planId/transfers/:transactionId", valid("json", transfer), async (c) => {
-    const input = c.req.valid("json");
+  .put("/:planId/transfers/:transactionId", valid("json", changedTransfer), async (c) => {
+    const { opened, ...input } = c.req.valid("json");
     return c.json(
-      await updateTransfer(writeContext(c), c.req.param("transactionId"), { ...input, amount: toCents(input.amount) }),
+      await updateTransfer(writeContext(c), c.req.param("transactionId"), {
+        ...transferCents(input),
+        opened: opened && transferCents(opened),
+      }),
     );
   })
 
