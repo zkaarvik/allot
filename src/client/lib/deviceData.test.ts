@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { watchDataRemoved } from "./deviceData";
-import { rememberPlace } from "./lastPlace";
+import { rememberHomePlan, rememberPlace } from "./lastPlace";
 
 vi.mock("idb-keyval", () => ({
   clear: async () => {},
@@ -33,6 +33,7 @@ it("a tab that was opening as another one removed the data doesn't leave its las
 
   // The other tab has emptied the storage. This one saves its place before it hears of that.
   rememberPlace("p1", { month: "2026-10" });
+  rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
   localStorage.setItem("something-newer", "1");
   sessionStorage.setItem("link", "1");
   const otherTab = new BroadcastChannel("allot-data-removed");
