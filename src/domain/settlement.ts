@@ -54,6 +54,12 @@ export function validateShareBps(bps: number): boolean {
   return Number.isInteger(bps) && bps >= 0 && bps <= FULL_BPS;
 }
 
+/** A typed percentage in basis points; null when it isn't one from 0 to 100 with at most two decimals. */
+export function parseShareBps(text: string): number | null {
+  const typed = text.trim().replace(/\s*%$/, "");
+  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(typed) && Number(typed) <= 100 ? Math.round(Number(typed) * 100) : null;
+}
+
 /** The pair's usual split: one plan's share in basis points (no plan set: 50/50). */
 export interface UsualSplit {
   usualSplitPlanId: string | null;
