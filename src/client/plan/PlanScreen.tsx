@@ -54,6 +54,7 @@ import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
 import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
+import { countHidden, type NamedGroup, visibleGroups } from "./visibleGroups";
 
 /**
  * The widths of the amounts' columns, the same in every row. Each is at least the first size here, and grows for the
@@ -204,7 +205,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
       month={month}
       category={open}
       groupName={openGroup.name}
-      categories={visibleGroups(view.data).flatMap((g) => g.categories)}
+      categories={visibleGroups(view.data.groups).flatMap((g) => g.categories)}
       waiting={view.data.waiting}
       onMove={onMove}
       onAssign={(amount) => actions.onAssign(open, amount)}
@@ -320,24 +321,6 @@ interface PlanMonthProps {
   actions: RowActions;
 }
 
-/** What a group and its categories are called, without a month's figures. */
-interface NamedGroup {
-  id: string;
-  name: string;
-  hidden: boolean;
-  categories: (Pick<MonthCategory, "id" | "name" | "hidden" | "role"> & Partial<Pick<MonthCategory, "owed">>)[];
-}
-
-/** Hidden ones show while they have shared spending to settle, so what's owed is never out of sight. */
-const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) =>
-  (!group.hidden && !c.hidden) || Boolean(c.owed);
-
-/** The groups and categories that aren't hidden, and hidden ones with something to settle. */
-const visibleGroups = <G extends NamedGroup>({ groups }: { groups: G[] }) =>
-  groups
-    .map((g): G => ({ ...g, categories: g.categories.filter((c) => categoryShown(g, c)) }))
-    .filter((g) => !g.hidden || g.categories.length > 0);
-
 /** The open category's details, and the name in the plan that opens a category's. */
 const DETAILS = "category-details";
 const nameId = (categoryId: string) => `category-${categoryId}`;
@@ -348,16 +331,13 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
   const writes = useCategoryWrites(planId);
   const end = useRef<HTMLSpanElement>(null);
 
-  const visible = view ? visibleGroups(view) : [];
+  const visible = view ? visibleGroups(view.groups) : [];
   const categories = visible.flatMap((g) => g.categories);
   const overspent = categories.filter((c) => c.available < 0);
   const groups = view?.groups ?? [];
   // Hidden ones count: the plan has them, and "Show hidden categories" brings them back.
   const hasCategories = groups.some((g) => g.categories.length > 0);
-  const hiddenCount = groups.reduce(
-    (n, g) => n + (g.hidden && g.categories.length === 0 ? 1 : g.categories.filter((c) => !categoryShown(g, c)).length),
-    0,
-  );
+  const hiddenCount = countHidden(groups);
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
   const wide = useWide();
@@ -450,7 +430,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
         <GroupsLoading
           table={body}
           covered={covered}
-          groups={names && (showHidden ? names : visibleGroups({ groups: names }))}
+          groups={names && (showHidden ? names : visibleGroups(names))}
           openId={openId}
         />
       )}
@@ -869,7 +849,10 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
     />
   );
   return (
-    <Panel aria-labelledby={`group-${group.id}`} className={cx(asTable, group.hidden && "opacity-70")}>
+    <Panel
+      aria-labelledby={`group-${group.id}`}
+      className={cx(asTable, group.hidden && !group.categories.some((c) => c.available < 0) && "opacity-70")}
+    >
       <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
         {/* On a phone the name takes Assigned's place too, so most names fit; the bar still has the plan's total. */}
         <div className={cx(cell.name, fixedName, "flex min-w-0 items-center gap-1 max-sm:col-span-2")}>
@@ -978,7 +961,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
         "min-h-11 sm:min-h-7 sm:border-nav",
         rowRule(),
         open ? openRow : "sm:bg-mist sm:hover:bg-[color-mix(in_srgb,var(--color-raised)_50%,var(--color-mist))]",
-        category.hidden && category.owed === 0 && "opacity-70",
+        category.hidden && category.owed === 0 && !overspent && "opacity-70",
       )}
     >
       <span className={cx(nameAndDetails, open && openName)}>
