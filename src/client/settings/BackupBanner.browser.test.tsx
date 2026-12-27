@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 /** Shows the banner with this problem, until a new backup starts. Gives the requests made. */
-async function setUp(problem: "failed" | null) {
+async function setUp(problem: "failed" | null, client = new QueryClient()) {
   let status = { setUp: true, running: false, problem, last: null, nextAt: Date.now() + 86_400_000 };
   const asked: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -38,7 +38,6 @@ async function setUp(problem: "failed" | null) {
     }),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
-  const client = new QueryClient();
   await render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router as never} />
@@ -69,8 +68,11 @@ test("nothing shows without a problem", async () => {
 });
 
 test("it goes while Allot is offline, when a backup can't be started", async () => {
-  await setUp("failed");
+  const client = new QueryClient();
+  await setUp("failed", client);
   await expect.element(banner()).toBeVisible();
   setConnection("offline");
   await expect.element(banner()).not.toBeInTheDocument();
+  // Or the bar across the top would say part of the screen isn't saved.
+  expect(client.getQueryCache().find({ queryKey: backupsQuery.queryKey })?.isActive()).toBe(false);
 });
