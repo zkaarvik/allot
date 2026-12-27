@@ -1,15 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  type CSSProperties,
-  type FormEvent,
-  type ReactNode,
-  type RefObject,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { type Cents, cents, negate } from "../../domain/money";
 import { useWide } from "../accounts/rows";
@@ -49,6 +40,7 @@ import { Surface } from "../ui/Surface";
 import { useScrolledPast } from "../ui/useScrolledPast";
 import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
+import { AddForm } from "./AddForm";
 import { columnEms } from "./amountEms";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
@@ -1111,53 +1103,6 @@ function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
       </Link>
     </p>
   ));
-}
-
-interface AddFormProps {
-  field: string;
-  onAdd: (name: string) => Promise<unknown>;
-  onClose: () => void;
-  className?: string;
-}
-
-/** The name of a new group or category. It stays open after adding one, ready for the next. */
-function AddForm({ field, onAdd, onClose, className }: AddFormProps) {
-  const [name, setName] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
-    try {
-      await onAdd(name.trim());
-      setName("");
-    } catch {
-      // The toast already says what went wrong; keep the name so it can be fixed.
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className={cx("flex flex-wrap items-center gap-2", className)}>
-      <input
-        autoFocus
-        aria-label={field}
-        placeholder={field}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
-        className="h-9 min-w-0 flex-1 rounded-tab bg-raised px-3 outline-none focus-visible:outline-2 focus-visible:outline-focus"
-      />
-      <Button type="submit" variant="primary" size="small" isDisabled={saving || !name.trim()}>
-        Add
-      </Button>
-      <Button variant="quiet" size="small" onPress={onClose}>
-        Close
-      </Button>
-    </form>
-  );
 }
 
 /** "Add a group", which its name field takes the place of. */
