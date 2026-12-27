@@ -54,3 +54,22 @@ test("Undo works while a sheet is open, and leaves it open", async () => {
   expect(undo).toHaveBeenCalledOnce();
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("while a rule is offered, the toast is at the top, and still off a tall sheet's title", async () => {
+  showToast({ message: "Approved −$8.25 at Costco", undo: () => {} });
+  const screen = await render(
+    <>
+      <Toaster />
+      <div className="rule-offer" />
+    </>,
+  );
+  await expect.poll(() => toast().top).toBeLessThan(40);
+
+  await screen.rerender(
+    <>
+      <div className="rule-offer" />
+      {sheet(true, true)}
+    </>,
+  );
+  await expect.poll(() => toast().top - title().bottom).toBeGreaterThan(0);
+});
