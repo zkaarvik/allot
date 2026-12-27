@@ -188,12 +188,8 @@ export function pairAsTransfer(
       // A shared line that becomes a transfer isn't spending any more: its To share item goes.
       ...(await sharedLineChanges(db, { date: out.date, description: "" }, [], [...outLines, ...intoLines], now)),
       ...[...outLines, ...intoLines].map((l) => deleted("transaction_lines", l)),
-      ...lineRows(scope, outAfter, [{ categoryId: sides.fromCategory, amount: cents(out.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
-      ...lineRows(scope, intoAfter, [{ categoryId: sides.toCategory, amount: cents(into.amount) }]).map((l) =>
-        created("transaction_lines", l),
-      ),
+      ...lineRows(scope, outAfter, sides.fromLines).map((l) => created("transaction_lines", l)),
+      ...lineRows(scope, intoAfter, sides.toLines).map((l) => created("transaction_lines", l)),
     ];
     return {
       value: { from: outAfter, to: intoAfter },

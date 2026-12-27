@@ -222,7 +222,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - A register per account plus an "All accounts" view: date, payee, category, memo, outflow, inflow, cleared/pending status, and a shared marker.
 - **Manual entry** is supported for cash, accounts without sync, and corrections. Payee autocomplete fills in the last category used. It never replaces a category the person chose.
 - **Split transactions** across categories. The lines show under the transaction, joined to it, with their categories and amounts, and on desktop they're entered and changed there too. Each split line can be shared or not.
-- **Transfers** between accounts.
+- **Transfers** between accounts. One between a budget and a tracking account that came from YNAB split across categories shows its lines like any split, and they're changed the same way.
 - **Search and filter** by payee, category, amount, date, memo, account, status, or shared.
 - **Bulk edit:** recategorize, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted.
 - **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked.

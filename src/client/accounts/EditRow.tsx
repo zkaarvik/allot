@@ -211,8 +211,9 @@ function RowForm({
     : !draft.split && (account?.onBudget ?? true);
   /** The draft with the inline amount applied; a transfer's amount has no direction to change. */
   const current = (): TransactionDraft => {
-    if (transfer) return { ...draft, amount: amountText.replace(/^[+\-−–]/, "").trim() };
-    const signed = withSignedAmount(draft, amountText);
+    const signed = transfer
+      ? { ...draft, amount: amountText.replace(/^[+\-−–]/, "").trim() }
+      : withSignedAmount(draft, amountText);
     return draft.split
       ? { ...signed, lines: draft.lines.map((l) => ({ ...l, amount: lineAmountFrom(signed.direction, l.amount) })) }
       : signed;

@@ -137,7 +137,6 @@ async function check(scope: WriteScope, input: ScheduleInput) {
     await checkLines(db, plan.id, account, input.lines);
     return { account, amount };
   }
-  if (input.lines.length !== 1) throw invalid("is_split", "A scheduled transfer has one amount.");
   const [from, to] =
     amount < 0 ? [input.accountId, input.transferAccountId] : [input.transferAccountId, input.accountId];
   await transferSides(db, plan, {
@@ -145,7 +144,8 @@ async function check(scope: WriteScope, input: ScheduleInput) {
     toAccountId: to,
     amount: cents(Math.abs(amount)),
     date: input.date,
-    categoryId: input.lines[0]!.categoryId,
+    // They're `accountId`'s side, and the categories belong to the budget's.
+    lines: account.onBudget ? input.lines : input.lines.map((l) => ({ ...l, amount: negate(l.amount) })),
   });
   return { account, amount };
 }

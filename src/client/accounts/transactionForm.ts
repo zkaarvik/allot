@@ -84,28 +84,32 @@ export const isScheduled = (draft: TransactionDraft, today: string) =>
 
 type DraftSource = Pick<
   RegisterTransaction,
-  "id" | "accountId" | "date" | "amount" | "payee" | "memo" | "cleared" | "transferAccountId" | "transferCategoryId"
+  "id" | "accountId" | "date" | "amount" | "payee" | "memo" | "cleared" | "transferAccountId" | "transferLines"
 > & {
   lines: readonly Pick<RegisterTransaction["lines"][number], "id" | "categoryId" | "amount" | "memo">[];
 };
 
 /** A draft holding a scheduled transaction, for changing it. */
 export function draftFromScheduled(item: ScheduledItem, currency: CurrencyCode): TransactionDraft {
-  const draft = draftFrom({ ...item, date: item.nextDate, cleared: "uncleared", transferCategoryId: null }, currency);
+  const draft = draftFrom({ ...item, date: item.nextDate, cleared: "uncleared", transferLines: [] }, currency);
   return { ...draft, id: null, lineId: null, scheduledId: item.id, repeat: item.frequency };
 }
 
 /** The API's input for scheduling what `buildDraft` made. */
 export function scheduleBody(built: Extract<Built, { ok: true }>, frequency: ScheduleFrequency): ScheduleBody {
   if (built.kind === "transfer") {
-    const { fromAccountId, toAccountId, amount, date, memo, categoryId } = built.body;
+    const { fromAccountId, toAccountId, amount, date, memo, categoryId, lines } = built.body;
+    // A split's lines are the budget side's; a schedule has the side the money leaves.
+    const sign = (lines?.reduce((sum, l) => sum + l.amount, 0) ?? 0) > 0 ? -1 : 1;
     return {
       accountId: fromAccountId,
       transferAccountId: toAccountId,
       frequency,
       date,
       memo,
-      lines: [{ categoryId: categoryId ?? null, amount: -amount }],
+      lines: lines?.map((l) => ({ categoryId: l.categoryId, amount: sign * l.amount, memo: l.memo })) ?? [
+        { categoryId: categoryId ?? null, amount: -amount },
+      ],
     };
   }
   const { accountId, date, payee, memo, lines } = built.body;
@@ -116,6 +120,28 @@ export function scheduleBody(built: Extract<Built, { ok: true }>, frequency: Sch
     payee,
     memo,
     lines: lines.map((l) => ({ categoryId: l.categoryId, amount: l.amount, memo: l.memo })),
+  };
+}
+
+/** A split's lines and which way it goes, for a draft; null for what has one line. */
+function splitFrom(
+  lines: DraftSource["lines"],
+  direction: TransactionDraft["direction"],
+  currency: CurrencyCode,
+): Pick<TransactionDraft, "split" | "direction" | "lines" | "categoryId"> | null {
+  if (lines.length < 2) return null;
+  const sign = direction === "outflow" ? -1 : 1;
+  return {
+    split: true,
+    direction,
+    categoryId: null,
+    lines: lines.map((l) => ({
+      key: lineKey(),
+      lineId: l.id,
+      categoryId: l.categoryId,
+      amount: moneyText(cents(sign * l.amount), currency),
+      memo: l.memo ?? "",
+    })),
   };
 }
 
@@ -136,29 +162,22 @@ export function draftFrom(t: DraftSource, currency: CurrencyCode): TransactionDr
       accountId: out ? t.accountId : t.transferAccountId,
       toAccountId: out ? t.transferAccountId : t.accountId,
       amount: amountText(t.amount, currency),
-      categoryId: t.lines[0]?.categoryId ?? t.transferCategoryId ?? null,
+      categoryId: t.lines[0]?.categoryId ?? t.transferLines[0]?.categoryId ?? null,
+      // Split on its budget side, which is this one or the other, going the other way.
+      ...(splitFrom(t.lines, out ? "outflow" : "inflow", currency) ??
+        splitFrom(t.transferLines, out ? "inflow" : "outflow", currency)),
     };
   }
   const direction = t.amount > 0 ? "inflow" : "outflow";
-  const sign = direction === "outflow" ? -1 : 1;
-  const split = t.lines.length > 1;
   return {
     ...base,
     payee: t.payee ?? "",
     direction,
     amount: amountText(t.amount, currency),
-    categoryId: split ? null : (t.lines[0]?.categoryId ?? null),
-    lineId: split ? null : (t.lines[0]?.id ?? null),
-    split,
-    lines: split
-      ? t.lines.map((l) => ({
-          key: lineKey(),
-          lineId: l.id,
-          categoryId: l.categoryId,
-          amount: moneyText(cents(sign * l.amount), currency),
-          memo: l.memo ?? "",
-        }))
-      : [blankLine(), blankLine()],
+    ...(splitFrom(t.lines, direction, currency) ?? {
+      categoryId: t.lines[0]?.categoryId ?? null,
+      lineId: t.lines[0]?.id ?? null,
+    }),
   };
 }
 
@@ -263,6 +282,39 @@ export type Built =
   | { ok: true; kind: "transfer"; body: TransferBody }
   | { ok: false; problem: string };
 
+type BuiltLines = { ok: true; lines: TransactionBody["lines"] } | { ok: false; problem: string };
+
+/** A split's lines as the API takes them, `sign` being which way the transaction goes, or what to fix. */
+function buildLines(draft: TransactionDraft, sign: 1 | -1, currency: CurrencyCode): BuiltLines {
+  if (draft.amount.trim() === "") return { ok: false, problem: "Type the total." };
+  const total = parseAmount(draft.amount, cents(0), currency);
+  if (total === null) return { ok: false, problem: unreadable(draft.amount, currency) };
+  const filled = filledLines(draft);
+  if (filled.length === 0) return { ok: false, problem: "Type an amount on at least one line of the split." };
+  if (filled.length > 50) return { ok: false, problem: "A split can have up to 50 lines." };
+  const lines: TransactionBody["lines"] = [];
+  let sum = 0;
+  for (const [index, line] of filled.entries()) {
+    if (line.amount.trim() === "") return { ok: false, problem: `Type an amount on line ${index + 1} of the split.` };
+    const amount = parseAmount(line.amount, cents(0), currency);
+    if (amount === null) return { ok: false, problem: unreadable(line.amount, currency) };
+    sum += amount;
+    lines.push({
+      ...(line.lineId ? { id: line.lineId } : {}),
+      categoryId: line.categoryId,
+      amount: cents(sign * amount),
+      memo: line.memo.trim() || null,
+    });
+  }
+  if (sum !== Math.abs(total)) {
+    return {
+      ok: false,
+      problem: `The lines add up to ${formatMoney(cents(sum), currency)}, but the total is ${formatMoney(cents(Math.abs(total)), currency)}.`,
+    };
+  }
+  return { ok: true, lines };
+}
+
 /** Checks a draft and makes the API's input from it, or says what to fix. */
 export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], currency: CurrencyCode): Built {
   const account = accounts.find((a) => a.id === draft.accountId);
@@ -284,6 +336,14 @@ export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], 
     if (amount === null) return { ok: false, problem: unreadable(draft.amount, currency) };
     if (amount <= 0) return { ok: false, problem: `Transfer an amount above ${formatMoney(cents(0), currency)}.` };
     const crossesBudget = account.onBudget !== to.onBudget;
+    const transfer = { fromAccountId: account.id, toAccountId: to.id, amount, date: draft.date, memo };
+    if (crossesBudget && draft.split) {
+      const split = buildLines(draft, account.onBudget ? -1 : 1, currency);
+      if (!split.ok) return split;
+      const missing = split.lines.findIndex((l) => l.categoryId === null);
+      if (missing >= 0) return { ok: false, problem: `Choose a category on line ${missing + 1} of the split.` };
+      return { ok: true, kind: "transfer", body: { ...transfer, lines: split.lines } };
+    }
     if (crossesBudget && !draft.categoryId) {
       const tracking = account.onBudget ? to : account;
       return { ok: false, problem: `Choose a category for money moving to or from ${tracking.name}.` };
@@ -291,14 +351,7 @@ export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], 
     return {
       ok: true,
       kind: "transfer",
-      body: {
-        fromAccountId: account.id,
-        toAccountId: to.id,
-        amount,
-        date: draft.date,
-        memo,
-        categoryId: crossesBudget ? draft.categoryId : null,
-      },
+      body: { ...transfer, categoryId: crossesBudget ? draft.categoryId : null },
     };
   }
 
@@ -307,32 +360,9 @@ export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], 
   const category = (id: string | null) => (account.onBudget ? id : null);
   let lines: TransactionBody["lines"];
   if (draft.split) {
-    if (draft.amount.trim() === "") return { ok: false, problem: "Type the total." };
-    const total = parseAmount(draft.amount, cents(0), currency);
-    if (total === null) return { ok: false, problem: unreadable(draft.amount, currency) };
-    const filled = filledLines(draft);
-    if (filled.length === 0) return { ok: false, problem: "Type an amount on at least one line of the split." };
-    if (filled.length > 50) return { ok: false, problem: "A split can have up to 50 lines." };
-    lines = [];
-    let sum = 0;
-    for (const [index, line] of filled.entries()) {
-      if (line.amount.trim() === "") return { ok: false, problem: `Type an amount on line ${index + 1} of the split.` };
-      const amount = parseAmount(line.amount, cents(0), currency);
-      if (amount === null) return { ok: false, problem: unreadable(line.amount, currency) };
-      sum += amount;
-      lines.push({
-        ...(line.lineId ? { id: line.lineId } : {}),
-        categoryId: category(line.categoryId),
-        amount: cents(sign * amount),
-        memo: line.memo.trim() || null,
-      });
-    }
-    if (sum !== Math.abs(total)) {
-      return {
-        ok: false,
-        problem: `The lines add up to ${formatMoney(cents(sum), currency)}, but the total is ${formatMoney(cents(Math.abs(total)), currency)}.`,
-      };
-    }
+    const split = buildLines(draft, sign, currency);
+    if (!split.ok) return split;
+    lines = split.lines.map((l) => ({ ...l, categoryId: category(l.categoryId) }));
   } else {
     if (draft.amount.trim() === "")
       return { ok: false, problem: `Type the amount, such as ${example(1250, currency)}.` };
@@ -385,15 +415,8 @@ export function rowLabels(
   categoryName: (id: string) => string,
   onBudget: boolean,
 ): RowLabels {
-  if (t.transferAccountId) {
-    const other = accountName(t.transferAccountId);
-    const categoryId = t.lines[0]?.categoryId;
-    return {
-      payee: t.amount < 0 ? `Transfer to ${other}` : `Transfer from ${other}`,
-      category: categoryId ? { kind: "name", text: categoryName(categoryId) } : { kind: "name", text: "Transfer" },
-    };
-  }
-  const payee = t.payee ?? "No payee";
+  const other = t.transferAccountId && accountName(t.transferAccountId);
+  const payee = other ? `Transfer ${t.amount < 0 ? "to" : "from"} ${other}` : (t.payee ?? "No payee");
   const category = (categoryId: string | null | undefined): CategoryLabel =>
     categoryId ? { kind: "name", text: categoryName(categoryId) } : { kind: onBudget ? "needs" : "none" };
   if (t.lines.length > 1) {
@@ -403,5 +426,6 @@ export function rowLabels(
       lines: t.lines.map((l) => ({ id: l.id, category: category(l.categoryId), memo: l.memo, amount: l.amount })),
     };
   }
-  return { payee, category: category(t.lines[0]?.categoryId) };
+  const categoryId = t.lines[0]?.categoryId;
+  return { payee, category: other && !categoryId ? { kind: "name", text: "Transfer" } : category(categoryId) };
 }

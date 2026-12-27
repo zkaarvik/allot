@@ -17,7 +17,14 @@ import {
 } from "./categories";
 import { setMonthNotes } from "./notes";
 import { reconcile } from "./reconcile";
-import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  setCleared,
+  updateTransaction,
+  updateTransfer,
+} from "./transactions";
 import { rebuildStatements } from "./totals";
 import { createRule } from "./rules";
 import { createScheduled } from "./scheduled";
@@ -209,6 +216,48 @@ describe("transfers", () => {
       categoryId: groceries,
     });
     expect((await stored(planId, DECEMBER)).available(groceries)).toBe(-50000);
+    await expectConsistent(planId);
+  });
+
+  it("keeps a transfer's split, on its budget side, when something else changes", async () => {
+    const { ctx, planId, chequing, groceries, dining } = await setup();
+    const tfsa = (await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
+    const { value } = await createTransfer(ctx, {
+      fromAccountId: chequing,
+      toAccountId: tfsa,
+      amount: cents(4000),
+      date: "2026-12-01",
+      lines: [
+        { categoryId: groceries, amount: cents(-1500) },
+        { categoryId: dining, amount: cents(-2500), memo: "June" },
+      ],
+    });
+    const linesOf = (id: string) =>
+      db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, id));
+    const before = await linesOf(value.from.id);
+    const lines = before.map((l) => ({ id: l.id, categoryId: l.categoryId, amount: cents(l.amount), memo: l.memo }));
+    const change = { amount: cents(4000), date: "2026-12-02", memo: "Savings" };
+
+    // From either side.
+    await updateTransfer(ctx, value.to.id, { ...change, lines });
+    expect(await linesOf(value.from.id)).toEqual(before);
+    expect(await linesOf(value.to.id)).toMatchObject([{ categoryId: null, amount: 4000 }]);
+    const december = await stored(planId, DECEMBER);
+    expect([december.available(groceries), december.available(dining)]).toEqual([-1500, -2500]);
+
+    await expect(updateTransfer(ctx, value.from.id, { ...change, amount: cents(5000), lines })).rejects.toMatchObject({
+      code: "lines_total",
+    });
+    const uncategorized = lines.map((l) => ({ ...l, categoryId: null }));
+    await expect(updateTransfer(ctx, value.from.id, { ...change, lines: uncategorized })).rejects.toMatchObject({
+      code: "category_required",
+    });
+
+    const { activityId } = await updateTransfer(ctx, value.from.id, { ...change, categoryId: dining });
+    expect(await linesOf(value.from.id)).toMatchObject([{ categoryId: dining, amount: -4000 }]);
+    await expectConsistent(planId);
+    await undoActivity(ctx, activityId);
+    expect(await linesOf(value.from.id)).toHaveLength(2);
     await expectConsistent(planId);
   });
 
