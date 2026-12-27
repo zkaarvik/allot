@@ -10,7 +10,7 @@ import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { accountInPlan, categoryInPlan, payeeNamed, stamp, transactionInPlan } from "./lookups";
-import { sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
+import { refuseSettlementChange, sharedChangesForDelete, sharedItemsForNew, sharedLineChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext, type WriteScope } from "./write";
 
 export interface LineInput {
@@ -202,15 +202,17 @@ export function updateTransaction(ctx: WriteContext, transactionId: string, inpu
     requireDate(input.date);
     const account = await usableAccount(db, plan.id, input.accountId);
     await checkLines(db, plan.id, account, input.lines);
+    const amount = total(input.lines);
+    if (amount !== before.amount) await refuseSettlementChange(db, [before], "its amount can't change", amount);
     const payee = await payeeNamed(db, plan.id, input.payee, now);
     const after: s.Transaction = {
       ...before,
       accountId: account.id,
       date: input.date,
-      amount: total(input.lines),
+      amount,
       payeeId: payee.payeeId,
       memo: input.memo?.trim() || null,
-      cleared: clearedAfter(before, { accountId: account.id, amount: total(input.lines), cleared: input.cleared }),
+      cleared: clearedAfter(before, { accountId: account.id, amount, cleared: input.cleared }),
       updatedAt: now,
     };
     const { kept, added, removed } = matchLines(await currentLines(db, before.id), input.lines);
@@ -254,6 +256,7 @@ export function deleteTransaction(ctx: WriteContext, transactionId: string) {
       const other = await transactionInPlan(db, plan.id, before.transferTransactionId);
       rows.push(other);
     }
+    await refuseSettlementChange(db, rows, "it can't be deleted");
     const account = await accountInPlan(db, plan.id, before.accountId);
     return {
       value: null,

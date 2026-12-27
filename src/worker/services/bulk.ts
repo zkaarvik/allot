@@ -12,7 +12,13 @@ import type { Db } from "../env";
 import { type RowChange, updated } from "./changes";
 import { invalid, notFound } from "./errors";
 import { categoryInPlan } from "./lookups";
-import { itemsOnLines, shareChanges, sharedChangesForDelete, unshareChanges } from "./sharedItems";
+import {
+  itemsOnLines,
+  refuseSettlementChange,
+  shareChanges,
+  sharedChangesForDelete,
+  unshareChanges,
+} from "./sharedItems";
 import { runWrite, type WriteContext } from "./write";
 
 /** The most transactions one bulk edit changes, so its batch and its Undo stay a reasonable size. */
@@ -90,6 +96,7 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
 
     if (change.kind === "delete") {
       const all = [...rows, ...others];
+      await refuseSettlementChange(db, all, "it can't be deleted");
       const shared = await sharedChangesForDelete(
         db,
         all.map((t) => t.id),

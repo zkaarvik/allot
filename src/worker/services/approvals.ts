@@ -14,7 +14,7 @@ import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { accountInPlan, categoryInPlan, transactionInPlan } from "./lookups";
 import { bankData } from "./bankSync";
-import { sharedChangesForDelete, sharedLineChanges } from "./sharedItems";
+import { refuseSettlementChange, sharedChangesForDelete, sharedLineChanges } from "./sharedItems";
 import { lineRows, transferSides } from "./transactions";
 import { runWrite, type WriteContext } from "./write";
 
@@ -156,6 +156,7 @@ export function pairAsTransfer(
         "A transfer's two sides move the same amount, out of one account and into the other.",
       );
     }
+    await refuseSettlementChange(db, [one, two], "it can't become a transfer");
     const [out, into] = one.amount < 0 ? [one, two] : [two, one];
     const outLines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, out.id));
     const intoLines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, into.id));
