@@ -474,6 +474,30 @@ describe("scheduled transactions", () => {
     await expectConsistent(planId);
   });
 
+  it("changes a transfer split across categories, and enters it split, from either side", async () => {
+    const { at, planId, chequing, tfsa, groceries, rent, input, next, id } = await withRent();
+    const split = (sign: 1 | -1) => [
+      { categoryId: groceries, amount: cents(sign * 1500) },
+      { categoryId: rent, amount: cents(sign * 2500) },
+    ];
+    // Lines made in the same millisecond come in either order.
+    const inOrder = <T extends { amount: number }>(lines: T[]) =>
+      lines.toSorted((a, b) => Math.abs(a.amount) - Math.abs(b.amount));
+    const once = { ...input, payee: null, date: "2026-12-20", frequency: "never" as const };
+    await updateScheduled(at(), id, { ...once, accountId: chequing, transferAccountId: tfsa, lines: split(-1) });
+    const [changed] = await next();
+    expect(changed!.amount).toBe(-4000);
+    expect(inOrder(changed!.lines)).toMatchObject(split(-1));
+    await createScheduled(at(), { ...once, accountId: tfsa, transferAccountId: chequing, lines: split(-1) });
+    await enterDue(at(on("2026-12-20")));
+    const [one, two] = await live(tfsa);
+    const [into, out] = one!.amount > 0 ? [one!, two!] : [two!, one!];
+    expect(inOrder(await linesOf(into.transferTransactionId!))).toMatchObject(split(-1));
+    expect(inOrder(await linesOf(out.transferTransactionId!))).toMatchObject(split(1));
+    expect(await linesOf(into.id)).toMatchObject([{ categoryId: null, amount: 4000 }]);
+    await expectConsistent(planId);
+  });
+
   it("changes, skips, enters early and deletes, each with Undo", async () => {
     const { at, id, input, chequing, next } = await withRent({ date: "2027-01-31" });
     await updateScheduled(at(), id, {

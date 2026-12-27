@@ -1,5 +1,5 @@
 /** Reads for accounts, categories, the register and the activity list. */
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { caseVariants, NEEDS_CATEGORY, type SearchWord } from "../../domain/registerSearch";
@@ -146,6 +146,15 @@ export function withShared<T extends SharedColumns>({
         : null,
   };
 }
+
+/**
+ * The lines of a transfer's other side, none for what isn't one. Its categories are on its budget side only, so
+ * the tracking side reads them from there.
+ */
+export const transferLines = (otherId: SQLWrapper) =>
+  sql`(select json_group_array(json_object('id', id, 'categoryId', category_id, 'amount', amount, 'memo', memo)) from transaction_lines where transaction_id = ${otherId})`.mapWith(
+    (lines: string) => JSON.parse(lines) as Pick<s.TransactionLine, "id" | "categoryId" | "amount" | "memo">[],
+  );
 
 /** At most this many transactions per page, so a page's line lookup stays within D1's 100 bound values. */
 export const REGISTER_PAGE_LIMIT = 90;
@@ -297,10 +306,7 @@ export async function register(
       source: s.transactions.source,
       transferAccountId: other.accountId,
       transferTransactionId: s.transactions.transferTransactionId,
-      /** A transfer's category is on its budget side only, so the tracking side reads it from there. */
-      transferCategoryId: sql<
-        string | null
-      >`(select category_id from transaction_lines where transaction_id = ${other.id} limit 1)`,
+      transferLines: transferLines(other.id),
     })
     .from(s.transactions)
     .leftJoin(other, eq(other.id, s.transactions.transferTransactionId))
