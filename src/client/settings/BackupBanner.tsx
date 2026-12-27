@@ -7,9 +7,10 @@ import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 
 export function BackupBanner({ planId }: { planId: string }) {
-  const { data: status } = useQuery(backupsQuery);
-  const backUp = useBackUpNow();
   const readOnly = useReadOnly();
+  // Not asked for when it can't show: the bar across the top would count it as a part of the screen that isn't saved.
+  const { data: status } = useQuery({ ...backupsQuery, enabled: !readOnly });
+  const backUp = useBackUpNow();
   const problem = status?.setUp ? backupProblem(status) : null;
   if (!problem || readOnly) return null;
   return (

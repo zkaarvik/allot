@@ -73,7 +73,12 @@ const isSaved = (page: Page, text: string) =>
 test("the app opens offline, with what it saved", async ({ page, context, allot }) => {
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Costco", 75, plan.groceries);
-  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  // Opened first, so its month is saved along with the account.
+  await page.goto(`/plans/${plan.id}`);
+  // Not a category's name, which shows before the month does.
+  const month = page.getByRole("button", { name: "Add a group" });
+  await expect(month).toBeVisible();
+  await page.getByRole("link", { name: /^Chequing/ }).click();
   const costco = page.getByRole("region", { name: "Transactions" }).getByText("Costco");
   await expect(costco).toBeVisible();
   await page.evaluate("navigator.serviceWorker.ready.then(() => undefined)");
@@ -81,6 +86,12 @@ test("the app opens offline, with what it saved", async ({ page, context, allot 
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByText("Offline: read-only.")).toBeVisible();
   await expect(costco).toBeVisible();
+  // Each whole screen is saved, so the bar says when, not that part of it is missing.
+  const saved = page.getByRole("status").getByText(/^Offline: read-only\. Saved /);
+  await expect(saved).toBeVisible();
+
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(month).toBeVisible();
+  await expect(saved).toBeVisible();
 });
