@@ -257,6 +257,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **Income vs spending:** monthly bars with the net amount.
 - **Net worth:** budget plus tracking accounts, minus debts, over time. The change at the top counts from the start of the range, so it's what the months in the table add up to. In the plan's first month there's nothing before it to count from, so a range that begins there counts from that month's end.
 - **Shared vs personal:** a toggle on spending reports to show **my share only** (shared transactions counted at your percentage, after settlement) or **full amounts**.
+- **Spending that needs a category** counts in every spending report, in a "Needs a category" row, so a month adds up to the plan's Spent.
 - Filters for account, category and date range on every report. Export to CSV.
 
 ### 5.8 Data

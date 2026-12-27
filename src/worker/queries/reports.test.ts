@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import { monthOf, monthRange } from "../../domain/months";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import * as s from "../../db/schema";
 import { createAccount } from "../services/accounts";
 import { createCategory, createGroup } from "../services/categories";
@@ -184,6 +185,44 @@ describe("reports", () => {
         );
       }
     }
+  });
+
+  it("what needs a category counts as spending, as on the plan, and has its own transactions", async () => {
+    const days = { from: "2026-07-01", to: "2026-07-31" };
+    await spend(chequing, "2026-07-03", groceries, -1_000);
+    const { value: split } = await createTransaction(ctx, {
+      accountId: visa,
+      date: "2026-07-04",
+      payee: "Corner store",
+      lines: [
+        { categoryId: groceries, amount: cents(-200) },
+        { categoryId: null, amount: cents(-800) },
+      ],
+    });
+    // Neither needs a category: a transfer between budget accounts, and a tracking account's own.
+    await createTransfer(ctx, { fromAccountId: chequing, toAccountId: visa, amount: cents(400), date: "2026-07-05" });
+    await createTransaction(ctx, {
+      accountId: house,
+      date: "2026-07-06",
+      lines: [{ categoryId: null, amount: cents(-900) }],
+    });
+    const needs = { month: "2026-07", categoryId: NEEDS_CATEGORY, amount: 800 };
+    expect(await spendingRows(db, ctx.planId, days)).toEqual([
+      { month: "2026-07", categoryId: groceries, amount: 1_200 },
+      needs,
+    ]);
+    const month = await db.query.planMonths.findFirst({
+      where: and(eq(s.planMonths.planId, ctx.planId), eq(s.planMonths.month, "2026-07")),
+    });
+    expect(month!.uncategorised).toBe(-800);
+    expect(await sameDaysRows(db, ctx.planId, days)).toContainEqual({ ...needs, purchases: 1, settled: 0, saved: 0 });
+    expect(await spendingRows(db, ctx.planId, { ...days, accountIds: [chequing] })).toHaveLength(1);
+    const listed = await reportLines(db, ctx.planId, { ...days, categoryId: NEEDS_CATEGORY });
+    expect(listed.lines.map((l) => [l.payee, l.amount])).toEqual([["Corner store", -800]]);
+    // The other plan's half comes off before it has a category, too.
+    const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, split.id));
+    await shareLines(ctx, { lineIds: [lines.find((l) => l.categoryId === null)!.id] });
+    expect(await spendingRows(db, ctx.planId, { ...days, mine: true })).toContainEqual({ ...needs, amount: 400 });
   });
 
   // Last, as its transfers change the balances the ones above check.
