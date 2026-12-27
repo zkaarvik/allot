@@ -232,6 +232,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 
 ### 5.4 Payee rules
 - **Clean names:** `TIM HORTONS #4412 TORONTO ON` becomes "Tim Hortons".
+- **Remembered names:** change a bank transaction's payee and the next one from there gets that payee too, as do the others from there waiting to be approved. The last change wins, so changing it back corrects it. Names that could be anyone's, such as "Interac e-Transfer sent", aren't remembered.
 - **Default category**, and optionally **default shared** with a default ratio.
 - **Canadian bank descriptors** handled out of the box: Interac e-Transfer sent/received, pre-authorized debits, bill payments, and cross-border card purchases (already converted to CAD).
 - Rules are created while approving ("Always categorize Tim Hortons as Coffee?") and edited on a Rules screen.

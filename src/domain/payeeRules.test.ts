@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, normalise, type RuleShape, ruleFor, tidyCase } from "./payeeRules";
+import { bankNameKey, cleanName, normalise, type RuleShape, ruleFor, tidyCase } from "./payeeRules";
 
 describe("cleanName", () => {
   it.each([
@@ -15,6 +15,8 @@ describe("cleanName", () => {
     ["REAL CDN SUPERSTORE #1523", "Real Cdn Superstore"],
     ["SPOTIFY STOCKHOLM", "Spotify Stockholm"],
     ["MONTHLY ACCOUNT FEE", "Monthly Account Fee"],
+    ["SQ *BLUEBIRD CAFE VANCOUVER BC", "Bluebird Cafe"],
+    ["PAYPAL *STEAM GAMES 4029357733", "Steam Games"],
   ])("tidies a merchant: %s", (description, name) => {
     expect(cleanName(description)).toBe(name);
   });
@@ -48,6 +50,16 @@ describe("cleanName", () => {
   it("keeps a name already in mixed case", () => {
     expect(tidyCase("Save-On-Foods")).toBe("Save-On-Foods");
     expect(cleanName("")).toBe("");
+  });
+});
+
+describe("bankNameKey", () => {
+  it("is the same for the same shop, and null for a name that could be anyone's", () => {
+    expect(bankNameKey("TIM HORTONS #4412 TORONTO ON")).toBe("tim hortons");
+    expect(bankNameKey("Tim Hortons  #2241")).toBe("tim hortons");
+    expect(bankNameKey("INTERAC E-TRANSFER FROM ILONA SMITH")).toBe("interac e-transfer from ilona smith");
+    for (const text of ["", "SEND E-TFR ***Q3x", "PAYMENT RECEIVED - THANK YOU", "CHEQUE 104", "PAYPAL *", "SQ *"])
+      expect(bankNameKey(text)).toBeNull();
   });
 });
 

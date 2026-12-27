@@ -196,6 +196,25 @@ export const payees = sqliteTable(
   (t) => [uniqueIndex("payees_plan_name").on(t.planId, t.name)],
 );
 
+/**
+ * The payee someone gave what a bank calls by a name (product plan §5.4), for the next transaction from there.
+ * `bank_name` is the name in the bank's text, as `bankNameKey` has it.
+ */
+export const payeeNames = sqliteTable(
+  "payee_names",
+  {
+    planId: text("plan_id")
+      .notNull()
+      .references(() => plans.id),
+    bankName: text("bank_name").notNull(),
+    payeeId: text("payee_id")
+      .notNull()
+      .references(() => payees.id),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.planId, t.bankName] }), index("payee_names_payee").on(t.payeeId)],
+);
+
 export const ruleMatches = ["exact", "starts_with", "contains"] as const;
 
 /**

@@ -115,10 +115,16 @@ export function tidyCase(name: string): string {
     .join(" ");
 }
 
+/**
+ * Card processors that put their own name before the shop's: "SQ *BLUEBIRD CAFE", "PAYPAL *STEAM GAMES".
+ * The shop is what follows, unlike "AMAZON.CA*2K4J81", where that's a reference.
+ */
+const PROCESSOR = /^(?:SQ|TST|SP|PP|PAYPAL)\s*\*\s*(?=[^\s*])/;
+
 /** Drops what banks add after a merchant's name: a reference, a store number, a city and province. */
 function merchantPart(text: string): string {
   // "AMAZON.CA*2K4J81 AMAZON.CA ON": the part before the reference.
-  let name = text.split("*")[0]!.trim();
+  let name = text.replace(PROCESSOR, "").split("*")[0]!.trim();
   const words = name.split(" ");
   // "TIM HORTONS #4412 TORONTO ON", "STARBUCKS 4553 VANCOUVER": cut at the first number after the name.
   const cut = words.findIndex((w, i) => i > 0 && /^#?\d+$/.test(w));
@@ -186,6 +192,39 @@ export function cleanName(description: string): string {
   if (suffixed?.[1]) text = suffixed[1];
 
   return tidyCase(merchantPart(text) || text);
+}
+
+/** Names a bank uses for anyone at all. Naming one of them says nothing about the next. */
+const NOBODY = new Set([
+  "interac e-transfer sent",
+  "interac e-transfer received",
+  "payment received",
+  "payment",
+  "bill payment",
+  "purchase",
+  "transfer",
+  "cheque",
+  "check",
+  "deposit",
+  "mobile deposit",
+  "direct deposit",
+  "withdrawal",
+  "atm withdrawal",
+  "abm withdrawal",
+  "cash withdrawal",
+  "debit memo",
+  "credit memo",
+  "sq",
+  "tst",
+  "sp",
+  "pp",
+  "paypal",
+]);
+
+/** The name in a bank's text, as the payee someone gives it is remembered by. Null when it names nobody. */
+export function bankNameKey(description: string): string | null {
+  const key = normalise(cleanName(description));
+  return key && !NOBODY.has(key) ? key : null;
 }
 
 const specificity: Record<RuleMatch, number> = { exact: 0, starts_with: 1, contains: 2 };

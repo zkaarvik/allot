@@ -22,7 +22,7 @@ import {
 } from "../../domain/bank/apply";
 import { type BankTxn, withProviderTxnIds } from "../../domain/bank/types";
 import { addDays } from "../../domain/dates";
-import { cleanName, ruleFor } from "../../domain/payeeRules";
+import { bankNameKey, cleanName, ruleFor } from "../../domain/payeeRules";
 import { monthOf, todayIn } from "../../domain/months";
 import { matchSchedules } from "../../domain/schedule";
 import { plural } from "../../domain/words";
@@ -34,6 +34,7 @@ import { bankStart } from "./bankStart";
 import { type RowChange, created, statementsFor, updated } from "./changes";
 import { conflict, notFound } from "./errors";
 import { stamp } from "./lookups";
+import { rememberedPayees } from "./payeeNames";
 import { planRules } from "./rules";
 import { advanced, occurrence, occurrenceContext, schedulesFor } from "./scheduled";
 import { ruleShareContext, ruleSharedItem, sharedChangesFromBank } from "./sharedItems";
@@ -87,7 +88,7 @@ export interface ApplyResult {
 
 /** Splits a list for `IN (…)` lists that stay within D1's bound values. */
 
-/** The name a new bank transaction's payee gets, unless a rule names it: the bank's merchant name, else a clean name from its text. */
+/** The name a new bank transaction's payee gets, unless someone gave it another: the bank's merchant name, else a clean name from its text. */
 function payeeName(txn: BankTxn): string | null {
   const name = (txn.merchantName?.trim() || cleanName(txn.description)).replace(/\s+/g, " ").trim();
   return name ? name.slice(0, 200) : null;
@@ -243,6 +244,12 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     const existing = [...loaded.values()].map(toExisting);
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     const rules = added.length > 0 ? await planRules(db, connection.planId) : [];
+    // The payees people gave the bank's names, which come before a rule's.
+    const names = await rememberedPayees(
+      db,
+      connection.planId,
+      added.map((t) => t.description),
+    );
     // Only for amounts someone entered: trying every rule on every transaction would take too long.
     const entered = new Set(
       existing
@@ -253,7 +260,9 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
       added
         .filter((t) => entered.has(t.amount))
         .flatMap((t) => {
-          const payeeId = ruleFor(rules, { description: t.description, name: payeeName(t) })?.payeeId;
+          const payeeId =
+            names.get(bankNameKey(t.description) ?? "") ??
+            ruleFor(rules, { description: t.description, name: payeeName(t) })?.payeeId;
           return payeeId ? [[t.providerTxnId, payeeId] as const] : [];
         }),
     );
@@ -267,7 +276,7 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     });
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });
 
-    const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, rules, now);
+    const built = await buildChanges(db, connection.planId, ctx.source ?? "bank", actions, loaded, names, rules, now);
     const counted = { ...tally(actions, built.vanishedPending), leftOut: leftOutOf(actions, loaded) };
     // Paired with a scheduled transaction rather than new.
     const result = { ...counted, inserted: counted.inserted - built.paired, matched: counted.matched + built.paired };
@@ -342,6 +351,7 @@ async function buildChanges(
   source: "bank" | "file",
   actions: readonly PageAction[],
   loaded: Map<string, LoadedRow>,
+  names: ReadonlyMap<string, string>,
   rules: Awaited<ReturnType<typeof planRules>>,
   now: number,
 ): Promise<{ changes: RowChange[]; vanishedPending: string[]; paired: number }> {
@@ -383,13 +393,14 @@ async function buildChanges(
         .where(and(eq(s.accounts.planId, planId), eq(s.accounts.onBudget, true)))
     ).map((a) => a.id),
   );
+  /** The payee someone gave the bank's name, or a rule's. */
+  const chosenPayee = (txn: IdentifiedTxn) =>
+    names.get(bankNameKey(txn.description) ?? "") ?? ruleOf.get(txn.providerTxnId)?.payeeId ?? null;
   const payeeIds = await payeesFor(
     db,
     planId,
     actions.flatMap((a) =>
-      a.kind === "insert" && !ruleOf.get(a.txn.providerTxnId)?.payeeId
-        ? [payeeName(a.txn)].filter((n): n is string => n !== null)
-        : [],
+      a.kind === "insert" && !chosenPayee(a.txn) ? [payeeName(a.txn)].filter((n): n is string => n !== null) : [],
     ),
     now,
     changes,
@@ -435,7 +446,7 @@ async function buildChanges(
           accountId: feed.accountId,
           date: txn.date,
           amount: txn.amount,
-          payeeId: rule?.payeeId ?? payeeIds.get(payeeName(txn) ?? "") ?? null,
+          payeeId: chosenPayee(txn) ?? payeeIds.get(payeeName(txn) ?? "") ?? null,
           payeeRaw: txn.description,
           memo: null,
           status: txn.pending ? "pending" : "posted",

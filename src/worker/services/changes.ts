@@ -15,6 +15,7 @@ export const changeTables = {
   category_groups: { table: s.categoryGroups, key: ["id"] },
   categories: { table: s.categories, key: ["id"] },
   payees: { table: s.payees, key: ["id"] },
+  payee_names: { table: s.payeeNames, key: ["planId", "bankName"] },
   payee_rules: { table: s.payeeRules, key: ["id"] },
   transactions: { table: s.transactions, key: ["id"] },
   transaction_lines: { table: s.transactionLines, key: ["id"] },
