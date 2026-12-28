@@ -50,8 +50,38 @@ export function rememberPlace(planId: string, place: LastPlaces) {
   }
 }
 
-/** Forgets every plan's places. */
+const HOME_KEY = "allot-home-plan";
+
+/** The plan the home page opens, and its household's time zone, which decides the month. */
+export interface HomePlan {
+  planId: string;
+  timeZone: string;
+}
+
+/** The plan the home page opened last on this device. It's a guess at the next one: `/api/me` decides. */
+export function homePlan(): HomePlan | null {
+  try {
+    const { planId, timeZone } = JSON.parse(localStorage.getItem(HOME_KEY) ?? "{}") as Partial<HomePlan>;
+    if (typeof planId !== "string" || !planId || typeof timeZone !== "string") return null;
+    // Throws for a time zone this browser doesn't know.
+    new Intl.DateTimeFormat("en-CA", { timeZone });
+    return { planId, timeZone };
+  } catch {
+    return null;
+  }
+}
+
+export function rememberHomePlan(home: HomePlan) {
+  try {
+    localStorage.setItem(HOME_KEY, JSON.stringify(home));
+  } catch {
+    // Without storage, the plan's figures wait for `/api/me`.
+  }
+}
+
+/** Forgets every plan's places, and which plan opens first. */
 export function forgetPlaces() {
+  localStorage.removeItem(HOME_KEY);
   for (const saved of Object.keys(localStorage)) if (saved.startsWith(PREFIX)) localStorage.removeItem(saved);
 }
 
