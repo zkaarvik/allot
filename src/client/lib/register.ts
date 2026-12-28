@@ -128,18 +128,18 @@ export function withCleared(data: InfiniteData<RegisterPage> | undefined, transa
   };
 }
 
-/** Marks a transaction cleared or not cleared, showing the change at once in every register. */
+/**
+ * Marks a transaction cleared or not cleared, showing the change at once in every register. The mark it showed is sent
+ * too, so one reconciled since then stays reconciled.
+ */
 export function useSetCleared(planId: string) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
   const registers = ["plan", planId, "register"];
   const mutation = useMutation({
-    mutationFn: ({ key, transactionId, cleared }: Keyed<{ transactionId: string; cleared: boolean }>) =>
+    mutationFn: ({ key, transactionId, ...json }: Keyed<{ transactionId: string; cleared: boolean; shown: Cleared }>) =>
       call(
-        planApi.transactions[":transactionId"].cleared.$put(
-          { param: { planId, transactionId }, json: { cleared } },
-          keyHeader(key),
-        ),
+        planApi.transactions[":transactionId"].cleared.$put({ param: { planId, transactionId }, json }, keyHeader(key)),
       ),
     onMutate: async ({ transactionId, cleared }) => {
       changeStarted(planId);
@@ -158,5 +158,6 @@ export function useSetCleared(planId: string) {
     onSettled: (result) => changeSettled(queryClient, planId, result),
     retry: retryWrite,
   });
-  return (transactionId: string, cleared: boolean) => mutation.mutate(withKey({ transactionId, cleared }));
+  return (t: Pick<RegisterTransaction, "id" | "cleared">, cleared: boolean) =>
+    mutation.mutate(withKey({ transactionId: t.id, cleared, shown: t.cleared }));
 }

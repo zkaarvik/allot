@@ -259,6 +259,25 @@ describe("reconciling", () => {
     await expectConsistent(planId);
   });
 
+  it("keeps the mark when it's unticked where it still showed as only cleared", async () => {
+    const { at, planId, chequing, spend } = await setup();
+    const id = await spend(-5000, { cleared: "cleared" });
+    const done = await reconcile(at(), chequing, { balance: cents(295_000), clearedBalance: cents(295_000) });
+    const reconciled = await row(id);
+    const unticked = await setCleared(at(), id, false, "cleared");
+    expect(unticked.summary).toMatch(/^Left .* as reconciled$/);
+    expect(unticked.register).toEqual({ dates: [reconciled.date], lineIds: [] });
+    expect(await row(id)).toEqual(reconciled);
+    // Undoing the reconciliation still takes the mark off.
+    await undoActivity(at(), done.activityId);
+    expect((await row(id)).cleared).toBe("cleared");
+    await reconcile(at(), chequing, { balance: cents(295_000), clearedBalance: cents(295_000) });
+    // Unticked where it showed as reconciled, it's meant.
+    await setCleared(at(), id, false, "reconciled");
+    expect((await row(id)).cleared).toBe("uncleared");
+    await expectConsistent(planId);
+  });
+
   it("offers the linked bank's balance", async () => {
     const { planId, chequing } = await setup();
     await linkBank(planId, [["chq", chequing]], 123_45);

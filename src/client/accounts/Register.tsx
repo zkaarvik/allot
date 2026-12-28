@@ -582,7 +582,7 @@ function TransactionList({
         shareLines(sharedLineIds(t, state === null), state === null);
       } else if (key === "l" && t.cleared !== "reconciled") {
         // One key shouldn't take off a reconciled mark: pressed again, it would only be cleared.
-        setCleared(t.id, t.cleared === "uncleared");
+        setCleared(t, t.cleared === "uncleared");
       } else return false;
       return true;
     }
@@ -720,7 +720,7 @@ function TransactionList({
                       className="max-sm:size-11"
                       cleared={t.cleared}
                       description={`${labels.payee}, ${date}`}
-                      onChange={(value) => setCleared(t.id, value)}
+                      onChange={(value) => setCleared(t, value)}
                     />
                   );
                   const shared = canShare(t) ? (
@@ -795,8 +795,8 @@ function TransactionList({
                           surface="bg-chalk"
                           right={
                             t.cleared === "uncleared"
-                              ? { label: "Cleared", tone: "approve", onSwipe: () => setCleared(t.id, true) }
-                              : { label: "Not cleared", tone: "plain", onSwipe: () => setCleared(t.id, false) }
+                              ? { label: "Cleared", tone: "approve", onSwipe: () => setCleared(t, true) }
+                              : { label: "Not cleared", tone: "plain", onSwipe: () => setCleared(t, false) }
                           }
                           left={{ label: "Details", tone: "plain", onSwipe: open }}
                         >
