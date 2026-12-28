@@ -137,12 +137,19 @@ test("mark spending as shared, settle the tab, and see both plans agree", async 
     await expect(page.getByText(/owed to you|you owe/)).toHaveCount(0);
   }
 
-  // Undo takes it out of both.
+  // Undo asks first, from the activity list too, as it can't be undone. Then it takes it out of both.
+  const asks = page.getByRole("dialog", { name: "Undo the settlement?" });
+  await page.goto(`/plans/${mine.id}/activity`);
+  await page.getByRole("button", { name: `Undo "Settled the ${tabName} tab` }).click();
+  await asks.getByRole("button", { name: "Cancel" }).click();
+  await expect(asks).toBeHidden();
   await page.goto(`/plans/${mine.id}/settle`);
   await page
     .getByRole("region", { name: "Recently settled" })
     .getByRole("button", { name: `Undo settling ${tabName}` })
     .click();
+  await expect(asks.getByText(`${tabName}: Jamie owed you $50.00`)).toBeVisible();
+  await asks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText("Jamie owes you $50.00")).toBeVisible();
   await page.goto(`/plans/${theirs.id}/accounts/${theirs.accountId}`);
   await expect(page.getByText("$1,000.00", { exact: true }).first()).toBeVisible();

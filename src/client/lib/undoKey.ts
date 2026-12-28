@@ -5,6 +5,7 @@
  */
 import { useEffect } from "react";
 import { bigChange } from "../../domain/activity";
+import { rememberSettlement } from "./settlementUndo";
 import { belongsElsewhere } from "./shortcuts";
 import { showToast, whenSaved } from "./toast";
 
@@ -82,6 +83,7 @@ export interface ChangeMade {
  * itself, so only screen readers are told; a big one, such as a delete, has a message with Undo.
  */
 export function announceChange(planId: string, made: ChangeMade, undo: (activityId: string) => void) {
+  rememberSettlement(made);
   if (made.undoable) rememberChange(planId, [made.activityId]);
   else undone.delete(planId);
   showToast({

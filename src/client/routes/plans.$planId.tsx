@@ -21,6 +21,7 @@ import { useEnterDue } from "../lib/scheduled";
 import { settleCountQuery } from "../lib/settle";
 import { useUndoKey } from "../lib/undoKey";
 import { meQuery } from "../lib/queries";
+import { UndoSettlement } from "../settle/UndoSettlement";
 import { useWide } from "../accounts/rows";
 import { Sidebar } from "../Sidebar";
 import { cx } from "../ui/cx";
@@ -118,6 +119,7 @@ function PlanLayout() {
           <EnterDue planId={planId} enabled={loaded && !readOnly && !importing} />
           <RememberPlace />
           <UndoKey planId={planId} />
+          <UndoSettlement />
           <YnabWorkNote planId={planId} onImportPage={pathname.split("/").slice(3).join("/") === "import"} />
           {settingsItem === undefined ? (
             importing ? (

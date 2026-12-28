@@ -344,7 +344,7 @@ A shared item moves through three states, and the state is always visible wherev
    - The total of each transaction equals the e-Transfer amount.
 4. The tab is closed and frozen, and its **receipt** opens: who pays whom, with what each paid by shared category, and the dates the spending covers. It's an image to copy into a message such as Slack, save, or share from a phone. Both people read it, so it uses names rather than "you", and leaves out each plan's own categories and accounts. Recently settled opens it again.
 5. The person who owes sends the money themselves, such as by Interac e-Transfer. When it comes in through bank sync, it's **matched automatically** to the settlement transaction in both plans.
-6. **Undo a settlement:** removes both settlement transactions and reopens the tab. That's also the only way to remove one or change its amount, so one plan's can't change without the other's. Its other details can still be changed. If a settlement has already been matched to the real e-Transfer, undo explains this and unmatches it first, so the bank transaction isn't lost.
+6. **Undo a settlement:** removes both settlement transactions and reopens the tab. It can't be undone itself, so Allot asks first, wherever it's undone from. That's also the only way to remove one or change its amount, so one plan's can't change without the other's. Its other details can still be changed. If a settlement has already been matched to the real e-Transfer, undo explains this and unmatches it first, so the bank transaction isn't lost.
 
 The settlement math (per-category balances, ratios, and rounding so both sides mirror exactly) is in the technical design §11.
 

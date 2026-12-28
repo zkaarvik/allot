@@ -14,6 +14,7 @@ import { useWide } from "../accounts/rows";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { type SettleItem, type SettleView, type SettleWrites, settleQuery, useSettleWrites } from "../lib/settle";
+import { askToUndoSettlement } from "../lib/settlementUndo";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { ColumnTotal } from "../ui/ColumnTotal";
@@ -439,36 +440,42 @@ function RecentlySettled({ v, me, writes }: { v: SettleView; me: Plan; writes: S
     <section aria-label="Recently settled" className="px-(--panel-x) pt-1.5 text-small text-slate">
       <h2 className="flex min-h-8 items-center font-semibold">Recently settled</h2>
       <ul>
-        {v.settled.map((settlement) => (
-          <li key={settlement.id} className={cx("flex items-center gap-x-2.5", rowRule())}>
-            <Link
-              to="/plans/$planId/settle/$settlementId"
-              params={{ planId: me.id, settlementId: settlement.id }}
-              className="group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7"
-            >
-              <span className="tabular w-[100px] flex-none max-sm:w-auto">
-                {dayLabel(todayIn(timeZone, settlement.settledAt), today)}
-              </span>
-              <span {...clipped()} className="min-w-0 flex-1 truncate group-hover:underline">
-                {settlement.tabName}
-              </span>
-              <span className="flex-none">
-                {owedText(other, cents(me.id === v.planA.id ? settlement.netA : -settlement.netA || 0), currency)}
-              </span>
-            </Link>
-            <Button
-              saves
-              size="small"
-              variant="quiet"
-              className="-mr-3.5 sm:-mr-2.5 sm:min-h-6! sm:py-0!"
-              aria-label={`Undo settling ${settlement.tabName}`}
-              isDisabled={writes.undoSettlement.pending}
-              onPress={() => void writes.undoSettlement.run(settlement.id).catch(() => {})}
-            >
-              Undo
-            </Button>
-          </li>
-        ))}
+        {v.settled.map((settlement) => {
+          const owed = owedText(other, cents(me.id === v.planA.id ? settlement.netA : -settlement.netA || 0), currency);
+          return (
+            <li key={settlement.id} className={cx("flex items-center gap-x-2.5", rowRule())}>
+              <Link
+                to="/plans/$planId/settle/$settlementId"
+                params={{ planId: me.id, settlementId: settlement.id }}
+                className="group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7"
+              >
+                <span className="tabular w-[100px] flex-none max-sm:w-auto">
+                  {dayLabel(todayIn(timeZone, settlement.settledAt), today)}
+                </span>
+                <span {...clipped()} className="min-w-0 flex-1 truncate group-hover:underline">
+                  {settlement.tabName}
+                </span>
+                <span className="flex-none">{owed}</span>
+              </Link>
+              <Button
+                saves
+                size="small"
+                variant="quiet"
+                className="-mr-3.5 sm:-mr-2.5 sm:min-h-6! sm:py-0!"
+                aria-label={`Undo settling ${settlement.tabName}`}
+                isDisabled={writes.undoSettlement.pending}
+                onPress={() =>
+                  askToUndoSettlement({
+                    settlement: `${settlement.tabName}: ${owed}`,
+                    undo: () => void writes.undoSettlement.run(settlement.id).catch(() => {}),
+                  })
+                }
+              >
+                Undo
+              </Button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

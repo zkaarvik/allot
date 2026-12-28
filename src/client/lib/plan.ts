@@ -12,6 +12,7 @@ import { addMonths, type Month } from "../../domain/months";
 import { api, ApiError, call, SERVER_STOPPED } from "./api";
 import { otherMonthsOld } from "./oldFigures";
 import { changeSettled, changeStarted, type Refreshes } from "./refreshPlan";
+import { askToUndoSettlement, settlementMadeHere } from "./settlementUndo";
 import { useThisMonth } from "./thisMonth";
 import { showToast } from "./toast";
 import { announceChange, changeRedone, type ChangeMade, changeUndone, forgetChange, forgetUndone } from "./undoKey";
@@ -169,6 +170,10 @@ function announce(planId: string, undo: (activityId: string) => void) {
 
 const REFUSED_UNDOS = new Set(["undo_conflict", "already_undone", "not_undoable", "activity_not_found"]);
 
+/**
+ * Undoes a change by its activity ID. A settlement is asked about first: one made here is known by its ID, and for
+ * any other, `settlement` is what it says.
+ */
 export function useUndo(planId: string) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -195,7 +200,11 @@ export function useUndo(planId: string) {
       return changeSettled(queryClient, planId, result);
     },
   });
-  return (activityId: string) => mutation.mutate(withKey({ activityId }));
+  return (activityId: string, settlement = settlementMadeHere(activityId)) => {
+    const undo = () => mutation.mutate(withKey({ activityId }));
+    if (settlement) askToUndoSettlement({ settlement, undo });
+    else undo();
+  };
 }
 
 const REFUSED_REDOS = new Set(["redo_conflict", "not_undone", "not_redoable", "activity_not_found"]);
