@@ -6,6 +6,8 @@ import { type Allot, expect, importStatement, newSharedCategory, pairedPlans, te
 
 /** Presses a button by keyboard. */
 async function press(page: Page, button: Locator) {
+  // Focusing doesn't wait for this, and a button that's still off ignores the key.
+  await expect(button).toBeEnabled();
   await button.focus();
   await page.keyboard.press("Enter");
 }

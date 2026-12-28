@@ -131,7 +131,8 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   if (accountId && accounts.data && !account) return <NotFound planId={planId} inMain />;
 
   const start = account ?? startingAccount(list, lastAccount(planId));
-  const canAdd = start !== undefined && !start.closed;
+  // Not before the categories are there: a category typed until then would find nothing, and be lost.
+  const canAdd = start !== undefined && !start.closed && !categories.isPending;
   const add = () => {
     const draft = newDraft(start?.id ?? "", today);
     if (editor.dirty) editor.hold();

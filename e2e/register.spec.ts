@@ -34,8 +34,19 @@ test("split a transaction in its row, see its lines in the register, and change 
   allot,
 }) => {
   const plan = await allot.newPlan("Robin");
+  // A row can't be added before the categories are there: one typed until then was lost.
+  let send = () => {};
+  const sent = new Promise<void>((resolve) => (send = resolve));
+  await page.route("**/api/plans/*/categories", async (route) => {
+    await sent;
+    await route.continue();
+  });
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
-  await page.getByRole("button", { name: "Add a transaction" }).click();
+  const add = page.getByRole("button", { name: "Add a transaction" });
+  await expect(page.getByRole("heading", { name: "Chequing" })).toBeVisible();
+  await expect(add).toBeDisabled();
+  send();
+  await add.click();
   const row = page.getByRole("form", { name: "Add a transaction" });
   await row.getByRole("combobox", { name: "Payee" }).fill("Costco");
   await row.getByRole("textbox", { name: "Amount" }).fill("100");
