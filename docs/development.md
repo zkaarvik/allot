@@ -146,9 +146,20 @@ To have `git blame` look past the commits that only laid the code out again, run
 - **When the YNAB import, following YNAB or the budget engine changes:** `npm run ynab:check` too, if you have plans in `private/`. `npm test` and CI don't run it.
 - **All the end-to-end tests:** only when a change can reach most screens, such as the shared controls in `src/client/ui`, routing, data loading, the test fixtures or a dependency update. CI runs them all.
 
-### When to add an end-to-end test
+### Which test to add
 
-Add one only when a failure would lose or misstate money, block something done every day, or bring back a bug that really happened, and a unit, component or API test can't catch it. Layout, wording and decoration don't need one. Adding a step to a test that's already there is often enough.
+Add a unit test unless it can't catch the problem. Go down this list only as far as needed:
+
+1. **Unit test, in Node:** rules, amounts, dates, what a form sends, and what's read again after a change. If the logic is inside a component, move it into a function and test that.
+2. **API test, in workerd:** what's saved, refused or undone, and who may do it.
+3. **Component test, in Chrome:** focus, keys, the pointer and layout, in one control or one screen. The test can play the API's answers, as `ConnectionsScreen.browser.test.tsx` does, including slow ones and refusals.
+4. **End-to-end test:** only when both of these are true:
+   - The problem only shows with the real app and Worker together.
+   - It would lose or misstate money, block something done every day, or bring back a bug that really happened.
+
+An end-to-end test follows one everyday task from start to finish. Before adding one, look for a test that already does that task, and add a step to it. Say in the commit message or pull request why a test further up the list can't catch the problem.
+
+Test variations further up the list too: another kind of account, another report, a refusal, or the same thing by keyboard. Wording and decoration don't need a test.
 
 ## Database changes
 

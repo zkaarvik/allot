@@ -77,7 +77,7 @@ If the change can't be seen, skip the screenshots and say what shows that it wor
 ## 5. Fix it
 
 - Fix what the issue asks and nothing else. If you notice another problem, file it (step 7).
-- Update tests and docs that describe what you changed. `docs/development.md` says when a new end-to-end test is worth it.
+- Update tests and docs that describe what you changed. Add a unit test unless it can't catch the problem: "Which test to add" in `docs/development.md` has the order, and when an end-to-end test is worth it.
 - Take the "after" the same way as the "before", and look at it. For a layout change, check both a phone and a desktop.
 - Before committing, run what "When to run what" in `docs/development.md` says. If a check fails for a reason that isn't yours, confirm that it fails on `main` too, and say so in the pull request. Never skip or loosen a check to get past it.
 - Write commit messages like the ones in `git log`: a plain sentence saying what's true now. Leave out attribution, co-author and session lines.
