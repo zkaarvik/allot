@@ -182,3 +182,32 @@ it("adds a new plan's categories in one change, which can be undone", async () =
   expect(undone.status).toBe(200);
   expect(await groups()).toEqual([]);
 });
+
+it("fills a group that's already in the plan, with its new name", async () => {
+  const { planId } = await parseResponse(samsApi.setup.$post({ json: sam }));
+  const plan = samsApi.plans[":planId"];
+  const { value: group } = await parseResponse(plan.groups.$post({ param: { planId }, json: { name: "nnj" } }));
+  const { activityId } = await parseResponse(
+    plan["category-groups"].$post({
+      param: { planId },
+      json: {
+        groups: [
+          { id: group.id, name: "Bills", categories: ["Rent", "Phone"] },
+          { name: "Fun", categories: ["Hobbies"] },
+        ],
+      },
+    }),
+  );
+  const groups = async () =>
+    (await parseResponse(plan.months[":month"].$get({ param: { planId, month: "2026-12" } }))).groups.map((g) => [
+      g.id === group.id,
+      g.name,
+      g.categories.map((c) => c.name),
+    ]);
+  expect(await groups()).toEqual([
+    [true, "Bills", ["Rent", "Phone"]],
+    [false, "Fun", ["Hobbies"]],
+  ]);
+  await parseResponse(plan.activity[":activityId"].undo.$post({ param: { planId, activityId } }));
+  expect(await groups()).toEqual([[true, "nnj", []]]);
+});

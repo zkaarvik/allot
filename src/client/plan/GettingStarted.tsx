@@ -7,7 +7,7 @@ import { LinkBankDialog } from "../accounts/LinkBankDialog";
 import { providersQuery } from "../lib/connections";
 import { errorMessage } from "../lib/errorMessage";
 import { useCategoryWrites } from "../lib/manage";
-import { accountsQuery } from "../lib/plan";
+import { accountsQuery, type MonthView } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { Problem } from "../ui/Problem";
@@ -16,21 +16,29 @@ import { AppDialog } from "../ui/Dialog";
 import { Panel } from "../ui/Panel";
 import { inputClass } from "../ui/fieldStyles";
 import { Tick } from "../ui/icons";
+import { OwnCategories } from "./OwnCategories";
+import { type OwnGroup, startingGroups } from "./ownGroups";
 import { chosenGroups, STARTER_GROUPS } from "./starterCategories";
 
 interface GettingStartedProps {
   planId: string;
-  hasCategories: boolean;
-  /** Adding a group by name, for someone who'd rather not start from the list. */
-  addGroup: ReactNode;
+  /** All of the plan's groups, hidden ones too. */
+  groups: MonthView["groups"];
 }
 
 /** Shown until the plan has an account and a category. After that, the money waiting says what to do next. */
-export function GettingStarted({ planId, hasCategories, addGroup }: GettingStartedProps) {
+export function GettingStarted({ planId, groups }: GettingStartedProps) {
   const accounts = useQuery(accountsQuery(planId));
   const navigate = useNavigate();
-  const [open, setOpen] = useState<"account" | "bank" | "categories" | null>(null);
+  const [open, setOpen] = useState<"account" | "bank" | "categories" | "own" | null>(null);
+  /** What's typed under "Add your own", kept when the dialog closes without adding it. */
+  const [own, setOwn] = useState<OwnGroup[] | null>(null);
+  const hasCategories = groups.some((g) => g.categories.length > 0);
   const close = () => setOpen(null);
+  const openOwn = () => {
+    setOwn((typed) => typed ?? startingGroups(groups.filter((g) => !g.system && !g.hidden)));
+    setOpen("own");
+  };
 
   // The dialogs stay mounted below, so the one that finishes the last step can close by itself.
   const count = accounts.data?.accounts.length ?? 0;
@@ -95,7 +103,7 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
               number={2}
               title="Categories"
               done={hasCategories}
-              about={hasCategories ? null : "Choose what your money is for, from a list or by name."}
+              about={hasCategories ? null : "Choose what your money is for from a list, or add your own."}
             >
               {!hasCategories && (
                 <>
@@ -107,7 +115,9 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
                   >
                     Choose categories
                   </Button>
-                  {addGroup}
+                  <Button saves size="small" onPress={openOwn}>
+                    Add your own
+                  </Button>
                 </>
               )}
             </Step>
@@ -126,6 +136,20 @@ export function GettingStarted({ planId, hasCategories, addGroup }: GettingStart
       <LinkBankDialog planId={planId} isOpen={open === "bank"} onClose={close} />
       <AppDialog isOpen={open === "categories"} onClose={close} title="Choose categories" size="medium">
         <StarterCategories planId={planId} onClose={close} />
+      </AppDialog>
+      <AppDialog isOpen={open === "own"} onClose={close} title="Add your own categories" size="medium">
+        {own && (
+          <OwnCategories
+            planId={planId}
+            groups={own}
+            onChange={setOwn}
+            onAdded={() => {
+              setOwn(null);
+              close();
+            }}
+            onClose={close}
+          />
+        )}
       </AppDialog>
     </>
   );

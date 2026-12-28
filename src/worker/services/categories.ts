@@ -93,8 +93,14 @@ export function createCategory(ctx: WriteContext, input: { groupId: string; name
   });
 }
 
-/** Adds several groups with their categories in one change, after any already there: choosing them for a new plan. */
-export function createCategories(ctx: WriteContext, input: { groups: { name: string; categories: string[] }[] }) {
+/**
+ * Adds several groups with their categories in one change, after any already there: choosing them for a new plan.
+ * One with an `id` is in the plan already: it gets the categories, and the name if that's changed.
+ */
+export function createCategories(
+  ctx: WriteContext,
+  input: { groups: { id?: string; name: string; categories: string[] }[] },
+) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const firstSort = await nextSort(
       db,
@@ -102,27 +108,40 @@ export function createCategories(ctx: WriteContext, input: { groups: { name: str
       and(eq(s.categoryGroups.planId, plan.id), isNull(s.categoryGroups.system)),
     );
     const changes: RowChange[] = [];
-    input.groups.forEach((wanted, i) => {
-      const group: s.CategoryGroup = {
-        id: newId(now),
-        planId: plan.id,
-        name: requireName(wanted.name, "group"),
-        sort: Math.min(firstSort + i, 999_999),
-        hidden: false,
-        system: null,
-        deletedAt: null,
-        ...stamp(now),
-      };
-      changes.push(created("category_groups", group));
-      wanted.categories.forEach((name, sort) => {
+    for (const [i, wanted] of input.groups.entries()) {
+      const name = requireName(wanted.name, "group");
+      let groupId: string;
+      let firstCategory = 0;
+      if (wanted.id) {
+        const before = await groupInPlan(db, plan.id, wanted.id);
+        if (before.system) throw invalid("system_group", `Categories in ${before.name} are managed by Allot.`);
+        if (before.name !== name) changes.push(updated("category_groups", before, { ...before, name, updatedAt: now }));
+        groupId = before.id;
+        firstCategory = await nextSort(db, s.categories, eq(s.categories.groupId, groupId));
+      } else {
+        const group: s.CategoryGroup = {
+          id: newId(now),
+          planId: plan.id,
+          name,
+          sort: Math.min(firstSort + i, 999_999),
+          hidden: false,
+          system: null,
+          deletedAt: null,
+          ...stamp(now),
+        };
+        changes.push(created("category_groups", group));
+        groupId = group.id;
+      }
+      wanted.categories.forEach((category, index) => {
+        const sort = Math.min(firstCategory + index, 999_999);
         changes.push(
           created(
             "categories",
-            newCategory({ planId: plan.id, groupId: group.id, name: requireName(name, "category"), sort }, now),
+            newCategory({ planId: plan.id, groupId, name: requireName(category, "category"), sort }, now),
           ),
         );
       });
-    });
+    }
     const count = input.groups.reduce((n, g) => n + g.categories.length, 0);
     return {
       value: { categories: count },

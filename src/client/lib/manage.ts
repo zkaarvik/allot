@@ -41,8 +41,8 @@ export function useAccountWrites(planId: string) {
 
 export function useCategoryWrites(planId: string) {
   return {
-    /** Several groups with their categories at once, from the starter list, which shows its own problems. */
-    addMany: usePlanWrite(planId, (groups: { name: string; categories: string[] }[], key) =>
+    /** Several groups with their categories at once, for a new plan. Its dialogs show their own problems. */
+    addMany: usePlanWrite(planId, (groups: { id?: string; name: string; categories: string[] }[], key) =>
       call(planApi["category-groups"].$post({ param: { planId }, json: { groups } }, keyHeader(key))),
     ),
     updateGroup: usePlanWrite(

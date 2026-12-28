@@ -141,9 +141,11 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   // The names are the same every month, so they show while a month's figures load.
   const categoryList = useQuery({ ...categoriesQuery(planId), enabled: view.isPending });
   // Income isn't in the plan: it goes to "Waiting for a job".
-  const names = categoryList.data?.groups
+  const named = categoryList.data?.groups
     .filter((g) => g.system !== "income")
     .map((g) => ({ ...g, categories: g.categories.filter((c) => c.role !== "income") }));
+  // Without any categories the groups aren't rows yet (PlanMonth).
+  const names = named?.some((g) => g.categories.length > 0) ? named : named && [];
   const old = useOld(planKeys.month(planId, month));
   const readOnly = useReadOnly();
   useMonthsBeside(planId, month, view.isSuccess && !readOnly);
@@ -379,13 +381,14 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
   const writes = useCategoryWrites(planId);
   const end = useRef<HTMLSpanElement>(null);
 
-  const visible = view ? visibleGroups(view.groups) : [];
-  const categories = visible.flatMap((g) => g.categories);
-  const overspent = categories.filter((c) => c.available < 0);
   const groups = view?.groups ?? [];
   // Hidden ones count: the plan has them, and "Show hidden categories" brings them back.
   const hasCategories = groups.some((g) => g.categories.length > 0);
-  const hiddenCount = countHidden(groups);
+  // Until there's a category, groups are only in Getting started, where they're filled.
+  const visible = hasCategories ? visibleGroups(groups) : [];
+  const categories = visible.flatMap((g) => g.categories);
+  const overspent = categories.filter((c) => c.available < 0);
+  const hiddenCount = hasCategories ? countHidden(groups) : 0;
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
   const wide = useWide();
@@ -450,7 +453,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
           <Sideways table={body} covered={covered}>
             <NeedsCategory planId={planId} view={view} />
             <OwedUnplaced planId={planId} view={view} />
-            <GettingStarted planId={planId} hasCategories={hasCategories} addGroup={<AddGroup planId={planId} />} />
+            <GettingStarted planId={planId} groups={groups} />
             {shown.map((group) => (
               <GroupPanel
                 key={group.id}
@@ -465,7 +468,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
             ))}
           </Sideways>
           <div className="flex flex-wrap items-center gap-2">
-            {/* Until there's a category, it's in Getting started. */}
+            {/* Until there's a category, Getting started has its own way to add groups. */}
             {hasCategories && <AddGroup planId={planId} />}
             {hiddenCount > 0 && (
               <Button variant="quiet" size="small" onPress={() => setShowHidden((v) => !v)} className="text-slate">
