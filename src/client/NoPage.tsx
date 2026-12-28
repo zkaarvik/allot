@@ -1,4 +1,5 @@
 import { Link, useLocation, useParams } from "@tanstack/react-router";
+import { useWide } from "./accounts/rows";
 import { usePageTitle } from "./lib/pageTitle";
 import { settingsItemAt } from "./settings/sections";
 import { buttonLinkClass } from "./ui/Button";
@@ -10,11 +11,19 @@ export function NoPage() {
   // Accounts and Settings already have a <main> around their screens.
   const inMain =
     planId !== undefined && (pathname.split("/")[3] === "accounts" || settingsItemAt(pathname) !== undefined);
-  return <NotFound inMain={inMain} />;
+  return <NotFound planId={planId} inMain={inMain} />;
 }
 
-/** The 404 page, also for a plan or an account that isn't there. `inMain` when there's a <main> around it already. */
-export function NotFound({ inMain = false }: { inMain?: boolean }) {
+interface NotFoundProps {
+  /** The plan it's in, which "Go home" stays in. Without one, that opens the person's own plan. */
+  planId?: string | undefined;
+  /** There's a <main> around it already. */
+  inMain?: boolean;
+}
+
+/** The 404 page, also for a plan or an account that isn't there. */
+export function NotFound({ planId, inMain = false }: NotFoundProps) {
+  const wide = useWide();
   usePageTitle("Page not found");
   const Around = inMain ? "div" : "main";
   return (
@@ -29,7 +38,13 @@ export function NotFound({ inMain = false }: { inMain?: boolean }) {
         <span>4</span>
       </div>
       <h1 className="mt-4 font-display text-[1.5rem] leading-tight font-bold">Page not found</h1>
-      <Link to="/" className={`${buttonLinkClass("primary")} mt-6`}>
+      {/* As the home page does, a phone opens the plan's accounts. */}
+      <Link
+        {...(planId === undefined
+          ? { to: "/" }
+          : { to: wide ? "/plans/$planId" : "/plans/$planId/accounts", params: { planId } })}
+        className={`${buttonLinkClass("primary")} mt-6`}
+      >
         Go home
       </Link>
     </Around>

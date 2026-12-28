@@ -126,7 +126,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
 
   usePageTitle(!accountId ? "All accounts" : account ? account.name : accounts.data ? "Page not found" : null);
 
-  if (accountId && accounts.data && !account) return <NotFound inMain />;
+  if (accountId && accounts.data && !account) return <NotFound planId={planId} inMain />;
 
   const start = account ?? startingAccount(list, lastAccount(planId));
   const canAdd = start !== undefined && !start.closed;
