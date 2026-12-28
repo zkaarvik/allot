@@ -8,7 +8,7 @@ import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { AppDialog } from "../ui/Dialog";
 import { byKeyboard } from "../ui/focus";
-import { ActionItem, ActionMenu } from "../ui/Menu";
+import { ActionItem, ActionMenu, ActionSection, ActionSeparator, type MenuPoint, PointMenu } from "../ui/Menu";
 import { CategoryPicker } from "./fields";
 
 type Change = BulkBody["change"];
@@ -19,13 +19,15 @@ interface BulkBarProps {
   groups: CategoryGroup[];
   /** Whether the plan shares expenses with another. */
   sharing: boolean;
+  /** Where a selected row was right-clicked, for a menu of the same changes. */
+  menu: { at: MenuPoint; onClose: () => void } | null;
   onClear: () => void;
   /** Puts the focus on a ticked row, when the bar goes with the button that had it. */
   onLeave: () => void;
 }
 
 /** What can be done with the selected rows, at the bottom of the screen while any are selected. */
-export function BulkBar({ planId, selected, groups, sharing, onClear, onLeave }: BulkBarProps) {
+export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLeave }: BulkBarProps) {
   const money = useFormatMoney();
   const bulk = useBulkEdit(planId);
   const [categorising, setCategorising] = useState(false);
@@ -43,8 +45,29 @@ export function BulkBar({ planId, selected, groups, sharing, onClear, onLeave }:
     }
   }
 
+  const marks = (
+    <>
+      <ActionItem onAction={() => void run({ kind: "cleared", cleared: true })}>Cleared</ActionItem>
+      <ActionItem onAction={() => void run({ kind: "cleared", cleared: false })}>Not cleared</ActionItem>
+      {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: true })}>Shared</ActionItem>}
+      {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: false })}>Not shared</ActionItem>}
+    </>
+  );
+
   return (
     <>
+      {menu && !bulk.pending && (
+        <PointMenu at={menu.at} label={noun} onClose={menu.onClose}>
+          <ActionSection title={noun}>
+            <ActionItem onAction={() => setCategorising(true)}>Change category</ActionItem>
+          </ActionSection>
+          <ActionSection title="Mark as">{marks}</ActionSection>
+          <ActionSeparator />
+          <ActionItem tone="danger" onAction={() => void run({ kind: "delete" })}>
+            Delete
+          </ActionItem>
+        </PointMenu>
+      )}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4">
         {/* `bulk-bar` has no style of its own: the toast sits above it when there is one (Toaster). */}
         <section
@@ -66,10 +89,7 @@ export function BulkBar({ planId, selected, groups, sharing, onClear, onLeave }:
               </Button>
             }
           >
-            <ActionItem onAction={() => void run({ kind: "cleared", cleared: true })}>Cleared</ActionItem>
-            <ActionItem onAction={() => void run({ kind: "cleared", cleared: false })}>Not cleared</ActionItem>
-            {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: true })}>Shared</ActionItem>}
-            {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: false })}>Not shared</ActionItem>}
+            {marks}
           </ActionMenu>
           <Button
             saves

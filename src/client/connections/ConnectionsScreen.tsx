@@ -26,7 +26,7 @@ import { accountsQuery } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
-import { ActionItem, ActionMenu } from "../ui/Menu";
+import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Panel } from "../ui/Panel";
 import { ArrowDown } from "../ui/icons";
@@ -116,7 +116,7 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
   const problem = statusMessage(link.institutionName, link.status);
   return (
     <Panel aria-label={link.institutionName} className="pt-2.5 pb-1.5">
-      <div className="mb-1.5 flex items-start gap-2 sm:items-center">
+      <MenuArea isDisabled={actions.busy} className="mb-1.5 flex items-start gap-2 sm:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
             <h2 className="font-display text-subtitle font-bold">{link.institutionName}</h2>
@@ -164,7 +164,7 @@ function LinkPanel({ planId, link }: { planId: string; link: Connection }) {
           {canSync(link) && <ActionItem onAction={() => actions.sync.mutate()}>Sync now</ActionItem>}
           <ActionItem onAction={() => setRemoving(true)}>Pause or remove…</ActionItem>
         </ActionMenu>
-      </div>
+      </MenuArea>
       {used.length > 0 && <ul aria-label={`${link.institutionName} accounts`}>{used.map(row)}</ul>}
       {unused.length > 0 && (
         <div className="border-t border-rule">

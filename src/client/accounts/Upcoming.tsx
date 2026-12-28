@@ -11,7 +11,7 @@ import { repeatNames, type ScheduledItem, scheduledQuery, useScheduledWrites } f
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { keepFocus, nothingFocused } from "../ui/focus";
-import { ActionItem, ActionMenu } from "../ui/Menu";
+import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { Panel, rowRule } from "../ui/Panel";
@@ -108,8 +108,10 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
               .filter(Boolean)
               .join(", ");
             return (
-              <li
+              <MenuArea
+                as="li"
                 key={t.id}
+                isDisabled={readOnly}
                 className={cx("flex min-h-[52px] items-center gap-2.5 py-1 sm:min-h-8 sm:py-0", rowRule())}
               >
                 <span className="tabular w-[92px] flex-none text-slate max-sm:hidden">{date}</span>
@@ -136,7 +138,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
                     Delete
                   </ActionItem>
                 </ActionMenu>
-              </li>
+              </MenuArea>
             );
           })}
         </ul>

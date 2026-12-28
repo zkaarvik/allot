@@ -1,10 +1,11 @@
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { formatMoney, cents } from "../../domain/money";
 import { useCurrency } from "../lib/planSettings";
 
 import { useAccountWrites } from "../lib/manage";
 import type { AccountSummary } from "../lib/plan";
-import { ActionItem, ActionMenu } from "../ui/Menu";
+import { ActionItem, ActionMenu, type MenuPoint, PointMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { NameDialog } from "../ui/NameDialog";
 import { FileImportDialog } from "./FileImportDialog";
@@ -22,16 +23,21 @@ export function movedAccount(accounts: AccountSummary[], accountId: string, step
   return ids;
 }
 
-/** Renaming, ordering, importing a bank file, closing and reopening an account. */
+/** Renaming, ordering, importing a bank file, closing and reopening an account, from its header or `at` a right click on it in a list. */
 export function AccountMenu({
   planId,
   account,
   accounts,
+  at,
 }: {
   planId: string;
   account: AccountSummary;
+  /** Every account of the plan, which it's moved among. */
   accounts: AccountSummary[];
+  /** For a list: where the menu is open, if it is. It has no button then. */
+  at?: { point: MenuPoint | null; onClose: () => void };
 }) {
+  const router = useRouter();
   const currency = useCurrency();
   const writes = useAccountWrites(planId);
   const [renaming, setRenaming] = useState(false);
@@ -39,42 +45,65 @@ export function AccountMenu({
   const up = movedAccount(accounts, account.id, -1);
   const down = movedAccount(accounts, account.id, 1);
   const balance = cents(account.balance);
+  const label = `Change ${account.name}`;
+  const items = (
+    <>
+      <ActionItem onAction={() => setRenaming(true)}>Rename</ActionItem>
+      {!account.closed && <ActionItem onAction={() => setImporting(true)}>Import a bank file</ActionItem>}
+      <ActionItem isDisabled={!up} onAction={() => up && void writes.order.run(up).catch(() => {})}>
+        Move up
+      </ActionItem>
+      <ActionItem isDisabled={!down} onAction={() => down && void writes.order.run(down).catch(() => {})}>
+        Move down
+      </ActionItem>
+      {account.closed ? (
+        <ActionItem onAction={() => void writes.update.run({ accountId: account.id, closed: false }).catch(() => {})}>
+          Reopen
+        </ActionItem>
+      ) : (
+        <ActionItem
+          isDisabled={balance !== 0}
+          onAction={() => void writes.update.run({ accountId: account.id, closed: true }).catch(() => {})}
+          textValue="Close"
+        >
+          <span className="flex flex-col py-1.5">
+            Close
+            {balance !== 0 && (
+              <span className="text-small text-slate">
+                Bring the balance to {formatMoney(cents(0), currency)} first.
+              </span>
+            )}
+          </span>
+        </ActionItem>
+      )}
+    </>
+  );
 
   return (
     <>
-      <ActionMenu
-        label={`Change ${account.name}`}
-        trigger={<MoreButton label="Change account" className="max-sm:-mr-3" />}
-      >
-        <ActionItem onAction={() => setRenaming(true)}>Rename</ActionItem>
-        {!account.closed && <ActionItem onAction={() => setImporting(true)}>Import a bank file</ActionItem>}
-        <ActionItem isDisabled={!up} onAction={() => up && void writes.order.run(up).catch(() => {})}>
-          Move up
-        </ActionItem>
-        <ActionItem isDisabled={!down} onAction={() => down && void writes.order.run(down).catch(() => {})}>
-          Move down
-        </ActionItem>
-        {account.closed ? (
-          <ActionItem onAction={() => void writes.update.run({ accountId: account.id, closed: false }).catch(() => {})}>
-            Reopen
-          </ActionItem>
-        ) : (
-          <ActionItem
-            isDisabled={balance !== 0}
-            onAction={() => void writes.update.run({ accountId: account.id, closed: true }).catch(() => {})}
-            textValue="Close"
-          >
-            <span className="flex flex-col py-1.5">
-              Close
-              {balance !== 0 && (
-                <span className="text-small text-slate">
-                  Bring the balance to {formatMoney(cents(0), currency)} first.
-                </span>
-              )}
-            </span>
-          </ActionItem>
-        )}
-      </ActionMenu>
+      {at ? (
+        at.point && (
+          <PointMenu at={at.point} label={label} onClose={at.onClose}>
+            {/* The browser's own menu for the link has this, and this menu takes its place. */}
+            <ActionItem
+              href={
+                router.buildLocation({
+                  to: "/plans/$planId/accounts/$accountId",
+                  params: { planId, accountId: account.id },
+                }).href
+              }
+              target="_blank"
+            >
+              Open in a new tab
+            </ActionItem>
+            {items}
+          </PointMenu>
+        )
+      ) : (
+        <ActionMenu label={label} trigger={<MoreButton label="Change account" className="max-sm:-mr-3" />}>
+          {items}
+        </ActionMenu>
+      )}
       <FileImportDialog planId={planId} account={account} isOpen={importing} onClose={() => setImporting(false)} />
       <NameDialog
         name={renaming ? account.name : null}

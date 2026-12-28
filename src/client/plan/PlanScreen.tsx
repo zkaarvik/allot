@@ -46,6 +46,7 @@ import { cx } from "../ui/cx";
 import { keepFocus, nothingFocused, useOpener } from "../ui/focus";
 import { Dims } from "../ui/Dims";
 import { useSideways } from "../ui/useSideways";
+import { MenuArea, type MenuPoint, onRightClick } from "../ui/Menu";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
 import { Panel, rowRule } from "../ui/Panel";
@@ -157,6 +158,10 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const [removing, setRemoving] = useState<RemoveRequest | null>(null);
   // Kept from month to month, so a category can be followed back through the year.
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The category whose row was right-clicked, and where. */
+  const [menu, setMenu] = useState<{ categoryId: string; point: MenuPoint } | null>(null);
+  const menuGroup = view.data?.groups.find((g) => g.categories.some((c) => c.id === menu?.categoryId));
+  const menuCategory = menuGroup?.categories.find((c) => c.id === menu?.categoryId);
   const place = useDetailsPlace();
   const beside = place !== "sheet";
   const openGroup = view.data?.groups.find((g) => g.categories.some((c) => c.id === openId));
@@ -172,6 +177,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     onEdit: setEditing,
     onRemove: (category, mode) => setRemoving({ category, mode }),
     onDetails: setOpenId,
+    onMenu: (category, point) => setMenu({ categoryId: category.id, point }),
     details: beside ? { openId: open?.id ?? null, onOpen: setOpenId, always: place === "side" } : null,
   };
   const isOpen = open !== undefined || loadingOpen !== undefined;
@@ -321,6 +327,16 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
             {view.isPending && <MonthNotesLoading month={month} />}
             <AccountList planId={planId} />
           </aside>
+        )}
+        {menu && menuGroup && menuCategory && (
+          <CategoryMenu
+            planId={planId}
+            category={menuCategory}
+            group={menuGroup}
+            onEdit={() => actions.onEdit(menuCategory)}
+            onRemove={(mode) => actions.onRemove(menuCategory, mode)}
+            at={{ point: menu.point, onClose: () => setMenu(null) }}
+          />
         )}
         {view.data && (
           <EditCategoryDialog
@@ -568,6 +584,8 @@ interface RowActions {
   /** Opens a category's details, wherever they go. */
   onDetails: (categoryId: string) => void;
   onRemove: (category: MonthCategory, mode: RemoveRequest["mode"]) => void;
+  /** Opens the ways to change a category, where its row was right-clicked. */
+  onMenu: (category: MonthCategory, at: MenuPoint) => void;
   /** Which category's details are open beside the plan, or null on a phone, where they're in a sheet over it. */
   details: {
     openId: string | null;
@@ -922,7 +940,10 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
       aria-labelledby={groupHeading(group.id)}
       className={cx(asTable, group.hidden && !group.categories.some((c) => c.available < 0) && "opacity-70")}
     >
-      <div className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}>
+      <MenuArea
+        isDisabled={group.system !== null}
+        className={cx(columns, "min-h-11 text-slate sm:min-h-8 sm:border-t sm:border-edge sm:bg-chalk")}
+      >
         {/* On a phone the name takes Assigned's place too, so most names fit; the bar still has the plan's total. */}
         <div className={cx(cell.name, fixedName, "flex min-w-0 items-center gap-1 max-sm:col-span-2")}>
           <h2
@@ -949,7 +970,7 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
             <GroupTotal label="Available" amount={totals.available} className={cx(cell.available, "pr-3 sm:pr-2")} />
           </>
         )}
-      </div>
+      </MenuArea>
       {group.categories.map((category) => (
         <CategoryRow key={category.id} category={category} moveProps={moveProps} actions={actions} />
       ))}
@@ -1028,7 +1049,7 @@ interface CategoryRowProps {
 }
 
 function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
-  const { planId, onAssign, limit, details: beside } = actions;
+  const { planId, onAssign, onMenu, limit, details: beside } = actions;
   const open = beside?.openId === category.id;
   const available = cents(category.available);
   const overspent = available < 0;
@@ -1046,6 +1067,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
     <div
       // A click anywhere in the row opens its details. Captured, since its buttons keep their clicks to themselves.
       onClickCapture={beside ? (e) => opens(e.target) && beside.onOpen(category.id) : undefined}
+      onContextMenu={onRightClick((at) => onMenu(category, at))}
       // So does entering its Assigned field from the keyboard; open details follow the focus to any part of a row.
       onFocus={
         beside

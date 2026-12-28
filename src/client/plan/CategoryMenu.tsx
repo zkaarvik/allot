@@ -3,7 +3,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
 import { cx } from "../ui/cx";
-import { ActionItem, ActionMenu, ActionSection } from "../ui/Menu";
+import { ActionItem, ActionMenu, ActionSection, type MenuPoint, PointMenu } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 
 type Group = MonthView["groups"][number];
@@ -30,8 +30,23 @@ interface CategoryMenuProps {
   onRemove: (mode: "delete" | "merge") => void;
 }
 
-/** The ways to change a category (product plan §5.1), from its details. */
-export function CategoryMenu({ planId, category, group, onEdit, onRemove }: CategoryMenuProps) {
+/** The ways to change a category (product plan §5.1), from its details, or `at` a right click on its row. */
+export function CategoryMenu({ at, ...props }: CategoryMenuProps & { at?: { point: MenuPoint; onClose: () => void } }) {
+  const { name } = props.category;
+  if (at)
+    return (
+      <PointMenu at={at.point} label={name} onClose={at.onClose}>
+        <CategoryActions {...props} />
+      </PointMenu>
+    );
+  return (
+    <ActionMenu label={name} trigger={<MoreButton label={`Change ${name}`} />}>
+      <CategoryActions {...props} />
+    </ActionMenu>
+  );
+}
+
+function CategoryActions({ planId, category, group, onEdit, onRemove }: CategoryMenuProps) {
   const writes = useCategoryWrites(planId);
   const ids = group.categories.map((c) => c.id);
   const up = moved(ids, category.id, -1);
@@ -41,30 +56,28 @@ export function CategoryMenu({ planId, category, group, onEdit, onRemove }: Cate
   const spending = category.role === "spending";
 
   return (
-    <ActionMenu label={category.name} trigger={<MoreButton label={`Change ${category.name}`} />}>
-      <ActionSection>
-        {spending && <ActionItem onAction={onEdit}>Edit</ActionItem>}
-        <ActionItem isDisabled={!up} onAction={() => up && order(up)}>
-          Move up
+    <ActionSection>
+      {spending && <ActionItem onAction={onEdit}>Edit</ActionItem>}
+      <ActionItem isDisabled={!up} onAction={() => up && order(up)}>
+        Move up
+      </ActionItem>
+      <ActionItem isDisabled={!down} onAction={() => down && order(down)}>
+        Move down
+      </ActionItem>
+      <ActionItem
+        onAction={() =>
+          void writes.updateCategory.run({ categoryId: category.id, hidden: !category.hidden }).catch(() => {})
+        }
+      >
+        {category.hidden ? "Show" : "Hide"}
+      </ActionItem>
+      {spending && <ActionItem onAction={() => onRemove("merge")}>Merge into another category</ActionItem>}
+      {spending && (
+        <ActionItem tone="danger" onAction={() => onRemove("delete")}>
+          Delete
         </ActionItem>
-        <ActionItem isDisabled={!down} onAction={() => down && order(down)}>
-          Move down
-        </ActionItem>
-        <ActionItem
-          onAction={() =>
-            void writes.updateCategory.run({ categoryId: category.id, hidden: !category.hidden }).catch(() => {})
-          }
-        >
-          {category.hidden ? "Show" : "Hide"}
-        </ActionItem>
-        {spending && <ActionItem onAction={() => onRemove("merge")}>Merge into another category</ActionItem>}
-        {spending && (
-          <ActionItem tone="danger" onAction={() => onRemove("delete")}>
-            Delete
-          </ActionItem>
-        )}
-      </ActionSection>
-    </ActionMenu>
+      )}
+    </ActionSection>
   );
 }
 

@@ -108,6 +108,7 @@ Instead, build on the identity in §3: the coin and the slot from the logo, the 
 - **Moving money** between categories is visible: both amounts count to their new values.
 - **On the phone, transactions to approve work with swipes:** approve with one direction, open the details with the other. In the register, the first direction marks a transaction cleared or not cleared. Every swipe has a button equivalent.
 - **On desktop, the plan grid is keyboard-first:** type amounts, move from category to category with the arrow keys (from wherever a category was clicked, landing on its Assigned amount), and use shortcuts for quick-assign.
+- **A right click opens the menu** of what it's on: a category, a group, an account, a transaction, an upcoming one, a bank link or the tab being settled. A ticked transaction's menu changes every ticked one. All that's in these menus can be done without a right click too. Fields and other links keep the browser's own menu.
 - **Loading** uses layout-shaped placeholders, not spinners. While another month loads, the plan keeps its month, arrows and names, and only the figures are blank. Figures known to be old, such as another month's after a change or what was saved on the device, dim while the new ones load, unless they're there within a moment. A change made on the screen doesn't dim it.
 - **Empty states** explain what will appear there and how to get it.
 - **Motion** respects the system's reduced-motion setting.

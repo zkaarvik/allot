@@ -271,6 +271,49 @@ test("Ctrl-Shift-Z redoes what was undone, until there's a new change", async ({
   await expect(page.getByText(/Redid|Undid/)).toHaveCount(0);
 });
 
+test("a right click on a transaction changes it, or every ticked one", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  for (const payee of ["Aritzia", "Best Buy", "Costco"]) await allot.spend(plan, payee, 10, plan.groceries);
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  const list = page.getByRole("region", { name: "Transactions" });
+  const costco = list.getByRole("listitem").filter({ hasText: "Costco" });
+  const choose = async (item: string) => {
+    await costco.getByText("−$10.00").click({ button: "right" });
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+
+  // In its row, ready to type in.
+  await choose("Change category");
+  await expect(page.getByRole("combobox", { name: "Category" })).toBeFocused();
+  await page.keyboard.type("dining");
+  await page.getByRole("option", { name: /Dining out/ }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(costco.getByText("Dining out")).toBeVisible();
+  await choose("Edit");
+  await expect(page.getByRole("combobox", { name: "Payee" })).toBeFocused();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await choose("More details");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+
+  await choose("Mark as cleared");
+  await expect(costco.getByRole("button", { name: /^Cleared: Costco/ })).toHaveAttribute("aria-pressed", "true");
+
+  // Only this one, though another is ticked.
+  await list.getByRole("checkbox", { name: /^Select Aritzia/ }).click();
+  await choose("Delete");
+  await expect(costco).toHaveCount(0);
+  await expect(list.getByText("Aritzia")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(costco).toHaveCount(1);
+
+  // Every ticked one, from one of them.
+  await list.getByRole("checkbox", { name: /^Select Costco/ }).click();
+  await choose("Delete");
+  await expect(costco).toHaveCount(0);
+  await expect(list.getByText("Aritzia")).toHaveCount(0);
+  await expect(list.getByText("Best Buy")).toBeVisible();
+});
+
 test("schedule a transaction, change it, and enter it early", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
@@ -297,7 +340,8 @@ test("schedule a transaction, change it, and enter it early", async ({ page, all
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(upcoming.getByText("−$1,850.00")).toBeVisible();
 
-  await upcoming.getByRole("button", { name: /^Options for Hollyburn/ }).click();
+  // A right click on the row opens the same menu.
+  await upcoming.getByRole("listitem").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Enter now" }).click();
   await expect(list.getByText("Hollyburn")).toBeVisible();
   await expect(upcoming.getByRole("listitem")).toHaveCount(1);

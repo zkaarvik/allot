@@ -1,4 +1,5 @@
-/** Which register rows are selected for a bulk edit (product plan §5.3). */
+/** Which register rows are selected for a bulk edit (product plan §5.3), and which of a row's lines sharing it changes. */
+import type { SharedState } from "../lib/sharing";
 
 /** The most one bulk edit takes: the server's `BULK_LIMIT`. */
 export const SELECT_LIMIT = 500;
@@ -28,4 +29,14 @@ export function toggled(
     else if (ids.size < SELECT_LIMIT) ids.add(each);
   }
   return { ids, anchor: id };
+}
+
+/** The lines a row's shared toggle changes: ticking shares every line not shared yet; unticking, every line not on a tab yet. */
+export function sharedLineIds(
+  t: { lines: readonly { id: string; amount: number; shared: { state: SharedState } | null }[] },
+  on: boolean,
+) {
+  return t.lines
+    .filter((l) => (on ? l.shared === null && l.amount !== 0 : l.shared?.state === "to_share"))
+    .map((l) => l.id);
 }

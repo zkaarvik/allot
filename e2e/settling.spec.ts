@@ -169,6 +169,9 @@ test("choose a category and split for an item, add it to a second tab, and take 
   await page.goto(`/plans/${mine.id}/settle`);
   await expect(source).toBeVisible();
   await expect(page.getByRole("heading", { name: "Nothing to settle with Jamie" })).toBeVisible();
+  await page.getByRole("heading", { level: 1 }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Open a new tab" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Change tabs" }).click();
   await page.getByRole("menuitem", { name: "Open a new tab" }).click();
   await expect(page.getByRole("textbox", { name: "Tab name" })).toHaveValue(tabName);

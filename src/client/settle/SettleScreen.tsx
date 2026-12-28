@@ -22,7 +22,7 @@ import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { keepFocus } from "../ui/focus";
 import { AppDialog } from "../ui/Dialog";
-import { ActionItem, ActionMenu } from "../ui/Menu";
+import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
@@ -350,7 +350,7 @@ function TabHeader({ tab, totals, otherName, toShare, menu, onSettle }: TabHeade
         </>
       }
     >
-      <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
+      <MenuArea isDisabled={!wide} className="flex min-w-0 items-center gap-1 max-sm:flex-1">
         {/* On a phone the amount goes to the right, where an account has its balance. */}
         <h1
           className={cx(
@@ -362,7 +362,7 @@ function TabHeader({ tab, totals, otherName, toShare, menu, onSettle }: TabHeade
           {first && owedToMe !== 0 && <Money amount={cents(Math.abs(owedToMe))} className="font-extrabold" />}
         </h1>
         {wide && menu}
-      </div>
+      </MenuArea>
       {wide && first && (
         <div className="flex flex-none items-center gap-5">
           <div className="flex items-end gap-2.5 tight:hidden">

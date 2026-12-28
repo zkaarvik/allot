@@ -1,17 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useId } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useId, useState } from "react";
 import { cents } from "../../domain/money";
 import { type BankSource, linkNote } from "../lib/connections";
 import { useOld } from "../lib/oldFigures";
-import { type AccountSummary, owesOnCard, planKeys } from "../lib/plan";
+import { accountsQuery, type AccountSummary, owesOnCard, planKeys } from "../lib/plan";
 import { CountBadge } from "../ui/CountBadge";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { LinkMark } from "../ui/LinkMark";
+import { type MenuPoint, onRightClick } from "../ui/Menu";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
 import { ArrowRight } from "../ui/icons";
+import { AccountMenu } from "./AccountMenu";
 
 interface AccountGroupProps {
   /** The kind of accounts, which the heading adds "accounts" to: "Budget". */
@@ -43,6 +46,10 @@ export function AccountGroup({
 }: AccountGroupProps) {
   const headingId = useId();
   const old = useOld(planKeys.accounts(planId));
+  /** The account last right-clicked, kept once its menu closes for the dialogs the menu opens. */
+  const [menu, setMenu] = useState<{ accountId: string; point: MenuPoint | null } | null>(null);
+  const every = useQuery(accountsQuery(planId)).data?.accounts ?? [];
+  const menuAccount = every.find((a) => a.id === menu?.accountId);
   const total = cents(accounts.reduce((sum, a) => sum + a.balance, 0));
   // Under All accounts in the sidebar, the kind is enough, and leaves room for a large total.
   const name = (
@@ -113,9 +120,19 @@ export function AccountGroup({
                 current={account.id === selected}
                 source={sources?.get(account.id)}
                 compact={compact}
+                onMenu={(point) => setMenu({ accountId: account.id, point })}
               />
             ))}
           </ul>
+        )}
+        {menu && menuAccount && (
+          <AccountMenu
+            key={menuAccount.id}
+            planId={planId}
+            account={menuAccount}
+            accounts={every}
+            at={{ point: menu.point, onClose: () => setMenu({ ...menu, point: null }) }}
+          />
         )}
       </Panel>
     </Dims>
@@ -128,12 +145,14 @@ function AccountRow({
   current,
   source,
   compact,
+  onMenu,
 }: {
   planId: string;
   account: AccountSummary;
   current: boolean;
   source: BankSource | undefined;
   compact: boolean;
+  onMenu: (at: MenuPoint) => void;
 }) {
   const note = source ? linkNote(source.link) : null;
   let mark: ReactNode = null;
@@ -160,6 +179,7 @@ function AccountRow({
         to="/plans/$planId/accounts/$accountId"
         params={{ planId, accountId: account.id }}
         aria-current={current ? "page" : undefined}
+        onContextMenu={onRightClick(onMenu)}
         className={cx(
           compact ? "col-span-3 grid grid-cols-subgrid" : "flex gap-2",
           "group/account -mx-2.5 min-h-11 items-center rounded-tab px-2.5 py-1 text-[0.875rem] sm:py-0.5 sm:text-small outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav aria-[current=page]:font-semibold sm:min-h-7",

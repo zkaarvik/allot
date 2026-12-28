@@ -38,7 +38,7 @@ import {
 import { type FilterQuery, filterQuery, NO_FILTERS, type RegisterFilters } from "../lib/registerFilters";
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { SharedMarker } from "../ui/SharedMarker";
-import { type SharedState, transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
+import { transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
 import { NotFound } from "../NoPage";
 import { Button } from "../ui/Button";
 import { clipped } from "../ui/clipped";
@@ -47,6 +47,7 @@ import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { useOpener } from "../ui/focus";
 import { Key } from "../ui/Key";
+import { MenuArea, type MenuPoint, onRightClick } from "../ui/Menu";
 import { Money } from "../ui/Money";
 import { Panel } from "../ui/Panel";
 import { SwipeRow } from "../ui/SwipeRow";
@@ -57,10 +58,11 @@ import { BulkBar } from "./BulkBar";
 import { FilterBar } from "./FilterBar";
 import { PhoneRowText } from "./PhoneRowText";
 import { ReconcileDialog } from "./ReconcileDialog";
-import { NOTHING, type Selection, SELECT_LIMIT, toggled } from "./selection";
+import { NOTHING, type Selection, SELECT_LIMIT, sharedLineIds, toggled } from "./selection";
 import { ToApprove } from "./ToApprove";
 import { Upcoming } from "./Upcoming";
 import { TransactionDialog } from "./TransactionDialog";
+import { TransactionMenu } from "./TransactionMenu";
 import { SplitRows } from "./SplitRows";
 import { AddRow, EditRow, type Field, NEW_ROW } from "./EditRow";
 import { columns, focusedIn, focusRow, moveOf, type RowEditing, rowsOf, useRowEditing, useWide } from "./rows";
@@ -323,13 +325,15 @@ function AccountHeader({
         }
       >
         <div className="flex min-w-0 items-center gap-1 max-sm:flex-1">
-          <h1
-            className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")}
-            title={account.name}
-          >
-            {account.name}
-          </h1>
-          {wide && menu}
+          <MenuArea isDisabled={!wide} className="contents">
+            <h1
+              className={cx(headingClass, "max-sm:line-clamp-2 max-sm:text-[1.25rem] max-sm:leading-[1.1] sm:truncate")}
+              title={account.name}
+            >
+              {account.name}
+            </h1>
+            {wide && menu}
+          </MenuArea>
           {wide && <BankLine place="title" planId={planId} account={account} />}
         </div>
         {wide ? (
@@ -462,6 +466,12 @@ function TransactionList({
     setSelection(NOTHING);
   }
   const selected = useMemo(() => rows.filter((t) => selection.ids.has(t.id)), [rows, selection]);
+
+  /** The row that was right-clicked, and where. */
+  const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null);
+  const menuRow = rows.find((t) => t.id === menu?.id);
+  /** A ticked row's menu is for every ticked one. */
+  const menuForSelected = menuRow !== undefined && selected.length > 1 && selection.ids.has(menuRow.id);
 
   /** The row that last had the focus, for the keys that move from it. */
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -639,6 +649,7 @@ function TransactionList({
   }
 
   const categoryName = (id: string) => categoryNames.get(id) ?? "A deleted category";
+  const openDetails = (t: RegisterTransaction) => onOpen({ draft: draftFrom(t, currency), transaction: t });
   return (
     <>
       {results}
@@ -730,7 +741,7 @@ function TransactionList({
                       onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
                     />
                   ) : null;
-                  const open = () => onOpen({ draft: draftFrom(t, currency), transaction: t });
+                  const open = () => openDetails(t);
                   const rowProps = {
                     t,
                     labels,
@@ -748,6 +759,9 @@ function TransactionList({
                       data-register={t.id}
                       data-index={item.index}
                       ref={virtualizer.measureElement}
+                      onContextMenu={
+                        readOnly || editing?.id === t.id ? undefined : onRightClick((at) => setMenu({ id: t.id, at }))
+                      }
                       onFocus={() => {
                         setFocusedId(t.id);
                         place.current = { id: t.id, index: item.index, scope };
@@ -834,6 +848,20 @@ function TransactionList({
           )
         )}
       </Panel>
+      {menu && menuRow && !menuForSelected && (
+        <TransactionMenu
+          planId={planId}
+          t={menuRow}
+          at={menu.at}
+          label={`${menuRow.payee ?? "Transaction"}, ${dayLabel(menuRow.date, today)}`}
+          onClose={() => setMenu(null)}
+          onEdit={wide ? () => editRow(menuRow, menuRow.transferAccountId ? "date" : "payee") : undefined}
+          onDetails={() => openDetails(menuRow)}
+          onCategory={wide && hasCategory(menuRow) ? () => editRow(menuRow, "category") : undefined}
+          clears
+          shares={canShare(menuRow)}
+        />
+      )}
       {wide && selected.length > 0 && (
         <>
           <BulkBar
@@ -841,6 +869,7 @@ function TransactionList({
             selected={selected}
             groups={groups}
             sharing={pair !== null}
+            menu={menu && menuForSelected ? { at: menu.at, onClose: () => setMenu(null) } : null}
             onClear={() => setSelection(NOTHING)}
             onLeave={() => {
               // The one last used stays rendered however far it's scrolled away.
@@ -958,16 +987,6 @@ interface RowProps {
   cleared: ReactNode;
   /** The shared marker, when the transaction can be shared. */
   shared: ReactNode;
-}
-
-/** The lines a row's shared toggle changes: ticking shares every line not shared yet; unticking, every line not on a tab yet. */
-export function sharedLineIds(
-  t: { lines: readonly { id: string; amount: number; shared: { state: SharedState } | null }[] },
-  on: boolean,
-) {
-  return t.lines
-    .filter((l) => (on ? l.shared === null && l.amount !== 0 : l.shared?.state === "to_share"))
-    .map((l) => l.id);
 }
 
 function categoryText(labels: RowLabels) {

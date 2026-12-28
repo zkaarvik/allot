@@ -30,7 +30,9 @@ test("import a bank file, then approve what it brought", async ({ page, allot })
   // The last one can't be approved until it has a category.
   await expect(waiting.getByRole("heading", { name: "1 transaction to approve" })).toBeVisible();
   await expect(waiting.getByRole("button", { name: /^Approve Starbucks/ })).toHaveCount(0);
-  await waiting.getByRole("button", { name: /^Categorize Starbucks/ }).click();
+  await waiting.getByRole("listitem").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Approve" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Change category" }).click();
   // The list is open already, with what each has available.
   await expect(page.getByRole("option", { name: /Dining out/ })).toContainText("$0.00 available");
   await waiting.getByRole("combobox", { name: "Category" }).fill("dining");

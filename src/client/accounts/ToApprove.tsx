@@ -34,7 +34,10 @@ import { Button } from "../ui/Button";
 import { SharedMarker } from "../ui/SharedMarker";
 import { transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
 import { useReadOnly } from "../lib/connection";
-import { type OpenTransaction, sharedLineIds } from "./Register";
+import type { OpenTransaction } from "./Register";
+import { sharedLineIds } from "./selection";
+import { TransactionMenu } from "./TransactionMenu";
+import { type MenuPoint, onRightClick } from "../ui/Menu";
 import { Key } from "../ui/Key";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
@@ -86,6 +89,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const [showKeys, setShowKeys] = useState(false);
   /** On a phone: the transaction a category is being chosen for, and the one chosen so far. */
   const [categorising, setCategorising] = useState<{ t: ApprovalItem; categoryId: string | null } | null>(null);
+  /** The row that was right-clicked, and where. */
+  const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null);
   const bulk = useBulkEdit(planId);
   const keysId = useId();
 
@@ -99,6 +104,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
 
   const items = view.data?.transactions ?? [];
   const vanished = view.data?.vanished ?? [];
+  const menuRow = items.find((t) => t.id === menu?.id);
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const accountName = (id: string) => accountsById.get(id)?.name ?? "another account";
   const categoryNames = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name])));
@@ -278,6 +284,20 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           onDismiss={() => writes.dismiss(vanished.map((v) => v.id))}
         />
       )}
+      {menu && menuRow && (
+        <TransactionMenu
+          planId={planId}
+          t={menuRow}
+          at={menu.at}
+          label={`${menuRow.payee ?? "Transaction"}, ${dayLabel(menuRow.date, today)}`}
+          onClose={() => setMenu(null)}
+          onApprove={isReady(menuRow) ? () => approveOne(menuRow) : undefined}
+          onEdit={wide ? () => editRow(menuRow, menuRow.transferAccountId ? "date" : "payee") : undefined}
+          onDetails={() => openToApprove(menuRow)}
+          onCategory={wide && !menuRow.transferAccountId ? () => editRow(menuRow, "category") : undefined}
+          shares={canShare(menuRow)}
+        />
+      )}
       {items.length > 0 && (
         <Panel tone="approve" aria-label="To approve" className="overflow-hidden pt-1.5 pb-1.5">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-sm:py-1.5 sm:min-h-8">
@@ -414,6 +434,9 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                   key={t.id}
                   id={`approve-${t.id}`}
                   data-approve={t.id}
+                  onContextMenu={
+                    readOnly || editing?.id === t.id ? undefined : onRightClick((at) => setMenu({ id: t.id, at }))
+                  }
                   onFocus={() => (place.current = { id: t.id, index: items.indexOf(t) })}
                   // Not called when the row goes while it has the focus, which is when `place` is needed.
                   onBlur={() => (place.current = null)}
