@@ -353,21 +353,29 @@ export function useCreate(planId: string) {
 
 /**
  * A write from a menu or dialog. The promise resolves with the result, or rejects so a dialog can
- * show the problem in place; with `toastErrors` the problem shows in the toast instead.
+ * show the problem in place; with `toastErrors` the problem shows in the toast instead. `showAtOnce` puts the change
+ * on the screen before it's answered, and returns what puts it back if it fails.
  */
 export function usePlanWrite<I, R extends Written>(
   planId: string,
   send: (input: I, key: string) => Promise<R>,
-  { toastErrors = false } = {},
+  {
+    toastErrors = false,
+    showAtOnce,
+  }: { toastErrors?: boolean; showAtOnce?: (input: I) => Promise<() => void> | undefined } = {},
 ) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
   const mutation = useMutation({
     mutationFn: ({ input, key }: Keyed<{ input: I }>) => send(input, key),
     retry: retryWrite,
-    onMutate: () => changeStarted(planId),
+    onMutate: async ({ input }) => {
+      changeStarted(planId);
+      return { putBack: await showAtOnce?.(input) };
+    },
     onSuccess: (result: R) => announceChange(planId, result, undo),
-    onError: (error: Error) => {
+    onError: (error: Error, _vars, context) => {
+      context?.putBack?.();
       if (toastErrors) showToast({ message: error.message, tone: "error" });
     },
     onSettled: (result: R | undefined) => changeSettled(queryClient, planId, result),

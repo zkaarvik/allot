@@ -1,8 +1,9 @@
 /** Reconciling an account and changing many transactions at once (product plan §5.3). */
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { call } from "./api";
 import { keyHeader, planApi, usePlanWrite } from "./plan";
+import { showCleared } from "./register";
 
 const reconcileApi = planApi.accounts[":accountId"].reconcile;
 export type ReconcileView = InferResponseType<typeof reconcileApi.$get, 200>;
@@ -22,8 +23,15 @@ export function useReconcile(planId: string, accountId: string) {
   );
 }
 
+/** Changes many transactions. Marked cleared or not, they show it at once, as a single one does. */
 export function useBulkEdit(planId: string) {
-  return usePlanWrite(planId, (json: BulkBody, key) =>
-    call(planApi.transactions.bulk.$post({ param: { planId }, json }, keyHeader(key))),
+  const queryClient = useQueryClient();
+  return usePlanWrite(
+    planId,
+    (json: BulkBody, key) => call(planApi.transactions.bulk.$post({ param: { planId }, json }, keyHeader(key))),
+    {
+      showAtOnce: ({ transactionIds, change }) =>
+        change.kind === "cleared" ? showCleared(queryClient, planId, transactionIds, change.cleared) : undefined,
+    },
   );
 }

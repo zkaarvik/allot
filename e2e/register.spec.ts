@@ -306,8 +306,27 @@ test("a right click on a transaction changes it, or every ticked one", async ({ 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(costco).toHaveCount(1);
 
-  // Every ticked one, from one of them.
+  // Every ticked one, from one of them. A mark shows before it's saved, and leaves them ticked.
   await list.getByRole("checkbox", { name: /^Select Costco/ }).click();
+  const bar = page.getByRole("region", { name: "Selected transactions" });
+  const marked = list.getByRole("button", { name: /^Cleared: (Costco|Aritzia)/, pressed: true });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/transactions/bulk", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await choose("Cleared");
+  await expect(marked).toHaveCount(2);
+  await expect(bar.getByRole("button", { name: "Delete" })).toBeEnabled();
+  answer();
+  await expect(page.getByRole("status").filter({ hasText: "as cleared" })).toBeVisible();
+  await page.unroute("**/transactions/bulk");
+  await expect(bar).toContainText("2 transactions");
+  await choose("Not cleared");
+  await expect(marked).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Marked 2 transactions as not cleared" })).toBeVisible();
+  await expect(bar).toContainText("2 transactions");
   await choose("Delete");
   await expect(costco).toHaveCount(0);
   await expect(list.getByText("Aritzia")).toHaveCount(0);

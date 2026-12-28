@@ -6,6 +6,7 @@ import {
   type InfiniteData,
   infiniteQueryOptions,
   keepPreviousData,
+  type QueryClient,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -116,15 +117,26 @@ export function useTransactionWrites(planId: string) {
 
 type Cleared = RegisterTransaction["cleared"];
 
-/** Every register page with one transaction's cleared status changed, for the optimistic update. */
-export function withCleared(data: InfiniteData<RegisterPage> | undefined, transactionId: string, cleared: Cleared) {
-  if (!data) return data;
-  return {
-    ...data,
-    pages: data.pages.map((page) => ({
-      ...page,
-      transactions: page.transactions.map((t) => (t.id === transactionId ? { ...t, cleared } : t)),
-    })),
+/** Shows transactions as cleared or not in every register, before the server answers. Returns what puts them back. */
+export async function showCleared(
+  queryClient: QueryClient,
+  planId: string,
+  transactionIds: readonly string[],
+  cleared: boolean,
+) {
+  const queryKey = ["plan", planId, "register"];
+  const ids = new Set(transactionIds);
+  const marked = (t: RegisterTransaction): RegisterTransaction =>
+    ids.has(t.id) ? { ...t, cleared: cleared ? "cleared" : "uncleared" } : t;
+  await queryClient.cancelQueries({ queryKey });
+  const previous = queryClient.getQueriesData<InfiniteData<RegisterPage>>({ queryKey });
+  queryClient.setQueriesData<InfiniteData<RegisterPage>>(
+    { queryKey },
+    (data) =>
+      data && { ...data, pages: data.pages.map((page) => ({ ...page, transactions: page.transactions.map(marked) })) },
+  );
+  return () => {
+    for (const [key, data] of previous) queryClient.setQueryData(key, data);
   };
 }
 
@@ -135,7 +147,6 @@ export function withCleared(data: InfiniteData<RegisterPage> | undefined, transa
 export function useSetCleared(planId: string) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
-  const registers = ["plan", planId, "register"];
   const mutation = useMutation({
     mutationFn: ({ key, transactionId, ...json }: Keyed<{ transactionId: string; cleared: boolean; shown: Cleared }>) =>
       call(
@@ -143,15 +154,10 @@ export function useSetCleared(planId: string) {
       ),
     onMutate: async ({ transactionId, cleared }) => {
       changeStarted(planId);
-      await queryClient.cancelQueries({ queryKey: registers });
-      const previous = queryClient.getQueriesData<InfiniteData<RegisterPage>>({ queryKey: registers });
-      queryClient.setQueriesData<InfiniteData<RegisterPage>>({ queryKey: registers }, (data) =>
-        withCleared(data, transactionId, cleared ? "cleared" : "uncleared"),
-      );
-      return { previous };
+      return { putBack: await showCleared(queryClient, planId, [transactionId], cleared) };
     },
     onError: (error, _vars, context) => {
-      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
+      context?.putBack();
       showToast({ message: error.message, tone: "error" });
     },
     onSuccess: (result) => announceChange(planId, result, undo),

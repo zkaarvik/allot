@@ -32,16 +32,22 @@ export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLe
   const bulk = useBulkEdit(planId);
   const [categorising, setCategorising] = useState(false);
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  /** Whether a change is being saved that takes the selection with it. The marks leave it for another. */
+  const [leaving, setLeaving] = useState(false);
   const count = selected.length;
   const noun = count === 1 ? "1 transaction" : `${count} transactions`;
 
   async function run(change: Change) {
+    const keeps = change.kind === "cleared" || change.kind === "share";
     setCategorising(false);
+    if (!keeps) setLeaving(true);
     try {
       await bulk.run({ transactionIds: selected.map((t) => t.id), change });
-      onClear();
+      if (!keeps) onClear();
     } catch (error) {
       showToast({ message: errorMessage(error), tone: "error" });
+    } finally {
+      if (!keeps) setLeaving(false);
     }
   }
 
@@ -56,7 +62,7 @@ export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLe
 
   return (
     <>
-      {menu && !bulk.pending && (
+      {menu && !leaving && (
         <PointMenu at={menu.at} label={noun} onClose={menu.onClose}>
           <ActionSection title={noun}>
             <ActionItem onAction={() => setCategorising(true)}>Change category</ActionItem>
@@ -78,13 +84,13 @@ export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLe
             <span className="font-semibold">{noun}</span>
             <span className="tabular text-slate">, {money(cents(selected.reduce((sum, t) => sum + t.amount, 0)))}</span>
           </p>
-          <Button saves variant="primary" size="small" isDisabled={bulk.pending} onPress={() => setCategorising(true)}>
+          <Button saves variant="primary" size="small" isDisabled={leaving} onPress={() => setCategorising(true)}>
             Change category
           </Button>
           <ActionMenu
             label="Mark the selected transactions"
             trigger={
-              <Button saves size="small" isDisabled={bulk.pending}>
+              <Button saves size="small" isDisabled={leaving}>
                 Mark as
               </Button>
             }
@@ -95,7 +101,7 @@ export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLe
             saves
             size="small"
             className="text-negative"
-            isDisabled={bulk.pending}
+            isDisabled={leaving}
             onPress={() => void run({ kind: "delete" })}
           >
             Delete
