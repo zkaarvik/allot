@@ -14,7 +14,7 @@ export type Section = "plan" | "accounts" | "activity" | "reports" | "settle" | 
 /** One section's link; `on` marks the section that's open. */
 export const sectionLink = (on: boolean) =>
   cx(
-    "rounded-tab px-2.5 py-1 font-semibold whitespace-nowrap text-ink outline-none focus-visible:outline-2 focus-visible:outline-focus",
+    "rounded-tab px-2.5 py-1 font-semibold whitespace-nowrap text-ink outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
     on ? "bg-nav" : "hover:bg-raised",
   );
 

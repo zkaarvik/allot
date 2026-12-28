@@ -1,0 +1,1 @@
+CREATE INDEX `transactions_not_reconciled` ON `transactions` (`account_id`,`cleared`,`date`,`id`) WHERE "transactions"."cleared" <> 'reconciled' AND "transactions"."deleted_at" IS NULL;

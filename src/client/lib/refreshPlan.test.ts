@@ -267,6 +267,37 @@ describe("refreshPlan", () => {
     expect(server.asked.length).toBeGreaterThanOrEqual(5);
   });
 
+  it("only marks what stands after a change, until one that it doesn't stand after", async () => {
+    const approvals = await open("approvals", "all");
+    const month = await open("month", "2026-01");
+    const stands = (q: { queryKey: readonly unknown[] }) => q.queryKey[2] === "approvals";
+    const approved = { affects: ["month", "approvals"] as const, ...touch() };
+    const marked = () => client.getQueryState(["plan", "p1", "approvals", "all"])?.isInvalidated;
+    await refreshPlan(client, "p1", approved, stands);
+    expect(month).toHaveBeenCalledTimes(1);
+    expect(marked()).toBe(true);
+
+    // Still marked, but a change elsewhere doesn't read it.
+    await refreshPlan(client, "p1", { affects: ["month"], ...touch() });
+    expect(approvals).not.toHaveBeenCalled();
+
+    // Quick changes: it stands after both, and one that doesn't affect it.
+    for (let i = 0; i < 3; i++) changeStarted("p1");
+    await changeSettled(client, "p1", approved, stands);
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    await changeSettled(client, "p1", approved, stands);
+    expect(month).toHaveBeenCalledTimes(3);
+    expect(approvals).not.toHaveBeenCalled();
+    expect(marked()).toBe(true);
+
+    // It doesn't stand after the first of these.
+    for (let i = 0; i < 2; i++) changeStarted("p1");
+    await changeSettled(client, "p1", { affects: ["approvals"], ...touch() });
+    await changeSettled(client, "p1", approved, stands);
+    expect(approvals).toHaveBeenCalledTimes(1);
+    expect(marked()).toBe(false);
+  });
+
   it("marks what a change affects while others are on their way, so a screen opened meanwhile reads it", async () => {
     client.setQueryData(["plan", "p1", "month", "2026-02"], "before");
     client.setQueryData(["plan", "p1", "categories"], "before");

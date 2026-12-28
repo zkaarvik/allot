@@ -41,7 +41,7 @@ export function focusAssignedBeside(categoryId: string, step: 1 | -1) {
 /**
  * On a phone the box looks as tall as the slot beside it, but the field is as tall as the row: its top and bottom borders
  * are clear, and the outline is drawn inside them. Room around a shorter field wouldn't do, even in a label: a phone
- * gives a tap between two fields to either one.
+ * gives a tap between two fields to either one. The focus darkens that outline, since one around the field would be taller.
  */
 const phoneBox =
   "max-sm:h-11 max-sm:rounded-[10px/17px] max-sm:border-y-7 max-sm:border-transparent max-sm:bg-clip-padding max-sm:px-[7px] max-sm:inset-ring max-sm:inset-ring-edge/60 max-sm:hover:inset-ring-edge-strong max-sm:focus:inset-ring-edge-strong";
@@ -234,9 +234,9 @@ export function AssignedField({
         }}
         onKeyDown={onKeyDown}
         className={cx(
-          "tabular min-w-0 bg-raised text-right outline-none transition-[color,background-color,border-color,opacity] focus-visible:outline-2 focus-visible:outline-focus",
+          "tabular min-w-0 bg-raised text-right outline-none transition-[color,background-color,border-color,opacity]",
           phoneBox,
-          "sm:h-[22px] sm:rounded-tab sm:border sm:border-edge/60 sm:px-[7px] sm:hover:border-edge-strong sm:focus:border-edge-strong",
+          "sm:h-[22px] sm:rounded-tab sm:border sm:border-edge/60 sm:px-[7px] sm:hover:border-edge-strong sm:focus:border-edge-strong sm:focus-visible:outline-2 sm:focus-visible:-outline-offset-1 sm:focus-visible:outline-focus",
           // Room for both parts of a sum, over the end of the category's name (`fixedName` in PlanScreen is at z-2).
           sum ? "relative -ml-16 sm:z-3 w-[calc(100%+4rem)]" : "w-full",
           !editing && assigned === 0 ? "text-slate" : "text-ink",

@@ -71,10 +71,18 @@ export const planChanging = (planId: string) => (changing.get(planId) ?? 0) > 0;
 /** Every change to a plan calls this first in its `onMutate`, and `changeSettled` in its `onSettled`. */
 export const changeStarted = (planId: string) => void changing.set(planId, (changing.get(planId) ?? 0) + 1);
 
-/** A change was answered, or failed: refreshes the plan, or leaves it to the last one still on its way. */
-export function changeSettled(queryClient: QueryClient, planId: string, result: Refreshes | undefined) {
+/**
+ * A change was answered, or failed: refreshes the plan, or leaves it to the last one still on its way. What `stands`
+ * after it isn't read again (`refreshPlan`).
+ */
+export function changeSettled(
+  queryClient: QueryClient,
+  planId: string,
+  result: Refreshes | undefined,
+  stands?: (query: Query) => boolean,
+) {
   changing.set(planId, Math.max(0, (changing.get(planId) ?? 0) - 1));
-  return refreshPlan(queryClient, planId, result);
+  return refreshPlan(queryClient, planId, result, stands);
 }
 
 /** What each register still has to read again, and the refresh that's doing it. */
@@ -186,15 +194,12 @@ export interface Refreshes {
 interface Round {
   areas: ReadonlySet<PlanArea> | null;
   touches: readonly RegisterTouch[] | null;
+  /** In those areas, but still true as they're shown. */
+  standing: ReadonlySet<Query>;
 }
 
 /** What answered changes left for the last one on its way to read, by plan. */
 const leftOver = new Map<string, Round>();
-
-const together = (a: Round, b: Round): Round => ({
-  areas: a.areas && b.areas && new Set([...a.areas, ...b.areas]),
-  touches: a.touches && b.touches && [...a.touches, ...b.touches],
-});
 
 /** The area a plan's query is in. Null for one the server doesn't speak for, such as the activity: every change reads it again. */
 function areaOf({ queryKey }: Query): PlanArea | null {
@@ -202,32 +207,55 @@ function areaOf({ queryKey }: Query): PlanArea | null {
   return planAreas.find((area) => area === name) ?? null;
 }
 
+const affects = ({ areas }: Round, query: Query) => {
+  const area = areaOf(query);
+  return areas === null || area === null || areas.has(area);
+};
+
+function together(a: Round, b: Round): Round {
+  /** A query stands after both when neither changes it: it stands after one, or isn't affected by it. */
+  const stands = (q: Query) => [a, b].every((round) => round.standing.has(q) || !affects(round, q));
+  return {
+    areas: a.areas && b.areas && new Set([...a.areas, ...b.areas]),
+    touches: a.touches && b.touches && [...a.touches, ...b.touches],
+    standing: new Set([...a.standing, ...b.standing].filter(stands)),
+  };
+}
+
+/** Marked out of date but left as they're shown, since they still stand. Only a change they don't stand after reads them. */
+const leftStanding = new WeakSet<Query>();
+
 /**
  * Reads a plan's data again after a write. `result` is the write's answer, which says what it affects and where it
  * shows in the registers; without it (the write failed, or wasn't one), everything is read again. Searches always are
- * when registers are affected, since a change can move a transaction in or out of them.
+ * when registers are affected, since a change can move a transaction in or out of them. What `stands` as it's shown is
+ * only marked, to be read again when it's next opened.
  *
  * While another change is on its way, this only marks what's out of date, so a screen opened meanwhile reads it.
  */
-export async function refreshPlan(queryClient: QueryClient, planId: string, result?: Refreshes) {
+export async function refreshPlan(
+  queryClient: QueryClient,
+  planId: string,
+  result?: Refreshes,
+  stands: (query: Query) => boolean = () => false,
+) {
+  const inPlan = (q: Query) => q.queryKey[0] === "plan" && q.queryKey[1] === planId;
+  // `stands` is asked once, before anything below changes the queries.
+  const own: Round = {
+    areas: result?.affects ? new Set(result.affects) : null,
+    touches: result?.register ? [result.register] : null,
+    standing: new Set(queryClient.getQueryCache().findAll({ predicate: (q) => inPlan(q) && stands(q) })),
+  };
   // Shared expenses and settlements show in the other plan too, so it's read again when it's next opened.
   void queryClient.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "plan" && q.queryKey[1] !== planId,
     refetchType: "none",
   });
 
-  const own: Round = {
-    areas: result?.affects ? new Set(result.affects) : null,
-    touches: result?.register ? [result.register] : null,
-  };
   const earlier = leftOver.get(planId);
   const round = earlier ? together(earlier, own) : own;
-  const { areas, touches } = round;
-  const inPlan = (q: Query) => q.queryKey[0] === "plan" && q.queryKey[1] === planId;
-  const affected = (q: Query) => {
-    const area = areaOf(q);
-    return inPlan(q) && (areas === null || area === null || areas.has(area));
-  };
+  const { touches, standing } = round;
+  const affected = (q: Query) => inPlan(q) && affects(round, q);
   const partly = (q: Query) => touches !== null && isRegister(q, planId) && q.queryKey[4] === "any";
 
   if (planChanging(planId)) {
@@ -242,13 +270,23 @@ export async function refreshPlan(queryClient: QueryClient, planId: string, resu
 
   leftOver.delete(planId);
   void queryClient.cancelQueries({ predicate: (q) => affected(q) && mayMissWrite(q) });
+  void queryClient.invalidateQueries({ predicate: (q) => standing.has(q), refetchType: "none" });
+  for (const q of queryClient.getQueryCache().findAll({ predicate: affected })) {
+    if (standing.has(q)) leftStanding.add(q);
+    else leftStanding.delete(q);
+  }
   // Marked before but not read since, such as when that failed.
-  const unread = (q: Query) => inPlan(q) && q.state.isInvalidated && q.state.fetchStatus === "idle";
+  const unread = (q: Query) =>
+    inPlan(q) &&
+    q.state.isInvalidated &&
+    q.state.fetchStatus === "idle" &&
+    !(leftStanding.has(q) && q.state.status === "success");
+  const toRead = (q: Query) => (affected(q) && !standing.has(q)) || unread(q);
   await Promise.all([
-    queryClient.invalidateQueries({ predicate: (q) => (affected(q) || unread(q)) && !partly(q) }),
+    queryClient.invalidateQueries({ predicate: (q) => toRead(q) && !partly(q) }),
     ...queryClient
       .getQueryCache()
-      .findAll({ predicate: (q) => partly(q) && (affected(q) || unread(q) || waiting.has(q)) })
+      .findAll({ predicate: (q) => partly(q) && (toRead(q) || waiting.has(q)) })
       .map((q) => refreshRegister(queryClient, planId, q, touches ?? [])),
   ]);
 }

@@ -199,7 +199,11 @@ export const lookupsQuery = (planId: string) =>
     queryFn: () => call(reportApi.lookups.$get({ param: { planId } })),
   });
 
-export const spendingQuery = (planId: string, query: RangeQuery & { mine?: "true" | undefined }) =>
+/** Spending by month and category: every category's, or only the one asked for. */
+export const spendingQuery = (
+  planId: string,
+  query: RangeQuery & { mine?: "true" | undefined; categoryId?: string | undefined },
+) =>
   queryOptions({
     queryKey: keys(planId, "spending", query),
     queryFn: () => call(reportApi.spending.$get({ param: { planId }, query })),

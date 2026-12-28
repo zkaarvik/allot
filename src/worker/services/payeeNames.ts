@@ -7,10 +7,10 @@ import { bankNameKey } from "../../domain/bankNames";
 import * as s from "../../db/schema";
 import { among, waitsForApproval } from "../chunks";
 import type { Db } from "../env";
-import { together } from "../together";
+import type { Found } from "../together";
 import { created, type RowChange, updated } from "./changes";
 import { stamp } from "./lookups";
-import { itemsOnLines } from "./sharedItems";
+import { itemsFrom, itemsOnTransactionsRead } from "./sharedItems";
 
 /** The payees remembered for these bank texts, by `bankNameKey`. */
 export async function rememberedPayees(
@@ -27,24 +27,19 @@ export async function rememberedPayees(
   return new Map(rows.map((r) => [r.bankName, r.payeeId]));
 }
 
+/** The name in a transaction's text from the bank that its payee is remembered for. Null when there's none. */
+const nameFromBank = (t: s.Transaction) => (t.payeeRaw && !t.transferTransactionId ? bankNameKey(t.payeeRaw) : null);
+
 /**
- * Row changes that remember the payee a transaction was changed to, and give it to the others waiting to be
- * approved that have the same name from the bank and the payee this one had. The last change wins, so
- * changing it back corrects it. Nothing is remembered without a bank's text, or for one that names nobody.
+ * Finds what `rememberPayee` needs: the payee remembered so far, and the others waiting to be approved that have
+ * the payee this one has. Nothing unless its payee is `changed`. Not run yet, so it can be read together with
+ * other things.
  */
-export async function rememberPayee(
-  db: Db,
-  before: s.Transaction,
-  payee: { id: string | null; name: string },
-  now: number,
-): Promise<{ changes: RowChange[]; others: number }> {
-  const bankName = before.payeeRaw && !before.transferTransactionId ? bankNameKey(before.payeeRaw) : null;
-  if (!bankName || !payee.id || payee.id === before.payeeId) return { changes: [], others: 0 };
+export function rememberPayeeReads(db: Db, before: s.Transaction, changed: boolean) {
+  const bankName = changed ? nameFromBank(before) : null;
+  if (!bankName) return { remembered: null, waiting: null };
   const { planId } = before;
-  const {
-    remembered: [remembered],
-    waiting,
-  } = await together(db, {
+  return {
     remembered: db
       .select()
       .from(s.payeeNames)
@@ -62,29 +57,43 @@ export async function rememberPayee(
           ne(s.transactions.id, before.id),
         ),
       ),
-  });
+  };
+}
+
+/**
+ * Row changes that remember the payee a transaction was changed to, and give it to the others waiting to be
+ * approved that have the same name from the bank and the payee this one had. The last change wins, so
+ * changing it back corrects it. Nothing is remembered without a bank's text, or for one that names nobody.
+ * `found` is what `rememberPayeeReads` found.
+ */
+export async function rememberPayee(
+  db: Db,
+  before: s.Transaction,
+  payee: { id: string | null; name: string },
+  found: Found<ReturnType<typeof rememberPayeeReads>>,
+  now: number,
+): Promise<{ changes: RowChange[]; others: number }> {
+  const bankName = nameFromBank(before);
+  if (!bankName || !payee.id || payee.id === before.payeeId) return { changes: [], others: 0 };
+  const { planId } = before;
+  const [remembered] = found.remembered;
   const changes: RowChange[] = [];
   if (!remembered) changes.push(created("payee_names", { planId, bankName, payeeId: payee.id, ...stamp(now) }));
   else if (remembered.payeeId !== payee.id)
     changes.push(updated("payee_names", remembered, { ...remembered, payeeId: payee.id, updatedAt: now }));
 
-  const others = waiting.filter((t) => t.payeeRaw && bankNameKey(t.payeeRaw) === bankName);
+  const others = found.waiting.filter((t) => t.payeeRaw && bankNameKey(t.payeeRaw) === bankName);
   for (const t of others) changes.push(updated("transactions", t, { ...t, payeeId: payee.id, updatedAt: now }));
   if (others.length > 0) {
     // What the other plan sees of a shared one is its payee's name.
-    const lines = await db
-      .select({ id: s.transactionLines.id })
-      .from(s.transactionLines)
-      .where(
-        among(
-          s.transactionLines.transactionId,
-          others.map((t) => t.id),
-        ),
-      );
-    for (const { state, ...item } of await itemsOnLines(
+    const items = await itemsOnTransactionsRead(
       db,
-      lines.map((l) => l.id),
-    )) {
+      among(
+        s.transactionLines.transactionId,
+        others.map((t) => t.id),
+      ),
+    );
+    for (const { state, ...item } of itemsFrom(items)) {
       if (state !== "settled" && item.description !== payee.name)
         changes.push(updated("shared_items", item, { ...item, description: payee.name, updatedAt: now }));
     }

@@ -1,3 +1,4 @@
+import { createContext, memo, useContext } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
@@ -67,19 +68,26 @@ export function CategoryMenu({ planId, category, group, onEdit, onRemove }: Cate
   );
 }
 
-/** A group's name, which opens the ways to change the group. */
-export function GroupMenu({
-  planId,
-  group,
-  groups,
-  onRename,
-}: {
-  planId: string;
-  group: Group;
-  groups: Group[];
-  onRename: () => void;
-}) {
+/** What a group's menu is about: the group, with its hidden categories, among all of them. */
+export const MenuGroup = createContext<{ group: Group; groups: Group[]; onRename: () => void } | null>(null);
+
+/** A group's name, which opens the ways to change the group in `MenuGroup`. They're read once it's open, so new figures don't draw it again. */
+export const GroupMenu = memo(function GroupMenu({ planId, name }: { planId: string; name: string }) {
+  return (
+    <ActionMenu
+      label={`${name} group`}
+      trigger={<AriaButton className={cx(nameButton, "max-sm:min-h-11")}>{name}</AriaButton>}
+    >
+      <GroupActions planId={planId} />
+    </ActionMenu>
+  );
+});
+
+function GroupActions({ planId }: { planId: string }) {
   const writes = useCategoryWrites(planId);
+  const menu = useContext(MenuGroup);
+  if (!menu) return null;
+  const { group, groups, onRename } = menu;
   const ids = groups.filter((g) => !g.system).map((g) => g.id);
   const up = moved(ids, group.id, -1);
   const down = moved(ids, group.id, 1);
@@ -87,10 +95,7 @@ export function GroupMenu({
   const empty = group.categories.length === 0;
 
   return (
-    <ActionMenu
-      label={`${group.name} group`}
-      trigger={<AriaButton className={cx(nameButton, "max-sm:min-h-11")}>{group.name}</AriaButton>}
-    >
+    <>
       <ActionItem onAction={onRename}>Rename</ActionItem>
       <ActionItem isDisabled={!up} onAction={() => up && order(up)}>
         Move up
@@ -114,6 +119,6 @@ export function GroupMenu({
           {!empty && <span className="text-small text-slate">Delete or move the group's categories first.</span>}
         </span>
       </ActionItem>
-    </ActionMenu>
+    </>
   );
 }

@@ -161,7 +161,7 @@ export interface PreviousMonth {
   planMonth: Pick<PlanMonth, "fundsToDate" | "uncategorisedAvailable"> | null;
 }
 
-/** What the categories that aren't being recalculated add to a month, from their stored rows. */
+/** What the categories that aren't being recalculated add to a month. */
 export interface OtherCategories {
   month: Month;
   assigned: Cents;
@@ -219,7 +219,7 @@ function add(map: Map<string, number>, key: string, amount: number) {
 }
 
 /** The shortfall of a balance below $0. */
-const shortfall = (balance: number) => Math.max(-balance, 0);
+export const shortfall = (balance: number) => Math.max(-balance, 0);
 
 function compute(
   data: PlanData,

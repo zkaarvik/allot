@@ -6,7 +6,7 @@
  * line per shared category through the plan's settlement mapping. The owed plan gets inflows, the
  * other outflows, and B's lines are the exact negation of A's (`domain/settlement.ts`).
  */
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, max, min, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, max, min, sql } from "drizzle-orm";
 import { cents, type Cents, formatMoney } from "../../domain/money";
 import { MATCH_DAYS } from "../../domain/bank/apply";
 import { addDays, daysBetween } from "../../domain/dates";
@@ -81,12 +81,16 @@ export function owesText(result: SettlementResult, a: PlanRow, b: PlanRow, curre
   return `${from.personName} owes ${to.personName} ${formatMoney(result.transfer.amount, currency)}`;
 }
 
+/** The items on one of the pair's tabs. The index is by pair, then tab: with the tab alone, every shared item is read. */
+const onTab = (pair: s.SharingPair, tabId: string) =>
+  and(eq(s.sharedItems.sharingPairId, pair.id), eq(s.sharedItems.tabId, tabId));
+
 async function buildPreview(
   db: Db,
   pair: s.SharingPair,
   tab: s.Tab,
 ): Promise<SettlementPreview & { items: s.SharedItem[] }> {
-  const items = await db.select().from(s.sharedItems).where(eq(s.sharedItems.tabId, tab.id));
+  const items = await db.select().from(s.sharedItems).where(onTab(pair, tab.id));
   const problems: SettlementPreview["problems"] = [];
   if (items.length === 0) problems.push({ planId: null, text: `${tab.name} has nothing on it to settle.` });
   if (items.some((i) => i.sharedCategoryId === null))
@@ -207,7 +211,7 @@ export async function settlementDetails(db: Db, plan: s.Plan, settlementId: stri
   const [dates] = await db
     .select({ from: min(s.sharedItems.date), to: max(s.sharedItems.date) })
     .from(s.sharedItems)
-    .where(eq(s.sharedItems.tabId, row.tabId));
+    .where(onTab(pair, row.tabId));
   const spending = dates?.from && dates.to ? { from: dates.from, to: dates.to } : null;
   return { id: row.id, tabName: row.tabName, settledAt: row.settledAt, spending, result, legs };
 }
@@ -513,7 +517,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
         where: and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.isDefault, true), eq(s.tabs.status, "open")),
       });
       if (newer) {
-        const onNewer = await db.select().from(s.sharedItems).where(eq(s.sharedItems.tabId, newer.id));
+        const onNewer = await db.select().from(s.sharedItems).where(onTab(pair, newer.id));
         for (const item of onNewer)
           mine.push(updated("shared_items", item, { ...item, tabId: tab.id, updatedAt: now }));
         mine.push(deleted("tabs", newer));
@@ -523,7 +527,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
       unmatched > 0
         ? `; the e-Transfer${unmatched === 1 ? "" : "s"} it matched now wait${unmatched === 1 ? "s" : ""} to be approved`
         : "";
-    const entry = options.activityId ?? (await settleEntryId(db, pair, settlement.id));
+    const entry = options.activityId ?? (await settleEntryId(db, pair, settlement));
     return {
       value: null,
       changes: mine,
@@ -542,20 +546,23 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
   });
 }
 
-/** The activity entry that settled this settlement, so undoing it from the Settle up screen marks it undone. */
-async function settleEntryId(db: Db, pair: s.SharingPair, settlementId: string): Promise<string | null> {
+/**
+ * The activity entry that settled this settlement, so undoing it from the Settle up screen marks it undone.
+ * One write made both, at the same moment, so only the entries of that moment are read.
+ */
+async function settleEntryId(db: Db, pair: s.SharingPair, settlement: s.Settlement): Promise<string | null> {
   const [entry] = await db
     .select({ id: s.activityLog.id })
     .from(s.activityLog)
     .where(
       and(
         inArray(s.activityLog.planId, [pair.planAId, pair.planBId]),
+        eq(s.activityLog.at, settlement.createdAt),
         eq(s.activityLog.action, "settlement.settle"),
         isNull(s.activityLog.undoneBy),
-        sql`${s.activityLog.undo} like ${`%${settlementId}%`}`,
+        sql`${s.activityLog.undo} like ${`%${settlement.id}%`}`,
       ),
     )
-    .orderBy(desc(s.activityLog.at))
     .limit(1);
   return entry?.id ?? null;
 }

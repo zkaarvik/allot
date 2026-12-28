@@ -14,5 +14,5 @@ export const popoverClass =
   "w-(--trigger-width) min-w-[220px] rounded-control bg-chalk p-1 text-ink shadow-pop outline-none data-entering:animate-[pop_160ms_var(--ease-settle)]";
 export const itemClass = cx(
   "flex min-h-10 sm:min-h-8 cursor-default items-center rounded-tab px-2.5 outline-none",
-  "data-hovered:bg-nav data-focused:bg-nav data-selected:font-semibold data-focus-visible:outline-2 data-focus-visible:outline-focus",
+  "data-hovered:bg-nav data-focused:bg-nav data-selected:font-semibold data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus",
 );
