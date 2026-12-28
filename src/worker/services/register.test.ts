@@ -250,6 +250,7 @@ describe("reconciling", () => {
     // As from a register that was opened before the reconciliation.
     const ticked = await setCleared(at(), id, true);
     expect(ticked.register).toEqual({ dates: [reconciled.date], lineIds: [] });
+    expect(ticked.affects).toContain("register");
     expect(await row(id)).toEqual(reconciled);
     await expectConsistent(planId);
     // Undoing the reconciliation still takes the mark off.

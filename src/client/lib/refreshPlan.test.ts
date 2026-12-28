@@ -38,8 +38,8 @@ vi.mock("./api", () => ({
 }));
 
 import {
-  changingMonths,
-  changingRegisters,
+  changeSettled,
+  changeStarted,
   fetchRegisterPage,
   refreshPlan,
   type RegisterData,
@@ -203,29 +203,128 @@ describe("refreshPlan", () => {
     expect([memoOf(keyAt(10)), memoOf(keyAt(11))]).toEqual(["first", "second"]);
   });
 
-  it("leaves a month alone while a change to it is shown but not answered yet, then reads it", async () => {
-    const queryKey = ["plan", "p1", "month", "2026-03"];
-    const month = vi.fn(async () => "month");
-    const leave = new QueryObserver(client, { queryKey, queryFn: month, staleTime: Infinity }).subscribe(() => {});
-    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toBe("month"));
-    changingMonths.start("p1");
-    await refreshPlan(client, "p1");
-    expect(month).toHaveBeenCalledTimes(1);
-    changingMonths.end("p1");
-    await refreshPlan(client, "p1");
-    expect(month).toHaveBeenCalledTimes(2);
-    leave();
+  /** Opens a screen's data, and counts how often it's read. */
+  async function open(...name: string[]) {
+    const queryKey = ["plan", "p1", ...name];
+    const read = vi.fn(async () => "read");
+    const close = new QueryObserver(client, { queryKey, queryFn: read, staleTime: Infinity }).subscribe(() => {});
+    closers.push(close);
+    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toBe("read"));
+    read.mockClear();
+    return read;
+  }
+  const closers: (() => void)[] = [];
+  afterEach(() => {
+    for (const close of closers.splice(0)) close();
   });
 
-  it("waits for a change already shown but not answered yet, then reads the pages for both", async () => {
-    changingRegisters.start("p1");
-    changingRegisters.start("p1");
-    changingRegisters.end("p1");
-    await refreshPlan(client, "p1", touch(dateAt(10)));
+  it("reads only the areas a change affects, and what the server doesn't speak for", async () => {
+    const month = await open("month", "2026-01");
+    const categories = await open("categories");
+    const settle = await open("settle");
+    const count = await open("settle", "count");
+    const activity = await open("activity");
+    await refreshPlan(client, "p1", { affects: ["month", "settle"], ...touch() });
+    for (const read of [month, settle, activity]) expect(read).toHaveBeenCalledTimes(1);
+    for (const read of [categories, count]) expect(read).not.toHaveBeenCalled();
     expect(server.asked).toHaveLength(0);
-    changingRegisters.end("p1");
-    await refreshPlan(client, "p1", touch(dateAt(200)));
+
+    await refreshPlan(client, "p1", { affects: null, ...touch() });
+    for (const read of [categories, count]) expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the last of several changes, then reads once what any of them affects", async () => {
+    const month = await open("month", "2026-01");
+    const accounts = await open("accounts");
+    const categories = await open("categories");
+    for (let i = 0; i < 3; i++) changeStarted("p1");
+    await changeSettled(client, "p1", { affects: ["accounts", "register"], ...touch(dateAt(10)) });
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    for (const read of [month, accounts, categories]) expect(read).not.toHaveBeenCalled();
+    expect(server.asked).toHaveLength(0);
+
+    await changeSettled(client, "p1", { affects: ["accounts", "register"], ...touch(dateAt(200)) });
+    for (const read of [month, accounts]) expect(read).toHaveBeenCalledTimes(1);
+    expect(categories).not.toHaveBeenCalled();
+    // Two pages, one for each change that shows in the register.
     expect(server.asked).toHaveLength(2);
+
+    // Nothing is left over for the next one.
+    changeStarted("p1");
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    expect(accounts).toHaveBeenCalledTimes(1);
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it("reads everything after the last change when one of them failed", async () => {
+    const categories = await open("categories");
+    changeStarted("p1");
+    changeStarted("p1");
+    await changeSettled(client, "p1", undefined);
+    expect(categories).not.toHaveBeenCalled();
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    expect(categories).toHaveBeenCalledTimes(1);
+    expect(server.asked.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("only marks what stands after a change, until one that it doesn't stand after", async () => {
+    const approvals = await open("approvals", "all");
+    const month = await open("month", "2026-01");
+    const stands = (q: { queryKey: readonly unknown[] }) => q.queryKey[2] === "approvals";
+    const approved = { affects: ["month", "approvals"] as const, ...touch() };
+    const marked = () => client.getQueryState(["plan", "p1", "approvals", "all"])?.isInvalidated;
+    await refreshPlan(client, "p1", approved, stands);
+    expect(month).toHaveBeenCalledTimes(1);
+    expect(marked()).toBe(true);
+
+    // Still marked, but a change elsewhere doesn't read it.
+    await refreshPlan(client, "p1", { affects: ["month"], ...touch() });
+    expect(approvals).not.toHaveBeenCalled();
+
+    // Quick changes: it stands after both, and one that doesn't affect it.
+    for (let i = 0; i < 3; i++) changeStarted("p1");
+    await changeSettled(client, "p1", approved, stands);
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    await changeSettled(client, "p1", approved, stands);
+    expect(month).toHaveBeenCalledTimes(3);
+    expect(approvals).not.toHaveBeenCalled();
+    expect(marked()).toBe(true);
+
+    // It doesn't stand after the first of these.
+    for (let i = 0; i < 2; i++) changeStarted("p1");
+    await changeSettled(client, "p1", { affects: ["approvals"], ...touch() });
+    await changeSettled(client, "p1", approved, stands);
+    expect(approvals).toHaveBeenCalledTimes(1);
+    expect(marked()).toBe(false);
+  });
+
+  it("marks what a change affects while others are on their way, so a screen opened meanwhile reads it", async () => {
+    client.setQueryData(["plan", "p1", "month", "2026-02"], "before");
+    client.setQueryData(["plan", "p1", "categories"], "before");
+    changeStarted("p1");
+    changeStarted("p1");
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    expect(client.getQueryState(["plan", "p1", "month", "2026-02"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["plan", "p1", "categories"])?.isInvalidated).toBe(false);
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+  });
+
+  it("finishes a register's pages after a change that doesn't touch registers", async () => {
+    let release = () => {};
+    server.gate = new Promise((resolve) => (release = resolve));
+    server.rows.find((r) => r.key === keyAt(10))!.memo = "changed";
+    const first = refreshPlan(client, "p1", { affects: ["register"], ...touch(dateAt(10)) });
+    await vi.waitFor(() => expect(server.asked).toHaveLength(1));
+    // Shown at once in the register, so the pages being read have to be read again.
+    changeStarted("p1");
+    const [newest, ...rest] = data().pages;
+    const shownAtOnce = newest!.transactions.map((t) => (t.id === keyAt(11) ? { ...t, memo: "at once" } : t));
+    client.setQueryData<RegisterData>(key, { ...data(), pages: [{ ...newest!, transactions: shownAtOnce }, ...rest] });
+    release();
+    await first;
+    expect(memoOf(keyAt(10))).toBe("");
+    await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+    expect(memoOf(keyAt(10))).toBe("changed");
   });
 });
 

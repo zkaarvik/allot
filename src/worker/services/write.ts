@@ -12,6 +12,8 @@ import { monthOf, todayIn } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { type Found, type Reads, together } from "../together";
+import type { PlanArea } from "../../domain/planAreas";
+import { affectedAreas } from "./affectedAreas";
 import { type RowChange, statementsFor } from "./changes";
 import { conflict, notFound } from "./errors";
 import { type RegisterTouch, registerTouch } from "./registerTouch";
@@ -53,8 +55,10 @@ export interface Planned<T> {
    * the recipe says which ones instead of listing them. Undo recipes already saved use this name.
    */
   locked?: ReconciledTransactions;
-  /** `extra` changes transactions that `changes` doesn't list, so the registers are read again in full. */
+  /** `extra` changes transactions that `changes` doesn't list, so everything is read again, the registers in full. */
   registerUnknown?: boolean;
+  /** Undoing or redoing: everything in the plan is read again, whatever `changes` lists. */
+  affectsAll?: boolean;
 }
 
 /** The transactions one reconciliation marked: those in the account whose last change was at that moment. */
@@ -116,6 +120,8 @@ export interface WriteResult<T> {
   undoable: boolean;
   /** What the write changed in the plan's registers; null when that's unknown or a lot. */
   register?: RegisterTouch | null;
+  /** The parts of the plan it affects; null when that's unknown, so everything is read again. */
+  affects?: PlanArea[] | null;
 }
 
 export interface UndoRecipe {
@@ -216,6 +222,7 @@ export async function runWrite<T, R extends Reads = Record<never, never>>(
       action: planned.action,
       undoable: planned.undoable ?? true,
       register: planned.registerUnknown ? null : registerTouch(planned.changes),
+      affects: planned.registerUnknown || planned.affectsAll ? null : affectedAreas(planned.changes),
     };
     if (ctx.idempotencyKey) {
       statements.push(

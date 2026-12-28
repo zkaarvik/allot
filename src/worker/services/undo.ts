@@ -115,6 +115,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         action: "undo",
         summary: `Undid "${entry.summary}"`,
         undoable: false,
+        affectsAll: true,
         registerUnknown: recipe.locked !== undefined,
         extra: [
           ...(recipe.locked ? [unreconcileStatement(db, recipe.locked, now)] : []),
@@ -179,6 +180,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           action: "redo",
           summary: `Redid "${entry.summary}"`,
           undoable: false,
+          affectsAll: true,
           extra: [
             db.update(s.activityLog).set({ undoneBy: null }).where(eq(s.activityLog.id, entry.id)),
             // The redo undid the undo, which is how the activity list knows they cancel out.

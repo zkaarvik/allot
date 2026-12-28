@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { isOld, otherMonthsOld, watchOldFigures } from "./oldFigures";
-import { changingMonths, refreshPlan } from "./refreshPlan";
+import { changeSettled, changeStarted, refreshPlan } from "./refreshPlan";
 
 const PLAN = "p1";
 const keyOf = (month: string) => ["plan", PLAN, "month", month];
@@ -92,15 +92,14 @@ it("doesn't stay dimmed offline or when loading fails, and dims for the next try
 
 it("is old when another month is opened before the change is saved, and the changed month isn't", async () => {
   const close = open(NOVEMBER);
-  changingMonths.start(PLAN);
+  changeStarted(PLAN);
   otherMonthsOld(client, PLAN, [NOVEMBER]);
   client.setQueryData(keyOf(NOVEMBER), "changed");
   expect(old(NOVEMBER)).toBe(false);
   close();
   open(DECEMBER);
   expect(old(DECEMBER)).toBe(true);
-  changingMonths.end(PLAN);
-  void refreshPlan(client, PLAN);
+  void changeSettled(client, PLAN, undefined);
   expect(old(DECEMBER)).toBe(true);
   await answer();
   expect(old(DECEMBER)).toBe(false);

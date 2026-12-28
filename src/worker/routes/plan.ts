@@ -264,7 +264,7 @@ export const planRoutes = new Hono<AppEnv>()
       "json",
       z.object({
         groups: z
-          .array(z.object({ name, categories: z.array(name).min(1).max(50) }))
+          .array(z.object({ id: id.optional(), name, categories: z.array(name).min(1).max(50) }))
           .min(1)
           .max(20),
       }),

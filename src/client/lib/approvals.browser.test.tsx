@@ -102,6 +102,30 @@ test("several approved in a row don't read the list again, until it's next opene
   expect(client.getQueryState(ALL)?.isInvalidated).toBe(true);
 });
 
+test("several approved before the first is answered don't read it either", async () => {
+  const { click, settled, shown } = await open();
+  let answer = () => {};
+  server.approving = new Promise((resolve) => (answer = resolve));
+  await click("Approve 3");
+  await click("Approve 4");
+  answer();
+  await settled();
+  expect(shown()).toEqual(["1", "2"]);
+  expect(server.reads).toBe(1);
+});
+
+test("one that may change the list has it read again after the last of several", async () => {
+  const { click, settled, shown } = await open();
+  let answer = () => {};
+  server.approving = new Promise((resolve) => (answer = resolve));
+  await click("Other 1");
+  await click("Approve 3");
+  answer();
+  await settled();
+  expect(shown()).toEqual(["2", "4"]);
+  expect(server.reads).toBe(2);
+});
+
 test("a category that may change what's suggested for the payee's others reads it again", async () => {
   const { click, settled } = await open();
   await click("Other 1");
