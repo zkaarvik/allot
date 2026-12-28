@@ -68,8 +68,15 @@ function share(amount: number, bps: number): number {
   return amount < 0 ? -q : q;
 }
 
+interface SpendingFilter extends ReportFilter {
+  /** My share only. */
+  mine?: boolean | undefined;
+  /** Only this category (`NEEDS_CATEGORY` for what has none yet), reading only its lines. */
+  categoryId?: string | undefined;
+}
+
 /** Spending by month and category: `amount` positive for money spent. */
-export async function spendingRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+export async function spendingRows(db: Db, planId: string, f: SpendingFilter) {
   return (await spendingDetails(db, planId, f)).map(({ month, categoryId, amount }) => ({ month, categoryId, amount }));
 }
 
@@ -78,7 +85,7 @@ export async function spendingRows(db: Db, planId: string, f: ReportFilter & { m
  * month that isn't over goes with the same days of the ones before it. A month's last day takes whole months.
  * Money moved to savings isn't in `amount`: it's `saved`, negative when more came back.
  */
-export async function sameDaysRows(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+export async function sameDaysRows(db: Db, planId: string, f: SpendingFilter) {
   const wholeMonths = monthOf(addDays(f.to, 1)) !== monthOf(f.to);
   const rows = await spendingDetails(db, planId, { ...f, throughDay: wholeMonths ? undefined : f.to.slice(8) });
   return rows.map((r) => ({ ...r, amount: r.amount - r.saved }));
@@ -95,7 +102,9 @@ const toSavings = sql`(${otherAccount.onBudget} = 0 and ${notInArray(otherAccoun
  * With each amount, how many purchases it's from, and how much of it is settling up or moving money to
  * tracking accounts that aren't debts: negative when that brought money in.
  */
-async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?: boolean | undefined }) {
+async function spendingDetails(db: Db, planId: string, f: SpendingFilter) {
+  const one = f.categoryId !== undefined && f.categoryId !== NEEDS_CATEGORY ? f.categoryId : undefined;
+  const inCategory = one === undefined ? undefined : eq(s.transactionLines.categoryId, one);
   // Each column has a name of its own: a batch's rows lose the ones that share one.
   const categorized = db
     .select({
@@ -118,7 +127,7 @@ async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?
     // Only a transfer has these, so they read little.
     .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
     .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
-    .where(and(lineFilters(planId, f), eq(s.categories.role, "spending")))
+    .where(and(lineFilters(planId, f), inCategory, eq(s.categories.role, "spending")))
     .groupBy(s.transactionLines.month, s.transactionLines.categoryId);
   // Asked for apart, so the index by category finds them. None is a transfer or a settlement.
   const uncategorized = db
@@ -135,7 +144,10 @@ async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
     .where(and(lineFilters(planId, f), needsCategory))
     .groupBy(s.transactionLines.month);
-  const rows = (await db.batch([categorized, uncategorized])).flat();
+  const rows =
+    f.categoryId === undefined
+      ? (await db.batch([categorized, uncategorized])).flat()
+      : await (one === undefined ? uncategorized : categorized);
   const result = rows.map((r) => ({
     month: r.month,
     categoryId: r.categoryId!,
@@ -164,7 +176,8 @@ async function spendingDetails(db: Db, planId: string, f: ReportFilter & { mine?
       and(
         lineFilters(planId, f),
         eq(s.sharedItems.payerPlanId, planId),
-        or(eq(s.categories.role, "spending"), needsCategory),
+        inCategory,
+        f.categoryId === NEEDS_CATEGORY ? needsCategory : or(eq(s.categories.role, "spending"), needsCategory),
         or(isNull(s.sharedItems.tabId), ne(s.tabs.status, "closed")),
       ),
     );
