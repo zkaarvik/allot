@@ -256,8 +256,7 @@ function Figure({ label, amount, signed = false }: { label: string; amount: Cent
 
 /**
  * The open month against the ones before it, with a line at the average of the last 3. Grey, as a longer bar here is
- * more spent, where a slot's green is more left. Read for every category at once, so opening another one's details
- * shows its months right away.
+ * more spent, where a slot's green is more left. It asks for this category only, and keeps its space while that loads.
  */
 function SpentByMonth({
   planId,
@@ -269,12 +268,14 @@ function SpentByMonth({
   category: { id: string; averageSpent: number | null };
 }) {
   const first = addMonths(month, 1 - MONTHS);
-  const spending = useQuery(spendingQuery(planId, { from: monthDates(first).from, to: monthDates(month).to }));
-  // While another month's figures load, the ones it has are for other months.
+  const spending = useQuery(
+    spendingQuery(planId, { from: monthDates(first).from, to: monthDates(month).to, categoryId: category.id }),
+  );
+  // While another month's or category's figures load, the ones it has are the last one's.
   const rows = spending.isPlaceholderData ? undefined : spending.data?.rows;
   const months = monthRange(first, month).map((m) => ({
     month: m,
-    amount: cents(rows?.find((r) => r.month === m && r.categoryId === category.id)?.amount ?? 0),
+    amount: cents(rows?.find((r) => r.month === m)?.amount ?? 0),
   }));
   const average = cents(category.averageSpent ?? 0);
   const most = Math.max(1, average, ...months.map((m) => m.amount));
