@@ -74,3 +74,19 @@ test("a field keeps the browser's menu, and so does a row that's turned off", as
   await userEvent.click(page.getByTestId("Gifts"), { button: "right", position: { x: 400, y: 20 } });
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 });
+
+test.each(["right click", "button"])("pressing outside a menu opened by a %s lights up none of it", async (how) => {
+  await render(<Rows />);
+  if (how === "button") await userEvent.click(page.getByRole("button", { name: "Change Groceries" }));
+  else await userEvent.click(page.getByTestId("Groceries"), { button: "right", position: { x: 400, y: 20 } });
+  const open = page.getByRole("menu");
+  await expect.element(open).toBeVisible();
+  await expect.poll(() => open.element().contains(document.activeElement)).toBe(true);
+  // Held down for a moment, since the menu only closes when the button comes up.
+  let lit = -1;
+  const look = () => (lit = document.querySelectorAll("[role=menuitem][data-focused]").length);
+  document.addEventListener("pointerup", look, { capture: true, once: true });
+  await userEvent.click(page.getByTestId("chosen"), { position: { x: 700, y: 10 }, delay: 150, force: true });
+  expect(lit).toBe(0);
+  await expect.element(open).not.toBeInTheDocument();
+});

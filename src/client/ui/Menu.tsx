@@ -4,13 +4,23 @@ import {
   type MouseEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Header, Menu, MenuItem, type MenuItemProps, MenuSection, MenuTrigger, Separator } from "react-aria-components";
+import {
+  Header,
+  Menu,
+  MenuItem,
+  type MenuItemProps,
+  type MenuProps,
+  MenuSection,
+  MenuTrigger,
+  Separator,
+} from "react-aria-components";
 import { cx } from "./cx";
 import { Popover } from "./Popover";
 
@@ -54,6 +64,25 @@ export function MenuArea({
       <AreaMenu value={menu}>{children}</AreaMenu>
     </Tag>
   );
+}
+
+/** The menu itself, in its popover. */
+function Items({
+  menu,
+  ...props
+}: Pick<MenuProps<object>, "aria-label" | "autoFocus" | "onClose" | "children"> & {
+  menu: RefObject<HTMLDivElement | null>;
+}) {
+  useEffect(() => {
+    // A press outside would take the focus, and React Aria would put it back on the first item, which then lights up
+    // until the press ends and the menu closes.
+    const hold = (e: globalThis.MouseEvent) => {
+      if (menu.current && e.target instanceof Node && !menu.current.contains(e.target)) e.preventDefault();
+    };
+    document.addEventListener("mousedown", hold, true);
+    return () => document.removeEventListener("mousedown", hold, true);
+  }, [menu]);
+  return <Menu {...props} ref={menu} className="max-h-[70vh] overflow-y-auto outline-none" />;
 }
 
 interface PointMenuProps {
@@ -103,15 +132,9 @@ function MenuAt({ at, label, onClose, children }: PointMenuProps) {
       offset={2}
       className={popoverClass}
     >
-      <Menu
-        ref={menu}
-        aria-label={label}
-        autoFocus
-        onClose={onClose}
-        className="max-h-[70vh] overflow-y-auto outline-none"
-      >
+      <Items menu={menu} aria-label={label} autoFocus onClose={onClose}>
         {children}
-      </Menu>
+      </Items>
     </Popover>
   );
 }
@@ -127,14 +150,15 @@ export function ActionMenu({
   children: ReactNode;
 }) {
   const area = useContext(AreaMenu);
+  const menu = useRef<HTMLDivElement>(null);
   return (
     <>
       <MenuTrigger>
         {trigger}
         <Popover placement="bottom start" offset={4} className={popoverClass}>
-          <Menu aria-label={label} className="max-h-[70vh] overflow-y-auto outline-none">
+          <Items menu={menu} aria-label={label}>
             {children}
-          </Menu>
+          </Items>
         </Popover>
       </MenuTrigger>
       {area?.at && (
