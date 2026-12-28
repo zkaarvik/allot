@@ -769,4 +769,94 @@ describe("rows read", () => {
     expect(read).toBeLessThan(600);
     expect(await rebuildStatements(db, planId, DECEMBER)).toHaveLength(0);
   });
+
+  /** A plan with ten more categories that have money every month since 2020, which every change could go through. */
+  async function manyCategories() {
+    const plan = await measured();
+    const { ctx, planId, chequing, groceries } = plan;
+    const groupId = (await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.planId, planId) }))!.id;
+    const others: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      others.push((await createCategory(ctx(), { groupId, name: `Category ${i}` })).value.id);
+      await assign(ctx(), { month: "2020-01", categoryId: others[i]!, amount: cents(1_000) });
+    }
+    const lines = [groceries, ...others].map((categoryId) => ({ categoryId, amount: cents(-100) }));
+    const split = (await createTransaction(ctx(), { accountId: chequing, date: "2020-01-07", lines })).value.id;
+    const right = async () => expect(await rebuildStatements(db, planId, DECEMBER)).toHaveLength(0);
+    return { ...plan, others, split, right };
+  }
+
+  it("leave out other categories' months when an old one changes", async () => {
+    const { others, readBy, right } = await manyCategories();
+    // The 9 others have 84 months each.
+    const read = await readBy((c) => assign(c, { month: "2020-01", categoryId: others[0]!, amount: cents(500) }));
+    expect(read).toBeLessThan(1_200);
+    await right();
+  });
+
+  it("leave out a split's other lines when one changes, but not when the split itself does", async () => {
+    const { ctx, chequing, split, others, readBy, right } = await manyCategories();
+    const stored = await db
+      .select()
+      .from(s.transactionLines)
+      .where(eq(s.transactionLines.transactionId, split))
+      .orderBy(s.transactionLines.id);
+    const lines = stored.map((l) => ({ id: l.id, categoryId: l.categoryId, amount: cents(l.amount) }));
+    const at = lines.findIndex((l) => l.categoryId === others[0]);
+    const moved = lines.map((l, i) => (i === at ? { ...l, categoryId: others[1]! } : l));
+    const edit = { accountId: chequing, date: "2020-01-07", lines: moved };
+    const one = await readBy((c) => updateTransaction(c, split, edit));
+    await right();
+    const later = await readBy((c) => updateTransaction(c, split, { ...edit, date: "2020-02-07" }));
+    await right();
+    expect(one).toBeLessThan(later);
+    const deleted = await deleteTransaction(ctx(), split);
+    await right();
+    await undoActivity(ctx(), deleted.activityId);
+    await right();
+  });
+
+  it("equal a rebuild after any mix of changes to old months, splits and overspending included", async () => {
+    const { ctx, chequing, card, groceries, others, right } = await manyCategories();
+    // The same mix every time: a small generator with a fixed seed.
+    let seed = 11;
+    const pick = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const some = [groceries, ...others.slice(0, 4)];
+    const months = ["2020-01", "2020-02", "2020-03", "2021-06", "2026-11", DECEMBER];
+    const month = () => months[pick(months.length)]!;
+    const line = () => ({
+      categoryId: pick(5) ? some[pick(some.length)]! : null,
+      amount: cents(pick(9_000) - 7_000),
+    });
+    const made: { id: string; accountId: string; date: string; lines: ReturnType<typeof line>[] }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const what = pick(6);
+      const old = made[pick(made.length || 1)];
+      if (what === 0 || !old) {
+        const added = { accountId: chequing, date: `${month()}-10`, lines: Array.from({ length: 1 + pick(4) }, line) };
+        made.push({ ...added, id: (await createTransaction(ctx(), added)).value.id });
+      } else if (what === 1) {
+        // One line of it.
+        const stored = await db
+          .select()
+          .from(s.transactionLines)
+          .where(eq(s.transactionLines.transactionId, old.id))
+          .orderBy(s.transactionLines.id);
+        const lines = stored.map((l) => ({ id: l.id, categoryId: l.categoryId, amount: cents(l.amount) }));
+        lines[pick(lines.length)]!.categoryId = some[pick(some.length)]!;
+        await updateTransaction(ctx(), old.id, { accountId: old.accountId, date: old.date, lines });
+      } else if (what === 2) {
+        // The account or the month, which every line follows.
+        if (pick(2)) old.accountId = old.accountId === card ? chequing : card;
+        else old.date = `${month()}-10`;
+        await updateTransaction(ctx(), old.id, { accountId: old.accountId, date: old.date, lines: old.lines });
+      } else if (what === 3) {
+        const { activityId } = await deleteTransaction(ctx(), old.id);
+        await right();
+        if (pick(2)) await undoActivity(ctx(), activityId);
+        else made.splice(made.indexOf(old), 1);
+      } else await assign(ctx(), { month: month(), categoryId: some[pick(some.length)]!, amount: cents(pick(9_000)) });
+      await right();
+    }
+  });
 });

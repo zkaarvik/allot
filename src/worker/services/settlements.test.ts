@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
+import { readsNoted } from "../test/rowsRead";
 import { createAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
 import { pairAsTransfer } from "./approvals";
@@ -446,5 +447,81 @@ describe("settling a tab", () => {
     await undoSettlement(sam.ctx, settled.value.settlementId);
     expect((await settlementRows(riley.plan.id)).filter((t) => t.deletedAt === null)).toEqual([]);
     await expectConsistent();
+  });
+
+  it("reads only the tab's items and the settlement's own entries, however much is settled already", async () => {
+    // A long history: 300 items on a settled tab, and 300 changes in each plan.
+    const old = (await createTab(sam.ctx, "Last year")).value;
+    await db.update(s.tabs).set({ status: "closed", closedAt: NOW }).where(eq(s.tabs.id, old.id));
+    const transactionId = ulid();
+    await db.insert(s.transactions).values({
+      id: transactionId,
+      planId: sam.plan.id,
+      accountId: sam.chequing,
+      date: "2025-12-10",
+      amount: 0,
+    });
+    const ids = Array.from({ length: 300 }, () => ulid());
+    for (let i = 0; i < ids.length; i += 6) {
+      const part = ids.slice(i, i + 6);
+      await db.batch([
+        db.insert(s.transactionLines).values(
+          part.map((id) => ({
+            id,
+            transactionId,
+            planId: sam.plan.id,
+            categoryId: sam.groceries,
+            amount: 0,
+            month: "2025-12",
+          })),
+        ),
+        db.insert(s.sharedItems).values(
+          part.map((id) => ({
+            id,
+            sharingPairId: pair.id,
+            lineId: id,
+            payerPlanId: sam.plan.id,
+            date: "2025-12-10",
+            description: "Shop",
+            originalAmount: 0,
+            sharedAmount: 0,
+            payerShareBps: 5_000,
+            sharedCategoryId: sharedGroceries,
+            tabId: old.id,
+          })),
+        ),
+        ...[sam, riley].map((side) =>
+          db.insert(s.activityLog).values(
+            part.map((id, n) => ({
+              id: ulid(),
+              householdId: side.plan.householdId,
+              planId: side.plan.id,
+              at: NOW - 1_000 * (i + n + 1),
+              action: "settlement.settle",
+              summary: "Settled",
+              undo: { changes: [], linkedTo: id },
+            })),
+          ),
+        ),
+      ]);
+    }
+
+    const tab = (await createTab(sam.ctx, "Ski trip")).value;
+    await moveItems(sam.ctx, { itemIds: [await spend(sam, sam.groceries, 5_000)], tabId: tab.id });
+    const noted = readsNoted();
+    const now = NOW + 60_000;
+    await settlementPreview(noted.db, sam.plan, tab.id);
+    const settled = await settleTab({ ...sam.ctx, db: noted.db, now }, tab.id, { netA: 2_500 });
+    await settlementDetails(noted.db, sam.plan, settled.value.settlementId);
+    const undone = await undoSettlement({ ...sam.ctx, db: noted.db, now: now + 1_000 }, settled.value.settlementId);
+
+    // The preview, settling and the receipt.
+    expect(noted.of("shared_items")).toHaveLength(3);
+    expect(Math.max(...noted.of("shared_items"))).toBeLessThan(10);
+    expect(noted.of("activity_log")).toHaveLength(1);
+    expect(Math.max(...noted.of("activity_log"))).toBeLessThan(10);
+    // It's still the entry that settled it that's marked undone.
+    const entry = await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, settled.activityId) });
+    expect(entry!.undoneBy).toBe(undone.activityId);
   });
 });
