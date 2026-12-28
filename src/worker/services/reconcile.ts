@@ -10,6 +10,7 @@
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { type Cents, cents, formatMoney } from "../../domain/money";
 import * as s from "../../db/schema";
+import { notReconciled } from "../chunks";
 import type { Db } from "../env";
 import { created, type RowChange, updated } from "./changes";
 import { conflict, invalid } from "./errors";
@@ -17,17 +18,29 @@ import { accountInPlan, incomeCategory, payeeNamed } from "./lookups";
 import { lineRows, newTransaction, usableAccount } from "./transactions";
 import { type ReconciledTransactions, runWrite, type WriteContext } from "./write";
 
-/** The account's cleared balance, what a reconciliation would mark, and what it leaves until it's approved. */
+/** The account's cleared transactions that aren't reconciled yet. */
+const clearedIn = (accountId: string) =>
+  and(
+    eq(s.transactions.accountId, accountId),
+    eq(s.transactions.cleared, "cleared"),
+    notReconciled,
+    isNull(s.transactions.deletedAt),
+  );
+
+/**
+ * The account's cleared balance, what a reconciliation would mark, and what it leaves until it's approved. The
+ * balance is the stored one, so what was reconciled before isn't read.
+ */
 async function clearedFigures(db: Db, accountId: string) {
   const t = s.transactions;
   const [row] = await db
     .select({
-      clearedBalance: sql<number>`coalesce(sum(${t.amount}), 0)`,
-      toReconcile: sql<number>`coalesce(sum(${t.cleared} = 'cleared' and ${t.needsReview} = 0), 0)`,
-      toApprove: sql<number>`coalesce(sum(${t.cleared} = 'cleared' and ${t.needsReview} = 1), 0)`,
+      clearedBalance: sql<number>`coalesce((select ${s.accountTotals.clearedBalance} from ${s.accountTotals} where ${s.accountTotals.accountId} = ${accountId}), 0)`,
+      toReconcile: sql<number>`coalesce(sum(${t.needsReview} = 0), 0)`,
+      toApprove: sql<number>`coalesce(sum(${t.needsReview} = 1), 0)`,
     })
     .from(t)
-    .where(and(eq(t.accountId, accountId), isNull(t.deletedAt), ne(t.cleared, "uncleared")));
+    .where(clearedIn(accountId));
   return row ?? { clearedBalance: 0, toReconcile: 0, toApprove: 0 };
 }
 
@@ -123,7 +136,7 @@ export function reconcile(ctx: WriteContext, accountId: string, input: Reconcile
     const mark = db
       .update(t)
       .set({ cleared: "reconciled", updatedAt: now })
-      .where(and(eq(t.accountId, account.id), eq(t.cleared, "cleared"), eq(t.needsReview, false), isNull(t.deletedAt)));
+      .where(and(clearedIn(account.id), eq(t.needsReview, false)));
     const adjusted = difference === 0 ? "" : `, with an adjustment of ${formatMoney(difference, plan.currency)}`;
     return {
       value: { reconciled: figures.toReconcile, adjustment: difference },
