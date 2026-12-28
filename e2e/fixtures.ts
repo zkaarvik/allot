@@ -1,6 +1,6 @@
 /** What every end-to-end test starts with: someone signed in, and a plan of their own. Everything is made up. */
 import { hc, parseResponse } from "hono/client";
-import { test as base, expect, type Page } from "playwright/test";
+import { test as base, expect, type Page, type Request as PageRequest } from "playwright/test";
 import { parseOfx } from "../src/domain/bank/file";
 import { DEFAULT_TIME_ZONE, todayIn } from "../src/domain/months";
 import type { AppType } from "../src/worker/app";
@@ -130,6 +130,37 @@ export async function newSharedCategory(allot: Allot, plan: TestPlan, label: str
   const name = `${label} ${plan.id.slice(-5)}`;
   const { sharedCategories } = await parseResponse(allot.api.sharing.categories.$post({ json: { names: [name] } }));
   return { id: sharedCategories.find((c) => c.name === name)!.id, name };
+}
+
+/** How long nothing may load before the page counts as settled: enough for an answer to be drawn, and to ask for more. */
+const QUIET_MS = 100;
+
+/**
+ * Follows what the page loads, from before it's opened. The answer waits until everything has loaded, like
+ * Playwright's "networkidle", which waits for half a second of quiet each time.
+ */
+export function followLoading(page: Page): () => Promise<void> {
+  const loading = new Set<PageRequest>();
+  let changedAt = Date.now();
+  page.on("request", (request) => {
+    // Opening another page drops what the last one was still loading.
+    if (request.isNavigationRequest()) loading.clear();
+    loading.add(request);
+    changedAt = Date.now();
+  });
+  const done = (request: PageRequest) => {
+    loading.delete(request);
+    changedAt = Date.now();
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return () =>
+    expect
+      .poll(() => (Date.now() - changedAt < QUIET_MS ? ["just loaded"] : [...loading].map((r) => r.url())), {
+        message: "what the page is still loading",
+        intervals: [25],
+      })
+      .toEqual([]);
 }
 
 export const test = base.extend<{ allot: Allot }>({

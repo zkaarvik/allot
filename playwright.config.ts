@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "playwright/test";
-import { ACCESS_URL, APP_URL, BUILT_URL } from "./e2e/addresses";
+import { ACCESS_URL, APP_URL, BUILT_URL, SERVERS_READY } from "./e2e/addresses";
 
 // Playwright empties test-results as it starts, so a run beside another one breaks both.
 if (!process.env.ALLOT_E2E_QUEUED)
@@ -18,8 +18,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // The tests share one dev server, and each makes its own plan.
-  // One at a time in CI, as Playwright recommends: its machines are small.
-  workers: process.env.CI ? 1 : 3,
+  // More than 2 in CI gains little: its machines have 4 cores, which the servers and the browsers share.
+  workers: process.env.CI ? 2 : 3,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
     // The installed Google Chrome, as for the component tests.
@@ -44,33 +44,9 @@ export default defineConfig({
       use: { baseURL: BUILT_URL, viewport: { width: 1280, height: 900 } },
     },
   ],
-  webServer: [
-    // Vite's "test" mode: the dev picker, with the settings in .dev.vars.test.
-    {
-      command: "node e2e/server.ts test",
-      url: `${APP_URL}/api/dev/users`,
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-    // Any other mode runs as production does, so requests need Cloudflare Access (.dev.vars.access).
-    // Its log is left out: every refusal the tests cause is written there.
-    {
-      command: "node e2e/server.ts access",
-      url: ACCESS_URL,
-      reuseExistingServer: false,
-      timeout: 120_000,
-      stderr: "ignore",
-    },
-    // The app as it's built to deploy, with the "test" mode's dev picker. Left out when no test needs it (e2e/run.ts).
-    ...(process.env.ALLOT_E2E_SKIP_BUILT
-      ? []
-      : [
-          {
-            command: "node e2e/server.ts built",
-            url: `${BUILT_URL}/api/dev/users`,
-            reuseExistingServer: false,
-            timeout: 120_000,
-          },
-        ]),
-  ],
+  webServer: {
+    command: "node e2e/servers.ts",
+    wait: { stdout: new RegExp(SERVERS_READY) },
+    timeout: 120_000,
+  },
 });

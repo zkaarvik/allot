@@ -73,7 +73,11 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
       // Runs the API Worker in workerd (the Workers runtime) inside the Vite dev server, with a local D1.
       // ALLOT_STATE points it at another state folder, e.g. a copy of .cloudflare/state for an acceptance
       // check that shouldn't touch the everyday dev data.
-      cloudflare(process.env.ALLOT_STATE ? { persistState: { path: process.env.ALLOT_STATE } } : {}),
+      cloudflare({
+        ...(process.env.ALLOT_STATE ? { persistState: { path: process.env.ALLOT_STATE } } : {}),
+        // The end-to-end tests' servers start together, and would all take the same port for a debugger.
+        ...(process.env.ALLOT_E2E ? { inspectorPort: false as const } : {}),
+      }),
     ],
   };
 });

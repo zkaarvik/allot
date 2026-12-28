@@ -21,7 +21,7 @@ const state = join(root, ".cloudflare", "e2e", mode);
 rmSync(state, { recursive: true, force: true });
 
 // Local whatever the shell has set: this must never reach the deployed database.
-const env: NodeJS.ProcessEnv = { ...process.env, ALLOT_STATE: state, CI: "1" };
+const env: NodeJS.ProcessEnv = { ...process.env, ALLOT_STATE: state, ALLOT_E2E: "1", CI: "1" };
 delete env["ALLOT_D1_DATABASE_ID"];
 const bin = (name: string) => join(root, "node_modules", ".bin", name);
 

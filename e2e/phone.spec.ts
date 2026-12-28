@@ -1,6 +1,6 @@
 import { parseResponse } from "hono/client";
 import type { Locator, Page } from "playwright/test";
-import { expect, importStatement, pairedPlans, test, today } from "./fixtures";
+import { expect, followLoading, importStatement, pairedPlans, test, today } from "./fixtures";
 
 /** A finger dragged sideways across the middle of an element. */
 async function swipe(page: Page, target: Locator, dx: number) {
@@ -222,6 +222,7 @@ test("a search from the list of accounts looks in all of them", async ({ page, a
 test("every screen fits a phone's width", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
+  const settled = followLoading(page);
   for (const path of [
     "",
     "/accounts",
@@ -240,7 +241,7 @@ test("every screen fits a phone's width", async ({ page, allot }) => {
     await page.goto(`/plans/${plan.id}${path}`);
     await expect(page.getByRole("heading").first()).toBeVisible();
     // What loads after the heading can be wider.
-    await page.waitForLoadState("networkidle");
+    await settled();
     const [content, screen] = await page.evaluate<[number, number]>(
       "[document.documentElement.scrollWidth, document.documentElement.clientWidth]",
     );
@@ -260,6 +261,7 @@ test("an everyday change has Undo in its message, as there's no Ctrl-Z", async (
 });
 
 test("every report can be chosen on a phone, for any dates", async ({ page, allot }) => {
+  const settled = followLoading(page);
   const plan = await allot.newPlan("Robin");
   await allot.spend(plan, "Costco", 75, plan.groceries);
   await page.goto(`/plans/${plan.id}`);
@@ -275,7 +277,7 @@ test("every report can be chosen on a phone, for any dates", async ({ page, allo
     await filters.getByRole("button", { name: /Report$/ }).tap();
     await page.getByRole("option", { name, exact: true }).tap();
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await settled();
     const [content, screen] = await page.evaluate<[number, number]>(
       "[document.documentElement.scrollWidth, document.documentElement.clientWidth]",
     );

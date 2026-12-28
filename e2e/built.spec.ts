@@ -4,7 +4,7 @@
  */
 import type { Page } from "playwright/test";
 import { CONTENT_SECURITY_POLICY } from "../scripts/securityHeaders";
-import { expect, pairedPlans, test } from "./fixtures";
+import { expect, followLoading, pairedPlans, test } from "./fixtures";
 
 /** What goes wrong on the page, filled in as it happens: errors, what the policy blocks, and what doesn't load. */
 function problemsOn(page: Page): string[] {
@@ -27,6 +27,7 @@ test.describe("from the network", () => {
     const { mine: plan } = await pairedPlans(allot);
     await allot.spend(plan, "Costco", 75, plan.groceries);
     const problems = problemsOn(page);
+    const settled = followLoading(page);
     // Each screen's address, and a heading only it has.
     for (const [path, heading] of [
       ["", "Everyday"],
@@ -48,7 +49,7 @@ test.describe("from the network", () => {
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
       // What loads after the heading can go wrong too.
-      await page.waitForLoadState("networkidle");
+      await settled();
       expect(problems, `problems on ${path || "the plan"}`).toEqual([]);
     }
   });
