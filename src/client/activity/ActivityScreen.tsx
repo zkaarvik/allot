@@ -8,6 +8,7 @@ import { usePageTitle } from "../lib/pageTitle";
 import { usePlanSettings } from "../lib/planSettings";
 import { call } from "../lib/api";
 import { planApi, planKeys, useUndo } from "../lib/plan";
+import { settlementIn } from "../lib/settlementUndo";
 import { useToday } from "../lib/thisMonth";
 import { hasKeyboard, redoKeys, undoKeys } from "../lib/undoKey";
 import { Button } from "../ui/Button";
@@ -124,7 +125,7 @@ function useTimeOf() {
 const timeColumn = "tabular w-[72px] flex-none whitespace-nowrap text-small text-slate max-sm:hidden";
 
 /** One change, or several to the same thing with the last one's words. A big change has an icon and stronger text. */
-function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onUndo: (activityId: string) => void }) {
+function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onUndo: ReturnType<typeof useUndo> }) {
   const [open, setOpen] = useState(false);
   const timeOf = useTimeOf();
   const { timeZone } = usePlanSettings();
@@ -183,7 +184,7 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
             variant="quiet"
             size="small"
             aria-label={`Undo "${entry.summary}"`}
-            onPress={() => onUndo(entry.id)}
+            onPress={() => onUndo(entry.id, settlementIn(entry))}
             className="-mr-2.5 sm:min-h-6! sm:py-0! pointer-fine:opacity-0 pointer-fine:group-focus-within/entry:opacity-100 pointer-fine:group-hover/entry:opacity-100"
           >
             Undo
