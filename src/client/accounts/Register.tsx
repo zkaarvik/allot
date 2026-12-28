@@ -93,7 +93,10 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const pair = usePlanPair(planId);
   const today = useToday();
   const waiting = useQuery(approvalsQuery(planId, accountId));
-  const editor = useRowEditing();
+  // A row or its details asked for before the categories are there opens once they are: one typed until then would
+  // find nothing, and be lost. Not "isPending", which offline could stay so.
+  const awaitingCategories = categories.isLoading;
+  const editor = useRowEditing(!awaitingCategories);
   const query = filterQuery(filters, today, accountId);
   /** The row for adding, with a key so each one added leaves a fresh row. */
   const [adding, setAdding] = useState<{ key: number; draft: TransactionDraft }>({
@@ -254,7 +257,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
       )}
       <TransactionDialog
         planId={planId}
-        draft={open?.draft ?? null}
+        draft={awaitingCategories ? null : (open?.draft ?? null)}
         transaction={open?.transaction}
         onApprove={open?.onApprove}
         accounts={list}
@@ -579,7 +582,7 @@ function TransactionList({
 
   // J moves down and K up, or the arrows, on from what waits to be approved and back to it (`ToApprove`).
   // C changes the category of the row in focus, S shares it, and L marks it cleared or not.
-  useShortcuts(wide && rows.length > 0, (key, event) => {
+  useShortcuts(wide && rows.length > 0 && !editor.opening, (key, event) => {
     const focused = focusedIn("register");
     const move = moveOf(key, focused !== null);
     if (move === null) {

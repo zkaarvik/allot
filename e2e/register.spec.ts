@@ -1,7 +1,7 @@
 /** The register's everyday tools (product plan §5.3): adding in place, payees, bulk edits, reconciling and scheduling. */
 import { parseResponse } from "hono/client";
 import { addDays } from "../src/domain/dates";
-import { expect, test, today } from "./fixtures";
+import { expect, importStatement, test, today } from "./fixtures";
 
 test("add transactions in place, with a payee's last category filled in", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
@@ -448,4 +448,42 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
   await page.keyboard.press("l");
   await expect(cleared("Hydro")).toHaveAttribute("aria-label", /^Reconciled/);
   await expect(cleared("Hydro")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a row opened before the categories are there waits for them, so none typed is lost", async ({ page, allot }) => {
+  const plan = await allot.newPlan("Robin");
+  await allot.spend(plan, "Costco", 75, plan.groceries);
+  await importStatement(allot, plan);
+  let send = () => {};
+  await page.route("**/api/plans/*/categories", async (route) => {
+    await new Promise<void>((resolve) => (send = resolve));
+    await route.continue();
+  });
+
+  for (const [list, payee] of [
+    ["register", "Costco"],
+    ["approve", "Starbucks"],
+  ] as const) {
+    const asked = page.waitForRequest("**/api/plans/*/categories");
+    await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+    await asked;
+    const row = page.locator(`[data-${list}]`).filter({ hasText: new RegExp(payee, "i") });
+    const button = row.getByRole("button").first();
+    await button.focus();
+    await page.keyboard.press("c");
+    // Shortcuts wait too: this would move to another row.
+    await page.keyboard.press("j");
+    await expect(button).toBeFocused();
+    const form = page.getByRole("form", { name: new RegExp(`^Change ${payee}`, "i") });
+    await expect(form).toHaveCount(0);
+
+    send();
+    const category = form.getByRole("combobox", { name: "Category" });
+    await expect(category).toBeFocused();
+    await page.keyboard.type("dining");
+    await page.keyboard.press("Tab");
+    await expect(category).toHaveValue("Dining out");
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+  }
 });

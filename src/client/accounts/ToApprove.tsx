@@ -192,7 +192,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     else if (closed === at.id) focusTransaction(at.id);
   });
 
-  useShortcuts(wide && items.length > 0, (key, event) => {
+  useShortcuts(wide && items.length > 0 && !editor.opening, (key, event) => {
     // The register has its own.
     if (focusedIn("register") !== null) return false;
     const focused = focusedIn("approve");

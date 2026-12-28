@@ -40,14 +40,16 @@ export function useWide() {
   return wide;
 }
 
-/** The row being changed in place, whether it has changes that aren't saved, and how often leaving it was held back. */
-export function useRowEditing() {
+/** The row being changed in place, whether it has changes that aren't saved, and how often leaving it was held back. One asked for before it's `ready` opens once it is. */
+export function useRowEditing(ready: boolean) {
   const [editing, setEditing] = useState<{ id: string; focus: Field; lineId?: string | undefined } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [nudge, setNudge] = useState(0);
   const hold = useCallback(() => setNudge((n) => n + 1), []);
   return {
-    editing,
+    editing: ready ? editing : null,
+    /** A row was asked for, and opens once it's ready. Keys pressed until then are for its fields, not shortcuts. */
+    opening: !ready && editing !== null,
     dirty,
     nudge,
     setDirty,
