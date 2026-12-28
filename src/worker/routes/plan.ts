@@ -55,7 +55,7 @@ import { scheduledRoutes } from "./scheduled";
 import { settleRoutes } from "./settle";
 import { importFileRoutes } from "./importFile";
 import { importYnabRoutes } from "./importYnab";
-import { cents, currency, date, id, month, planScope, valid, writeContext } from "./shared";
+import { cents, currency, date, id, month, valid, writeContext } from "./shared";
 
 const name = z.string().trim().min(1).max(100);
 const sort = z.number().int().min(-1_000_000).max(1_000_000);
@@ -113,7 +113,6 @@ export const planRoutes = new Hono<AppEnv>()
       201,
     );
   })
-  .use("/:planId/*", planScope)
 
   // The plan's name, whose money it is, and its currency while it holds none.
   .get("/:planId/settings", async (c) => {

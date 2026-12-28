@@ -9,6 +9,7 @@ import { devRoutes } from "./routes/dev";
 import { meRoutes } from "./routes/me";
 import { planRoutes } from "./routes/plan";
 import { setupRoutes } from "./routes/setup";
+import { planScope } from "./routes/shared";
 import { sharingRoutes } from "./routes/sharing";
 import { webhookRoutes } from "./routes/webhooks";
 import { ownSiteOnly } from "./sameSite";
@@ -24,6 +25,9 @@ export function createApp(options: { accessKeys?: JWTVerifyGetKey } = {}) {
   const setup = new Hono<AppEnv>().use(verifyEmail(options.accessKeys)).route("/", setupRoutes);
   const signedIn = new Hono<AppEnv>()
     .use(verifyEmail(options.accessKeys))
+    // Reads the user along with the plan, so it comes before `identify`.
+    .use("/plans/:planId/*", planScope)
+    .use("/sharing/plans/:planId/*", planScope)
     .use(identify)
     .route("/me", meRoutes)
     .route("/plans", planRoutes)

@@ -97,6 +97,61 @@ describe("in production", async () => {
     expect(body).toMatchObject({ error: { code: "unknown_user" } });
   });
 
+  /** D1, counting the trips to it: each query sent alone, and each batch. */
+  function counting() {
+    const trips = { count: 0 };
+    const statement = (of: D1PreparedStatement): D1PreparedStatement =>
+      new Proxy(of, {
+        get(target, key) {
+          if (key === "bind") return (...values: unknown[]) => statement(target.bind(...values));
+          const value = Reflect.get(target, key) as unknown;
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            trips.count++;
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+    const DB = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "prepare") return (query: string) => statement(target.prepare(query));
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+    return { DB, trips };
+  }
+
+  it("reads who is asking and their plan in one trip to the database", async () => {
+    const headers = { "Cf-Access-Jwt-Assertion": await access.token({ email: sam.email }) };
+    const { DB, trips } = counting();
+    const accounts = await app.request(
+      `/api/plans/${sam.defaultPlanId}/accounts`,
+      { headers },
+      { ...productionEnv, DB },
+    );
+    expect(accounts.status).toBe(200);
+    // The user with the plan, then the accounts.
+    expect(trips.count).toBe(2);
+  });
+
+  it("refuses a plan in another household, one that doesn't exist, and anyone new to Allot", async () => {
+    const other = "01JOTHERPLAN0000000000000";
+    const ask = async (path: string, email: string) => {
+      const headers = { "Cf-Access-Jwt-Assertion": await access.token({ email }) };
+      const res = await app.request(`/api${path}`, { headers }, productionEnv);
+      return [res.status, (await res.json<{ error: { code: string } }>()).error.code];
+    };
+    for (const under of ["/plans", "/sharing/plans"]) {
+      expect(await ask(`${under}/${other}/accounts`, sam.email)).toEqual([404, "plan_not_found"]);
+      expect(await ask(`${under}/nowhere/accounts`, sam.email)).toEqual([404, "plan_not_found"]);
+      expect(await ask(`${under}/${other}/accounts`, "stranger@example.com")).toEqual([403, "unknown_user"]);
+      expect(await ask(`${under}/${sam.defaultPlanId}/accounts`, "stranger@example.com")).toEqual([
+        403,
+        "unknown_user",
+      ]);
+    }
+  });
+
   it("ignores the dev picker's cookie", async () => {
     const { status } = await getMe({ Cookie: `allot_dev_user=${sam.id}` });
     expect(status).toBe(403);
