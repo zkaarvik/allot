@@ -16,10 +16,8 @@ export function UndoSettlement() {
         <>
           <p className="font-semibold">{asked.settlement}</p>
           <p className="mt-2">
-            The settlement comes out of both plans, and the tab opens again. To put the settlement back, you'd have to
-            settle the tab again.
+            This removes the settlement from both plans and reopens the tab. Any matched e-Transfer will need approval.
           </p>
-          <p className="mt-2 text-slate">An e-Transfer already matched to the settlement stays, to be approved.</p>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button onPress={closeSettlementUndo}>Cancel</Button>
             <Button
