@@ -1,32 +1,37 @@
-import { linkOptions, useNavigate, useParams, useLocation } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { showToast } from "./lib/toast";
+import { Link, useLocation, useParams } from "@tanstack/react-router";
+import { usePageTitle } from "./lib/pageTitle";
+import { settingsItemAt } from "./settings/sections";
+import { Panel } from "./ui/Panel";
 
-/** The nearest screen to an address with no page, and what to say on opening it. */
-function nearest(planId: string | undefined, pathname: string) {
-  if (!planId) return { link: linkOptions({ to: "/" }), message: "There's no page at that address." };
-  if (pathname.split("/")[3] === "accounts")
-    return {
-      link: linkOptions({ to: "/plans/$planId/accounts", params: { planId } }),
-      message: "There's no page at that address, so your accounts opened instead.",
-    };
-  return {
-    link: linkOptions({ to: "/plans/$planId", params: { planId } }),
-    message: "There's no page at that address, so the plan opened instead.",
-  };
-}
+const linkStyle = "mt-4 inline-block font-semibold underline";
 
-/** For an address with no page, such as an old bookmark: opens the nearest screen, and says so. */
+/** What an address with no page shows. In a plan, it's inside what's around the plan's other screens. */
 export function NoPage() {
+  usePageTitle("Page not found");
   const { planId } = useParams({ strict: false });
   const pathname = useLocation({ select: (l) => l.pathname });
-  // Worked out once: the address changes before this goes.
-  const [{ link, message }] = useState(() => nearest(planId, pathname));
-  const navigate = useNavigate();
-  useEffect(() => {
-    showToast({ message });
-    // In place of the address with no page, so Back doesn't return to it.
-    void navigate({ ...link, replace: true });
-  }, [link, message, navigate]);
-  return null;
+  const heading = <h1 className="font-display text-hero font-bold">Page not found</h1>;
+  if (!planId)
+    return (
+      <main className="mx-auto max-w-md px-6 py-16">
+        {heading}
+        <Link to="/" className={linkStyle}>
+          Open your own plan
+        </Link>
+      </main>
+    );
+
+  const inAccounts = pathname.split("/")[3] === "accounts";
+  // Accounts and Settings already have a <main> around their screens.
+  const Around = inAccounts || settingsItemAt(pathname) !== undefined ? "div" : "main";
+  return (
+    <Around>
+      <Panel>
+        {heading}
+        <Link to={inAccounts ? "/plans/$planId/accounts" : "/plans/$planId"} params={{ planId }} className={linkStyle}>
+          {inAccounts ? "Open all accounts" : "Open the plan"}
+        </Link>
+      </Panel>
+    </Around>
+  );
 }

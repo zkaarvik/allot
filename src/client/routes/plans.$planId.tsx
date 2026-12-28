@@ -175,10 +175,10 @@ function RememberPlace() {
 }
 
 function NoPlan() {
-  usePageTitle("No plan at this address");
+  usePageTitle("Plan not found");
   return (
     <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="font-display text-hero font-bold">There's no plan at this address</h1>
+      <h1 className="font-display text-hero font-bold">Plan not found</h1>
       <p className="mt-3 text-slate">The plan may have been removed, or it belongs to another household.</p>
       <Link to="/" className="mt-6 inline-block font-semibold underline">
         Open your own plan

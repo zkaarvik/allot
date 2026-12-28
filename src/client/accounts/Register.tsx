@@ -124,14 +124,12 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const list = accounts.data?.accounts ?? [];
   const account = accountId ? list.find((a) => a.id === accountId) : undefined;
 
-  usePageTitle(
-    !accountId ? "All accounts" : account ? account.name : accounts.data ? "No account at this address" : null,
-  );
+  usePageTitle(!accountId ? "All accounts" : account ? account.name : accounts.data ? "Account not found" : null);
 
   if (accountId && accounts.data && !account) {
     return (
       <Panel>
-        <h1 className="font-display text-hero font-bold">There's no account at this address</h1>
+        <h1 className="font-display text-hero font-bold">Account not found</h1>
         <p className="mt-3 text-slate">The account may belong to another plan.</p>
         <Link to="/plans/$planId/accounts" params={{ planId }} className="mt-4 inline-block font-semibold underline">
           Open all accounts
