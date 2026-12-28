@@ -117,11 +117,11 @@ function useTimeOf() {
   const { timeZone } = usePlanSettings();
   return useMemo(() => {
     const format = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit", timeZone });
-    return (at: number) => format.format(new Date(at)).replace(/\./g, "");
+    return (at: number) => format.format(at);
   }, [timeZone]);
 }
 
-const timeColumn = "tabular w-[64px] flex-none text-small text-slate max-sm:hidden";
+const timeColumn = "tabular w-[72px] flex-none whitespace-nowrap text-small text-slate max-sm:hidden";
 
 /** One change, or several to the same thing with the last one's words. A big change has an icon and stronger text. */
 function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onUndo: (activityId: string) => void }) {
@@ -194,7 +194,7 @@ function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onU
         <ul aria-label="Earlier changes" className="pb-1.5 text-small text-slate">
           {earlier.map((e) => (
             <li key={e.id} className="flex min-h-7 items-center gap-x-2.5 sm:min-h-6">
-              <span className="tabular w-[64px] flex-none">{timeOf(e.at)}</span>
+              <span className="tabular w-[72px] flex-none whitespace-nowrap">{timeOf(e.at)}</span>
               <span aria-hidden="true" className="w-4 flex-none max-sm:hidden" />
               <span className="min-w-0 flex-1">{e.summary}</span>
             </li>

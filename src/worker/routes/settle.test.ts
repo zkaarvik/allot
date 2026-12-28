@@ -117,7 +117,7 @@ describe("the Settle up screen", () => {
           }),
         )
       ).summary,
-    ).toBe("Changed a shared $12.00 (0% for Sam)");
+    ).toBe("Changed a shared $12.00 at Costco (0% for Sam)");
     expect(
       (
         await parseResponse(

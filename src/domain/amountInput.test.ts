@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAmount } from "./amountInput";
+import { notAnAmount, parseAmount } from "./amountInput";
 import { cents } from "./money";
 
 const at = (text: string, current = 0) => parseAmount(text, cents(current), "CAD");
@@ -82,5 +82,14 @@ describe("parseAmount", () => {
     for (const text of ["", "  ", "abc", "1..2", "5+", "*", "(2", "2)", "1/0", "1e5", "2 3"]) {
       expect(at(text), text).toBeNull();
     }
+  });
+
+  it("tells an amount too large to keep from text that isn't one", () => {
+    const wrong = (text: string, current = 0) => notAnAmount(text, cents(current), "CAD");
+    expect(at("99999999999999")).toBeNull();
+    expect(wrong("99999999999999")).toBe('"99999999999999" is too large.');
+    expect(wrong("+99999999999999", 25000)).toBe('"+99999999999999" is too large.');
+    expect(wrong(" abc ")).toBe('"abc" isn\'t an amount.');
+    expect(wrong("1/0")).toBe('"1/0" isn\'t an amount.');
   });
 });

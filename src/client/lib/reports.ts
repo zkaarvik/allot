@@ -256,8 +256,14 @@ export interface ReportTable {
 
 const csvCell = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
-/** Text a spreadsheet would run as a formula, such as a payee called "=1+1", with the apostrophe that makes it text. A share such as "-5%" is only a number. */
-const asText = (value: string) => (/^[=+\-@\t\r]/.test(value) && !/^-[\d.]+%$/.test(value) ? `'${value}` : value);
+/**
+ * Text a spreadsheet would run as a formula, such as a payee called "=1+1", with the apostrophe that makes it text.
+ * A share such as "−5.0%" is only a number, with the hyphen spreadsheets read as a minus sign.
+ */
+function asText(value: string): string {
+  if (/^[−-][\d.]+%$/.test(value)) return `-${value.slice(1)}`;
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
 
 /** The table as CSV, amounts as plain decimals in the plan's minor unit ("1234.56"). */
 export function toCsv(table: Pick<ReportTable, "columns" | "rows">, minorUnits: number): string {

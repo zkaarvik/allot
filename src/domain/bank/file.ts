@@ -226,7 +226,8 @@ export const csvMappingSchema = z.object({
 });
 export type CsvMapping = z.infer<typeof csvMappingSchema>;
 
-const looksLikeHeader = (row: readonly string[], currency: CurrencyCode) =>
+/** Whether nothing in the row reads as a date or an amount, so it can only name the columns. */
+export const looksLikeHeader = (row: readonly string[], currency: CurrencyCode) =>
   row.every((c) => parseAmount(c, currency) === null && parseDate(c, "mdy") === null && parseDate(c, "dmy") === null);
 
 /**

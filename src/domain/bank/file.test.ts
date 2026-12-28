@@ -6,6 +6,7 @@ import {
   guessDateOrder,
   guessMapping,
   isOfx,
+  looksLikeHeader,
   mappingFor,
   parseAmount,
   parseCsv,
@@ -128,6 +129,11 @@ describe("dates", () => {
 });
 
 describe("CSV", () => {
+  it("tells a row that names the columns from a transaction", () => {
+    expect(looksLikeHeader(["Date", "Description", "Amount"], "CAD")).toBe(true);
+    expect(looksLikeHeader(["2026-12-14", "Costco", "-12.50"], "CAD")).toBe(false);
+  });
+
   it("handles quotes, doubled quotes, line breaks in quotes, semicolons and a byte-order mark", () => {
     expect(parseCsv('﻿a,"b, c","say ""hi"""\r\n1,"two\nlines",3\n\n')).toEqual([
       ["a", "b, c", 'say "hi"'],

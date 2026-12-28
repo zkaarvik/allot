@@ -14,6 +14,18 @@
 import { type Cents, type CurrencyCode, amountText, fromDecimal, minorUnits } from "./money";
 
 export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
+  const value = evaluate(text, current, currency);
+  return value === null ? null : fromDecimal(value, currency);
+}
+
+/** What's wrong with text `parseAmount` gave null for: it's too large to keep, or not an amount at all. */
+export function notAnAmount(text: string, current: Cents, currency: CurrencyCode): string {
+  const tooLarge = evaluate(text, current, currency) !== null;
+  return `"${text.trim()}" ${tooLarge ? "is too large" : "isn't an amount"}.`;
+}
+
+/** What the text comes to, however large, or null when it isn't an amount. */
+function evaluate(text: string, current: Cents, currency: CurrencyCode): number | null {
   // "2 3" is a typo, not 23.
   if (/[\d.,]\s+[\d.,]/.test(text)) return null;
   const source = text
@@ -68,8 +80,7 @@ export function parseAmount(text: string, current: Cents, currency: CurrencyCode
   }
 
   const result = expression();
-  if (result === null || index !== tokens.length || !Number.isFinite(result)) return null;
-  return fromDecimal(result, currency);
+  return index === tokens.length ? result : null;
 }
 
 type Token = number | "+" | "-" | "*" | "/" | "(" | ")";

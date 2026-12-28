@@ -16,6 +16,7 @@ import {
   fileParts,
   guessDateOrder,
   isOfx,
+  looksLikeHeader,
   mappingFor,
   type OfxAccount,
   type ParsedFile,
@@ -110,6 +111,8 @@ function FileImport({
         message: "This doesn't look like a CSV, OFX or QFX file from a bank.",
       });
     }
+    if (rows.length === 1 && looksLikeHeader(rows[0]!, currency))
+      return setChosen({ kind: "unreadable", name: file.name, message: "The file has no transactions." });
     setChosen({ kind: "csv", name: file.name, rows });
   }
 
@@ -343,7 +346,7 @@ function OfxStep({
           label="The file has more than one account. Import"
           options={accounts.map((a, i) => ({
             id: String(i),
-            name: `${a.kind === "card" ? "Card" : "Account"} ending in ${a.mask} (${a.file.transactions.length} transactions)`,
+            name: `${a.kind === "card" ? "Card" : "Account"} ending in ${a.mask} (${plural(a.file.transactions.length, "transaction", "transactions")})`,
           }))}
           value={String(index)}
           onChange={(v) => setIndex(Number(v))}
