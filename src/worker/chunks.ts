@@ -16,6 +16,12 @@ export const checked = (column: SQLiteColumn, value: string): SQL => sql`+${colu
  */
 export const waitsForApproval: SQL = sql`${s.transactions.needsReview} = 1`;
 
+/**
+ * Whether a transaction isn't reconciled yet, written into the query for the same reason. The index for these
+ * (`transactions_not_reconciled`) is only used beside it, even where `cleared` is compared with another value.
+ */
+export const notReconciled: SQL = sql`${s.transactions.cleared} <> 'reconciled'`;
+
 /** Whether a column is one of these, however many there are: they go as one bound value. */
 export const among = (column: SQLiteColumn | SQL, values: readonly string[]): SQL =>
   sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;

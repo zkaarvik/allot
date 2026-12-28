@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sq
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { accentsFor, caseVariants, NEEDS_CATEGORY, type SearchWord, withoutAccents } from "../../domain/registerSearch";
-import { among, checked } from "../chunks";
+import { among, checked, notReconciled } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
 
@@ -267,6 +267,8 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
   if (status === "pending") found.push(eq(t.status, "pending"));
   // Reconciled transactions are cleared too, as in an account's cleared balance.
   else if (status === "cleared") found.push(ne(t.cleared, "uncleared"));
+  // Those few are found by an index of their own, rather than by reading the account.
+  else if (status === "uncleared") found.push(eq(t.cleared, status), notReconciled);
   else if (status) found.push(eq(t.cleared, status));
   if (shared) {
     const state =

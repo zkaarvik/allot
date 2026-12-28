@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWide } from "../accounts/rows";
 import { DevPicker } from "../DevPicker";
 import { ApiError } from "../lib/api";
-import { lastAccountsLink, lastMonthLink } from "../lib/lastPlace";
+import { lastAccountsLink, lastMonthLink, rememberHomePlan } from "../lib/lastPlace";
 import { meQuery } from "../lib/queries";
 import { SetupScreen } from "../setup/SetupScreen";
 
@@ -18,6 +18,11 @@ function Home() {
   const queryClient = useQueryClient();
   const me = useQuery(meQuery);
   const [made, setMade] = useState<string | null>(null);
+  const planId = me.data?.defaultPlanId ?? me.data?.plans[0]?.id;
+  const timeZone = me.data?.household.timeZone;
+  useEffect(() => {
+    if (planId && timeZone) rememberHomePlan({ planId, timeZone });
+  }, [planId, timeZone]);
   if (me.isPending) return null;
   if (me.isError) {
     if (me.error instanceof ApiError && me.error.code.startsWith("dev_user_")) return <DevPicker />;
@@ -26,7 +31,6 @@ function Home() {
   }
   // A new plan opens on the plan itself, on a phone too: that's where it says how to start.
   if (made) return <Navigate to="/plans/$planId" params={{ planId: made }} replace />;
-  const planId = me.data.defaultPlanId ?? me.data.plans[0]?.id;
   if (!planId) return <p className="mx-auto max-w-md px-6 py-16">Your household has no plans yet.</p>;
   return <Navigate {...(wide ? lastMonthLink(planId) : lastAccountsLink(planId, queryClient))} replace />;
 }

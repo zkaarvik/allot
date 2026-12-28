@@ -25,12 +25,14 @@ export const columns = {
     "grid-cols-[var(--cols-all,130px_minmax(0,1.2fr)_minmax(0,1.2fr)_max(100px,var(--amount-room,0px)))_88px] roomy:grid-cols-[var(--cols-all-wide,130px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,0.5fr)_max(100px,var(--amount-room,0px)))_88px]",
 };
 
+const WIDE = "(min-width: 40rem)";
+export const isWide = () => window.matchMedia(WIDE).matches;
+
 /** Whether rows can be changed in place: on a wider screen. On a phone a row opens the dialog. */
 export function useWide() {
-  const query = "(min-width: 40rem)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  const [wide, setWide] = useState(isWide);
   useEffect(() => {
-    const media = window.matchMedia(query);
+    const media = window.matchMedia(WIDE);
     const update = () => setWide(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
