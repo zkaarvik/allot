@@ -7,12 +7,13 @@
  * Changing or removing a shared line also goes through `sharedLineChanges`, so an item never points at
  * a line that's gone, and a settled item's amount never changes behind its settlement.
  */
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, type SQL } from "drizzle-orm";
 import { cents, formatMoney } from "../../domain/money";
 import { FULL_BPS, usualShareOf, validateShareBps } from "../../domain/settlement";
 import * as s from "../../db/schema";
 import { among, checked, chunks } from "../chunks";
 import type { Db } from "../env";
+import type { Found } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { stamp } from "./lookups";
@@ -24,12 +25,15 @@ export function stateOf(tabStatus: "open" | "closed" | null): SharedState {
   return tabStatus === null ? "to_share" : tabStatus === "open" ? "on_tab" : "settled";
 }
 
-/** The pair a plan shares in. A plan in several pairs (not in v1) must name one. */
-export async function pairOfPlan(db: Db, planId: string, pairId?: string | null): Promise<s.SharingPair | null> {
-  const pairs = await db
+const pairsRead = (db: Db, planId: string) =>
+  db
     .select()
     .from(s.sharingPairs)
     .where(or(eq(s.sharingPairs.planAId, planId), eq(s.sharingPairs.planBId, planId)));
+
+/** The pair a plan shares in. A plan in several pairs (not in v1) must name one. */
+export async function pairOfPlan(db: Db, planId: string, pairId?: string | null): Promise<s.SharingPair | null> {
+  const pairs = await pairsRead(db, planId);
   if (pairId) return pairs.find((p) => p.id === pairId) ?? null;
   if (pairs.length > 1)
     throw invalid(
@@ -47,15 +51,32 @@ export async function requirePair(db: Db, plan: Pick<s.Plan, "id" | "name">): Pr
   return pair;
 }
 
-/** The shared items on these lines, with their state. */
-export async function itemsOnLines(db: Db, lineIds: readonly string[]) {
-  if (lineIds.length === 0) return [];
-  const rows = await db
+type ItemWithState = s.SharedItem & { state: SharedState };
+
+const itemsRead = (db: Db, where: SQL) =>
+  db
     .select({ item: s.sharedItems, tabStatus: s.tabs.status })
     .from(s.sharedItems)
     .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
-    .where(among(s.sharedItems.lineId, lineIds));
-  return rows.map((r): s.SharedItem & { state: SharedState } => ({ ...r.item, state: stateOf(r.tabStatus) }));
+    .where(where);
+
+/**
+ * Finds the shared items on some transactions' lines, for `itemsFrom`. `which` picks the lines. Not run yet, so it
+ * can be read together with other things.
+ */
+export const itemsOnTransactionsRead = (db: Db, which: SQL) =>
+  itemsRead(
+    db,
+    inArray(s.sharedItems.lineId, db.select({ id: s.transactionLines.id }).from(s.transactionLines).where(which)),
+  );
+
+/** The shared items found, with their state. */
+export const itemsFrom = (rows: Awaited<ReturnType<typeof itemsRead>>): ItemWithState[] =>
+  rows.map((r) => ({ ...r.item, state: stateOf(r.tabStatus) }));
+
+/** The shared items on these lines, with their state. */
+export async function itemsOnLines(db: Db, lineIds: readonly string[]) {
+  return lineIds.length === 0 ? [] : itemsFrom(await itemsRead(db, among(s.sharedItems.lineId, lineIds)));
 }
 
 /** A line's amount as a shared cost: outflows are positive, refunds negative. */
@@ -78,19 +99,18 @@ function refuseLocked(item: { state: SharedState }, what: string) {
 }
 
 /**
- * The shared-item changes that go with changing a transaction's lines: `kept` lines keep their id
- * (with their new amount), `removed` lines go away, or are no longer counted (a deleted transaction).
+ * The shared-item changes that go with changing a transaction's lines: `items` are those on its lines, `kept`
+ * lines keep their id (with their new amount), and `removed` lines go away.
  * A To share item follows its line; an item on a tab follows its amount; a settled item's amount
  * can't change, and only a To share item can lose its line.
  */
-export async function sharedLineChanges(
-  db: Db,
+export function sharedLineChanges(
+  items: readonly ItemWithState[],
   transaction: { date: string; description: string },
   kept: readonly { before: s.TransactionLine; after: s.TransactionLine }[],
   removed: readonly s.TransactionLine[],
   now: number,
-): Promise<RowChange[]> {
-  const items = await itemsOnLines(db, [...kept.map((k) => k.before.id), ...removed.map((l) => l.id)]);
+): RowChange[] {
   const changes: RowChange[] = [];
   for (const item of items) {
     const { state, ...row } = item;
@@ -137,16 +157,8 @@ export async function sharedLineChanges(
   return changes;
 }
 
-/** Shared items for the lines of a transaction that's being deleted (its lines stay, marked by the transaction). */
-export async function sharedChangesForDelete(db: Db, transactionIds: readonly string[]): Promise<RowChange[]> {
-  const lines = await db
-    .select({ id: s.transactionLines.id })
-    .from(s.transactionLines)
-    .where(among(s.transactionLines.transactionId, transactionIds));
-  const items = await itemsOnLines(
-    db,
-    lines.map((l) => l.id),
-  );
+/** The changes to the shared items of transactions being deleted (their lines stay, marked by the transaction). */
+export function sharedChangesForDelete(items: readonly ItemWithState[]): RowChange[] {
   return items.map((item) => {
     const { state: _state, ...row } = item;
     refuseLocked(item, "This transaction");
@@ -154,29 +166,44 @@ export async function sharedChangesForDelete(db: Db, transactionIds: readonly st
   });
 }
 
+type SettledTransaction = Pick<s.Transaction, "id" | "source">;
+
+/** Finds what these were settled at, for `refuseSettled`. Null when none is from settling up. */
+export function settledRead(db: Db, transactions: readonly SettledTransaction[]) {
+  const ids = transactions.filter((t) => t.source === "settlement").map((t) => t.id);
+  if (ids.length === 0) return null;
+  return db
+    .select({ amount: s.settlementLegs.amount })
+    .from(s.settlementLegs)
+    .innerJoin(s.settlements, eq(s.settlements.id, s.settlementLegs.settlementId))
+    .where(and(among(s.settlementLegs.transactionId, ids), eq(s.settlements.status, "done")));
+}
+
 /**
  * Refuses to delete a settlement's own transaction, make it a transfer or change its amount, which would leave the
  * other plan's as it was: undoing the settlement changes both. `what` finishes the sentence. The amount it was
  * settled at is always allowed.
  */
-export async function refuseSettlementChange(
-  db: Db,
-  transactions: readonly Pick<s.Transaction, "id" | "source">[],
+export function refuseSettled(
+  legs: readonly { amount: number }[],
+  transactions: readonly SettledTransaction[],
   what: string,
   newAmount?: number,
 ) {
-  const ids = transactions.filter((t) => t.source === "settlement").map((t) => t.id);
-  if (ids.length === 0) return;
-  const legs = await db
-    .select({ amount: s.settlementLegs.amount })
-    .from(s.settlementLegs)
-    .innerJoin(s.settlements, eq(s.settlements.id, s.settlementLegs.settlementId))
-    .where(and(among(s.settlementLegs.transactionId, ids), eq(s.settlements.status, "done")));
   if (legs.every((leg) => leg.amount === newAmount)) return;
   throw conflict(
     "settlement_transaction",
     `${transactions.length === 1 ? "This transaction is" : "One of these transactions is"} from settling up, so ${what}. Undo the settlement on the Settle up screen instead.`,
   );
+}
+
+export async function refuseSettlementChange(
+  db: Db,
+  transactions: readonly SettledTransaction[],
+  what: string,
+  newAmount?: number,
+) {
+  refuseSettled((await settledRead(db, transactions)) ?? [], transactions, what, newAmount);
 }
 
 export interface ShareInput {
@@ -353,17 +380,22 @@ export function updateSharedItem(
   });
 }
 
-/** What sharing a new line takes: the plan's pair, its usual share and its category mappings. */
-async function shareContext(db: Db, planId: string) {
-  const pair = await pairOfPlan(db, planId).catch(() => null);
-  if (!pair) return null;
-  const mappings = await db
+/** Finds what's needed to share a new line, for `shareContextFrom`. Not run yet, so it can be read together with other things. */
+export const shareContextReads = (db: Db, planId: string) => ({
+  pairs: pairsRead(db, planId),
+  mappings: db
     .select({
       categoryId: s.sharedCategoryMappings.categoryId,
       sharedCategoryId: s.sharedCategoryMappings.sharedCategoryId,
     })
     .from(s.sharedCategoryMappings)
-    .where(and(eq(s.sharedCategoryMappings.planId, planId), eq(s.sharedCategoryMappings.kind, "import")));
+    .where(and(eq(s.sharedCategoryMappings.planId, planId), eq(s.sharedCategoryMappings.kind, "import"))),
+});
+
+/** The plan's pair, its usual share and its category mappings. Null when it doesn't share, or with more than one plan. */
+export function shareContextFrom({ pairs, mappings }: Found<ReturnType<typeof shareContextReads>>, planId: string) {
+  const [pair] = pairs;
+  if (!pair || pairs.length > 1) return null;
   return {
     pair,
     usualShare: usualShareOf({ usualSplitPlanId: pair.usualSplitPlanId, usualSplitBps: pair.usualSplitBps }, planId),
@@ -373,7 +405,7 @@ async function shareContext(db: Db, planId: string) {
 
 /** The To share item for the whole of a new line, at the usual split. */
 function newSharedItem(
-  context: NonNullable<Awaited<ReturnType<typeof shareContext>>>,
+  context: NonNullable<ReturnType<typeof shareContextFrom>>,
   line: Pick<s.TransactionLine, "id" | "amount" | "categoryId">,
   transaction: Pick<s.Transaction, "date" | "planId">,
   description: string,
@@ -396,16 +428,15 @@ function newSharedItem(
 }
 
 /** The To share items for a transaction that's shared as it's added: the whole of each line, at the usual split. */
-export async function sharedItemsForNew(
-  db: Db,
+export function sharedItemsForNew(
+  context: ReturnType<typeof shareContextFrom>,
   plan: s.Plan,
   account: s.Account,
   transaction: s.Transaction,
   lines: readonly s.TransactionLine[],
   description: string,
   now: number,
-): Promise<RowChange[]> {
-  const context = await shareContext(db, plan.id);
+): RowChange[] {
   if (!context)
     throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
   if (!account.onBudget)

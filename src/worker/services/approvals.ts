@@ -9,14 +9,21 @@ import { dayLabel } from "../../domain/dates";
 import { cents, formatMoney } from "../../domain/money";
 import { monthOf } from "../../domain/months";
 import * as s from "../../db/schema";
-import { checked, chunks } from "../chunks";
+import { among, checked, chunks } from "../chunks";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
-import { accountInPlan, categoriesInPlan, categoryNotFound, transactionInPlan } from "./lookups";
+import { accountInPlan, categoriesRead, categoryNotFound, transactionInPlan } from "./lookups";
 import { bankData } from "./bankSync";
-import { refuseSettlementChange, sharedChangesForDelete, sharedLineChanges } from "./sharedItems";
+import {
+  itemsFrom,
+  itemsOnLines,
+  itemsOnTransactionsRead,
+  refuseSettlementChange,
+  sharedChangesForDelete,
+  sharedLineChanges,
+} from "./sharedItems";
 import { lineRows, transferSides } from "./transactions";
-import { runWrite, type WriteContext } from "./write";
+import { runWrite, type WriteContext, type WriteScope } from "./write";
 
 /** The most transactions one approval sends, so its batch stays small. */
 export const APPROVE_LIMIT = 100;
@@ -42,16 +49,37 @@ function label(payee: string | null, t: s.Transaction, today: string) {
  * it. Ones already approved, or deleted since, are passed over; if that leaves none, nothing is written.
  */
 export function approve(ctx: WriteContext, items: ApproveItem[]) {
-  return runWrite(ctx, async ({ db, plan, now, today }) => {
-    const ids = [...new Set(items.map((i) => i.transactionId))];
-    const found = await rowsIn(ids, (part) =>
-      db
-        .select({ t: s.transactions, payee: s.payees.name })
-        .from(s.transactions)
-        .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
-        .where(and(inArray(s.transactions.id, part), checked(s.transactions.planId, plan.id)))
-        .then((rows) => rows.map((r) => ({ ...r, id: r.t.id }))),
-    );
+  const ids = [...new Set(items.map((i) => i.transactionId))];
+  const chosen = new Map(items.map((i) => [i.transactionId, i.categoryId]));
+  const { db, planId } = ctx;
+  const reads = {
+    transactions: db
+      .select({ t: s.transactions, payee: s.payees.name })
+      .from(s.transactions)
+      .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
+      .where(and(among(s.transactions.id, ids), checked(s.transactions.planId, planId))),
+    lines: db.select().from(s.transactionLines).where(among(s.transactionLines.transactionId, ids)),
+    planAccounts: db.select().from(s.accounts).where(eq(s.accounts.planId, planId)),
+    otherSides: db
+      .select({ id: s.transactions.id, accountId: s.transactions.accountId })
+      .from(s.transactions)
+      .where(
+        inArray(
+          s.transactions.id,
+          db
+            .select({ id: s.transactions.transferTransactionId })
+            .from(s.transactions)
+            .where(among(s.transactions.id, ids)),
+        ),
+      ),
+    chosen: categoriesRead(
+      db,
+      planId,
+      [...chosen.values()].flatMap((id) => id ?? []),
+    ),
+  };
+  const build = async ({ plan, now, today, found: all }: WriteScope<typeof reads>) => {
+    const found = all.transactions;
     const waiting = found.filter((r) => r.t.needsReview && r.t.deletedAt === null);
     if (waiting.length === 0) {
       if (found.length < ids.length) throw notFound("transaction_not_found", "This transaction isn't in the plan.");
@@ -61,37 +89,16 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       );
     }
 
-    const lines = await rowsIn(
-      waiting.map((r) => r.id),
-      (part) => db.select().from(s.transactionLines).where(inArray(s.transactionLines.transactionId, part)),
-    );
-    const accounts = new Map(
-      (await db.select().from(s.accounts).where(eq(s.accounts.planId, plan.id))).map((a) => [a.id, a]),
-    );
-    const otherIds = waiting.flatMap((r) => (r.t.transferTransactionId ? [r.t.transferTransactionId] : []));
-    const otherAccount = new Map(
-      (
-        await rowsIn(otherIds, (part) =>
-          db
-            .select({ id: s.transactions.id, accountId: s.transactions.accountId })
-            .from(s.transactions)
-            .where(inArray(s.transactions.id, part)),
-        )
-      ).map((o) => [o.id, o.accountId]),
-    );
-    const chosen = new Map(items.map((i) => [i.transactionId, i.categoryId]));
-    const categories = await categoriesInPlan(
-      db,
-      plan.id,
-      waiting.flatMap((r) => chosen.get(r.t.id) ?? []),
-    );
+    const accounts = new Map(all.planAccounts.map((a) => [a.id, a]));
+    const otherAccount = new Map(all.otherSides.map((o) => [o.id, o.accountId]));
+    const categories = new Set(all.chosen.map((c) => c.id));
 
     const changes: RowChange[] = [];
     for (const { t, payee } of waiting) {
       const account = accounts.get(t.accountId)!;
       const otherAccountId = t.transferTransactionId ? otherAccount.get(t.transferTransactionId) : undefined;
       const otherOnBudget = otherAccountId ? (accounts.get(otherAccountId)?.onBudget ?? true) : null;
-      let own = lines.filter((l) => l.transactionId === t.id);
+      let own = all.lines.filter((l) => l.transactionId === t.id);
 
       const categoryId = chosen.get(t.id);
       if (categoryId) {
@@ -123,14 +130,15 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
     const where = accountNames.length === 1 ? accountNames[0]! : `${accountNames.length} accounts`;
     const only = waiting.length === 1 ? waiting[0]! : null;
     return {
-      value: { approved: waiting.map((r) => r.id) },
+      value: { approved: waiting.map((r) => r.t.id) },
       changes,
       action: only ? "transaction.approve" : "transaction.approve_many",
       summary: only
         ? `Approved ${formatMoney(cents(only.t.amount), plan.currency)}${only.payee ? ` at ${only.payee}` : ""} in ${where}`
         : `Approved ${waiting.length} transactions in ${where}`,
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
 /**
@@ -184,11 +192,15 @@ export function pairAsTransfer(
       needsReview: false,
       updatedAt: now,
     };
+    const items = await itemsOnLines(
+      db,
+      [...outLines, ...intoLines].map((l) => l.id),
+    );
     const changes: RowChange[] = [
       updated("transactions", out, outAfter),
       updated("transactions", into, intoAfter),
       // A shared line that becomes a transfer isn't spending any more: its To share item goes.
-      ...(await sharedLineChanges(db, { date: out.date, description: "" }, [], [...outLines, ...intoLines], now)),
+      ...sharedLineChanges(items, { date: out.date, description: "" }, [], [...outLines, ...intoLines], now),
       ...[...outLines, ...intoLines].map((l) => deleted("transaction_lines", l)),
       ...lineRows(scope, outAfter, sides.fromLines).map((l) => created("transaction_lines", l)),
       ...lineRows(scope, intoAfter, sides.toLines).map((l) => created("transaction_lines", l)),
@@ -238,6 +250,7 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
       updatedAt: now,
     };
     const month = monthOf(after.date);
+    const shared = await itemsOnTransactionsRead(db, eq(s.transactionLines.transactionId, bank.id));
     const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, kept.id));
     const payee = kept.payeeId
       ? await db.query.payees.findFirst({ columns: { name: true }, where: eq(s.payees.id, kept.payeeId) })
@@ -245,7 +258,7 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
     return {
       value: { transactionId: kept.id },
       changes: [
-        ...(await sharedChangesForDelete(db, [bank.id])),
+        ...sharedChangesForDelete(itemsFrom(shared)),
         // Without the bank's ID, so what the bank says next reaches the one that stays.
         updated("transactions", bank, {
           ...bank,
