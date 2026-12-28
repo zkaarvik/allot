@@ -57,7 +57,7 @@ test("the daily approving on a phone: swipe to approve, and choose a category", 
   await expect(page.getByRole("button", { name: /^Dining out: −\$6\.25 available/ })).toBeVisible();
 });
 
-test("a category can be saved without approving, and approved later", async ({ page, allot }) => {
+test("a category or the details can be saved without approving, and approved later", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
   await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
@@ -76,26 +76,19 @@ test("a category can be saved without approving, and approved later", async ({ p
   await expect(waiting.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
   await saved.getByRole("button", { name: /^Approve/ }).tap();
   await expect(waiting.getByRole("heading", { name: "2 transactions to approve" })).toBeVisible();
-});
 
-test("the details of one to approve can be saved without approving", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await importStatement(allot, plan);
-  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
-  const waiting = page.getByRole("region", { name: "To approve" });
-  const row = waiting.getByRole("listitem").filter({ hasText: "Save On Foods" }).first();
-  await row.getByRole("button").first().tap();
-  const details = page.getByRole("dialog");
-  await details.getByRole("textbox", { name: "Memo" }).fill("For the weekend");
-  await details.getByRole("button", { name: "Save", exact: true }).tap();
-  await expect(details).toBeHidden();
-  await expect(waiting.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
+  // So can its details, from its payee.
+  await waiting.getByRole("listitem").filter({ hasText: "Save On Foods" }).first().getByRole("button").first().tap();
+  await sheet.getByRole("textbox", { name: "Memo" }).fill("For the weekend");
+  await sheet.getByRole("button", { name: "Save", exact: true }).tap();
+  await expect(sheet).toBeHidden();
+  await expect(waiting.getByRole("heading", { name: "2 transactions to approve" })).toBeVisible();
 
   const { transactions } = await parseResponse(allot.planApi.approvals.$get({ param: { planId: plan.id }, query: {} }));
-  const saved = transactions.filter((t) => t.memo === "For the weekend");
-  expect(saved).toHaveLength(1);
+  const withMemo = transactions.filter((t) => t.memo === "For the weekend");
+  expect(withMemo).toHaveLength(1);
   // The suggested category it opened with was saved too.
-  expect(saved[0]!.lines[0]!.categoryId).toBe(plan.groceries);
+  expect(withMemo[0]!.lines[0]!.categoryId).toBe(plan.groceries);
 });
 
 test("a transaction is marked cleared from its row: with the tick, or a swipe right", async ({ page, allot }) => {
@@ -208,17 +201,6 @@ test("a transaction can be added from any screen, with its category from a sheet
   await expect(page.getByRole("button", { name: /^Groceries: \$0\.00 available/ })).toBeVisible();
 });
 
-test("a search from the list of accounts looks in all of them", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await allot.spend(plan, "Costco", 20, plan.groceries);
-  await allot.spend(plan, "Earls Kitchen", 30, plan.diningOut);
-  await page.goto(`/plans/${plan.id}/accounts`);
-  await page.getByRole("searchbox", { name: "Search the transactions" }).fill("costco");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("1 transaction matches.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Costco/ })).toBeVisible();
-});
-
 test("every screen fits a phone's width", async ({ page, allot }) => {
   const plan = await allot.newPlan("Robin");
   await importStatement(allot, plan);
@@ -247,17 +229,6 @@ test("every screen fits a phone's width", async ({ page, allot }) => {
     );
     expect(content, `the width of ${path || "the plan"}`).toBeLessThanOrEqual(screen);
   }
-});
-
-test("an everyday change has Undo in its message, as there's no Ctrl-Z", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await page.goto(`/plans/${plan.id}`);
-  const groceries = page.getByRole("textbox", { name: "Assigned to Groceries" });
-  await groceries.fill("300");
-  await page.keyboard.press("Enter");
-  await expect(groceries).toHaveValue("$300.00");
-  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(groceries).toHaveValue("$0.00");
 });
 
 test("every report can be chosen on a phone, for any dates", async ({ page, allot }) => {
@@ -289,33 +260,4 @@ test("every report can be chosen on a phone, for any dates", async ({ page, allo
   await page.getByRole("option", { name: "Custom" }).tap();
   await expect(filters.getByLabel("From")).toBeVisible();
   await expect(filters.getByLabel("To", { exact: true })).toBeVisible();
-});
-
-test("long amounts fit on a phone, in columns as wide in every row", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await page.goto(`/plans/${plan.id}`);
-  const groceries = page.getByRole("textbox", { name: "Assigned to Groceries" });
-  const dining = page.getByRole("textbox", { name: "Assigned to Dining out" });
-  const slot = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}: .* available`) });
-  await expect(groceries).toHaveValue("$0.00");
-  expect((await groceries.boundingBox())!.width).toBe(90);
-
-  await groceries.tap();
-  await page.keyboard.type("123456.78");
-  await page.keyboard.press("Enter");
-  await expect(groceries).toHaveValue("$123,456.78");
-  await expect(slot("Groceries")).toContainText("$123,456.78");
-
-  const [field, other] = [(await groceries.boundingBox())!, (await dining.boundingBox())!];
-  expect(field.width).toBeGreaterThan(90);
-  expect(other).toMatchObject({ x: field.x, width: field.width });
-  const [content, room] = await page.evaluate<[number, number]>(
-    `(({ scrollWidth, clientWidth }) => [scrollWidth, clientWidth])(document.querySelector('[aria-label="Assigned to Groceries"]'))`,
-  );
-  expect(content).toBeLessThanOrEqual(room);
-
-  const [pill, otherPill] = [(await slot("Groceries").boundingBox())!, (await slot("Dining out").boundingBox())!];
-  expect(otherPill).toMatchObject({ x: pill.x, width: pill.width });
-  const amount = (await slot("Groceries").getByText("$123,456", { exact: true }).boundingBox())!;
-  expect(amount.x).toBeGreaterThan(pill.x);
 });

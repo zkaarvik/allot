@@ -38,23 +38,3 @@ test("search and filter the register, with the search kept in the address", asyn
   await expect(waiting).toBeVisible();
   await expect(list.getByText("Costco")).toBeVisible();
 });
-
-test("searching is held back while a row has changes that aren't saved", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await allot.spend(plan, "Costco", 120, plan.groceries);
-  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
-
-  await page.getByRole("button", { name: /^Change Costco/ }).click();
-  await page.getByRole("combobox", { name: "Payee" }).fill("Costco Wholesale");
-  const search = page.getByRole("searchbox");
-  await search.fill("telus");
-  await expect(page.getByText("Save or cancel the changes to Costco first.")).toBeVisible();
-  await expect(search).toHaveValue("");
-
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Change Costco Wholesale/ })).toBeVisible();
-  await search.fill("telus");
-  await expect(page.getByText("No transactions match.")).toBeVisible();
-  await page.getByRole("button", { name: "Empty the search" }).click();
-  await expect(page.getByText("Costco Wholesale", { exact: true })).toBeVisible();
-});

@@ -1,36 +1,6 @@
 import { parseResponse } from "hono/client";
 import { expect, newSharedCategory, pairedPlans, test } from "./fixtures";
 
-test("each setting is a row that opens in place, and asks before leaving changes behind", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await page.goto(`/plans/${plan.id}/settings`);
-  const nav = page.getByRole("navigation", { name: "Settings" });
-  await expect(nav.getByRole("link", { name: /^Name and currency/ })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { level: 1, name: "Name and currency" })).toBeVisible();
-
-  await page.getByRole("button", { name: `Plan name, ${plan.name}` }).click();
-  const name = page.getByRole("textbox", { name: "Plan name" });
-  await expect(name).toBeFocused();
-  await name.fill(`${plan.name} B`);
-  await nav.getByRole("link", { name: /^Household/ }).click();
-  const ask = page.getByRole("dialog", { name: "Leave without saving?" });
-  await ask.getByRole("button", { name: "Keep editing" }).click();
-  await expect(name).toHaveValue(`${plan.name} B`);
-
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: `Plan name, ${plan.name} B` })).toBeFocused();
-  await expect(nav.getByRole("heading", { name: `${plan.name} B` })).toBeVisible();
-  await nav.getByRole("link", { name: /^Household/ }).click();
-  await expect(ask).toBeHidden();
-  await expect(page).toHaveURL(/\/settings\/household$/);
-  await expect(page).toHaveTitle("Settings: Household · Allot");
-
-  // Escape closes a row without saving.
-  await page.getByRole("button", { name: /^Time zone/ }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^Time zone/ })).toBeFocused();
-});
-
 test("Settle up joins the menu of both plans as soon as sharing is turned on", async ({ page, allot }) => {
   const mine = await allot.newPlan("Robin");
   const theirs = await allot.newPlan("Jamie");

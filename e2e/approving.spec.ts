@@ -160,29 +160,28 @@ test("approve with the keyboard, one key at a time", async ({ page, allot }) => 
   await heading("1 transaction");
   await page.keyboard.press("a");
   await expect(waiting).toBeHidden();
-});
 
-test("the keyboard makes a suggested transfer", async ({ page, allot }) => {
-  const plan = await allot.newPlan("Robin");
-  await importStatement(allot, plan);
+  // T makes the two sides of a suggested transfer one, with nothing left to approve in either account.
   const param = { planId: plan.id };
-  const other = await parseResponse(
+  const savings = await parseResponse(
     allot.planApi.accounts.$post({
       param,
       json: { name: "Savings", kind: "savings", startingBalance: 0, date: today },
     }),
   );
   const [account] = parseOfx(statement, "CAD");
-  const deposit = { ...account!.file.transactions[0]!, amount: 42_17 };
-  await parseResponse(
-    allot.planApi.import.file.$post({ param, json: { accountId: other.value.id, transactions: [deposit] } }),
-  );
-  await page.goto(`/plans/${plan.id}/accounts/${other.value.id}`);
-
+  for (const [accountId, amount] of [
+    [plan.accountId, -61_00],
+    [savings.value.id, 61_00],
+  ] as const) {
+    const moved = { ...account!.file.transactions[0]!, providerTxnId: `moved ${amount}`, amount };
+    await parseResponse(allot.planApi.import.file.$post({ param, json: { accountId, transactions: [moved] } }));
+  }
+  await page.goto(`/plans/${plan.id}/accounts/${savings.value.id}`);
   await expect(page.getByText(/^Looks like a transfer from Chequing/)).toBeVisible();
   await page.keyboard.press("j");
   await page.keyboard.press("t");
-  await expect(page.getByRole("region", { name: "To approve" })).toBeHidden();
+  await expect(waiting).toBeHidden();
   await expect(page.getByText(/Chequing/).first()).toBeVisible();
 });
 
