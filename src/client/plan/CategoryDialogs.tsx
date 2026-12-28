@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents, formatMoney } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
@@ -66,7 +66,9 @@ function EditCategoryForm({
     if (!name.trim()) return setProblem(`Type a name, or cancel to keep "${category.name}".`);
     const amount = target.trim() === "" ? null : parseAmount(target, cents(0), currency);
     if (target.trim() !== "" && amount === null) {
-      return setProblem(`"${target.trim()}" isn't an amount. Type a target such as 250, or leave the target empty.`);
+      return setProblem(
+        `${notAnAmount(target, cents(0), currency)} Type a target such as 250, or leave the target empty.`,
+      );
     }
     if (amount !== null && amount < 0)
       return setProblem(`A monthly target is ${formatMoney(cents(0), currency)} or more.`);
@@ -197,7 +199,7 @@ function RemoveCategoryForm({
         <>
           <p>
             {mode === "merge"
-              ? `Moves ${category.name}'s transactions and assigned money to another category, then deletes ${category.name}.`
+              ? `Moves the transactions and assigned money in ${category.name} to another category, then deletes ${category.name}.`
               : `${category.name} has transactions or money assigned. Choose a category to move them to.`}
             {category.available !== 0 &&
               ` The ${formatMoney(cents(category.available), currency)} available moves too.`}

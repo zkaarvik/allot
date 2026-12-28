@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { closerToZero } from "../../domain/assignLimit";
 import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
 import { useReadOnly } from "../lib/connection";
@@ -120,8 +120,12 @@ export function AssignedField({
 
   /** What the text comes to. "-50.00+10" is the sum it looks like, not that much off an amount of -50.00. */
   function read(text: string) {
-    const whole = before !== "" && text.startsWith(before);
-    return parseAmount(text, whole ? cents(0) : assigned, currency);
+    return parseAmount(text, startOf(text), currency);
+  }
+
+  /** The amount a leading sign works on: none when the text begins with the whole amount. */
+  function startOf(text: string) {
+    return before !== "" && text.startsWith(before) ? cents(0) : assigned;
   }
 
   /** Saves the typed amount. Returns false when the text isn't an amount, leaving it to be fixed. */
@@ -135,7 +139,7 @@ export function AssignedField({
       if (!keepInvalid) stop();
       showToast({
         tone: "error",
-        message: `"${draft.trim()}" isn't an amount. Type one such as 250, or +50 to add to ${categoryName}.`,
+        message: `${notAnAmount(draft, startOf(draft), currency)} Type one such as 250, or +50 to add to ${categoryName}.`,
       });
       if (keepInvalid) input.select();
       return false;

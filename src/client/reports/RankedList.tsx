@@ -3,7 +3,7 @@
  * its share of the total. A row either opens what's behind it, right under it, or goes somewhere narrower.
  */
 import { type ReactNode, useId } from "react";
-import { cents, type CurrencyCode, formatMoney } from "../../domain/money";
+import { cents, type CurrencyCode, formatMoney, MINUS } from "../../domain/money";
 import { cx } from "../ui/cx";
 import { RowArrow } from "../ui/icons";
 
@@ -15,9 +15,12 @@ export interface RankedRow {
   amount: number;
 }
 
-/** A part of a total as a percentage with one decimal. Nothing when the total isn't above zero. */
-export const shareOf = (amount: number, total: number) =>
-  total > 0 ? `${Math.round((amount / total) * 1000) / 10}%` : "";
+/** A part of a total as a percentage with one decimal: "4.0%", "−0.3%". Nothing when the total isn't above zero. */
+export function shareOf(amount: number, total: number): string {
+  if (total <= 0) return "";
+  const tenths = Math.round((amount / total) * 1000);
+  return `${tenths < 0 ? MINUS : ""}${(Math.abs(tenths) / 10).toFixed(1)}%`;
+}
 
 export function RankedList({
   rows,

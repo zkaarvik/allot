@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
@@ -61,7 +61,7 @@ function AccountForm({
     const amount = balance.trim() === "" ? cents(0) : parseAmount(balance, cents(0), currency);
     if (amount === null)
       return setProblem(
-        `"${balance.trim()}" isn't an amount. Type one such as ${amountText(cents(125000), currency)}.`,
+        `${notAnAmount(balance, cents(0), currency)} Type one such as ${amountText(cents(125000), currency)}.`,
       );
     if (!date) return setProblem("Choose the date of the balance.");
     setProblem(null);

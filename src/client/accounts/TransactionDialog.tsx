@@ -353,7 +353,9 @@ function TransactionForm({
           ? undefined
           : draft.date > today
             ? "Waits in Upcoming until its date."
-            : "Today's is entered now, the rest on their dates."
+            : draft.date === today
+              ? "Today's is entered now, the rest on their dates."
+              : undefined
       }
     />
   );

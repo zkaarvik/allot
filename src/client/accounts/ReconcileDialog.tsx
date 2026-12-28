@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
 import { amountText, cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
@@ -78,7 +78,11 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
 
   async function save(adjust: boolean) {
     if (balance === null) {
-      setProblem(text.trim() === "" ? "Type the balance from the bank." : `"${text.trim()}" isn't an amount.`);
+      setProblem(
+        text.trim() === ""
+          ? "Type the balance from the bank."
+          : `${notAnAmount(text, cents(0), currency)} Type one such as ${amountText(cents(125000), currency)}.`,
+      );
       return;
     }
     if (!matches && !adjust) {
@@ -115,7 +119,10 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
           <AmountField
             label={owed ? "Amount owed, from the bank" : "Balance from the bank"}
             value={text}
-            onChange={setText}
+            onChange={(value) => {
+              setText(value);
+              setProblem(null);
+            }}
             autoFocus
           />
           {view.bank && (
@@ -177,7 +184,13 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
       )}
       <div className="flex justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>
-        <Button saves variant="primary" type="submit" isDisabled={reconcile.pending || !matches}>
+        {/* Without a balance it can be pressed, to say what's wrong with what's typed. */}
+        <Button
+          saves
+          variant="primary"
+          type="submit"
+          isDisabled={reconcile.pending || (difference !== null && !matches)}
+        >
           {view.toReconcile === 0
             ? "Reconcile"
             : view.toReconcile === 1

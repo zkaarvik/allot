@@ -2,7 +2,7 @@
  * The add and edit dialog's state, kept apart from the dialog so the rules can be tested: a draft
  * made from a register row, and the draft checked and turned into the API's input.
  */
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { type Cents, type CurrencyCode, amountText as moneyText, cents, formatMoney } from "../../domain/money";
 import type { ScheduleFrequency } from "../../domain/schedule";
 import type { AccountSummary } from "../lib/plan";
@@ -241,7 +241,7 @@ export const filledLines = (draft: TransactionDraft) =>
 /** An example amount for messages: "12.50" for CAD, "1250" for JPY. */
 const example = (amount: number, currency: CurrencyCode) => moneyText(cents(amount), currency);
 const unreadable = (text: string, currency: CurrencyCode) =>
-  `"${text.trim()}" isn't an amount. Type one such as ${example(1250, currency)}.`;
+  `${notAnAmount(text, cents(0), currency)} Type one such as ${example(1250, currency)}.`;
 
 /** The sum of a split's lines, in the transaction's direction, or null while a line's amount can't be read. */
 export function linesTotal(draft: TransactionDraft, currency: CurrencyCode): Cents | null {

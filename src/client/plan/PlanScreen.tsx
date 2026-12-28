@@ -1250,7 +1250,7 @@ function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
   return view.owedUnplaced.map(({ sharedCategoryId, name, amount }) => (
     <p key={sharedCategoryId} className="flex flex-wrap items-baseline gap-x-3 px-3.5 py-1.5 text-small sm:px-2.5">
       <span>
-        <Money amount={cents(Math.abs(amount))} /> {amount > 0 ? "owed to you" : "you owe"} for {name}, which has no
+        {amount > 0 ? "You're owed" : "You owe"} <Money amount={cents(Math.abs(amount))} /> for {name}, which has no
         category in this plan.
       </span>
       <Link

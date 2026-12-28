@@ -216,7 +216,7 @@ describe("unticking and changing", () => {
         json: { payerShareBps: 5000, sharedAmount: 6000 },
       }),
     );
-    expect(res.summary).toBe("Changed a shared $60.00 (50/50)");
+    expect(res.summary).toBe("Changed a shared $60.00 at Costco (50/50)");
     expect((await row(t.id)).lines[0]!.shared).toMatchObject({ sharedAmount: 6000, payerShareBps: 5000 });
   });
 

@@ -371,11 +371,12 @@ export function updateSharedItem(
         ? plan.personName
         : ((await db.query.plans.findFirst({ where: eq(s.plans.id, item.payerPlanId) }))?.personName ?? "the payer");
     const split = after.payerShareBps === FULL_BPS / 2 ? "50/50" : `${after.payerShareBps / 100}% for ${payer}`;
+    const where = item.description ? ` at ${item.description}` : "";
     return {
       value: after,
       changes: [updated("shared_items", item, after)],
       action: "shared.update",
-      summary: `Changed a shared ${formatMoney(cents(Math.abs(after.sharedAmount)), plan.currency)} (${split})`,
+      summary: `Changed a shared ${formatMoney(cents(Math.abs(after.sharedAmount)), plan.currency)}${where} (${split})`,
     };
   });
 }

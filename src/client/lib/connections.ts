@@ -165,7 +165,7 @@ export function statusMessage(institution: string, status: Connection["status"])
     case "pending_disconnect":
       return `${institution}'s link expires soon. Sign in again to keep it.`;
     case "revoked":
-      return `Access to ${institution} was withdrawn at the bank, so it no longer syncs.`;
+      return `Access to ${institution} was withdrawn at the bank, so it no longer syncs. Link the bank again, or remove the link.`;
     case "error":
       return `${institution} didn't answer the last sync. Try syncing again.`;
   }
