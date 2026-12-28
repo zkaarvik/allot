@@ -2,12 +2,14 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { isWide } from "./accounts/rows";
 import { forgetLeftoverImports } from "./import/leftovers";
 import { ApiError } from "./lib/api";
 import { watchForUpdates } from "./lib/appUpdate";
 import { restoreWidths } from "./lib/columnWidths";
 import { watchConnection } from "./lib/connection";
 import { useDataRemoved, watchDataRemoved } from "./lib/deviceData";
+import { loadHome } from "./lib/firstOpen";
 import { watchOldFigures } from "./lib/oldFigures";
 import { forgetPlans, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
 import { restoreSidebar } from "./lib/sidebar";
@@ -63,6 +65,20 @@ restoreSidebar();
 watchRoom();
 // Before the first render, so a route that needs the household finds it without a connection.
 await restoreSavedData(queryClient);
+if (router.history.location.pathname === "/") {
+  const wide = isWide();
+  const { routesById } = router;
+  const screens = wide
+    ? [routesById["/plans/$planId/$month"]]
+    : [
+        routesById["/plans/$planId/accounts"],
+        routesById["/plans/$planId/accounts/"],
+        routesById["/plans/$planId/accounts/$accountId"],
+      ];
+  loadHome(queryClient, wide, () =>
+    Promise.all([routesById["/plans/$planId"], ...screens].map(async (route) => router.loadRouteChunk(route))),
+  );
+}
 
 function App() {
   // Taking the screens away stops them reading the budget again, and an import that's running here.

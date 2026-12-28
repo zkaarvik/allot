@@ -622,9 +622,23 @@ describe("rows read", () => {
         expect((await register(c.db, planId, { categories: [dining], limit: 80 })).total).toBe(1),
       ),
     ).toBeLessThan(100);
+    // One category's reads only its own lines, even in the months of 300 others.
+    const wide = { from: "2020-01-01", to: "2024-12-31" };
+    await createTransaction(ctx(), {
+      accountId: chequing,
+      date: "2020-01-06",
+      lines: [{ categoryId: dining, amount: cents(-300) }],
+    });
+    expect(
+      await readBy(async (c) =>
+        expect(await spendingRows(c.db, planId, { ...wide, categoryId: dining })).toEqual([
+          { month: "2020-01", categoryId: dining, amount: 300 },
+        ]),
+      ),
+    ).toBeLessThan(20);
     // Ten years go past the filter by month, with the same answer.
     const all = await spendingRows(db, planId, { from: "2017-01-01", to: "2026-12-31" });
-    expect(all.reduce((total, r) => total + r.amount, 0)).toBe(300 * 100 + 1_200);
+    expect(all.reduce((total, r) => total + r.amount, 0)).toBe(300 * 100 + 1_500);
   });
 
   it("are a quiet account's own in its register, and a payee's own for its last category", async () => {

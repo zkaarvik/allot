@@ -1,6 +1,7 @@
 /**
  * Reports, under /api/plans/:planId/reports (product plan §5.7, technical design §13). Every report
- * takes a date range and, where it means something, accounts; the client filters categories itself.
+ * takes a date range and, where it means something, accounts; the client filters categories itself, except where it
+ * asks for one category's spending or lines.
  */
 import { Hono } from "hono";
 import { z } from "zod";
@@ -23,17 +24,22 @@ const range = z
 
 export const reportRoutes = new Hono<AppEnv>()
   .get("/lookups", async (c) => c.json(await reportLookups(c.var.db, c.var.plan.id)))
-  .get("/spending", valid("query", range.and(z.object({ mine: z.enum(["true", "false"]).optional() }))), async (c) => {
-    const q = c.req.valid("query");
-    return c.json({
-      rows: await spendingRows(c.var.db, c.var.plan.id, {
-        from: q.from,
-        to: q.to,
-        accountIds: q.accounts,
-        mine: q.mine === "true",
-      }),
-    });
-  })
+  .get(
+    "/spending",
+    valid("query", range.and(z.object({ mine: z.enum(["true", "false"]).optional(), categoryId: id.optional() }))),
+    async (c) => {
+      const q = c.req.valid("query");
+      return c.json({
+        rows: await spendingRows(c.var.db, c.var.plan.id, {
+          from: q.from,
+          to: q.to,
+          accountIds: q.accounts,
+          mine: q.mine === "true",
+          categoryId: q.categoryId,
+        }),
+      });
+    },
+  )
   // Every month from the range's first, as far in as its last day.
   .get("/same-days", valid("query", range.and(z.object({ mine: z.enum(["true", "false"]).optional() }))), async (c) => {
     const q = c.req.valid("query");
