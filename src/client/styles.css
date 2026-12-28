@@ -342,6 +342,25 @@
     opacity: 0;
   }
 }
+/* The 404 page's zero: it falls into place, flipping once, and settles. */
+@keyframes coin-land {
+  from {
+    opacity: 0;
+    transform: translateY(-160%) rotateX(360deg);
+    animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33);
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) rotateX(0deg);
+    animation-timing-function: ease-out;
+  }
+  82% {
+    transform: translateY(3%) scale(1.06, 0.94);
+  }
+}
+
 /* The $0.00 coin, rising out of the slot and slowing to a stop. */
 @keyframes coin-arrive {
   from,
