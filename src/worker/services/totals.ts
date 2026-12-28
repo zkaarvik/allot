@@ -23,7 +23,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
   type BudgetState,
   countsInPlan,
@@ -33,13 +33,15 @@ import {
   type EngineLine,
   isEmptyMonth,
   monthBefore,
+  type OtherCategories,
   type PlanData,
   type PlanMonth,
   rebuild,
   recalculateFrom,
+  shortfall,
 } from "../../domain/budget";
 import { cents } from "../../domain/money";
-import { addMonths, laterMonth, type Month, monthOf } from "../../domain/months";
+import { addMonths, laterMonth, type Month, monthOf, monthRange } from "../../domain/months";
 import * as s from "../../db/schema";
 import { among } from "../chunks";
 import type { Db } from "../env";
@@ -52,6 +54,14 @@ const ACCOUNT_ROWS_PER_STATEMENT = 25;
 /** Whether two versions of a row differ in any of these. A row that's added or removed always does. */
 const differ = <T>(before: T | null, after: T | null, facts: (row: T) => unknown[]) =>
   !before || !after || facts(before).some((fact, i) => fact !== facts(after)[i]);
+
+/** Whether a transaction's change alters what its lines do to the plan, also those that stay as they were. */
+const movesItsLines = ({ before, after }: Extract<RowChange, { table: "transactions" }>) =>
+  differ(before, after, (t) => [t.accountId, t.date, t.transferTransactionId === null, t.deletedAt === null]);
+
+/** Whether a line's own change alters the plan. */
+const movesMoney = ({ before, after }: Extract<RowChange, { table: "transaction_lines" }>) =>
+  differ(before, after, (l) => [l.categoryId, l.month, l.amount]);
 
 /**
  * The earliest month a change set affects, or "all" when it changes how the engine sees accounts or
@@ -66,19 +76,12 @@ export function earliestMonth(changes: readonly RowChange[]): Month | null {
   for (const change of changes) {
     switch (change.table) {
       case "transactions":
-        if (
-          differ(change.before, change.after, (t) => [
-            t.accountId,
-            t.date,
-            t.transferTransactionId === null,
-            t.deletedAt === null,
-          ])
-        ) {
+        if (movesItsLines(change)) {
           for (const row of [change.before, change.after]) if (row) consider(monthOf(row.date));
         }
         break;
       case "transaction_lines":
-        if (differ(change.before, change.after, (l) => [l.categoryId, l.month, l.amount])) {
+        if (movesMoney(change)) {
           for (const row of [change.before, change.after]) if (row) consider(row.month);
         }
         break;
@@ -249,8 +252,8 @@ async function monthStatements(
   const changed = await loadChanged(db, facts, changes);
   if (touched === "all" || storedFirst === null || storedLast === null || touched < storedFirst) {
     const found = await together(db, {
-      ...planDataReads(db, planId, changed, null, null),
-      ...storedReads(db, planId, null, null),
+      ...planDataReads(db, planId, changed, null, null, null),
+      ...storedReads(db, planId, null, null, null),
     });
     const data = planData(found, changed, null, null);
     const state = rebuild(data, currentMonth, storedFirst ?? undefined);
@@ -273,9 +276,14 @@ async function monthStatements(
   // Months stored ahead that nothing is in any more aren't worked out, and go (`diffStatements`).
   const ahead = storedLast > currentMonth ? lastMonthReads(db, planId, changed, currentMonth) : null;
 
-  const { previous, planBefore, others, lastLine, lastAssignment, ...found } = await together(db, {
-    ...planDataReads(db, planId, changed, from, only),
-    ...storedReads(db, planId, from, only),
+  // With every month named, not only the first, SQLite goes straight to the categories' rows: the key is by month,
+  // then category. That reads about two rows for each category and one more, every month. Going through the whole
+  // month reads one for each of the plan's categories, which is less when the change touches many of them.
+  const months = only && 1 + 2 * only.length < changed.categories.size ? monthRange(from, storedLast) : null;
+
+  const { previous, planBefore, lastLine, lastAssignment, ...found } = await together(db, {
+    ...planDataReads(db, planId, changed, from, only, months),
+    ...storedReads(db, planId, from, only, months),
     lastLine: ahead?.lastLine ?? null,
     lastAssignment: ahead?.lastAssignment ?? null,
     previous: db
@@ -289,26 +297,9 @@ async function monthStatements(
         ),
       ),
     planBefore: db
-      .select({ fundsToDate: s.planMonths.fundsToDate, uncategorisedAvailable: s.planMonths.uncategorisedAvailable })
+      .select()
       .from(s.planMonths)
       .where(and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, before))),
-    others: only
-      ? db
-          .select({
-            month: s.categoryMonths.month,
-            assigned: sql<number>`sum(${s.categoryMonths.assigned})`,
-            overspent: sql<number>`sum(${s.categoryMonths.overspent})`,
-          })
-          .from(s.categoryMonths)
-          .where(
-            and(
-              eq(s.categoryMonths.planId, planId),
-              gte(s.categoryMonths.month, before),
-              not(among(s.categoryMonths.categoryId, only)),
-            ),
-          )
-          .groupBy(s.categoryMonths.month)
-      : null,
   });
   const [planMonth] = planBefore;
   const through = [...lastLine, ...lastAssignment].reduce((m, x) => laterMonth(m, x.month), currentMonth);
@@ -322,9 +313,41 @@ async function monthStatements(
         ? { fundsToDate: cents(planMonth.fundsToDate), uncategorisedAvailable: cents(planMonth.uncategorisedAvailable) }
         : null,
     },
-    others.map((o) => ({ month: o.month, assigned: cents(o.assigned), overspent: cents(o.overspent) })),
+    only
+      ? otherCategories(
+          [...planBefore, ...found.storedPlanMonths],
+          [...previous.map((r) => ({ ...r, month: before, assigned: 0 })), ...found.storedCategoryMonths],
+        )
+      : [],
   );
   return diffStatements(db, planId, state, found, state.planMonths.at(-1)?.month ?? through, storedLast);
+}
+
+/**
+ * What the categories that aren't being worked out add to each month: the plan's stored totals, less what the
+ * ones being worked out (`own`) had in them. No other category's rows are read. A month's overspending is
+ * stored with the month after, so the last month has none here, and nothing after it needs it.
+ */
+function otherCategories(
+  planMonths: readonly (typeof s.planMonths.$inferSelect)[],
+  own: readonly { month: Month; assigned: number; available: number }[],
+): OtherCategories[] {
+  const owned = new Map<Month, { assigned: number; overspent: number }>();
+  for (const row of own) {
+    const total = owned.get(row.month) ?? { assigned: 0, overspent: 0 };
+    total.assigned += row.assigned;
+    total.overspent += shortfall(row.available);
+    owned.set(row.month, total);
+  }
+  return planMonths.map((p, i) => {
+    const { assigned, overspent } = owned.get(p.month) ?? { assigned: 0, overspent: 0 };
+    const next = planMonths[i + 1];
+    return {
+      month: p.month,
+      assigned: cents(p.assigned - assigned),
+      overspent: cents(next ? next.overspentIn - shortfall(p.uncategorisedAvailable) - overspent : 0),
+    };
+  });
 }
 
 interface Changed {
@@ -336,7 +359,10 @@ interface Changed {
   lines: EngineLine[];
   /** The assignments the change touches, as they'll be: $0 for one it removes. */
   assignments: Map<string, EngineAssignment>;
-  /** The categories whose months the change can alter: where its lines and assignments were, and where they'll be. */
+  /**
+   * The categories whose months the change can alter: where its lines and assignments were, and where they'll be.
+   * The other lines of a split count only when the transaction itself moves them.
+   */
   touchedCategories: Set<string>;
 }
 
@@ -423,9 +449,12 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
   const touch = (row: { categoryId: string | null } | null) => {
     if (row?.categoryId) touchedCategories.add(row.categoryId);
   };
-  storedLines.forEach(touch);
+  const moved = new Set(
+    changes.flatMap((c) => (c.table === "transactions" && movesItsLines(c) ? [(c.after ?? c.before)!.id] : [])),
+  );
+  storedLines.filter((l) => moved.has(l.transactionId)).forEach(touch);
   for (const change of changes) {
-    if (change.table === "transaction_lines" || change.table === "assignments")
+    if (change.table === "assignments" || (change.table === "transaction_lines" && movesMoney(change)))
       [change.before, change.after].forEach(touch);
     if (change.table !== "assignments") continue;
     const row = (change.after ?? change.before)!;
@@ -489,9 +518,17 @@ const countedElsewhere = ({ accounts, transactionIds }: Changed) =>
 
 /**
  * Reads what the engine needs from a month on (or from the start), for these categories (or all), for `planData`.
+ * With categories, `months` names each month to read their assignments in.
  * D1 adds up the lines the change doesn't touch: its time doesn't count as the Worker's.
  */
-function planDataReads(db: Db, planId: string, changed: Changed, from: Month | null, only: readonly string[] | null) {
+function planDataReads(
+  db: Db,
+  planId: string,
+  changed: Changed,
+  from: Month | null,
+  only: readonly string[] | null,
+  months: readonly Month[] | null,
+) {
   const income = incomeOf(changed.categories);
   const l = s.transactionLines;
   const tx = s.transactions;
@@ -520,7 +557,7 @@ function planDataReads(db: Db, planId: string, changed: Changed, from: Month | n
       .where(
         and(
           eq(s.assignments.planId, planId),
-          from === null ? undefined : gte(s.assignments.month, from),
+          inMonths(s.assignments.month, from, months),
           only ? among(s.assignments.categoryId, only) : undefined,
         ),
       ),
@@ -542,7 +579,8 @@ function planData(
   return {
     accounts: [...accounts.values()],
     categories: [...categories.values()].filter((c) => !wanted || wanted.has(c.id)),
-    lines: changed.lines.filter(inRange),
+    // A split's lines in categories that aren't worked out are in the plan's stored totals already.
+    lines: changed.lines.filter((l) => inRange(l) && (!wanted || l.categoryId === null || wanted.has(l.categoryId))),
     sums: [...found.sums, ...found.uncategorised].map((r) => ({ ...r, amount: cents(r.amount) })),
     assignments: [
       ...found.assignments
@@ -573,15 +611,28 @@ function rowsOf<T extends SQLiteTable>(table: T, rows: T["$inferInsert"][]) {
   return sql`SELECT ${sql.raw(names.map((_, i) => `value ->> ${i}`).join(", "))} FROM json_each(${json}) WHERE true`;
 }
 
-/** Reads the totals stored from a month on (or all), for these categories (or all), for `diffStatements`. */
-const storedReads = (db: Db, planId: string, from: Month | null, only: readonly string[] | null) => ({
+/** Rows in these months, or without a list, from a month on (or all). */
+const inMonths = (column: SQLiteColumn, from: Month | null, months: readonly Month[] | null) =>
+  months ? among(column, months) : from === null ? undefined : gte(column, from);
+
+/**
+ * Reads the totals stored from a month on (or all), for these categories (or all), for `diffStatements`.
+ * With categories, `months` names each month to read them in.
+ */
+const storedReads = (
+  db: Db,
+  planId: string,
+  from: Month | null,
+  only: readonly string[] | null,
+  months: readonly Month[] | null,
+) => ({
   storedCategoryMonths: db
     .select()
     .from(s.categoryMonths)
     .where(
       and(
         eq(s.categoryMonths.planId, planId),
-        from === null ? undefined : gte(s.categoryMonths.month, from),
+        inMonths(s.categoryMonths.month, from, months),
         only ? among(s.categoryMonths.categoryId, only) : undefined,
       ),
     ),
