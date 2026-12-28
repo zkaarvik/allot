@@ -237,7 +237,7 @@ function NotCleared({
             <ClearedToggle
               cleared={t.cleared}
               description={`${name(t)}, ${dayLabel(t.date, today)}`}
-              onChange={(value) => setCleared(t.id, value)}
+              onChange={(value) => setCleared(t, value)}
             />
           </li>
         ))}

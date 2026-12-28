@@ -437,8 +437,14 @@ export const planRoutes = new Hono<AppEnv>()
     ),
     async (c) => c.json(await updateSharedItem(writeContext(c), c.req.param("itemId"), c.req.valid("json"))),
   )
-  .put("/:planId/transactions/:transactionId/cleared", valid("json", z.object({ cleared: z.boolean() })), async (c) =>
-    c.json(await setCleared(writeContext(c), c.req.param("transactionId"), c.req.valid("json").cleared)),
+  .put(
+    "/:planId/transactions/:transactionId/cleared",
+    // `shown` is the mark on the screen when it was pressed.
+    valid("json", z.object({ cleared: z.boolean(), shown: z.enum(["uncleared", "cleared", "reconciled"]).optional() })),
+    async (c) => {
+      const { cleared, shown } = c.req.valid("json");
+      return c.json(await setCleared(writeContext(c), c.req.param("transactionId"), cleared, shown));
+    },
   )
   .post("/:planId/transfers", valid("json", transfer.extend({ fromAccountId: id, toAccountId: id })), async (c) => {
     const input = c.req.valid("json");

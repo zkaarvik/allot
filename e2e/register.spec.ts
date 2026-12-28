@@ -353,7 +353,10 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
   await page.keyboard.press("l");
   await expect(row("Costco")).toBeFocused();
 
-  // A reconciled one keeps its mark.
+  // One reconciled elsewhere while it shows here as only cleared keeps its mark, and then shows it.
+  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
+  await expect(cleared("Hydro")).toHaveAttribute("aria-pressed", "true");
+  await expect(cleared("Earls")).toHaveAttribute("aria-pressed", "true");
   const { clearedBalance } = (await parseResponse(allot.planApi.accounts.$get({ param: { planId: plan.id } })))
     .accounts[0]!;
   await parseResponse(
@@ -362,8 +365,12 @@ test("the keyboard marks transactions cleared, one after another", async ({ page
       json: { balance: clearedBalance, clearedBalance },
     }),
   );
-  await page.goto(`/plans/${plan.id}/accounts/${plan.accountId}`);
   await row("Hydro").focus();
+  await page.keyboard.press("l");
+  await expect(cleared("Hydro")).toHaveAttribute("aria-label", /^Reconciled/);
+  await expect(cleared("Hydro")).toHaveAttribute("aria-pressed", "true");
+
+  // So does one that shows as reconciled.
   await page.keyboard.press("l");
   await expect(cleared("Hydro")).toHaveAttribute("aria-label", /^Reconciled/);
   await expect(cleared("Hydro")).toHaveAttribute("aria-pressed", "true");

@@ -693,12 +693,18 @@ export function updateTransfer(
 
 /**
  * Marks one transaction cleared or not cleared. For a transfer this changes one side only: each
- * account's bank clears its own side. A reconciled one is already cleared, so only "not cleared" changes it.
+ * account's bank clears its own side. A reconciled one is already cleared, so only "not cleared" changes it, and not
+ * when it was `shown` as only cleared: it was reconciled meanwhile, and whoever asked didn't mean to take that off.
  *
  * One that's already as asked is listed in the changes too, as it is: whoever asked saw it otherwise, so their register
  * has to read it again. Its `updatedAt` stays, since undoing a reconciliation finds what it marked by that.
  */
-export function setCleared(ctx: WriteContext, transactionId: string, cleared: boolean) {
+export function setCleared(
+  ctx: WriteContext,
+  transactionId: string,
+  cleared: boolean,
+  shown?: s.Transaction["cleared"],
+) {
   const reads = {
     transaction: transactionRead(ctx.db, ctx.planId, transactionId),
     payee: payeeOfRead(ctx.db, transactionId),
@@ -707,7 +713,9 @@ export function setCleared(ctx: WriteContext, transactionId: string, cleared: bo
   const build = async ({ plan, now, found }: WriteScope<typeof reads>) => {
     const before = transactionFrom(found.transaction);
     const name = found.payee[0]?.name ?? null;
-    const mark = !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared";
+    const reconciled = before.cleared === "reconciled";
+    const reconciledSince = reconciled && !cleared && shown === "cleared";
+    const mark = reconciledSince || (reconciled && cleared) ? "reconciled" : cleared ? "cleared" : "uncleared";
     const after: s.Transaction = mark === before.cleared ? before : { ...before, cleared: mark, updatedAt: now };
     const account = accountFrom(found.account);
     const what = before.transferTransactionId
@@ -717,7 +725,9 @@ export function setCleared(ctx: WriteContext, transactionId: string, cleared: bo
       value: after,
       changes: [updated("transactions", before, after)],
       action: "transaction.cleared",
-      summary: `Marked ${what} in ${account.name} as ${cleared ? "cleared" : "not cleared"}`,
+      summary: reconciledSince
+        ? `Left ${what} in ${account.name} as reconciled`
+        : `Marked ${what} in ${account.name} as ${cleared ? "cleared" : "not cleared"}`,
     };
   };
   return runWrite(ctx, build, reads);
