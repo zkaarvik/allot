@@ -4,6 +4,8 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  memo,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -57,13 +59,13 @@ import { AssignedField, focusAssignedBeside } from "./AssignedField";
 import { useCoinDrop } from "./coinDrop";
 import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";
 import { CategoryDetails, CategoryDetailsLoading } from "./CategoryDetails";
-import { CategoryMenu, GroupMenu, nameButton } from "./CategoryMenu";
+import { CategoryMenu, GroupMenu, MenuGroup, nameButton } from "./CategoryMenu";
 import { GettingStarted } from "./GettingStarted";
 import { MonthNav } from "./MonthNav";
 import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
-import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
+import { MoveFromRow, MoveMoney, type MoveRequest, type Pot, RowMove } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
 import { countHidden, type NamedGroup, visibleGroups } from "./visibleGroups";
 
@@ -712,10 +714,17 @@ function useHeldHeight(loading: boolean) {
   useLayoutEffect(() => {
     const el = element.current;
     if (!el) return;
-    if (!loading) height.current = el.offsetHeight;
-    // Below the element, so what's in it stays where it was.
-    el.style.marginBottom = loading ? `${Math.max(0, height.current - el.offsetHeight)}px` : "";
-  });
+    if (loading) {
+      // Below the element, so what's in it stays where it was.
+      el.style.marginBottom = `${Math.max(0, height.current - el.offsetHeight)}px`;
+      return;
+    }
+    el.style.marginBottom = "";
+    // Noted once the page is laid out. Asking for it here would lay out the whole plan again in the middle of a change.
+    const observer = new ResizeObserver(() => (height.current = el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading]);
   return element;
 }
 
@@ -901,19 +910,10 @@ interface GroupPanelProps {
 
 function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGroup }: GroupPanelProps) {
   const planId = actions.planId;
-  const create = useCreate(planId);
   const [adding, setAdding] = useState(false);
   const opener = useOpener(adding);
   const totals = categoryTotals(fullGroup.categories);
   const addLabel = `Add a category to ${group.name}`;
-  const addForm = adding && (
-    <AddForm
-      field="Category name"
-      onAdd={(name) => create.category(group.id, name)}
-      onClose={() => setAdding(false)}
-      className="py-1.5 sm:px-2.5"
-    />
-  );
   return (
     <Panel
       aria-labelledby={groupHeading(group.id)}
@@ -929,24 +929,14 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
             {group.system ? (
               group.name
             ) : (
-              <GroupMenu planId={planId} group={fullGroup} groups={groups} onRename={onRenameGroup} />
+              <MenuGroup value={{ group: fullGroup, groups, onRename: onRenameGroup }}>
+                <GroupMenu planId={planId} name={group.name} />
+              </MenuGroup>
             )}
             {group.hidden && <span className="ml-2 font-sans text-small font-semibold text-slate">Hidden</span>}
           </h2>
           {!group.system && group.categories.length > 0 && (
-            <Button
-              ref={opener}
-              saves
-              variant="quiet"
-              size="small"
-              aria-label={addLabel}
-              onPress={() => setAdding(true)}
-              className="w-10 flex-none px-0! text-slate sm:min-h-6! sm:w-6"
-            >
-              <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-                <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </Button>
+            <AddButton opener={opener} label={addLabel} setAdding={setAdding} />
           )}
         </div>
         {group.categories.length > 0 && (
@@ -970,8 +960,47 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
           )}
         </div>
       )}
-      {addForm}
+      {adding && <AddCategory planId={planId} groupId={group.id} onClose={() => setAdding(false)} />}
     </Panel>
+  );
+}
+
+/** The plus beside a group's name. It's the same every month, so changing month leaves it alone. */
+const AddButton = memo(function AddButton({
+  opener,
+  label,
+  setAdding,
+}: {
+  opener: RefObject<HTMLButtonElement | null>;
+  label: string;
+  setAdding: (adding: boolean) => void;
+}) {
+  return (
+    <Button
+      ref={opener}
+      saves
+      variant="quiet"
+      size="small"
+      aria-label={label}
+      onPress={() => setAdding(true)}
+      className="w-10 flex-none px-0! text-slate sm:min-h-6! sm:w-6"
+    >
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
+        <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    </Button>
+  );
+});
+
+function AddCategory({ planId, groupId, onClose }: { planId: string; groupId: string; onClose: () => void }) {
+  const create = useCreate(planId);
+  return (
+    <AddForm
+      field="Category name"
+      onAdd={(name) => create.category(groupId, name)}
+      onClose={onClose}
+      className="py-1.5 sm:px-2.5"
+    />
   );
 }
 
@@ -996,8 +1025,6 @@ interface CategoryRowProps {
 }
 
 function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
-  const readOnly = useReadOnly();
-  const formatMoney = useFormatMoney();
   const { planId, onAssign, limit, details: beside } = actions;
   const open = beside?.openId === category.id;
   const available = cents(category.available);
@@ -1039,30 +1066,13 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
             !details && "@min-[820px]/plan:col-span-2",
           )}
         >
-          {beside ? (
-            <AriaButton
-              id={nameId(category.id)}
-              aria-expanded={open}
-              aria-controls={open ? DETAILS : undefined}
-              onPress={() => beside.onOpen(category.id)}
-              className={cx(nameButton, "font-medium")}
-            >
-              {category.name}
-            </AriaButton>
-          ) : (
-            // The whole height of the row opens it, and a long name takes two lines.
-            <AriaButton
-              id={nameId(category.id)}
-              aria-haspopup="dialog"
-              onPress={() => actions.onDetails(category.id)}
-              className={cx(
-                nameButton,
-                "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal",
-              )}
-            >
-              <span className="line-clamp-2 wrap-anywhere">{category.name}</span>
-            </AriaButton>
-          )}
+          <RowName
+            id={category.id}
+            name={category.name}
+            open={open}
+            inSheet={beside === null}
+            onOpen={beside?.onOpen ?? actions.onDetails}
+          />
           {category.hidden && <span className="flex-none text-small font-semibold text-slate">Hidden</span>}
         </span>
         {details && (
@@ -1100,20 +1110,84 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
       <span className={cx(cell.spent, "text-right text-slate")}>
         <Money amount={negate(category.activity)} />
       </span>
-      <MoveMoney request={request} {...moveProps}>
-        <AriaButton
-          isDisabled={readOnly || limit !== null}
-          aria-label={`${category.name}: ${formatMoney(available)} available. ${overspent ? `Cover ${category.name}` : `Move money from ${category.name}`}`}
-          className={cx(
-            cell.available,
-            slotWidth,
-            "flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
-          )}
-        >
-          <Slot size="row" available={available} funded={category.funded} />
-        </AriaButton>
-      </MoveMoney>
+      <RowMove value={{ request, ...moveProps }}>
+        <RowAvailable off={limit !== null} />
+      </RowMove>
     </div>
+  );
+}
+
+interface RowNameProps {
+  id: string;
+  name: string;
+  open: boolean;
+  /** Whether the details open in a sheet over the plan, as on a phone. */
+  inSheet: boolean;
+  /** The same function from month to month, so the name isn't drawn again. */
+  onOpen: (categoryId: string) => void;
+}
+
+/** A category's name, which opens its details. It's the same every month, so changing month leaves it alone. */
+const RowName = memo(function RowName({ id, name, open, inSheet, onOpen }: RowNameProps) {
+  if (!inSheet)
+    return (
+      <AriaButton
+        id={nameId(id)}
+        aria-expanded={open}
+        aria-controls={open ? DETAILS : undefined}
+        onPress={() => onOpen(id)}
+        className={cx(nameButton, "font-medium")}
+      >
+        {name}
+      </AriaButton>
+    );
+  return (
+    // The whole height of the row opens it, and a long name takes two lines.
+    <AriaButton
+      id={nameId(id)}
+      aria-haspopup="dialog"
+      onPress={() => onOpen(id)}
+      className={cx(nameButton, "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal")}
+    >
+      <span className="line-clamp-2 wrap-anywhere">{name}</span>
+    </AriaButton>
+  );
+});
+
+/** A row's Available, which moves its money. Only the amount in it is drawn again when the figures change (`MoveFromRow`). */
+const RowAvailable = memo(function RowAvailable({ off }: { off: boolean }) {
+  const readOnly = useReadOnly();
+  return (
+    <MoveFromRow>
+      <AriaButton
+        isDisabled={readOnly || off}
+        className={cx(
+          cell.available,
+          slotWidth,
+          "relative flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
+        )}
+      >
+        <AvailableAmount />
+      </AriaButton>
+    </MoveFromRow>
+  );
+});
+
+/** The amount, and what the button around it does with it, for screen readers. */
+function AvailableAmount() {
+  const formatMoney = useFormatMoney();
+  const fixed = useContext(RowMove)?.request.fixed;
+  if (fixed?.kind !== "category") return null;
+  const { name, available, funded } = fixed.category;
+  return (
+    <>
+      <span className="sr-only">
+        {`${name}: ${formatMoney(cents(available))} available. ${available < 0 ? `Cover ${name}` : `Move money from ${name}`}`}
+      </span>
+      <span aria-hidden="true" className="contents">
+        <Slot size="row" available={cents(available)} funded={funded} />
+      </span>
+    </>
   );
 }
 

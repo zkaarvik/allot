@@ -1,4 +1,13 @@
-import { type FormEvent, type ReactElement, useId, useState } from "react";
+import {
+  createContext,
+  type FormEvent,
+  memo,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useId,
+  useState,
+} from "react";
 import { Dialog, DialogTrigger, Input, Label, ListBox, ListBoxItem, TextField } from "react-aria-components";
 import { parseAmount } from "../../domain/amountInput";
 import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
@@ -49,19 +58,29 @@ function title({ fixed, direction }: MoveRequest) {
  * (product plan §5.1: cover overspending, move money between any two categories). Any amount is allowed, so what the
  * side giving the money will be left with shows before that. On a phone it's a sheet.
  */
-export function MoveMoney({ request, categories, waiting, onMove, children }: MoveMoneyProps) {
+export function MoveMoney({ children, ...form }: MoveMoneyProps) {
+  return <MoveOpener form={(close) => <MoveForm {...form} close={close} />}>{children}</MoveOpener>;
+}
+
+/** What a row's `MoveFromRow` moves, read only once it's open. */
+export const RowMove = createContext<Omit<MoveMoneyProps, "children"> | null>(null);
+
+function RowMoveForm({ close }: { close: () => void }) {
+  const move = useContext(RowMove);
+  return move && <MoveForm {...move} close={close} />;
+}
+
+/**
+ * `MoveMoney` for a table's rows. What it moves comes from `RowMove`, so new figures don't draw a row's control and
+ * its popover again, which is most of the work of changing month. For that, `children` has to stay the same element.
+ */
+export const MoveFromRow = memo(function MoveFromRow({ children }: { children: ReactElement }) {
+  return <MoveOpener form={(close) => <RowMoveForm close={close} />}>{children}</MoveOpener>;
+});
+
+/** The control, and the popover or sheet it opens, which has the form. */
+function MoveOpener({ form, children }: { form: (close: () => void) => ReactNode; children: ReactElement }) {
   const wide = useWide();
-  const form = (close: () => void) => (
-    <MoveForm
-      request={request}
-      categories={categories}
-      waiting={waiting}
-      onMove={(from, to, amount) => {
-        onMove(from, to, amount);
-        close();
-      }}
-    />
-  );
   if (!wide) {
     return (
       <DialogTrigger>
@@ -84,7 +103,13 @@ export function MoveMoney({ request, categories, waiting, onMove, children }: Mo
   );
 }
 
-function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps, "children">) {
+function MoveForm({
+  request,
+  categories,
+  waiting,
+  onMove,
+  close,
+}: Omit<MoveMoneyProps, "children"> & { close: () => void }) {
   const currency = useCurrency();
   const [text, setText] = useState(() => amountText(request.amount, currency));
   const [problem, setProblem] = useState<string | null>(null);
@@ -120,6 +145,7 @@ function MoveForm({ request, categories, waiting, onMove }: Omit<MoveMoneyProps,
     if (!option || value === null) return;
     if (request.direction === "from") onMove(request.fixed, option.pot, value);
     else onMove(option.pot, request.fixed, value);
+    close();
   }
 
   const wide = useWide();
