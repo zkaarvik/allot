@@ -38,9 +38,15 @@ jobs:
       - name: Check the Worker's size
         run: npm run check:size
 
-  # Beside the other checks, as it takes longer than all of them.
+  # Beside the other checks, as it takes longer than all of them. Half the tests on each of two machines:
+  # one machine's processor is the limit, so more tests at a time on it gains little.
   e2e:
+    name: e2e (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -49,4 +55,4 @@ jobs:
           cache: npm
       - run: npm ci
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2

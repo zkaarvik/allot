@@ -15,6 +15,8 @@ export default defineConfig({
   testDir: "./e2e",
   outputDir: "./test-results",
   globalSetup: "./e2e/seed.ts",
+  // Every test stands alone, so CI's two machines get as many tests each, not as many files.
+  fullyParallel: !!process.env.CI,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // The tests share one dev server, and each makes its own plan.
