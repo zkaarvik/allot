@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, Navigate, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { isMonth, monthOf, todayIn } from "../../domain/months";
 import { ApiError } from "../lib/api";
@@ -9,8 +9,8 @@ import { YnabWorkNote } from "../import/YnabWorkNote";
 import { useReadOnly } from "../lib/connection";
 import { placeAt, rememberPlace } from "../lib/lastPlace";
 import { accountsQuery, useRedo, useUndo } from "../lib/plan";
+import { NotFound } from "../NoPage";
 import { PhoneHeader, type PhonePlace, PhoneTabs } from "../PhoneNav";
-import { usePageTitle } from "../lib/pageTitle";
 import { PlanSettingsFor, usePlanSettings } from "../lib/planSettings";
 import type { Section } from "../Sections";
 import { BackupBanner } from "../settings/BackupBanner";
@@ -66,7 +66,7 @@ function PlanLayout() {
   // Someone who has to be set up first, or in development to choose a user: the home page does both.
   if (me.error instanceof ApiError && (me.error.code === "unknown_user" || me.error.code.startsWith("dev_user_")))
     return <Navigate to="/" replace />;
-  const noPlan = <NoPlan />;
+  const noPlan = <NotFound />;
   if (me.data && !plans.some((p) => p.id === planId)) return noPlan;
 
   const plan = plans.find((p) => p.id === planId);
@@ -172,17 +172,4 @@ function RememberPlace() {
     if (place && planId) rememberPlace(planId, place);
   }, [pathname, search, timeZone]);
   return null;
-}
-
-function NoPlan() {
-  usePageTitle("Plan not found");
-  return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="font-display text-hero font-bold">Plan not found</h1>
-      <p className="mt-3 text-slate">The plan may have been removed, or it belongs to another household.</p>
-      <Link to="/" className="mt-6 inline-block font-semibold underline">
-        Open your own plan
-      </Link>
-    </main>
-  );
 }

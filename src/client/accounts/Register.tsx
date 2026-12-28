@@ -1,5 +1,4 @@
 import { useInfiniteQuery, usePrefetchQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -40,6 +39,7 @@ import { type FilterQuery, filterQuery, NO_FILTERS, type RegisterFilters } from 
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { SharedMarker } from "../ui/SharedMarker";
 import { type SharedState, transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
+import { NotFound } from "../NoPage";
 import { Button } from "../ui/Button";
 import { clipped } from "../ui/clipped";
 import { ColumnName, ColumnNames } from "../ui/ColumnName";
@@ -124,19 +124,9 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const list = accounts.data?.accounts ?? [];
   const account = accountId ? list.find((a) => a.id === accountId) : undefined;
 
-  usePageTitle(!accountId ? "All accounts" : account ? account.name : accounts.data ? "Account not found" : null);
+  usePageTitle(!accountId ? "All accounts" : account ? account.name : accounts.data ? "Page not found" : null);
 
-  if (accountId && accounts.data && !account) {
-    return (
-      <Panel>
-        <h1 className="font-display text-hero font-bold">Account not found</h1>
-        <p className="mt-3 text-slate">The account may belong to another plan.</p>
-        <Link to="/plans/$planId/accounts" params={{ planId }} className="mt-4 inline-block font-semibold underline">
-          Open all accounts
-        </Link>
-      </Panel>
-    );
-  }
+  if (accountId && accounts.data && !account) return <NotFound inMain />;
 
   const start = account ?? startingAccount(list, lastAccount(planId));
   const canAdd = start !== undefined && !start.closed;

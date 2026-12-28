@@ -46,16 +46,14 @@ async function open(address: string) {
   await render(<RouterProvider router={router as never} />);
 }
 
-test.each([
-  ["/nonsense", "Open your own plan", "/"],
-  ["/plans/p1/rules", "Open the plan", "/plans/p1"],
-  ["/plans/p1/reports/x", "Open the plan", "/plans/p1"],
-  ["/plans/p1/accounts/x/y", "Open all accounts", "/plans/p1/accounts"],
-])("%s says the page wasn't found, with a link onward", async (address, link, to) => {
-  await open(address);
-  // One <main>, whether the page brings it or the screens around it do.
-  const main = page.getByRole("main");
-  await expect.element(main.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await expect.element(main.getByRole("link", { name: link })).toHaveAttribute("href", to);
-  expect(document.title).toBe("Page not found · Allot");
-});
+test.each(["/nonsense", "/plans/p1/rules", "/plans/p1/reports/x", "/plans/p1/accounts/x/y"])(
+  "%s says the page wasn't found, with a link home",
+  async (address) => {
+    await open(address);
+    // One <main>, whether the page brings it or the screens around it do.
+    const main = page.getByRole("main");
+    await expect.element(main.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect.element(main.getByRole("link", { name: "Go home" })).toHaveAttribute("href", "/");
+    expect(document.title).toBe("Page not found · Allot");
+  },
+);
