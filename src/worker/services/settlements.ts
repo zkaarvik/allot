@@ -531,6 +531,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
     return {
       value: null,
       changes: mine,
+      affectsAll: true,
       action: "settlement.undo",
       summary: `Undid the settlement of the ${tab.name} tab${note}`,
       undoable: false,
