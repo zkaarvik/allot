@@ -25,7 +25,7 @@ import {
 } from "./scheduled";
 import { createPair } from "./sharing";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
-import { createTransaction, createTransfer, deleteTransaction, updateTransaction } from "./transactions";
+import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
 import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
 
@@ -240,6 +240,23 @@ describe("reconciling", () => {
     expect((await row(id)).cleared).toBe("reconciled");
     await updateTransaction(at(), id, { ...input, lines: [{ categoryId: groceries, amount: cents(-5100) }] });
     expect((await row(id)).cleared).toBe("cleared");
+  });
+
+  it("keeps the mark when it's ticked cleared, and has the register read it again", async () => {
+    const { at, planId, chequing, spend } = await setup();
+    const id = await spend(-5000, { cleared: "cleared" });
+    const done = await reconcile(at(), chequing, { balance: cents(295_000), clearedBalance: cents(295_000) });
+    const reconciled = await row(id);
+    // As from a register that was opened before the reconciliation.
+    const ticked = await setCleared(at(), id, true);
+    expect(ticked.register).toEqual({ dates: [reconciled.date], lineIds: [] });
+    expect(ticked.affects).toContain("register");
+    expect(await row(id)).toEqual(reconciled);
+    await expectConsistent(planId);
+    // Undoing the reconciliation still takes the mark off.
+    await undoActivity(at(), done.activityId);
+    expect((await row(id)).cleared).toBe("cleared");
+    await expectConsistent(planId);
   });
 
   it("offers the linked bank's balance", async () => {
