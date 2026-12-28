@@ -54,6 +54,6 @@ test("someone new sets up their plan, then adds an account and categories", asyn
 
   await expect(choose).toBeHidden();
   await expect(start).toBeHidden();
-  await expect(page.getByText("Strata fees")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Strata fees", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Assign $1,000.00" })).toBeVisible();
 });

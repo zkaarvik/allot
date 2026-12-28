@@ -225,6 +225,30 @@ describe("reports", () => {
     expect(await spendingRows(db, ctx.planId, { ...days, mine: true })).toContainEqual({ ...needs, amount: 400 });
   });
 
+  it("spending: one category's is its part of the whole report, my share only too", async () => {
+    // With something that needs a category, half of it the other plan's.
+    const days = { from: "2026-05-01", to: "2026-05-31" };
+    const { value } = await createTransaction(ctx, {
+      accountId: visa,
+      date: "2026-05-04",
+      lines: [
+        { categoryId: groceries, amount: cents(-200) },
+        { categoryId: null, amount: cents(-800) },
+      ],
+    });
+    const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, value.id));
+    await shareLines(ctx, { lineIds: lines.map((l) => l.id) });
+    for (const mine of [false, true]) {
+      for (const dates of [range, days]) {
+        const all = await spendingRows(db, ctx.planId, { ...dates, mine });
+        for (const categoryId of [groceries, dining, NEEDS_CATEGORY])
+          expect(await spendingRows(db, ctx.planId, { ...dates, mine, categoryId })).toEqual(
+            all.filter((r) => r.categoryId === categoryId),
+          );
+      }
+    }
+  });
+
   // Last, as its transfers change the balances the ones above check.
   it("same days: money moved to and from savings is apart from spending, and paying a debt isn't", async () => {
     const days = { from: "2026-08-01", to: "2026-08-31" };

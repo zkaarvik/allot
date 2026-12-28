@@ -271,6 +271,10 @@ export const transactions = sqliteTable(
     index("transactions_to_approve")
       .on(t.planId, t.date, t.id)
       .where(sql`${t.needsReview} = 1 AND ${t.deletedAt} IS NULL`),
+    /** What an account's next reconciliation looks at: a few transactions, however long its history. */
+    index("transactions_not_reconciled")
+      .on(t.accountId, t.cleared, t.date, t.id)
+      .where(sql`${t.cleared} <> 'reconciled' AND ${t.deletedAt} IS NULL`),
     /**
      * A payee's history, for the category suggested while approving, and whether it has any, for the payees
      * suggested while typing. `deleted_at` is a column of it, not a condition on it: deleting a payee looks here

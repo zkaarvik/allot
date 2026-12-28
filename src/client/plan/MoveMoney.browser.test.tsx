@@ -7,17 +7,19 @@ import { type Cents, cents } from "../../domain/money";
 import type { MonthCategory } from "../lib/plan";
 import { PlanSettingsContext } from "../lib/planSettings";
 import "../styles.css";
-import { MoveMoney, type MoveRequest, type Pot } from "./MoveMoney";
+import { MoveFromRow, MoveMoney, type MoveRequest, type Pot, RowMove } from "./MoveMoney";
 
 const category = (name: string, available: number) => ({ id: name, name, available }) as MonthCategory;
 const groceries = category("Groceries", -40_00);
 const insurance = category("Car insurance", 180_00);
 const transit = category("Transit", 0);
 
+const settings = { currency: "CAD", timeZone: "America/Vancouver" } as const;
+
 async function open(request: MoveRequest) {
   const onMove = vi.fn<(from: Pot, to: Pot, amount: Cents) => void>();
   await render(
-    <PlanSettingsContext.Provider value={{ currency: "CAD", timeZone: "America/Vancouver" }}>
+    <PlanSettingsContext.Provider value={settings}>
       <MoveMoney request={request} categories={[groceries, insurance, transit]} waiting={cents(100_00)} onMove={onMove}>
         <Button>Open</Button>
       </MoveMoney>
@@ -56,4 +58,39 @@ test("covering says what each category would be left with", async () => {
   await expect.element(option("Transit $0.00 will be left with −$40.00")).toBeVisible();
   await amount().fill("30");
   await expect.element(option("Car insurance $180.00 will be left with $150.00")).toBeVisible();
+});
+
+test("a row's control isn't drawn again for new figures, but moves the latest", async () => {
+  const drawn = vi.fn<() => void>();
+  function Control() {
+    drawn();
+    return <Button>Open</Button>;
+  }
+  const control = <Control />;
+  const onMove = vi.fn<(from: Pot, to: Pot, amount: Cents) => void>();
+  const row = (available: number) => {
+    const from: Pot = { kind: "category", category: category("Car insurance", available) };
+    return (
+      <PlanSettingsContext.Provider value={settings}>
+        <RowMove
+          value={{
+            request: { fixed: from, direction: "from", amount: cents(available) },
+            categories: [transit],
+            waiting: cents(0),
+            onMove,
+          }}
+        >
+          <MoveFromRow>{control}</MoveFromRow>
+        </RowMove>
+      </PlanSettingsContext.Provider>
+    );
+  };
+  const { rerender } = await render(row(180_00));
+  const before = drawn.mock.calls.length;
+  await rerender(row(75_00));
+  expect(drawn).toHaveBeenCalledTimes(before);
+  await userEvent.click(page.getByRole("button", { name: "Open" }));
+  await expect.element(amount()).toHaveValue("75.00");
+  await userEvent.click(option("Transit $0.00"));
+  expect(onMove.mock.calls[0]?.[2]).toBe(75_00);
 });
