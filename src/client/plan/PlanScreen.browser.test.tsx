@@ -1,0 +1,161 @@
+/** The whole plan screen, over a small plan played by the test: where the focus goes, the arrow keys, and the months beside. */
+import { useLocation } from "@tanstack/react-router";
+import { beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { addMonths } from "../../domain/months";
+import { smallPlan } from "../test/plan";
+import { button, choose, press, showScreen, thisMonth } from "../test/screen";
+import { PlanScreen } from "./PlanScreen";
+
+beforeEach(() => page.viewport(1280, 900));
+
+function Screen() {
+  const month = useLocation({ select: (l) => l.pathname }).split("/")[3]!;
+  return <PlanScreen planId="p1" month={month} />;
+}
+
+const groceries = { id: "groceries", name: "Groceries" };
+const dining = { id: "dining", name: "Dining out" };
+
+async function open(categories: Parameters<typeof smallPlan>[0] = [groceries, dining]) {
+  const plan = smallPlan(categories);
+  const shown = await showScreen(Screen, { at: `/${thisMonth}`, answers: plan.answers });
+  await expect.element(field("Groceries")).toHaveValue("$0.00");
+  return { ...plan, ...shown };
+}
+
+const field = (name: string) => page.getByRole("textbox", { name: `Assigned to ${name}`, exact: true });
+const region = (name: string) => page.getByRole("region", { name, exact: true });
+const coin = () => region("Waiting for a job");
+
+test("the focus stays by a button that goes away once the money is assigned", async () => {
+  await open([{ ...groceries, monthlyTarget: 300_00 }, dining]);
+  // Every target reached: on to what else can be done about the money.
+  await press(coin().getByRole("button", { name: /to reach 1 target/ }));
+  await expect.element(coin().getByRole("button", { name: /to reach/ })).not.toBeInTheDocument();
+  await expect.element(coin().getByRole("button", { name: "Assign $700.00" })).toHaveFocus();
+
+  // More than there is: Take back stands in for Assign.
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(page.getByRole("dialog").getByRole("textbox", { name: "Amount" }), "800");
+  await press(page.getByRole("option", { name: /Dining out/ }));
+  await expect.element(coin().getByRole("button", { name: "Take back $100.00" })).toHaveFocus();
+
+  // An amount that's chosen turns off.
+  await press(button("Groceries"));
+  const amounts = page.getByRole("region", { name: "Set Assigned to" });
+  await expect.element(amounts).toBeVisible();
+  const chosen = [...amounts.element().querySelectorAll<HTMLElement>("button:enabled")][0]!;
+  chosen.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(coin().getByRole("button", { name: "Take back $100.00" })).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(amounts.element().querySelectorAll("button:focus:enabled")).toHaveLength(1));
+});
+
+test("the focus goes back to what opened a form, or what was renamed", async () => {
+  await open();
+  await press(button("Add a category to Everyday"));
+  await expect.element(page.getByRole("textbox", { name: "Category name" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button("Add a category to Everyday")).toHaveFocus();
+  await press(button("Add a group"));
+  await expect.element(page.getByRole("textbox", { name: "Group name" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button("Add a group")).toHaveFocus();
+
+  await choose(button("Everyday"), "Rename");
+  await expect.element(page.getByRole("textbox", { name: "Group name" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button("Everyday")).toHaveFocus();
+  await choose(button("Everyday"), "Rename");
+  await expect.element(page.getByRole("textbox", { name: "Group name" })).toHaveFocus();
+  await userEvent.keyboard("Most days{Enter}");
+  await expect.element(button("Most days")).toHaveFocus();
+});
+
+test("a deleted category's place is taken by the one after it, or the one before the last", async () => {
+  await open([groceries, dining, { id: "transit", name: "Transit" }, { id: "gifts", name: "Gifts" }]);
+  for (const [name, next] of [
+    ["Transit", "Gifts"],
+    ["Gifts", "Dining out"],
+  ] as const) {
+    await press(button(name));
+    await choose(button(`Change ${name}`), "Delete");
+    await press(page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }));
+    await expect.element(button(name)).not.toBeInTheDocument();
+    await expect.element(button(next)).toHaveFocus();
+  }
+});
+
+test("the arrow keys go from category to category, however one was opened", async () => {
+  const { groups } = smallPlan([groceries, dining]);
+  // In a group of its own, so the arrows cross from one group to the next.
+  const plan = smallPlan([groceries, dining]);
+  plan.groups.push({ ...groups[0]!, id: "later", name: "Later", categories: [{ id: "gifts", name: "Gifts" }] });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers: plan.answers });
+
+  // From a category's name, to the next one's amount, ready to be typed over.
+  await userEvent.click(button("Groceries"));
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(field("Dining out")).toHaveFocus();
+  await expect.element(region("Dining out")).toBeVisible();
+  await userEvent.keyboard("25{ArrowDown}");
+  await expect.element(field("Gifts")).toHaveFocus();
+  await expect.element(field("Dining out")).toHaveValue("$25.00");
+
+  // From an empty part of a row, which leaves nothing in focus, and after Escape.
+  await userEvent.click(button("Dining out"));
+  (document.activeElement as HTMLElement).blur();
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(field("Groceries")).toHaveFocus();
+  await userEvent.keyboard("{Escape}{ArrowDown}");
+  await expect.element(field("Dining out")).toHaveFocus();
+
+  // The first and last stay where they are, still ready for an amount.
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("10{ArrowUp}");
+  await expect.element(field("Groceries")).toHaveFocus();
+  await userEvent.keyboard("15{ArrowDown}");
+  await expect.element(field("Groceries")).toHaveValue("$15.00");
+
+  // In a list that's open over the plan, the arrows are the list's.
+  await userEvent.click(page.getByRole("button", { name: /^Dining out: .* available/ }));
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await expect.element(field("Gifts")).not.toHaveFocus();
+});
+
+test("the months beside the open one load in the background, and after a change only once opened", async () => {
+  const { asked } = await open();
+  const read = (month: string) => `GET /api/plans/p1/months/${month}`;
+  const [before, next] = [addMonths(thisMonth, -1), addMonths(thisMonth, 1)];
+  const months = () => asked.filter((a) => a.startsWith("GET") && a.includes("/months/"));
+  await expect.poll(months).toEqual([read(thisMonth), read(before), read(next)]);
+
+  asked.length = 0;
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("300{Enter}");
+  await expect.poll(months).toEqual([read(thisMonth)]);
+  // Longer than the months beside take to be asked for.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(months()).toEqual([read(thisMonth)]);
+
+  await userEvent.click(coin().getByRole("link").nth(1));
+  await expect.element(page.getByRole("button", { name: /^Groceries: \$300\.00 available/ })).toBeVisible();
+  expect(months()).toContain(read(next));
+});
+
+test("on a phone, a long amount fits, in columns as wide in every row", async () => {
+  await page.viewport(390, 800);
+  await open();
+  const box = (name: string) => field(name).element().getBoundingClientRect();
+  expect(box("Groceries").width).toBe(90);
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("123456.78{Enter}");
+  await expect.element(field("Groceries")).toHaveValue("$123,456.78");
+  await vi.waitFor(() => expect(box("Groceries").width).toBeGreaterThan(90));
+  expect(box("Dining out")).toMatchObject({ x: box("Groceries").x, width: box("Groceries").width });
+  const { scrollWidth, clientWidth } = field("Groceries").element();
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});

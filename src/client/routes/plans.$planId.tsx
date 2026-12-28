@@ -1,17 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { isMonth, monthOf, todayIn } from "../../domain/months";
+import { isMonth } from "../../domain/months";
 import { ApiError } from "../lib/api";
 import { FollowingNote } from "../import/FollowingNote";
 import { ImportUnfinished } from "../import/ImportUnfinished";
 import { YnabWorkNote } from "../import/YnabWorkNote";
 import { useReadOnly } from "../lib/connection";
-import { placeAt, rememberPlace } from "../lib/lastPlace";
 import { accountsQuery, useRedo, useUndo } from "../lib/plan";
 import { NotFound } from "../NoPage";
 import { PhoneHeader, type PhonePlace, PhoneTabs } from "../PhoneNav";
-import { PlanSettingsFor, usePlanSettings } from "../lib/planSettings";
+import { PlanSettingsFor } from "../lib/planSettings";
+import { RememberPlace } from "../RememberPlace";
 import type { Section } from "../Sections";
 import { BackupBanner } from "../settings/BackupBanner";
 import { settingsItemAt } from "../settings/sections";
@@ -159,19 +159,5 @@ function EnterDue({ planId, enabled }: { planId: string; enabled: boolean }) {
 /** Undoes with Ctrl-Z or Cmd-Z, and redoes with Shift too, on every screen of the plan. */
 function UndoKey({ planId }: { planId: string }) {
   useUndoKey(planId, useUndo(planId), useRedo(planId));
-  return null;
-}
-
-/** Remembers the open month, account or report, for the next time its section is opened. */
-function RememberPlace() {
-  const { timeZone } = usePlanSettings();
-  const pathname = useLocation({ select: (l) => l.pathname });
-  const search = useLocation({ select: (l) => l.search });
-  useEffect(() => {
-    const place = placeAt(pathname, search, monthOf(todayIn(timeZone, Date.now())));
-    // The plan comes from the address too: on switching plans, the address changes before the route's params do.
-    const planId = pathname.split("/")[2];
-    if (place && planId) rememberPlace(planId, place);
-  }, [pathname, search, timeZone]);
   return null;
 }

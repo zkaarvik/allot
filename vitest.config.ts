@@ -34,9 +34,22 @@ export default defineConfig({
               id === "\0no-service-worker" ? "export const registerSW = () => async () => {};" : undefined,
           },
         ],
+        // What the screens' tests bring. Found only once a test runs, they would have it load again halfway.
+        optimizeDeps: {
+          include: [
+            "@tanstack/query-async-storage-persister",
+            "@tanstack/query-persist-client-core",
+            "@tanstack/react-virtual",
+            "idb-keyval",
+            "recharts",
+            "ulid",
+          ],
+        },
         test: {
           name: "browser",
           include: ["src/client/**/*.browser.test.tsx"],
+          // As long as an element is waited for on CI's slower machines, rather than a second.
+          expect: { poll: { timeout: 5000 } },
           browser: {
             enabled: true,
             headless: true,

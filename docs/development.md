@@ -152,7 +152,7 @@ Add a unit test unless it can't catch the problem. Go down this list only as far
 
 1. **Unit test, in Node:** rules, amounts, dates, what a form sends, and what's read again after a change. If the logic is inside a component, move it into a function and test that.
 2. **API test, in workerd:** what's saved, refused or undone, and who may do it.
-3. **Component test, in Chrome:** focus, keys, the pointer and layout, in one control or one screen. The test can play the API's answers, as `ConnectionsScreen.browser.test.tsx` does, including slow ones and refusals.
+3. **Component test, in Chrome:** focus, keys, the pointer and layout, in one control or one screen. `src/client/test/screen.tsx` shows a whole screen with the API's answers played by the test, including slow ones and refusals, as in `PlanScreen.browser.test.tsx`. Type the answers from the Worker's routes, so one that changes fails the typecheck.
 4. **End-to-end test:** only when both of these are true:
    - The problem only shows with the real app and Worker together.
    - It would lose or misstate money, block something done every day, or bring back a bug that really happened.
