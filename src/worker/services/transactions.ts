@@ -694,6 +694,9 @@ export function updateTransfer(
 /**
  * Marks one transaction cleared or not cleared. For a transfer this changes one side only: each
  * account's bank clears its own side. A reconciled one is already cleared, so only "not cleared" changes it.
+ *
+ * One that's already as asked is listed in the changes too, as it is: whoever asked saw it otherwise, so their register
+ * has to read it again. Its `updatedAt` stays, since undoing a reconciliation finds what it marked by that.
  */
 export function setCleared(ctx: WriteContext, transactionId: string, cleared: boolean) {
   const reads = {
@@ -704,18 +707,15 @@ export function setCleared(ctx: WriteContext, transactionId: string, cleared: bo
   const build = async ({ plan, now, found }: WriteScope<typeof reads>) => {
     const before = transactionFrom(found.transaction);
     const name = found.payee[0]?.name ?? null;
-    const after: s.Transaction = {
-      ...before,
-      cleared: !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared",
-      updatedAt: now,
-    };
+    const mark = !cleared ? "uncleared" : before.cleared === "reconciled" ? "reconciled" : "cleared";
+    const after: s.Transaction = mark === before.cleared ? before : { ...before, cleared: mark, updatedAt: now };
     const account = accountFrom(found.account);
     const what = before.transferTransactionId
       ? `a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)}`
       : `${formatMoney(cents(before.amount), plan.currency)}${name ? ` at ${name}` : ""}`;
     return {
       value: after,
-      changes: before.cleared === after.cleared ? [] : [updated("transactions", before, after)],
+      changes: [updated("transactions", before, after)],
       action: "transaction.cleared",
       summary: `Marked ${what} in ${account.name} as ${cleared ? "cleared" : "not cleared"}`,
     };
