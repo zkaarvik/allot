@@ -213,14 +213,19 @@ export async function incomeRows(db: Db, planId: string, f: ReportFilter) {
       payee: s.payees.name,
       amount: sql<number>`sum(${s.transactionLines.amount})`,
     })
-    .from(s.transactionLines)
-    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
-    .innerJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
+    // SQLite keeps the order of cross joins: the income categories, then only their lines
+    // (`lines_plan_category_month`). Left to choose, it reads the lines of every category.
+    .from(s.categories)
+    .crossJoin(s.transactionLines)
+    .crossJoin(s.transactions)
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
     .where(
       and(
-        lineFilters(planId, f),
+        eq(s.categories.planId, planId),
         eq(s.categories.role, "income"),
+        eq(s.transactionLines.categoryId, s.categories.id),
+        eq(s.transactions.id, s.transactionLines.transactionId),
+        lineFilters(planId, f),
         ne(s.transactions.source, "adjustment"),
         or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE}`),
       ),
