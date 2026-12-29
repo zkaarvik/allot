@@ -215,7 +215,8 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     assigned: plan.assigned,
     /**
      * "Needs a category" (D19): this month's spending, zero or below, and what's left in it (negative when
-     * overspent). Money in counts only in what's left: until it has a category, it may be pay or a refund.
+     * overspent). Money in counts only in what's left, which the plan doesn't show: until it has a category, it may
+     * be pay or a refund.
      */
     uncategorised: Number(uncategorized?.spending ?? 0),
     uncategorisedAvailable: plan.uncategorisedAvailable,

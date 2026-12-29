@@ -415,10 +415,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
 
   const currency = useCurrency();
   const ems = columnEms(
-    [
-      ...shown.flatMap((g) => g.categories),
-      { assigned: cents(0), available: cents(view?.uncategorisedAvailable ?? 0) },
-    ],
+    shown.flatMap((g) => g.categories),
     currency,
   );
 
@@ -697,7 +694,7 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
       )
     : null;
   const categorise: Action | null =
-    // This month's are in their own row of the plan, which says the same.
+    // A month with spending among them has a row of its own in the plan, which says the same.
     view && view.needCategory.count > 0 && !needsCategoryShown(view)
       ? () => (
           <p key="categorise" className="text-small text-slate">
@@ -1216,17 +1213,16 @@ function AvailableAmount() {
   );
 }
 
-/** Whether this month has anything without a category, which gets a row of its own. */
-const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0 || view.uncategorisedAvailable !== 0;
+/** Whether this month has spending without a category, which gets a row of its own. */
+const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0;
 
 /**
- * Transactions without a category (D19): they don't change "Waiting for a job" during the month, and what's
- * overspent at month end is taken from next month's. Money in is in Available, but not in Spent. Categorizing the
- * transactions empties it.
+ * Spending without a category (D19): it doesn't change "Waiting for a job" during the month, and what's left at
+ * month end is taken from next month's. Categorizing the transactions empties it. There's no Available, which would
+ * have money in without a category in it, such as pay to approve: that isn't there to spend until it's income.
  */
 function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
   if (!needsCategoryShown(view)) return null;
-  const available = cents(view.uncategorisedAvailable);
   const count = view.needCategory.count;
   return (
     <Panel aria-labelledby="needs-category" className={asTable}>
@@ -1257,11 +1253,15 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
             </Link>
           )}
         </div>
-        <span className={cx(cell.spent, "text-right text-slate")}>
+        {/* Where there's no Spent column, it's at the end of the row, and says what it is. */}
+        <span
+          className={cx(
+            "col-span-2 col-start-2 row-start-1 text-right whitespace-nowrap text-slate max-sm:pr-3 max-sm:leading-[30px]",
+            "sm:@min-[500px]/plan:col-span-1 sm:@min-[500px]/plan:col-start-3",
+          )}
+        >
           <Money amount={negate(cents(view.uncategorised))} />
-        </span>
-        <span className={cx(cell.available, slotWidth, "flex w-full justify-self-end")}>
-          <Slot size="row" available={available} funded={available > 0 ? 1 : 0} toSort />
+          <span className="sm:@min-[500px]/plan:sr-only"> spent</span>
         </span>
       </div>
     </Panel>
