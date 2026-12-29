@@ -45,6 +45,25 @@ test("moving says what the category will be left with, and still moves any amoun
   expect(onMove).toHaveBeenCalledExactlyOnceWith(from, { kind: "category", category: transit }, cents(5000_00));
 });
 
+test("an amount that can't be moved is said to be too large, not an amount, or not above zero", async () => {
+  const onMove = await open({
+    fixed: { kind: "category", category: insurance },
+    direction: "from",
+    amount: cents(180_00),
+  });
+  for (const [text, problem] of [
+    ["99999999999999", '"99999999999999" is too large. Type one such as 12.50.'],
+    ["abc", '"abc" isn\'t an amount. Type one such as 12.50.'],
+    ["0", "Type an amount above $0.00."],
+    ["", "Type an amount above $0.00."],
+  ] as const) {
+    await amount().fill(text);
+    await userEvent.click(option("Transit $0.00"));
+    await expect.element(page.getByText(problem, { exact: true })).toBeVisible();
+  }
+  expect(onMove).not.toHaveBeenCalled();
+});
+
 test("assigning says what will be left waiting for a job", async () => {
   await open({ fixed: { kind: "waiting" }, direction: "from", amount: cents(100_00) });
   await amount().fill("250");

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
-import { cents, formatMoney } from "../../domain/money";
+import { amountText, cents, formatMoney } from "../../domain/money";
 import { FULL_BPS, parseShareBps, usualShareOf } from "../../domain/settlement";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
@@ -116,6 +116,10 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
   async function save(addTo: string | null) {
     if (!categoryId) return setProblem("Choose a shared category.");
     if (typeof payerShare === "string") return setProblem(payerShare);
+    if (typed === null && amount.trim() !== "")
+      return setProblem(
+        `${notAnAmount(amount, cents(0), currency)} Type one such as ${amountText(cents(Math.abs(item.originalAmount)), currency)}.`,
+      );
     if (sharedAmount === null) return setProblem("Type a shared part above zero.");
     if (Math.abs(sharedAmount) > Math.abs(item.originalAmount))
       return setProblem(
