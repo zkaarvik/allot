@@ -17,12 +17,12 @@ import {
 } from "../lib/connections";
 import type { AccountSummary } from "../lib/plan";
 import { usePlanSettings } from "../lib/planSettings";
+import { useNarrow } from "../lib/useBeside";
 import { cx } from "../ui/cx";
 import { LinkMark } from "../ui/LinkMark";
 import { ActionItem, ActionMenu, ActionSection } from "../ui/Menu";
 import { LinkBankDialog } from "./LinkBankDialog";
 import { RemoveLinkDialog } from "./RemoveLinkDialog";
-import { useWide } from "./rows";
 import { useFeed, useLinkActions } from "./useLinkActions";
 
 const action =
@@ -30,7 +30,7 @@ const action =
 
 /**
  * `place` is where it goes: a linked account's bank has the line under the header. One that isn't linked only has
- * a small "Link a bank" beside its name, or on a phone, which has no room there, the line.
+ * a small "Link a bank" beside its name, or the line where there's no room there (`useNarrow`).
  */
 export function BankLine({
   planId,
@@ -41,7 +41,7 @@ export function BankLine({
   account: AccountSummary;
   place: "title" | "line";
 }) {
-  const wide = useWide();
+  const narrow = useNarrow();
   const connections = useQuery(connectionsQuery(planId));
   const [linking, setLinking] = useState(false);
   if (!connections.data || account.closed) return null;
@@ -55,7 +55,7 @@ export function BankLine({
     <>
       {source
         ? place === "line" && <Linked key={source.link.id} source={source} {...choices} />
-        : (place === "title") === wide && <NotLinked brief={wide} {...choices} />}
+        : (place === "title") === !narrow && <NotLinked brief={!narrow} {...choices} />}
       <LinkBankDialog planId={planId} forAccount={account} isOpen={linking} onClose={() => setLinking(false)} />
     </>
   );

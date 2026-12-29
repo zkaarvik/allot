@@ -9,6 +9,7 @@ import { amountText, cents, formatMoney } from "../../domain/money";
 import { fieldsStyle } from "../lib/columnWidths";
 import { useCurrency } from "../lib/planSettings";
 import type { CategoryGroup } from "../lib/register";
+import { useNarrow } from "../lib/useBeside";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { byKeyboard } from "../ui/focus";
@@ -121,6 +122,7 @@ interface SplitFieldsProps {
 /** The lines of a split as fields, under the fields of the row they belong to. */
 export function SplitFields({ lines, groups, grid, showAccount, focus, onChange }: SplitFieldsProps) {
   const currency = useCurrency();
+  const narrow = useNarrow();
   const change = (key: string, part: Partial<LineDraft>) =>
     onChange(lines.map((l) => (l.key === key ? { ...l, ...part } : l)));
   return (
@@ -129,8 +131,13 @@ export function SplitFields({ lines, groups, grid, showAccount, focus, onChange 
         const starts = (field: Field) => focus?.key === line.key && focus.field === field;
         return (
           <div key={line.key} data-line className={cx("grid items-center gap-x-2.5", grid)}>
-            <Before showAccount={showAccount} />
-            <span className="flex min-w-0 items-center gap-1.5 self-stretch pt-1.5">
+            {!narrow && <Before showAccount={showAccount} />}
+            <span
+              className={cx(
+                "flex min-w-0 items-center gap-1.5 self-stretch pt-1.5",
+                narrow && "col-start-1 col-span-3",
+              )}
+            >
               <Branch last={index === lines.length - 1} from="-top-1.5" />
               <CategoryPicker
                 label={`Category for line ${index + 1}`}

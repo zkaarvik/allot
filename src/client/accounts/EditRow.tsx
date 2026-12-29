@@ -7,6 +7,7 @@ import { fieldsStyle } from "../lib/columnWidths";
 import type { AccountSummary } from "../lib/plan";
 import type { CategoryGroup, RegisterTransaction } from "../lib/register";
 import { useToday } from "../lib/thisMonth";
+import { useNarrow } from "../lib/useBeside";
 import { Button } from "../ui/Button";
 import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
@@ -161,6 +162,7 @@ function RowForm({
     return initial.split && line ? { key: line.key, field: focus } : null;
   });
   const today = useToday();
+  const narrow = useNarrow();
   const saving = useSaveDraft(planId, today);
   const fillCategory = useLastCategory<TransactionDraft>(planId, setDraft);
   const helpId = useId();
@@ -276,6 +278,18 @@ function RowForm({
   }
 
   const field = compactInputClass;
+  // In a narrow window the fields take two lines of the row's columns: the payee has the rest of the first, and the
+  // category starts the second, after the account when a new transaction has one to choose.
+  const at = narrow
+    ? {
+        payee: "col-start-2 col-span-4",
+        account: "col-start-1 row-start-2",
+        category: cx("row-start-2", showAccount && !t ? "col-start-2 col-span-2" : "col-start-1 col-span-3"),
+        amount: "col-start-4 row-start-2",
+        cleared: "col-start-5 row-start-2",
+      }
+    : // Where there's no Account column, it goes under the payee, as in the other rows.
+      { account: "tight:order-last tight:col-start-2 tight:mt-1.5" };
   return (
     <form
       aria-label={t ? `Change ${labels.payee}` : "Add a transaction"}
@@ -287,7 +301,7 @@ function RowForm({
       onKeyDown={onKeyDown}
       className="-mx-2 my-1 rounded-control bg-raised/60 px-2 py-2 shadow-[0_0_0_2px_var(--color-ink)]"
     >
-      <div style={fieldsStyle} className={cx("grid items-center gap-x-2.5", grid)}>
+      <div style={fieldsStyle} className={cx("grid items-center gap-x-2.5", narrow && "gap-y-1.5", grid)}>
         <input
           type="date"
           aria-label="Date"
@@ -303,18 +317,17 @@ function RowForm({
               {account?.name}
             </span>
           ) : (
-            // Where there's no Account column, it goes under the payee, as in the other rows.
             <AccountSelect
               label="Account"
               compact
-              className="tight:order-last tight:col-start-2 tight:mt-1.5"
+              className={at.account}
               accounts={accounts.filter((a) => !a.closed)}
               value={draft.accountId}
               onChange={(accountId) => set({ accountId })}
             />
           ))}
         {transfer ? (
-          <span {...clipped()} className="truncate px-2 text-slate">
+          <span {...clipped()} className={cx("truncate px-2 text-slate", at.payee)}>
             {labels.payee}
           </span>
         ) : (
@@ -325,22 +338,24 @@ function RowForm({
             onChange={(payee) => set({ payee })}
             onKnown={pickCategory ? (known) => void fillCategory(known) : undefined}
             autoFocus={focus === "payee"}
+            className={at.payee}
           />
         )}
         {draft.split ? (
-          <span className="truncate text-slate">Split</span>
+          <span className={cx("truncate text-slate", at.category)}>Split</span>
         ) : pickCategory ? (
           <CategoryPicker
             label="Category"
             hideLabel
             compact
             autoFocus={focus === "category"}
+            className={at.category}
             groups={groups}
             value={draft.categoryId}
             onChange={(categoryId) => set({ categoryId })}
           />
         ) : (
-          <span className="truncate px-2 text-slate">{transfer ? "Transfer" : ""}</span>
+          <span className={cx("truncate px-2 text-slate", at.category)}>{transfer ? "Transfer" : ""}</span>
         )}
         <TextField
           aria-label="Memo"
@@ -360,6 +375,7 @@ function RowForm({
             !lineFocus &&
             (focus === "amount" || (focus === "category" && !pickCategory) || (focus === "payee" && transfer))
           }
+          className={at.amount}
         >
           <Input
             data-amount
@@ -370,7 +386,7 @@ function RowForm({
             className={cx(field, "tabular text-right font-semibold placeholder:font-normal")}
           />
         </TextField>
-        <span className="justify-self-end">
+        <span className={cx("justify-self-end", at.cleared)}>
           {t ? (
             cleared
           ) : isScheduled(draft, today) ? null : (
