@@ -160,7 +160,7 @@ test("on a phone, a long amount fits, in columns as wide in every row", async ()
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 });
 
-test("on a phone, the money waiting for a job is between the keys, up to date after each amount, and fits", async () => {
+test("on a phone, the money waiting for a job is between the keys, as it will be left by what's typed, and fits", async () => {
   await page.viewport(361, 800);
   await open();
   const keys = page.getByRole("group", { name: "Amount keys" });
@@ -174,14 +174,21 @@ test("on a phone, the money waiting for a job is between the keys, up to date af
   await expect.element(keys.getByText("to assign")).toBeVisible();
   fits();
   await userEvent.keyboard("300");
+  await expect.element(keys.getByText("$700.00")).toBeVisible();
+  await expect.element(keys.getByText("will be left")).toBeVisible();
+  fits();
   await userEvent.click(keys.getByRole("button", { name: "Next" }));
   await expect.element(field("Dining out")).toHaveFocus();
   await expect.element(keys.getByText("$700.00")).toBeVisible();
+  await expect.element(keys.getByText("to assign")).toBeVisible();
 
-  // Beside what a sum comes to as well.
+  // Under what a sum comes to as well, with its word on the same line.
   await userEvent.keyboard("500+300");
   await expect.element(keys.getByText("$800.00")).toBeVisible();
-  await expect.element(keys.getByText("$700.00")).toBeVisible();
+  const left = keys.getByText("−$100.00");
+  await expect.element(left).toBeVisible();
+  const word = keys.getByText("left", { exact: true });
+  expect(word.element().getBoundingClientRect().top).toBeLessThan(left.element().getBoundingClientRect().bottom);
   fits();
   await userEvent.click(keys.getByRole("button", { name: "Save" }));
   await userEvent.click(field("Dining out"));

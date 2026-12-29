@@ -1,13 +1,13 @@
 /**
  * The keys a phone's number pad leaves out, just above it while an Assigned amount is typed: add to the amount or
  * take off it, go to the next category, and save. The money waiting for a job is between them, because an iPhone moves
- * the top of the screen, with the plan's bar, out of sight to make room for its keyboard.
+ * the top of the screen, with the plan's bar, out of sight to make room for its keyboard. Once an amount is typed, it's
+ * what saving that will leave.
  */
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Cents } from "../../domain/money";
 import { coinWords } from "../ui/Coin";
-import { CountedMoney } from "../ui/counting";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
 
@@ -20,6 +20,8 @@ export interface WaitingMoney {
 interface AssignKeysProps {
   field: RefObject<HTMLInputElement | null>;
   waiting: WaitingMoney;
+  /** What will be left waiting for a job once the amount typed is saved, or null when nothing would change. */
+  left: Cents | null;
   /** What the sum typed comes to, or null when it isn't a sum. */
   result: Cents | null;
   onSign: (sign: "+" | "-") => void;
@@ -49,7 +51,7 @@ function useKeyboardHeight() {
   return height;
 }
 
-export function AssignKeys({ field, waiting, result, onSign, onNext, onSave }: AssignKeysProps) {
+export function AssignKeys({ field, waiting, left, result, onSign, onNext, onSave }: AssignKeysProps) {
   const keyboard = useKeyboardHeight();
   const bar = useRef<HTMLDivElement>(null);
   // The browser keeps the field above the keyboard, but doesn't know about these keys.
@@ -95,18 +97,21 @@ export function AssignKeys({ field, waiting, result, onSign, onNext, onSave }: A
         <span
           className={cx(
             "flex max-w-full justify-center gap-x-1 text-[0.75rem] leading-tight",
-            // Under a sum there's one line, which leaves the words out when they don't fit beside the amount.
+            // Under a sum there's one line, which leaves the word out if a very long amount needs the room.
             result === null
               ? "flex-col max-[22.5rem]:flex-row max-[22.5rem]:items-baseline"
               : "h-[1.25em] flex-wrap overflow-hidden",
           )}
         >
-          <CountedMoney
-            amount={waiting.amount}
+          {/* Doesn't count to a new value: after Next, it would start from before the amount just saved. */}
+          <Money
+            amount={left ?? waiting.amount}
             tone="balance"
             className={result === null ? "font-display text-subtitle font-extrabold" : "font-bold"}
           />
-          <span className="whitespace-nowrap text-slate">{coinWords(waiting.amount, waiting.empty)}</span>
+          <span className="whitespace-nowrap text-slate">
+            {result !== null ? "left" : left !== null ? "will be left" : coinWords(waiting.amount, waiting.empty)}
+          </span>
         </span>
       </div>
       <PadKey onPress={onNext} className="px-3 max-[22.5rem]:ml-auto">

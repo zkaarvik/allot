@@ -54,6 +54,8 @@ test("too far ahead, an amount can be lowered but not raised, and an empty one c
   await expect.element(field("Dining out")).toHaveAttribute("readonly");
   await userEvent.click(field("Groceries"));
   await userEvent.keyboard("400");
+  // It can't be saved, so the money waiting stays as it is.
+  await expect.element(keys().getByText("to assign")).toBeVisible();
   await press("Save");
   // Still there to be fixed.
   await expect.element(field("Groceries")).toHaveFocus();
@@ -85,6 +87,22 @@ test("+ and − change what's there, showing what it comes to", async () => {
     await expect.element(keys().getByText(total)).toBeVisible();
     await press("Save");
     await expect.element(field("Groceries")).toHaveValue(total);
+  }
+});
+
+test("changing an amount counts only the difference, and one that's the same or isn't an amount changes nothing", async () => {
+  await render(<Harness groceries={300_00} />);
+  await userEvent.click(field("Groceries"));
+  for (const [typed, amount, words] of [
+    ["500", "$800.00", "will be left"],
+    ["100", "$1,200.00", "will be left"],
+    ["1500", "−$200.00", "will be left"],
+    ["300", "$1,000.00", "to assign"],
+    ["5x", "$1,000.00", "to assign"],
+  ] as const) {
+    await userEvent.fill(field("Groceries"), typed);
+    await expect.element(keys().getByText(amount)).toBeVisible();
+    await expect.element(keys().getByText(words)).toBeVisible();
   }
 });
 

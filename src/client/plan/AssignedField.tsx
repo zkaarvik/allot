@@ -161,6 +161,11 @@ export function AssignedField({
     return true;
   }
 
+  /** What's typed so far comes to, or null while it isn't an amount. */
+  const total = draft === null || draft.trim() === "" ? null : read(draft);
+  const allowed = total !== null && (limit === null || closerToZero(assigned, total));
+  const left = allowed && total !== assigned ? cents(waiting.amount - (total - assigned)) : null;
+
   const sum = draft !== null && /[+\-−–*×/÷]/.test(draft.trim().slice(1));
 
   /** Saves the amount and goes to the category after this one, or finishes at the last. */
@@ -258,8 +263,9 @@ export function AssignedField({
         <AssignKeys
           field={input}
           waiting={waiting}
+          left={left}
           // Only for a sum: an amount typed by itself says what it comes to.
-          result={draft !== null && /[+\-−*/]/.test(draft) ? read(draft) : null}
+          result={draft !== null && /[+\-−*/]/.test(draft) ? total : null}
           onSign={typeSign}
           onNext={goToNext}
           onSave={finish}
