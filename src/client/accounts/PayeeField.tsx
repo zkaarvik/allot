@@ -16,6 +16,7 @@ interface PayeeFieldProps {
   /** The smaller size, for a register row, where the column names the field. */
   compact?: boolean;
   autoFocus?: boolean;
+  className?: string | undefined;
 }
 
 export function PayeeField({ planId, ...props }: PayeeFieldProps) {
@@ -33,6 +34,7 @@ export function PayeeInput({
   onKnown,
   compact = false,
   autoFocus,
+  className,
 }: Omit<PayeeFieldProps, "planId"> & { payees: readonly PayeeOption[] | undefined }) {
   const payees = loaded ?? NONE;
   // React Aria opens the list whenever the text changes, filling in a chosen name included. With nothing
@@ -59,7 +61,7 @@ export function PayeeInput({
       }}
       allowsCustomValue
       menuTrigger="input"
-      className="flex min-w-0 flex-col gap-1"
+      className={cx("flex min-w-0 flex-col gap-1", className)}
     >
       <Label className={compact ? "sr-only" : labelClass}>Payee</Label>
       <TypedInput

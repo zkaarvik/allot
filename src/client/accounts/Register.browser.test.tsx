@@ -1,6 +1,6 @@
 /** The whole register, over a few transactions played by the test: where the focus goes, and what holds back a search. */
 import { useState } from "react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addDays } from "../../domain/dates";
 import type { ApprovalItem } from "../lib/approvals";
@@ -9,7 +9,7 @@ import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
 import type { meQuery } from "../lib/queries";
 import { smallPlan } from "../test/plan";
-import { type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
+import { account, type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
 import { Register } from "./Register";
 
 type Me = Awaited<ReturnType<NonNullable<typeof meQuery.queryFn>>>;
@@ -56,7 +56,13 @@ const scheduled = (payee: string, days: number): ScheduledItem => ({
   lines: [{ id: `${payee}-line`, categoryId: "groceries", amount: -50_00, memo: null }],
 });
 
-async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[]; upcoming?: ScheduledItem[] } = {}) {
+interface Opened {
+  waiting?: ApprovalItem[];
+  upcoming?: ScheduledItem[];
+  answers?: Answers;
+}
+
+async function open({ waiting = [], upcoming = [], answers: more }: Opened = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
   /** What each change to a transaction sent. */
   const sent: unknown[] = [];
@@ -95,6 +101,7 @@ async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[];
       upcoming = upcoming.filter((t) => t.id !== params["id"]);
       return written("Deleted.", ["scheduled"], "scheduled.delete");
     },
+    ...more,
   };
   function Screen() {
     const [filters, setFilters] = useState<RegisterFilters>({});
@@ -231,4 +238,32 @@ test("the payees load once the focus reaches Add a transaction, not before", asy
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("combobox", { name: "Payee" })).toHaveFocus();
   expect(adding.asked.filter((request) => request === payees)).toHaveLength(1);
+});
+
+test("in a narrow window, an account's name and a new row's fields have room beside a long balance", async () => {
+  await page.viewport(640, 900);
+  // As wide as the screen is beside the strip of icons.
+  document.body.style.paddingLeft = "68px";
+  onTestFinished(() => void document.body.style.removeProperty("padding-left"));
+  const chequing = { ...account("a1", "Chequing"), balance: -4_999_999_998_007_00, clearedBalance: 2_000_00 };
+  await open({ answers: { "GET /api/plans/p1/accounts": () => ({ accounts: [chequing] }) } });
+  const name = page.getByRole("heading", { name: "Chequing", exact: true }).element();
+  expect(name.clientWidth).toBeGreaterThan(0);
+  expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+  // The parts of the balance stay together, apart from what's said about the bank.
+  const cleared = page.getByText("$2,000.00 cleared", { exact: true }).element().getBoundingClientRect();
+  const uncleared = page
+    .getByText(/^−\$[\d,.]+ not cleared$/)
+    .element()
+    .getBoundingClientRect();
+  expect(uncleared.top).toBe(cleared.top);
+  await expect.element(button("Link a bank")).toBeVisible();
+  expect(button("Link a bank").element().getBoundingClientRect().top).toBeGreaterThanOrEqual(cleared.bottom);
+
+  await userEvent.click(button("Add a transaction"));
+  const row = page.getByRole("form", { name: "Add a transaction" });
+  for (const field of ["Payee", "Category"]) {
+    const { width } = row.getByRole("combobox", { name: field }).element().getBoundingClientRect();
+    expect(width, field).toBeGreaterThan(200);
+  }
 });
