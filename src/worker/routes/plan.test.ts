@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { addMonths, DEFAULT_TIME_ZONE, todayIn, monthOf } from "../../domain/months";
 import { DEV_SEED, seedDevData } from "../devSeed";
+import { categoryList } from "../queries/lists";
 import { monthView } from "../queries/month";
 import { db, planApi } from "../test/api";
 
@@ -377,12 +378,12 @@ describe("an empty plan", () => {
 });
 
 describe("the plan screen's trips to the database", () => {
-  it("reads a month in one batch", async () => {
-    let batches = 0;
-    let alone = 0;
+  /** The database, counting the batches and the queries made on their own. */
+  const counting = () => {
+    const trips = { batches: 0, alone: 0 };
     const counted = new Proxy(env.DB, {
       get(target, key) {
-        if (key === "batch") return (statements: D1PreparedStatement[]) => (batches++, target.batch(statements));
+        if (key === "batch") return (statements: D1PreparedStatement[]) => (trips.batches++, target.batch(statements));
         if (key === "prepare")
           return (query: string) => {
             const statement = target.prepare(query);
@@ -390,7 +391,7 @@ describe("the plan screen's trips to the database", () => {
             statement.bind = (...values: unknown[]) => {
               const bound = bind(...values);
               const raw = bound.raw.bind(bound);
-              bound.raw = (options: never) => (alone++, raw(options));
+              bound.raw = (options: never) => (trips.alone++, raw(options));
               return bound;
             };
             return statement;
@@ -398,8 +399,35 @@ describe("the plan screen's trips to the database", () => {
         return Reflect.get(target, key) as unknown;
       },
     });
-    await monthView(drizzle(counted, { schema: s }), planId, "2026-12", "2026-12");
-    await monthView(drizzle(counted, { schema: s }), planId, "2027-03", "2026-12");
-    expect({ batches, alone }).toEqual({ batches: 2, alone: 0 });
+    return { counted: drizzle(counted, { schema: s }), trips };
+  };
+
+  it("reads a month in one batch", async () => {
+    const { counted, trips } = counting();
+    await monthView(counted, planId, "2026-12", "2026-12");
+    await monthView(counted, planId, "2027-03", "2026-12");
+    expect(trips).toEqual({ batches: 2, alone: 0 });
+  });
+
+  it("reads the categories in one batch, groups and categories each in their order", async () => {
+    const add = async (name: string, sort: number, categories: [string, number][]) => {
+      const groupId = ulid();
+      await db.insert(s.categoryGroups).values({ id: groupId, planId, name, sort });
+      for (const [category, place] of categories)
+        await db.insert(s.categories).values({ id: ulid(), planId, groupId, name: category, sort: place });
+    };
+    await add("Savings", 2, [["Travel", 1]]);
+    await add("Everyday", 1, [
+      ["Dining out", 2],
+      ["Pets", 1],
+      ["Groceries", 1],
+    ]);
+    const { counted, trips } = counting();
+    const groups = await categoryList(counted, planId);
+    expect(groups.map((g) => [g.name, g.categories.map((c) => c.name)])).toEqual([
+      ["Everyday", ["Groceries", "Pets", "Dining out"]],
+      ["Savings", ["Travel"]],
+    ]);
+    expect(trips).toEqual({ batches: 1, alone: 0 });
   });
 });
