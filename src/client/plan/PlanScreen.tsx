@@ -1218,8 +1218,9 @@ const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0;
 
 /**
  * Spending without a category (D19): it doesn't change "Waiting for a job" during the month, and what's left at
- * month end is taken from next month's. Categorizing the transactions empties it. There's no Available, which would
- * have money in without a category in it, such as pay to approve: that isn't there to spend until it's income.
+ * month end is taken from next month's. It's red, as something to act on, and categorizing the transactions empties
+ * it. There's no Available, which would have money in without a category in it, such as pay to approve: that isn't
+ * there to spend until it's income.
  */
 function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
   if (!needsCategoryShown(view)) return null;
@@ -1232,7 +1233,7 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
             id="needs-category"
             className={cx(
               cell.name,
-              "col-span-2 min-w-0 font-display text-subtitle font-bold @min-[820px]/plan:col-span-1",
+              "col-span-2 min-w-0 font-display text-subtitle font-bold text-negative max-sm:leading-[30px] @min-[820px]/plan:col-span-1",
             )}
           >
             Needs a category
@@ -1253,10 +1254,10 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
             </Link>
           )}
         </div>
-        {/* Where there's no Spent column, it's at the end of the row, and says what it is. */}
+        {/* Without a Spent column, it's at the end of the row and says what it is. On a phone it's beside both lines. */}
         <span
           className={cx(
-            "col-span-2 col-start-2 row-start-1 text-right whitespace-nowrap text-slate max-sm:pr-3 max-sm:leading-[30px]",
+            "col-span-2 col-start-2 row-start-1 text-right font-bold whitespace-nowrap text-negative max-sm:row-end-3 max-sm:pr-3",
             "sm:@min-[500px]/plan:col-span-1 sm:@min-[500px]/plan:col-start-3",
           )}
         >

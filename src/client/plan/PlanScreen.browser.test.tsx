@@ -183,6 +183,14 @@ test("spending without a category shows what was spent, and nothing as available
   await page.viewport(400, 900);
   await expect.element(region("Needs a category")).toMatchTextContent(/\$42\.50 spent$/);
   await expect.element(page.getByText(/4,957/)).not.toBeInTheDocument();
+  // It's in the middle of the row, beside both the name and the link under it.
+  const middle = (element: Element) => {
+    const { top, height } = element.getBoundingClientRect();
+    return top + height / 2;
+  };
+  const row = region("Needs a category");
+  const amount = row.getByText(/spent$/).element().parentElement!;
+  expect(Math.abs(middle(amount) - middle(row.element()))).toBeLessThan(1);
 });
 
 test("a month with only money in to categorize has a reminder, and no row", async () => {
