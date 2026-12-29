@@ -28,6 +28,7 @@ import { usePayeesAhead } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
 import { undoKeys } from "../lib/undoKey";
+import { useNarrow } from "../lib/useBeside";
 import {
   type CategoryGroup,
   categoriesQuery,
@@ -289,6 +290,7 @@ function RegisterHeader({ account, pending, ...rest }: RegisterHeaderProps) {
 /**
  * What's true of the account: its name and menu, its balances beside the bank's with reconciling them, and the
  * bank behind it. The name and balances stay at the top of the screen; the bank's line scrolls away under them.
+ * In a narrow window, what the name needs room for moves from the row to that line.
  */
 function AccountHeader({
   planId,
@@ -299,6 +301,7 @@ function AccountHeader({
   const { timeZone } = usePlanSettings();
   const today = useToday();
   const wide = useWide();
+  const narrow = useNarrow();
   const old = useOld(planKeys.accounts(planId));
   const links = useQuery(connectionsQuery(planId)).data?.connections;
   const bank = sourcesByAccount(links ?? []).get(account.id)?.bank;
@@ -314,9 +317,14 @@ function AccountHeader({
         line={
           <>
             {notes && <p>{notes}</p>}
-            {!wide && atBank !== null && (
+            {narrow && atBank !== null && (
               <p>
                 At the bank <Money amount={atBank} />.
+              </p>
+            )}
+            {wide && narrow && uncleared !== 0 && (
+              <p>
+                <Money amount={uncleared} /> not cleared.
               </p>
             )}
             <BankLine place="line" planId={planId} account={account} />
@@ -338,14 +346,14 @@ function AccountHeader({
             </h1>
             {wide && menu}
           </MenuArea>
-          {wide && <BankLine place="title" planId={planId} account={account} />}
+          {!narrow && <BankLine place="title" planId={planId} account={account} />}
         </div>
         {wide ? (
           <div className="flex flex-none items-center gap-5">
             <div className="text-right">
               <span className="sr-only">Balance</span>
               <span className="flex items-center justify-end gap-2 whitespace-nowrap">
-                {owesOnCard(account) && (
+                {!narrow && owesOnCard(account) && (
                   <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">
                     To pay
                   </span>
@@ -357,8 +365,8 @@ function AccountHeader({
                 />
               </span>
               <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
-                {atBank !== null && (
-                  <span className="max-md:hidden">
+                {!narrow && atBank !== null && (
+                  <span>
                     <Money amount={atBank} /> at the bank
                   </span>
                 )}
@@ -369,11 +377,14 @@ function AccountHeader({
                     <span>
                       <Money amount={cents(account.clearedBalance)} /> cleared
                     </span>
-                    <span>
-                      <Money amount={uncleared} /> not cleared
-                    </span>
+                    {!narrow && (
+                      <span>
+                        <Money amount={uncleared} /> not cleared
+                      </span>
+                    )}
                   </>
                 )}
+                {narrow && owesOnCard(account) && <span className="font-semibold text-ink">To pay</span>}
               </p>
             </div>
             {!account.closed && (
