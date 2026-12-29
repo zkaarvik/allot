@@ -58,8 +58,11 @@ interface EditRowProps {
   nudge: number;
   /** Asks the register to nudge this row: navigation away was held back. */
   onHeld: () => void;
-  /** Opens the dialog with the changes so far, for moving to another account, sharing or deleting. */
-  onMore: (draft: TransactionDraft) => void;
+  /**
+   * Opens the dialog with the changes so far, for moving to another account, sharing or deleting. `changed` says
+   * whether there are any.
+   */
+  onMore: (draft: TransactionDraft, changed: boolean) => void;
   /** Filled in when the row opens without counting as a change, such as a suggested category. */
   start?: Partial<TransactionDraft>;
   /**
@@ -423,7 +426,7 @@ function RowForm({
             </Button>
           </>
         )}
-        <Button variant="quiet" size="small" onPress={() => onMore(current())}>
+        <Button variant="quiet" size="small" onPress={() => onMore(current(), dirty)}>
           More details
         </Button>
         {draft.split && <SplitNote check={checkSplit(current(), currency)} className="ml-auto" />}
