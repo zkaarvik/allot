@@ -11,7 +11,7 @@ import { watchConnection } from "./lib/connection";
 import { useDataRemoved, watchDataRemoved } from "./lib/deviceData";
 import { loadHome, loadPlace } from "./lib/firstOpen";
 import { watchOldFigures } from "./lib/oldFigures";
-import { forgetPlans, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
+import { forgetPlans, freshFor, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
 import { restoreSidebar } from "./lib/sidebar";
 import { watchRoom } from "./lib/useBeside";
 import { watchSaving } from "./lib/saving";
@@ -36,9 +36,7 @@ const queryClient: QueryClient = new QueryClient({
       retry: (failureCount, error) =>
         !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 2,
       gcTime: SAVED_FOR_MS,
-      // Going back to a screen or a tab within a minute shows what's there. Changes made here still
-      // refresh what they change at once.
-      staleTime: 60 * 1000,
+      staleTime: freshFor,
     },
     // Offline, a change fails at once with a message. The default would queue it and send it later.
     mutations: { networkMode: "always" },

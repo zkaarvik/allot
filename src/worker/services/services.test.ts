@@ -329,7 +329,9 @@ describe("saving a form over a change made while it was open", () => {
       cleared: "cleared",
       lines: [{ ...line, categoryId: dining, amount: cents(-1250) }],
     });
-    await updateTransaction(ctx, id, { ...form, memo: "Snacks", opened: form });
+    const { summary } = await updateTransaction(ctx, id, { ...form, memo: "Snacks", opened: form });
+    // Only what this change did, not what the form still showed.
+    expect(summary).toMatch(/^Changed the memo of −\$12\.50 at Corner store in /);
 
     const after = await saved();
     expect(after).toMatchObject({
@@ -406,8 +408,10 @@ describe("saving a form over a change made while it was open", () => {
     const tfsa = (await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) })).value.id;
     const form = { amount: cents(5000), date: "2026-12-10", memo: null, categoryId: groceries };
     const { from, to } = (await createTransfer(ctx, { ...form, fromAccountId: chequing, toAccountId: tfsa })).value;
-    await updateTransfer(ctx, from.id, { ...form, amount: cents(6000), categoryId: dining });
-    await updateTransfer(ctx, to.id, { ...form, memo: "December", opened: form });
+    const theirs = await updateTransfer(ctx, from.id, { ...form, amount: cents(6000), categoryId: dining });
+    expect(theirs.summary).toMatch(/^Changed the category and amount of a transfer of \$60\.00 from .* to TFSA$/);
+    const mine = await updateTransfer(ctx, to.id, { ...form, memo: "December", opened: form });
+    expect(mine.summary).toMatch(/^Changed the memo of a transfer of \$60\.00 /);
     const sides = await db.query.transactions.findMany({ where: eq(s.transactions.memo, "December") });
     expect(
       sides

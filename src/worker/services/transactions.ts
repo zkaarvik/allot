@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { monthOf } from "../../domain/months";
+import { describeChange } from "../../domain/transactionChange";
 import { plural } from "../../domain/words";
 import * as s from "../../db/schema";
 import { checked } from "../chunks";
@@ -153,9 +154,9 @@ export function lineRows(
 
 const total = (lines: LineInput[]) => cents(lines.reduce((sum, l) => sum + l.amount, 0));
 
-function describe(verb: string, amount: Cents, payee: string | null, account: s.Account, currency: string) {
-  return `${verb} ${formatMoney(amount, currency)}${payee ? ` at ${payee}` : ""} in ${account.name}`;
-}
+/** "−$9.00 at Corner shop in Chequing". */
+const nameOf = (amount: Cents, payee: string | null, account: s.Account, currency: string) =>
+  `${formatMoney(amount, currency)}${payee ? ` at ${payee}` : ""} in ${account.name}`;
 
 /**
  * Whether a transaction is still reconciled after a change (D20). Its amount and account are what was
@@ -210,7 +211,7 @@ export function createTransaction(ctx: WriteContext, input: TransactionInput & {
       value: transaction,
       changes,
       action: "transaction.create",
-      summary: `${describe("Added", cents(transaction.amount), input.payee?.trim() || null, account, scope.plan.currency)}${input.shared ? ", shared" : ""}`,
+      summary: `Added ${nameOf(cents(transaction.amount), input.payee?.trim() || null, account, scope.plan.currency)}${input.shared ? ", shared" : ""}`,
     };
   };
   return runWrite(ctx, build, reads);
@@ -288,7 +289,7 @@ export function matchLines(current: s.TransactionLine[], lines: LineInput[]) {
   return { kept, added, removed: current.filter((c) => !used.has(c.id)) };
 }
 
-/** What saving a transaction's edited lines does to the ones it has: those kept, those removed, and the rows that change. */
+/** What saving a transaction's edited lines does to the ones it has: those kept, those removed, all of them as saved, and the rows that change. */
 function editedLines(scope: WriteScope, current: s.TransactionLine[], after: s.Transaction, lines: LineInput[]) {
   const { kept, added, removed } = matchLines(current, lines);
   const keptRows = kept.map(({ before, input }) => ({
@@ -302,12 +303,13 @@ function editedLines(scope: WriteScope, current: s.TransactionLine[], after: s.T
       updatedAt: scope.now,
     },
   }));
+  const addedRows = lineRows(scope, after, added);
   const changes: RowChange[] = [
     ...keptRows.map((k) => updated("transaction_lines", k.before, k.after)),
     ...removed.map((l) => deleted("transaction_lines", l)),
-    ...lineRows(scope, after, added).map((l) => created("transaction_lines", l)),
+    ...addedRows.map((l) => created("transaction_lines", l)),
   ];
-  return { keptRows, removed, changes };
+  return { keptRows, removed, rows: [...keptRows.map((k) => k.after), ...addedRows], changes };
 }
 
 const memoOf = (memo: string | null | undefined) => memo?.trim() || null;
@@ -436,11 +438,16 @@ export function updateTransaction(
       ...lines.changes,
       ...renamed.changes,
     ];
+    const what = describeChange(
+      { ...before, lines: current },
+      { ...after, lines: lines.rows },
+      nameOf(cents(after.amount), input.payee?.trim() || null, account, plan.currency),
+    );
     return {
       value: after,
       changes,
       action: "transaction.update",
-      summary: `${describe("Changed", cents(after.amount), input.payee?.trim() || null, account, scope.plan.currency)}${renamed.others > 0 ? `, and the payee of ${plural(renamed.others, "other", "others")} to approve` : ""}`,
+      summary: `${what}${renamed.others > 0 ? `, and the payee of ${plural(renamed.others, "other", "others")} to approve` : ""}`,
     };
   };
   return runWrite(ctx, build, reads);
@@ -469,7 +476,7 @@ export function deleteTransaction(ctx: WriteContext, transactionId: string) {
       action: "transaction.delete",
       summary: before.transferTransactionId
         ? `Deleted a transfer of ${formatMoney(cents(Math.abs(before.amount)), plan.currency)} in ${account.name}`
-        : describe("Deleted", cents(before.amount), found.payee[0]?.name ?? null, account, plan.currency),
+        : `Deleted ${nameOf(cents(before.amount), found.payee[0]?.name ?? null, account, plan.currency)}`,
     };
   };
   return runWrite(ctx, build, reads);
@@ -675,17 +682,33 @@ export function updateTransfer(
       cleared: clearedAfter(intoBefore, { accountId: intoBefore.accountId, amount: input.amount }),
       updatedAt: now,
     };
+    const out = editedLines(scope, outLines, outAfter, sides.fromLines);
+    const into = editedLines(scope, intoLines, intoAfter, sides.toLines);
     const changes: RowChange[] = [
       updated("transactions", outBefore, outAfter),
       updated("transactions", intoBefore, intoAfter),
-      ...editedLines(scope, outLines, outAfter, sides.fromLines).changes,
-      ...editedLines(scope, intoLines, intoAfter, sides.toLines).changes,
+      ...out.changes,
+      ...into.changes,
     ];
+    // The category or split is on the budget side only, and the rest is the same on both.
+    const [was, is] = sides.from.onBudget
+      ? [
+          { ...outBefore, lines: outLines },
+          { ...outAfter, lines: out.rows },
+        ]
+      : [
+          { ...intoBefore, lines: intoLines },
+          { ...intoAfter, lines: into.rows },
+        ];
     return {
       value: { from: outAfter, to: intoAfter },
       changes,
       action: "transfer.update",
-      summary: `Changed a transfer of ${formatMoney(input.amount, plan.currency)} from ${sides.from.name} to ${sides.to.name}`,
+      summary: describeChange(
+        was,
+        is,
+        `a transfer of ${formatMoney(input.amount, plan.currency)} from ${sides.from.name} to ${sides.to.name}`,
+      ),
     };
   };
   return runWrite(ctx, build, reads);
