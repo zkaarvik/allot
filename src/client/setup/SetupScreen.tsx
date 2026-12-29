@@ -136,7 +136,7 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
               label="Time zone"
               value={timeZone}
               onChange={setTimeZone}
-              options={timeZoneChoices(timeZone)}
+              options={timeZoneChoices(timeZone, bankCountry)}
             />
           </>
         )}
