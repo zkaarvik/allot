@@ -7,9 +7,12 @@ import type { ApprovalItem } from "../lib/approvals";
 import type { RegisterPage, RegisterTransaction } from "../lib/register";
 import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
+import type { meQuery } from "../lib/queries";
 import { smallPlan } from "../test/plan";
 import { account, type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
 import { Register } from "./Register";
+
+type Me = Awaited<ReturnType<NonNullable<typeof meQuery.queryFn>>>;
 
 beforeEach(() => page.viewport(1280, 900));
 
@@ -61,18 +64,28 @@ interface Opened {
 
 async function open({ waiting = [], upcoming = [], answers: more }: Opened = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
+  /** What each change to a transaction sent. */
+  const sent: unknown[] = [];
   const plan = smallPlan([
     { id: "groceries", name: "Groceries" },
     { id: "dining", name: "Dining out" },
   ]);
   const answers: Answers = {
     ...plan.answers,
+    "GET /api/me": () =>
+      ({
+        user: { id: "u1", name: "Robin", email: "robin@example.com" },
+        household: { name: "", bankCountry: "CA", timeZone: "America/Vancouver", importDailyLimit: true },
+        plans: [],
+        defaultPlanId: null,
+      }) satisfies Me,
     "GET /api/plans/p1/transactions": ({ query }) => {
       const q = query.get("search");
       const transactions = q ? register.filter((t) => t.payee!.toLowerCase().includes(q)) : register;
       return { transactions, nextCursor: null, total: q ? transactions.length : null } satisfies RegisterPage;
     },
     "PUT /api/plans/p1/transactions/:id": ({ params, body }) => {
+      sent.push(body);
       const { payee } = body as { payee: string };
       register = register.map((t) => (t.id === params["id"] ? { ...t, payee } : t));
       return written("Changed.", ["register"], "transaction.update");
@@ -105,7 +118,7 @@ async function open({ waiting = [], upcoming = [], answers: more }: Opened = {})
   }
   const shown = await showScreen(Screen, { at: "/accounts/a1", answers });
   await expect.element(button(/^Change Costco/)).toBeVisible();
-  return shown;
+  return { ...shown, sent };
 }
 
 const region = (name: string) => page.getByRole("region", { name, exact: true });
@@ -148,6 +161,42 @@ test("approving goes on to what's still to approve", async () => {
   await userEvent.keyboard("{Enter}");
   await expect.element(waiting.getByRole("button", { name: /^Change Starbucks/ })).not.toBeInTheDocument();
   await expect.element(waiting.getByRole("button", { name: /^Change Safeway/ })).toHaveFocus();
+});
+
+test("More details of one to approve saves what was typed in its row, then approves it", async () => {
+  const { asked, sent } = await open({ waiting: [toApprove("Safeway", "groceries")] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }));
+  await userEvent.fill(waiting.getByRole("textbox", { name: "Amount" }), "-12.50");
+  await userEvent.click(waiting.getByRole("button", { name: "More details" }));
+  const dialog = page.getByRole("dialog");
+  asked.length = 0;
+  await userEvent.click(dialog.getByRole("button", { name: "Save and approve" }));
+  await expect.element(waiting).not.toBeInTheDocument();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([
+    "PUT /api/plans/p1/transactions/Safeway",
+    "POST /api/plans/p1/approvals",
+  ]);
+  expect(sent[0]).toMatchObject({ lines: [{ categoryId: "groceries", amount: -12_50 }] });
+});
+
+test("More details of a split to approve asks for each line's category before saving", async () => {
+  const split = toApprove("Safeway", null);
+  const [line] = split.lines;
+  split.lines = [
+    { ...line!, id: "one", amount: -6_00, categoryId: "groceries" },
+    { ...line!, id: "two", amount: -4_00, categoryId: null },
+  ];
+  const { asked } = await open({ waiting: [split] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }).first());
+  await userEvent.click(waiting.getByRole("button", { name: "More details" }));
+  const dialog = page.getByRole("dialog");
+  asked.length = 0;
+  await userEvent.click(dialog.getByRole("button", { name: "Save and approve" }));
+  await expect.element(dialog.getByText("Choose a category for each line first.")).toBeVisible();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([]);
 });
 
 test("deleting scheduled transactions goes on to the next one, then to the first row below", async () => {
