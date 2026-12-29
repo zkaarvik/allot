@@ -15,6 +15,7 @@ import { createTransaction, createTransfer } from "../services/transactions";
 import type { WriteContext } from "../services/write";
 import { readsNoted } from "../test/rowsRead";
 import { tripsCounted } from "../test/tripsCounted";
+import { monthView } from "./month";
 import { incomeRows, netWorthRows, reportLines, reportLookups, sameDaysRows, spendingRows } from "./reports";
 
 const db = drizzle(env.DB, { schema: s });
@@ -251,6 +252,13 @@ describe("reports", () => {
         { categoryId: null, amount: cents(-800) },
       ],
     });
+    // Money in isn't spending while it has no category: it may be pay.
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-07-04",
+      payee: "Employer",
+      lines: [{ categoryId: null, amount: cents(5_000) }],
+    });
     // Neither needs a category: a transfer between budget accounts, and a tracking account's own.
     await createTransfer(ctx, { fromAccountId: chequing, toAccountId: visa, amount: cents(400), date: "2026-07-05" });
     await createTransaction(ctx, {
@@ -263,10 +271,8 @@ describe("reports", () => {
       { month: "2026-07", categoryId: groceries, amount: 1_200 },
       needs,
     ]);
-    const month = await db.query.planMonths.findFirst({
-      where: and(eq(s.planMonths.planId, ctx.planId), eq(s.planMonths.month, "2026-07")),
-    });
-    expect(month!.uncategorised).toBe(-800);
+    const month = await monthView(db, ctx.planId, "2026-07", "2026-07");
+    expect(month).toMatchObject({ uncategorised: -800, uncategorisedAvailable: 4_200 });
     expect(await sameDaysRows(db, ctx.planId, days)).toContainEqual({ ...needs, purchases: 1, settled: 0, saved: 0 });
     expect(await spendingRows(db, ctx.planId, { ...days, accountIds: [chequing] })).toHaveLength(1);
     const listed = await reportLines(db, ctx.planId, { ...days, categoryId: NEEDS_CATEGORY });

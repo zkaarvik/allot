@@ -3,16 +3,16 @@
  * category, payee or account) that the client turns into charts, tables and CSV.
  *
  * - **Spending** is every line in a spending category, as a positive cost (refunds take it down),
- *   settlement lines included, so a settled tab already shows each plan's true share. Lines still needing a
- *   category count under `NEEDS_CATEGORY`, so a month adds up to the plan's Spent. Other transfers have no
- *   category and don't count.
+ *   settlement lines included, so a settled tab already shows each plan's true share. Spending still needing a
+ *   category counts under `NEEDS_CATEGORY`, so a month adds up to the plan's Spent. Money in counts nowhere until
+ *   it has a category, and other transfers have none.
  * - **My share only** takes off the other plan's part of shared items this plan paid that aren't
  *   settled yet (settled ones are already evened out by the settlement lines).
  * - **Income** is every line in an income category, except starting balances (`source = adjustment`
  *   and YNAB's "Starting Balance" payee).
  * - **Net worth** is each account's balance at the end of each month, worked back from its stored balance.
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { addDays } from "../../domain/dates";
 import { FULL_BPS } from "../../domain/settlement";
 import { addMonths, monthOf, monthRange } from "../../domain/months";
@@ -56,11 +56,15 @@ function lineFilters(planId: string, f: ReportFilter) {
   );
 }
 
-/** A line that needs a category, as the plan's totals count them (`planDataReads`). Needs the line's account joined. */
-const needsCategory = and(
+/**
+ * Spending that needs a category, as the plan's Spent counts it. Money in isn't spending until a category says it's
+ * a refund. Needs the line's transaction and account joined.
+ */
+export const uncategorizedSpending = and(
   isNull(s.transactionLines.categoryId),
   isNull(s.transactions.transferTransactionId),
   eq(s.accounts.onBudget, true),
+  lt(s.transactionLines.amount, 0),
 );
 
 /** Integer division rounding half away from zero, as the settlement math does. */
@@ -143,7 +147,7 @@ async function spendingDetails(db: Db, planId: string, f: SpendingFilter) {
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
-    .where(and(lineFilters(planId, f), needsCategory))
+    .where(and(lineFilters(planId, f), uncategorizedSpending))
     .groupBy(s.transactionLines.month);
   const rows =
     f.categoryId === undefined
@@ -178,7 +182,9 @@ async function spendingDetails(db: Db, planId: string, f: SpendingFilter) {
         lineFilters(planId, f),
         eq(s.sharedItems.payerPlanId, planId),
         inCategory,
-        f.categoryId === NEEDS_CATEGORY ? needsCategory : or(eq(s.categories.role, "spending"), needsCategory),
+        f.categoryId === NEEDS_CATEGORY
+          ? uncategorizedSpending
+          : or(eq(s.categories.role, "spending"), uncategorizedSpending),
         or(isNull(s.sharedItems.tabId), ne(s.tabs.status, "closed")),
       ),
     );
@@ -378,7 +384,7 @@ export async function reportLines(
         lineFilters(planId, f),
         f.only === "savings" ? toSavings : f.only === "spending" ? sql`not coalesce(${toSavings}, 0)` : undefined,
         f.categoryId === NEEDS_CATEGORY
-          ? needsCategory
+          ? uncategorizedSpending
           : f.categoryId
             ? eq(s.transactionLines.categoryId, f.categoryId)
             : isNotNull(s.transactionLines.categoryId),

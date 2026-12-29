@@ -141,7 +141,7 @@ waiting(m) = Σ income up to and including m
 
 `waiting` can be negative: assigning ahead of income is allowed (product plan D31), and it stays negative until income or money taken back fixes it.
 
-**"Needs a category"** (product plan D19) is a virtual category with no assignments: lines with no category (other than transfers between budget accounts) are its activity. It follows the category rules above: a positive balance (an uncategorized inflow) carries forward, and a negative balance at month end is overspending, taken from next month's `waiting`. During the month it doesn't change `waiting`. This is how YNAB's "Uncategorized" behaves. The plan shows it as a row, and the banner shows a reminder with the count and total.
+**"Needs a category"** (product plan D19) is a virtual category with no assignments: lines with no category (other than transfers between budget accounts) are its activity. It follows the category rules above: a positive balance (an uncategorized inflow) carries forward, and a negative balance at month end is overspending, taken from next month's `waiting`. During the month it doesn't change `waiting`. This is how YNAB's "Uncategorized" behaves. The plan shows it as a row, whose Spent is only the lines below zero: the month view adds them up from the lines, because the stored activity has money in taken off it. The banner shows a reminder with the count and total.
 
 In `domain/budget.ts`:
 - **Income** is a category with the role `income`, one per plan in a system group. Its lines go to "Waiting for a job"; money can't be assigned to it.

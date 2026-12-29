@@ -168,6 +168,7 @@ This is the core of the product and must be precise.
 ### 4.3 Overspending
 - **Overspending** on any budget account (chequing, savings, cash or a credit card): the category shows red during the month. If it isn't covered by month end, **the shortfall comes out of next month's "Waiting for a job"** and the category starts the new month at $0. A card is no different from chequing here (D1).
 - **Spending that needs a category** works the same way (D19): it sits in a red "Needs a category" row and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorizing it moves it to its category, in the month it happened.
+- **Money in that needs a category**, such as pay waiting to be approved, is in that row's Available but not in Spent: until it has a category, it could be income or a refund.
 
 ### 4.4 Credit cards
 A credit card is a budget account like chequing whose balance is usually negative (D1). There are **no payment categories**.
@@ -261,7 +262,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **Income vs spending:** monthly bars with the net amount.
 - **Net worth:** budget plus tracking accounts, minus debts, over time. The change at the top counts from the start of the range, so it's what the months in the table add up to. In the plan's first month there's nothing before it to count from, so a range that begins there counts from that month's end.
 - **Shared vs personal:** a toggle on spending reports to show **my share only** (shared transactions counted at your percentage, after settlement) or **full amounts**.
-- **Spending that needs a category** counts in every spending report, in a "Needs a category" row, so a month adds up to the plan's Spent.
+- **Spending that needs a category** counts in every spending report, in a "Needs a category" row, so a month adds up to the plan's Spent. Money in counts once it has a category.
 - Filters for account, category and date range on every report. Export to CSV.
 
 ### 5.8 Data

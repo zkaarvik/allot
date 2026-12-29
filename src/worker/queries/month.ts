@@ -17,6 +17,7 @@ import { addMonths, type Month } from "../../domain/months";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { owedByCategory, planMappings, unsettledItems } from "./owed";
+import { uncategorizedSpending } from "./reports";
 
 type Numbers = Pick<CategoryMonth, "assigned" | "activity" | "available" | "overspent">;
 const ZERO: Numbers = { assigned: cents(0), activity: cents(0), available: cents(0), overspent: cents(0) };
@@ -114,6 +115,7 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     history,
     [note],
     [ever],
+    [uncategorized],
     unsettled,
     mappings,
   ] = await db.batch([
@@ -165,6 +167,20 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
       })
       .from(s.planMonths)
       .where(eq(s.planMonths.planId, planId)),
+    // The stored total has money in taken off it, so the month's spending is added up from its lines.
+    db
+      .select({ spending: sum(s.transactionLines.amount) })
+      .from(s.transactionLines)
+      .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+      .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+      .where(
+        and(
+          eq(s.transactionLines.planId, planId),
+          eq(s.transactionLines.month, month),
+          isNull(s.transactions.deletedAt),
+          uncategorizedSpending,
+        ),
+      ),
     unsettledItems(db, planId),
     planMappings(db, planId),
   ]);
@@ -197,8 +213,11 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     empty: (ever?.months ?? 0) === 0,
     income: plan.income,
     assigned: plan.assigned,
-    /** "Needs a category" (D19): this month's activity, and what's left in it (negative when overspent). */
-    uncategorised: plan.uncategorised,
+    /**
+     * "Needs a category" (D19): this month's spending, zero or below, and what's left in it (negative when
+     * overspent). Money in counts only in what's left: until it has a category, it may be pay or a refund.
+     */
+    uncategorised: Number(uncategorized?.spending ?? 0),
     uncategorisedAvailable: plan.uncategorisedAvailable,
     /** Last month's overspending, taken from this month's Waiting for a job. */
     overspentIn: plan.overspentIn,
