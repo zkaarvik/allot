@@ -23,6 +23,7 @@ function Harness({ groceries = 0, limit }: { groceries?: number; limit?: string 
           categoryId={name}
           categoryName={name}
           assigned={amount}
+          waiting={{ amount: cents(1000_00), empty: false }}
           limit={limit}
           onAssign={(next) => setAssigned((all) => ({ ...all, [name]: next }))}
         />

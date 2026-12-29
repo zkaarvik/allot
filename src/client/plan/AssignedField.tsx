@@ -10,13 +10,15 @@ import { showToast } from "../lib/toast";
 import { useCounted } from "../ui/counting";
 import { cx } from "../ui/cx";
 import { useDimmed } from "../ui/Dims";
-import { AssignKeys } from "./AssignKeys";
+import { AssignKeys, type WaitingMoney } from "./AssignKeys";
 
 interface AssignedFieldProps {
   categoryId: string;
   categoryName: string;
   assigned: Cents;
   onAssign: (amount: Cents) => void;
+  /** Shown beside a phone's keys while typing. */
+  waiting: WaitingMoney;
   /** Why more can't be assigned, in a month too far ahead: what's there can then only be lowered or removed. */
   limit?: string | null;
   className?: string;
@@ -61,6 +63,7 @@ export function AssignedField({
   categoryName,
   assigned,
   onAssign,
+  waiting,
   limit = null,
   className,
 }: AssignedFieldProps) {
@@ -254,6 +257,7 @@ export function AssignedField({
       {editing && !wide && (
         <AssignKeys
           field={input}
+          waiting={waiting}
           // Only for a sum: an amount typed by itself says what it comes to.
           result={draft !== null && /[+\-−*/]/.test(draft) ? read(draft) : null}
           onSign={typeSign}
