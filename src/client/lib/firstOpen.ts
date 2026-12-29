@@ -5,10 +5,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { isMonth, monthOf, todayIn } from "../../domain/months";
 import { activityQuery } from "./activity";
+import { approvalsQuery } from "./approvals";
 import { homePlan, lastPlaces } from "./lastPlace";
 import { accountsQuery, monthQuery } from "./plan";
 import { meQuery } from "./queries";
-import { registerQuery } from "./register";
+import { categoriesQuery, registerQuery } from "./register";
 import { filterQuery, registerFiltersSchema } from "./registerFilters";
 import { lookupsQuery } from "./reports";
 import { pageSearch, settlementQuery, settlementsQuery, settleQuery } from "./settle";
@@ -58,6 +59,10 @@ export function loadPlace(queryClient: QueryClient, wide: boolean, pathname: str
   } else if (section === "accounts") {
     // On a phone, the accounts' own address is only their list.
     if (!wide && !detail && search["view"] !== "all") return;
+    // Along with the register, or they'd come after it: what waits to be approved would push its rows down, and the
+    // rows would have no categories.
+    void queryClient.prefetchQuery(approvalsQuery(planId, detail || undefined));
+    void queryClient.prefetchQuery(categoriesQuery(planId));
     const filters = registerFiltersSchema.parse(search);
     // Its dates depend on today's, which isn't known on a first visit.
     if (filters.range && !today) return;

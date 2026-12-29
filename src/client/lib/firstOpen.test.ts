@@ -92,10 +92,13 @@ describe("a plan's own address", () => {
     return keys.slice(2).map((key) => key.slice(2));
   };
 
+  /** What a register's screen has beside its rows. */
+  const beside = (account: string) => [["approvals", account], ["categories"]];
+
   it("asks for the figures of the screen it opens", () => {
     expect(figures("/plans/p1/2026-10")).toEqual([["month", "2026-10"]]);
-    expect(figures("/plans/p1/accounts")).toEqual([["register", "all", "any"]]);
-    expect(figures("/plans/p1/accounts/a1")).toEqual([["register", "a1", "any"]]);
+    expect(figures("/plans/p1/accounts")).toEqual([...beside("all"), ["register", "all", "any"]]);
+    expect(figures("/plans/p1/accounts/a1")).toEqual([...beside("a1"), ["register", "a1", "any"]]);
     expect(figures("/plans/p1/reports")).toEqual([["reports", "lookups"]]);
     expect(figures("/plans/p1/settle")).toEqual([["settle"]]);
     expect(figures("/plans/p1/settle/all", { search: { page: 2 } })).toEqual([
@@ -118,19 +121,22 @@ describe("a plan's own address", () => {
   it("asks for a register on a phone only when one is open", () => {
     expect(figures("/plans/p1/accounts", { wide: false })).toEqual([]);
     expect(figures("/plans/p1/accounts", { wide: false, search: { view: "all" } })).toEqual([
+      ...beside("all"),
       ["register", "all", "any"],
     ]);
-    expect(figures("/plans/p1/accounts/a1", { wide: false })).toEqual([["register", "a1", "any"]]);
+    expect(figures("/plans/p1/accounts/a1", { wide: false })).toEqual([...beside("a1"), ["register", "a1", "any"]]);
   });
 
   it("asks for a register as it's filtered", () => {
     expect(figures("/plans/p1/accounts", { search: { q: 42, status: "nonsense" } })).toEqual([
+      ...beside("all"),
       ["register", "all", { search: "42" }],
     ]);
     const search = { range: "this-month" };
-    expect(figures("/plans/p1/accounts", { search })).toEqual([]);
+    expect(figures("/plans/p1/accounts", { search })).toEqual(beside("all"));
     rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
     expect(figures("/plans/p1/accounts", { search })).toEqual([
+      ...beside("all"),
       ["register", "all", { from: "2026-12-01", to: "2026-12-31" }],
     ]);
   });
