@@ -6,6 +6,7 @@ import {
   type InfiniteData,
   infiniteQueryOptions,
   keepPreviousData,
+  type Query,
   type QueryClient,
   queryOptions,
   useMutation,
@@ -117,7 +118,14 @@ export function useTransactionWrites(planId: string) {
 
 type Cleared = RegisterTransaction["cleared"];
 
-/** Shows transactions as cleared or not in every register, before the server answers. Returns what puts them back. */
+/** Whether all of a register's pages are being read again, not only the next one added on scrolling. */
+const readingAgain = ({ state }: Query) => state.fetchStatus !== "idle" && !state.fetchMeta?.fetchMore;
+
+/**
+ * Shows transactions as cleared or not in every register, before the server answers. Returns what puts them back.
+ * A register that was out of date, or being read again, stays marked: showing this stops that read, and Query would
+ * count what's shown as fresh. So `refreshPlan` reads all of its pages, not only the ones these transactions are on.
+ */
 export async function showCleared(
   queryClient: QueryClient,
   planId: string,
@@ -128,13 +136,17 @@ export async function showCleared(
   const ids = new Set(transactionIds);
   const marked = (t: RegisterTransaction): RegisterTransaction =>
     ids.has(t.id) ? { ...t, cleared: cleared ? "cleared" : "uncleared" } : t;
+  const registers = () => queryClient.getQueryCache().findAll({ queryKey });
+  const due = new Set<Query>(registers().filter(readingAgain));
   await queryClient.cancelQueries({ queryKey });
+  for (const query of registers()) if (query.state.isInvalidated) due.add(query);
   const previous = queryClient.getQueriesData<InfiniteData<RegisterPage>>({ queryKey });
   queryClient.setQueriesData<InfiniteData<RegisterPage>>(
     { queryKey },
     (data) =>
       data && { ...data, pages: data.pages.map((page) => ({ ...page, transactions: page.transactions.map(marked) })) },
   );
+  void queryClient.invalidateQueries({ predicate: (query) => due.has(query), refetchType: "none" });
   return () => {
     for (const [key, data] of previous) queryClient.setQueryData(key, data);
   };

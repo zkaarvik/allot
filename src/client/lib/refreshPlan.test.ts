@@ -45,6 +45,7 @@ import {
   type RegisterData,
   touchedPages,
 } from "./refreshPlan";
+import { showCleared } from "./register";
 
 const key = ["plan", "p1", "register", "all", "any"];
 const dateAt = (i: number) => new Date(Date.UTC(2026, 0, 1) - i * 86_400_000).toISOString().slice(0, 10);
@@ -307,6 +308,51 @@ describe("refreshPlan", () => {
     expect(client.getQueryState(["plan", "p1", "month", "2026-02"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["plan", "p1", "categories"])?.isInvalidated).toBe(false);
     await changeSettled(client, "p1", { affects: ["month"], ...touch() });
+  });
+
+  it("reads every page again when ticks cancel the reading an earlier change asked for", async () => {
+    server.rows.find((r) => r.key === keyAt(10))!.memo = "renamed";
+    let release = () => {};
+    server.gate = new Promise((resolve) => (release = resolve));
+    const renamed = refreshPlan(client, "p1", { affects: ["register"], register: null });
+    await vi.waitFor(() => expect(server.asked).toHaveLength(1));
+
+    // Two quick ticks on other pages: the second finds nothing being read, only what the first left to be read.
+    for (const i of [200, 300]) {
+      changeStarted("p1");
+      await showCleared(client, "p1", [keyAt(i)], true);
+    }
+    release();
+    await renamed;
+    expect(memoOf(keyAt(10))).toBe("");
+    for (const i of [200, 300]) await changeSettled(client, "p1", { affects: ["register"], ...touch(dateAt(i)) });
+    expect(memoOf(keyAt(10))).toBe("renamed");
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it("reads only the tick's page when nothing else was being read, or only the next page was", async () => {
+    const tick = async () => {
+      changeStarted("p1");
+      await showCleared(client, "p1", [keyAt(200)], true);
+      server.asked = [];
+      await changeSettled(client, "p1", { affects: ["register"], ...touch(dateAt(200)) });
+      expect(server.asked).toHaveLength(1);
+    };
+    await tick();
+
+    client.setQueryData<RegisterData>(key, (all) => ({
+      pages: all!.pages.slice(0, 4),
+      pageParams: all!.pageParams.slice(0, 4),
+    }));
+    let release = () => {};
+    server.gate = new Promise((resolve) => (release = resolve));
+    const observer = new InfiniteQueryObserver(client, options);
+    const next = observer.fetchNextPage();
+    expect(client.getQueryState(key)?.fetchStatus).toBe("fetching");
+    server.gate = null;
+    await tick();
+    release();
+    await next;
   });
 
   it("finishes a register's pages after a change that doesn't touch registers", async () => {
