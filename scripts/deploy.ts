@@ -122,7 +122,7 @@ async function checkSource({ source, ask, say }: Tools) {
       `The installed packages aren't the ones this version was tested with (${someOf(oldPackages)}), so nothing was deployed. Run npm install, then deploy again.`,
     );
   if (uncommitted.length === 0) return;
-  say(`These changes aren't committed: ${someOf(uncommitted)}.`);
+  say(`These files have been changed since you got the code or last committed: ${someOf(uncommitted)}.`);
   if (!isYes(await ask("Deploy them anyway? (y/N) "))) throw new Stop("Nothing was deployed.");
 }
 
@@ -280,7 +280,7 @@ function accessTeam(read: Tools["read"]): string {
 }
 
 const TURN_ON_ZERO_TRUST = `Couldn't find a Zero Trust team, which Cloudflare Access needs. If you haven't made one:
-  1. Open https://one.dash.cloudflare.com and choose a team name.
+  1. Open https://dash.cloudflare.com, select Zero Trust, and choose a team name.
   2. Choose the Free plan. Cloudflare asks for payment details, but it doesn't charge for that plan.
   3. Run npm run deploy again.`;
 

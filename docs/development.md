@@ -8,7 +8,7 @@ For anyone changing Allot's code. For how it works inside, read the [technical d
 
 You need:
 
-- **Node 24** or later
+- **Node 24.2** or later
 - **Google Chrome**, for the browser and end-to-end tests
 - **A Plaid account**, only to work on Plaid (its Sandbox is enough)
 - **`cloudflared`**, only to receive Plaid webhooks locally

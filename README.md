@@ -26,7 +26,7 @@ _This budget is made up._
 
 This runs Allot with made-up budgets. You don't need a Cloudflare account or a bank.
 
-1. On a Mac or Linux computer, install [Node](https://nodejs.org), version 24 or later. On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install).
+1. On a Mac or Linux computer, install [Node](https://nodejs.org), version 24.2 or later. On Windows, first [install WSL](https://learn.microsoft.com/windows/wsl/install), then install Node inside it.
 2. Open a terminal and get the code:
    ```bash
    git clone https://github.com/zkaarvik/allot.git
@@ -80,7 +80,7 @@ Whoever gets into your Cloudflare account can read the budget, so protect that a
 Setting up means typing a few commands and answering some questions, but no programming. You need:
 
 - a free Cloudflare account. Cloudflare asks for payment details to turn on sign-in and backups, though Allot is designed to stay within the free amounts
-- a Mac or Linux computer with [Node](https://nodejs.org) 24 or later (on Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install))
+- a Mac or Linux computer with [Node](https://nodejs.org) 24.2 or later (on Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install) and install Node inside it)
 - the email address of each person who should have access
 
 **[Follow the setup guide →](docs/setup.md)**
@@ -89,7 +89,7 @@ Setting up means typing a few commands and answering some questions, but no prog
 
 | Guide | What's in it |
 | --- | --- |
-| [Setting up Allot](docs/setup.md) | Installing, choosing who can open it, updating, fixing a deploy that stops |
+| [Setting up Allot](docs/setup.md) | Installing, choosing who can open it, updating, fixing problems, removing it |
 | [Bank transactions](docs/banks.md) | Importing files, and syncing with your bank automatically |
 | [Importing from YNAB](docs/importing-from-ynab.md) | Bringing in your history, and using both for a while |
 | [Backups and restoring](docs/backups.md) | Undoing a big mistake, or getting everything back |

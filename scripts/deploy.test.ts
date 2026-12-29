@@ -507,12 +507,8 @@ describe("npm run deploy", () => {
       { applications: [APP], answers: ["allot.example.com", "n"] },
       "Nothing was deployed",
     ],
-    ["Zero Trust isn't on", { noZeroTrust: true, answers: ["allot.example.com"] }, "https://one.dash.cloudflare.com"],
-    [
-      "Zero Trust isn't on and there's no domain",
-      { noZeroTrust: true, domains: [] },
-      "https://one.dash.cloudflare.com",
-    ],
+    ["Zero Trust isn't on", { noZeroTrust: true, answers: ["allot.example.com"] }, "select Zero Trust"],
+    ["Zero Trust isn't on and there's no domain", { noZeroTrust: true, domains: [] }, "select Zero Trust"],
     [
       "the Access application lets anyone in",
       {
