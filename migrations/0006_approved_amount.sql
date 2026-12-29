@@ -1,0 +1,2 @@
+ALTER TABLE `transactions` ADD `approved_amount` integer;--> statement-breakpoint
+CREATE INDEX `transactions_amount_changed` ON `transactions` (`plan_id`,`account_id`) WHERE "transactions"."approved_amount" IS NOT NULL;

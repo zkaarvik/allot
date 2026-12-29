@@ -6,9 +6,9 @@ import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
 import { approvals } from "../queries/approvals";
 import { register } from "../queries/lists";
-import { approve, dismissVanished, joinSame, pairAsTransfer } from "./approvals";
+import { approve, dismissChanged, dismissVanished, joinSame, pairAsTransfer } from "./approvals";
 import { applyBankPage } from "./bankSync";
-import { createTransaction } from "./transactions";
+import { createTransaction, updateTransaction } from "./transactions";
 import { undoActivity } from "./undo";
 import { db, expectConsistent, NOW, setup, TODAY, txn } from "../test/bankPlan";
 
@@ -60,7 +60,7 @@ describe("approving", () => {
     await applyBankPage(sync, { added: [txn("a", { amount: -1500 })], nextCursor: "c1" });
     const { logged, queries, trips } = watched();
     expect((await approvals(logged, planId, { today: TODAY })).transactions).toHaveLength(1);
-    expect(queries).toHaveLength(9);
+    expect(queries).toHaveLength(10);
     expect(trips.count).toBe(2);
     for (const query of queries) {
       const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${query}`)
@@ -371,5 +371,63 @@ describe("approving", () => {
     expect(result.summary).toBe("Dismissed the note about a removed pending transaction of −$200.00");
     expect((await approvals(db, planId, { accountId: chequing, today: TODAY })).vanished).toEqual([]);
     await expectConsistent(planId);
+  });
+
+  it("notes an approved pending transaction whose amount the bank changed, until it's dismissed", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    const gas = { pending: true, description: "SHELL C01234", merchantName: "Shell" };
+    const read = () => approvals(db, planId, { accountId: chequing, today: TODAY });
+    await applyBankPage(sync, { added: [txn("gas", { ...gas, amount: -100 })], nextCursor: "c1" });
+    const [waiting] = (await read()).transactions;
+    await approve(ctx, [{ transactionId: waiting!.id, categoryId: groceries }]);
+    expect((await read()).changed).toEqual([]);
+
+    await applyBankPage(sync, { added: [], modified: [txn("gas", { ...gas, amount: -5275 })], nextCursor: "c2" });
+    // Posting it with the new amount keeps the note.
+    await applyBankPage(sync, {
+      added: [txn("gas-posted", { ...gas, pending: false, pendingProviderTxnId: "gas", amount: -5275 })],
+      nextCursor: "c3",
+    });
+    expect((await read()).changed).toEqual([
+      {
+        id: waiting!.id,
+        accountId: chequing,
+        date: "2026-12-10",
+        amount: -5275,
+        approvedAmount: -100,
+        payee: "Shell",
+      },
+    ]);
+
+    const result = await dismissChanged(ctx, [waiting!.id]);
+    expect(result.summary).toBe("Dismissed the note about an amount the bank changed from −$1.00 to −$52.75");
+    expect((await read()).changed).toEqual([]);
+    await expect(dismissChanged(ctx, [waiting!.id])).rejects.toMatchObject({ code: "already_dismissed" });
+    await expectConsistent(planId);
+  });
+
+  it("drops the note about a changed amount once a person changes the amount", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    await applyBankPage(sync, { added: [txn("gas", { pending: true, amount: -100 })], nextCursor: "c1" });
+    const read = () => approvals(db, planId, { accountId: chequing, today: TODAY });
+    const { id } = (await read()).transactions[0]!;
+    await approve(ctx, [{ transactionId: id, categoryId: groceries }]);
+    await applyBankPage(sync, {
+      added: [],
+      modified: [txn("gas", { pending: true, amount: -5275 })],
+      nextCursor: "c2",
+    });
+    const save = (memo: string, amount: number) =>
+      updateTransaction(ctx, id, {
+        accountId: chequing,
+        date: "2026-12-10",
+        payee: "Save-On-Foods",
+        memo,
+        lines: [{ categoryId: groceries, amount: cents(amount) }],
+      });
+    await save("Fuel", -5275);
+    expect((await read()).changed).toHaveLength(1);
+    await save("Fuel", -6000);
+    expect((await read()).changed).toEqual([]);
   });
 });

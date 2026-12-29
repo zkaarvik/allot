@@ -43,7 +43,7 @@ beforeEach(() => {
     if (!url.includes("/approvals")) return json({});
     if (init?.method !== "POST") {
       server.reads++;
-      const answer = { total: server.waiting.length, transactions: server.waiting, vanished: [] };
+      const answer = { total: server.waiting.length, transactions: server.waiting, vanished: [], changed: [] };
       await server.reading;
       return json(answer);
     }

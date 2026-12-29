@@ -256,6 +256,11 @@ export const transactions = sqliteTable(
      * until someone dismisses the note, which clears this.
      */
     vanishedAt: integer("vanished_at"),
+    /**
+     * What it came to when it was approved, once the bank has changed a pending one by a lot since. Its account
+     * notes the change until someone dismisses the note, which clears this.
+     */
+    approvedAmount: integer("approved_amount"),
     deletedAt: integer("deleted_at"),
     createdBy: text("created_by").references(() => users.id),
     ...timestamps,
@@ -284,6 +289,9 @@ export const transactions = sqliteTable(
     index("transactions_vanished")
       .on(t.planId, t.accountId)
       .where(sql`${t.vanishedAt} IS NOT NULL`),
+    index("transactions_amount_changed")
+      .on(t.planId, t.accountId)
+      .where(sql`${t.approvedAmount} IS NOT NULL`),
   ],
 );
 

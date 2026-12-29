@@ -509,6 +509,28 @@ export function coverageGaps(
   return { removed, flagged };
 }
 
+/** The smallest change to an amount worth a note, in the currency's minor unit: $5.00. */
+const NOTED_CHANGE = 500;
+
+/** Whether an amount changed by more than a tip adds: over a quarter of what it was, and at least $5.00. */
+export function changedALot(from: number, to: number): boolean {
+  const change = Math.abs(to - from);
+  return change >= NOTED_CHANGE && change * 4 > Math.abs(from);
+}
+
+/**
+ * What a transaction came to when it was approved, if the bank's new amount is far enough from that to say so in
+ * its account (product plan §4.6). Null when there's nothing to say. A note that's already there keeps its first
+ * amount, so one that goes from $1.00 to $50.00 to $52.00 is told as one change.
+ */
+export function amountToNote(
+  before: { status: "pending" | "posted"; needsReview: boolean; amount: number; approvedAmount: number | null },
+  amount: number,
+): number | null {
+  const approved = before.approvedAmount ?? (before.status === "pending" && !before.needsReview ? before.amount : null);
+  return approved !== null && changedALot(approved, amount) ? approved : null;
+}
+
 /**
  * New line amounts when a transaction's amount changes, so the lines still add up. One line takes the
  * new amount. A split puts the difference on its largest line (the first, on a tie) and is flagged for

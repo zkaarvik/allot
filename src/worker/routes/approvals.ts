@@ -1,14 +1,21 @@
 /**
  * Approving, under /api/plans/:planId/approvals (technical design §8, product plan §5.2): what waits
  * to be approved in one account or all of them, approving, making two a transfer, joining two that are the same, and dismissing the
- * note about pending transactions the bank removed.
+ * notes about pending transactions the bank removed or changed the amount of.
  */
 import { Hono } from "hono";
 import { z } from "zod";
 import { todayIn } from "../../domain/months";
 import type { AppEnv } from "../env";
 import { approvals } from "../queries/approvals";
-import { APPROVE_LIMIT, approve, dismissVanished, joinSame, pairAsTransfer } from "../services/approvals";
+import {
+  APPROVE_LIMIT,
+  approve,
+  dismissChanged,
+  dismissVanished,
+  joinSame,
+  pairAsTransfer,
+} from "../services/approvals";
 import { id, valid, writeContext } from "./shared";
 
 export const approvalRoutes = new Hono<AppEnv>()
@@ -43,4 +50,7 @@ export const approvalRoutes = new Hono<AppEnv>()
   )
   .post("/vanished/dismiss", valid("json", z.object({ transactionIds: z.array(id).min(1).max(100) })), async (c) =>
     c.json(await dismissVanished(writeContext(c), c.req.valid("json").transactionIds)),
+  )
+  .post("/changed/dismiss", valid("json", z.object({ transactionIds: z.array(id).min(1).max(100) })), async (c) =>
+    c.json(await dismissChanged(writeContext(c), c.req.valid("json").transactionIds)),
   );

@@ -28,6 +28,7 @@ const view = (transactions: ApprovalItem[], total = transactions.length): Approv
   total,
   transactions,
   vanished: [],
+  changed: [],
 });
 const partner = (id: string) => ({ id, accountId: "savings", date: "2026-12-01", amount: 1000, waiting: true });
 

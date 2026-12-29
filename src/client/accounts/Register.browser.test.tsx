@@ -71,7 +71,7 @@ async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[];
       register = register.map((t) => (t.id === params["id"] ? { ...t, payee } : t));
       return written("Changed.", ["register"], "transaction.update");
     },
-    "GET /api/plans/p1/approvals": () => ({ transactions: waiting, total: waiting.length, vanished: [] }),
+    "GET /api/plans/p1/approvals": () => ({ transactions: waiting, total: waiting.length, vanished: [], changed: [] }),
     "POST /api/plans/p1/approvals": ({ body }) => {
       const approved = (body as { items: { transactionId: string }[] }).items.map((i) => i.transactionId);
       waiting = waiting.filter((t) => !approved.includes(t.id));

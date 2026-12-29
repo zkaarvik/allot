@@ -16,6 +16,7 @@ import {
   type IdentifiedTxn,
   MATCH_DAYS,
   type PageAction,
+  amountToNote,
   coverageGaps,
   linesForAmount,
   planPage,
@@ -386,6 +387,7 @@ async function buildChanges(
       ...before,
       ...bankData(before, txn),
       ...(connectionAccountId ? { connectionAccountId } : {}),
+      approvedAmount: amountToNote(before, txn.amount),
       ...extra,
       updatedAt: now,
     };
@@ -427,6 +429,7 @@ async function buildChanges(
           pendingExternalId: txn.pendingProviderTxnId ?? null,
           connectionAccountId: feed.connectionAccountId,
           vanishedAt: null,
+          approvedAmount: null,
           deletedAt: null,
           createdBy: null,
           ...stamp(now),

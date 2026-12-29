@@ -330,6 +330,7 @@ function legChanges(
     pendingExternalId: bank?.pendingExternalId ?? null,
     connectionAccountId: bank?.connectionAccountId ?? null,
     vanishedAt: null,
+    approvedAmount: null,
     deletedAt: null,
     createdBy: scope.user.id,
     ...stamp(scope.now),

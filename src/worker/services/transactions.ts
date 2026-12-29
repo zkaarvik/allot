@@ -127,6 +127,7 @@ export function newTransaction(
     pendingExternalId: null,
     connectionAccountId: null,
     vanishedAt: null,
+    approvedAmount: null,
     deletedAt: null,
     createdBy: scope.user?.id ?? null,
     ...stamp(scope.now),
@@ -168,6 +169,9 @@ function clearedAfter(
   if (before.cleared !== "reconciled" || next.cleared === "uncleared") return next.cleared ?? before.cleared;
   return before.accountId === next.accountId && before.amount === next.amount ? "reconciled" : "cleared";
 }
+
+/** What's left of the note that the bank changed its amount: a person who changes the amount has dealt with it. */
+const noteAfter = (before: s.Transaction, amount: number) => (before.amount === amount ? before.approvedAmount : null);
 
 /** What a transaction's fields name: its account, its lines' categories and its payee. */
 const inputReads = (db: Db, planId: string, input: TransactionInput) => ({
@@ -417,6 +421,7 @@ export function updateTransaction(
       payeeId: payee.payeeId,
       memo: input.memo?.trim() || null,
       cleared: clearedAfter(before, { accountId: account.id, amount, cleared: input.cleared }),
+      approvedAmount: noteAfter(before, amount),
       updatedAt: now,
     };
     const lines = editedLines(scope, current, after, input.lines);
@@ -665,6 +670,7 @@ export function updateTransfer(
       date: input.date,
       memo,
       cleared: clearedAfter(outBefore, { accountId: outBefore.accountId, amount: negate(input.amount) }),
+      approvedAmount: noteAfter(outBefore, negate(input.amount)),
       updatedAt: now,
     };
     const intoAfter: s.Transaction = {
@@ -673,6 +679,7 @@ export function updateTransfer(
       date: input.date,
       memo,
       cleared: clearedAfter(intoBefore, { accountId: intoBefore.accountId, amount: input.amount }),
+      approvedAmount: noteAfter(intoBefore, input.amount),
       updatedAt: now,
     };
     const changes: RowChange[] = [

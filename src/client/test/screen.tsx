@@ -61,7 +61,8 @@ const nothingElse: Answers = {
   "GET /api/plans/p1/payees": () => ({ payees: [] }) satisfies InferResponseType<typeof planApi.payees.$get, 200>,
   "GET /api/plans/p1/connections": () => ({ connections: [], plaidLinks: { used: 0, limit: 10 } }),
   "GET /api/plans/p1/connections/providers": () => ({ providers: [] }),
-  "GET /api/plans/p1/approvals": () => ({ transactions: [], total: 0, vanished: [] }) satisfies ApprovalsView,
+  "GET /api/plans/p1/approvals": () =>
+    ({ transactions: [], total: 0, vanished: [], changed: [] }) satisfies ApprovalsView,
   "GET /api/plans/p1/scheduled": () =>
     ({ due: 0, scheduled: [] }) satisfies InferResponseType<typeof planApi.scheduled.$get, 200>,
 };

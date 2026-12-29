@@ -86,6 +86,7 @@ export function createAccount(ctx: WriteContext, input: CreateAccountInput) {
         pendingExternalId: null,
         connectionAccountId: null,
         vanishedAt: null,
+        approvedAmount: null,
         deletedAt: null,
         createdBy: user.id,
         ...stamp(now),

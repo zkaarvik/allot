@@ -1,8 +1,8 @@
 /**
  * Transactions to approve, pinned above the register (product plan §5.2, D30): each with its suggested
  * category and, when it looks like one side of a transfer, the other side. A row is changed in place
- * like a register row; Enter saves the changes and approves it. Above them, the note about pending
- * transactions the bank removed (§4.6).
+ * like a register row; Enter saves the changes and approves it. Above them, the notes about pending
+ * transactions the bank removed or changed the amount of (§4.6).
  *
  * On a wider screen one key does each thing to the row that has the focus: J moves down and K up (on into the register), A approves (or goes to
  * the category when one is needed), C changes the category, S shares, T accepts the suggested transfer, M matches the one it may be.
@@ -17,6 +17,7 @@ import { cents } from "../../domain/money";
 import {
   APPROVE_LIMIT,
   type ApprovalItem,
+  type ChangedItem,
   approvalsQuery,
   categoryFor,
   isReady,
@@ -104,6 +105,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
 
   const items = view.data?.transactions ?? [];
   const vanished = view.data?.vanished ?? [];
+  const changed = view.data?.changed ?? [];
   const menuRow = items.find((t) => t.id === menu?.id);
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const accountName = (id: string) => accountsById.get(id)?.name ?? "another account";
@@ -232,7 +234,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     return true;
   });
 
-  if (items.length === 0 && vanished.length === 0 && !categorising) return null;
+  if (items.length === 0 && vanished.length === 0 && changed.length === 0 && !categorising) return null;
 
   return (
     <>
@@ -282,6 +284,15 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           accountName={accountName}
           today={today}
           onDismiss={() => writes.dismiss(vanished.map((v) => v.id))}
+        />
+      )}
+      {changed.length > 0 && (
+        <ChangedNote
+          changed={changed}
+          showAccount={!accountId}
+          accountName={accountName}
+          today={today}
+          onDismiss={() => writes.dismissChanged(changed.map((c) => c.id))}
         />
       )}
       {menu && menuRow && (
@@ -784,6 +795,44 @@ function VanishedNote({ vanished, showAccount, accountName, today, onDismiss }: 
               {showAccount && <span className="text-slate">, {accountName(v.accountId)}</span>}
             </span>
             <Money amount={cents(v.amount)} tone="flow" className="text-right font-semibold" />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+interface ChangedNoteProps {
+  changed: ChangedItem[];
+  showAccount: boolean;
+  accountName: (id: string) => string;
+  today: string;
+  onDismiss: () => void;
+}
+
+function ChangedNote({ changed, showAccount, accountName, today, onDismiss }: ChangedNoteProps) {
+  return (
+    <Panel aria-label="Changed by the bank" className="pt-2.5 pb-2">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="min-w-0 flex-1 font-display text-subtitle font-bold">
+          The bank changed{" "}
+          {changed.length === 1 ? "an approved transaction" : `${changed.length} approved transactions`}
+        </h2>
+        <Button saves variant="quiet" size="small" onPress={onDismiss}>
+          Dismiss
+        </Button>
+      </div>
+      <ul className="mt-2">
+        {changed.map((c) => (
+          <li key={c.id} className={cx("flex items-baseline gap-3 py-1.5", rowRule())}>
+            <span className="tabular min-w-14 flex-none text-slate">{dayLabel(c.date, today)}</span>
+            {/* It wraps, as the amounts are what it's for. */}
+            <span className="min-w-0 flex-1">
+              {c.payee ?? "A transaction with no payee"}
+              {showAccount && <span className="text-slate"> in {accountName(c.accountId)}</span>} changed from{" "}
+              <Money amount={cents(c.approvedAmount)} className="font-semibold" /> to{" "}
+              <Money amount={cents(c.amount)} className="font-semibold" />
+            </span>
           </li>
         ))}
       </ul>

@@ -190,6 +190,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - Pending bank transactions **appear and count against the plan right away**, because the money is spoken for. They're shown as "pending".
 - When the posted version arrives it **replaces** the pending one and keeps any category, memo, split or shared marking you already set.
 - If a pending transaction disappears (for example, a released hotel hold), it's removed, and its account notes the removal.
+- If the bank changes the amount of a pending transaction that's already approved by a lot, its account says so until someone dismisses the note: "Shell changed from −$1.00 to −$52.75". A lot is over a quarter of the approved amount and at least $5.00, which leaves out most tips.
 
 ## 5. V1 features
 

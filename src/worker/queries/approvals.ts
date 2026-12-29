@@ -1,6 +1,7 @@
 /**
  * What waits to be approved (product plan §5.2, D30), for one account or all of them: each transaction
- * with its suggested category, suggested transfer, and the one from YNAB it may be, and the pending transactions the bank removed.
+ * with its suggested category, suggested transfer, and the one from YNAB it may be, and the pending transactions the bank removed
+ * or changed the amount of.
  */
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -26,7 +27,8 @@ import { together } from "../together";
 export const APPROVALS_LIMIT = 200;
 /** Transfers are suggested for transactions this recent, so the search for the other side stays small. */
 export const PAIR_RECENT_DAYS = 60;
-const VANISHED_LIMIT = 50;
+/** The most of each kind of note: transactions the bank removed, and those it changed. */
+const NOTES_LIMIT = 50;
 
 export async function approvals(db: Db, planId: string, options: { accountId?: string; today: string }) {
   const other = alias(s.transactions, "other");
@@ -77,6 +79,7 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
     foundLines,
     accounts,
     vanished,
+    changed,
   } = await together(db, {
     count,
     rows: waiting,
@@ -98,6 +101,7 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       .from(s.accounts)
       .where(eq(s.accounts.planId, planId)),
     vanished: vanishedRead(db, planId, options.accountId),
+    changed: changedRead(db, planId, options.accountId),
   });
   const lines = Map.groupBy(foundLines.map(withShared), (l) => l.transactionId);
   const onBudget = new Map(accounts.map((a) => [a.id, a.onBudget]));
@@ -172,6 +176,7 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       suggestedTransfer: same.has(i.id) ? null : (partners.get(i.id) ?? null),
     })),
     vanished,
+    changed,
   };
 }
 
@@ -373,5 +378,32 @@ function vanishedRead(db: Db, planId: string, accountId: string | undefined) {
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
     .where(and(...conditions))
     .orderBy(desc(s.transactions.vanishedAt), desc(s.transactions.id))
-    .limit(VANISHED_LIMIT);
+    .limit(NOTES_LIMIT);
+}
+
+/** Approved pending transactions whose amount the bank changed by a lot, newest first, until someone dismisses the note (product plan §4.6). */
+function changedRead(db: Db, planId: string, accountId: string | undefined) {
+  const conditions = [
+    eq(s.transactions.planId, planId),
+    isNotNull(s.transactions.approvedAmount),
+    isNull(s.transactions.deletedAt),
+  ];
+  if (accountId) conditions.push(eq(s.transactions.accountId, accountId));
+  return (
+    db
+      .select({
+        id: s.transactions.id,
+        accountId: s.transactions.accountId,
+        date: s.transactions.date,
+        amount: s.transactions.amount,
+        approvedAmount: sql<number>`${s.transactions.approvedAmount}`,
+        payee: sql<string | null>`coalesce(${s.payees.name}, ${s.transactions.payeeRaw})`,
+      })
+      .from(s.transactions)
+      .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
+      .where(and(...conditions))
+      // The plus keeps SQLite from reading the whole plan in date order, instead of the few in the index of these.
+      .orderBy(desc(sql`+${s.transactions.date}`), desc(s.transactions.id))
+      .limit(NOTES_LIMIT)
+  );
 }

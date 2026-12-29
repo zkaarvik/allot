@@ -3,7 +3,7 @@
  * on the way), make two of them a transfer, join one to the same one from YNAB, and dismiss the note about pending ones the bank removed.
  * Each is one write with Undo.
  */
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { needsCategory } from "../../domain/approvals";
 import { dayLabel } from "../../domain/dates";
 import { cents, formatMoney } from "../../domain/money";
@@ -303,6 +303,37 @@ export function dismissVanished(ctx: WriteContext, transactionIds: string[]) {
         rows.length === 1
           ? `Dismissed the note about a removed pending transaction of ${formatMoney(cents(rows[0]!.amount), plan.currency)}`
           : `Dismissed the note about ${rows.length} removed pending transactions`,
+    };
+  });
+}
+
+/** Dismisses the note about approved transactions whose amount the bank changed. */
+export function dismissChanged(ctx: WriteContext, transactionIds: string[]) {
+  return runWrite(ctx, async ({ db, plan, now }) => {
+    const rows = await rowsIn([...new Set(transactionIds)], (part) =>
+      db
+        .select()
+        .from(s.transactions)
+        .where(
+          and(
+            eq(s.transactions.planId, plan.id),
+            inArray(s.transactions.id, part),
+            isNotNull(s.transactions.approvedAmount),
+            isNull(s.transactions.deletedAt),
+          ),
+        ),
+    );
+    if (rows.length === 0) throw conflict("already_dismissed", "This note is already dismissed.");
+    const [first] = rows;
+    const money = (amount: number) => formatMoney(cents(amount), plan.currency);
+    return {
+      value: { dismissed: rows.map((r) => r.id) },
+      changes: rows.map((r) => updated("transactions", r, { ...r, approvedAmount: null, updatedAt: now })),
+      action: "transaction.dismiss_changed",
+      summary:
+        rows.length === 1
+          ? `Dismissed the note about an amount the bank changed from ${money(first!.approvedAmount!)} to ${money(first!.amount)}`
+          : `Dismissed the note about ${rows.length} amounts the bank changed`,
     };
   });
 }

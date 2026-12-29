@@ -1,6 +1,6 @@
 /**
  * Server data for approving (product plan §5.2): what waits in one account or all of them, and the
- * writes that approve, make a transfer, join two that are the same, and dismiss the note about removed pending transactions. Each
+ * writes that approve, make a transfer, join two that are the same, and dismiss the notes about pending transactions the bank removed or changed. Each
  * write takes its transactions off the list at once and puts them back if it fails. After approving, the rest of the list
  * on the screen stays as it is, unless the change could affect it (`restStands`): reading it again looks up every payee's history.
  */
@@ -25,6 +25,7 @@ import { announceChange } from "./undoKey";
 export type ApprovalsView = InferResponseType<typeof planApi.approvals.$get, 200>;
 export type ApprovalItem = ApprovalsView["transactions"][number];
 export type VanishedItem = ApprovalsView["vanished"][number];
+export type ChangedItem = ApprovalsView["changed"][number];
 
 /** The most transactions one approval sends (`APPROVE_LIMIT` on the server). */
 export const APPROVE_LIMIT = 100;
@@ -130,6 +131,8 @@ export function useApprovalWrites(planId: string) {
         total: view.total - (view.transactions.length - left.length),
         transactions: left,
         vanished: view.vanished.filter((v) => !gone.has(v.id)),
+        // A split the bank changed waits to be approved again. Approving it leaves its note.
+        changed: counted ? view.changed : view.changed.filter((c) => !gone.has(c.id)),
       };
     });
     if (counted) {
@@ -204,6 +207,12 @@ export function useApprovalWrites(planId: string) {
     onMutate: ({ transactionIds }) => hide(transactionIds, false),
     ...options,
   });
+  const dismissChanged = useMutation({
+    mutationFn: ({ key, transactionIds }: Keyed<{ transactionIds: string[] }>) =>
+      call(planApi.approvals.changed.dismiss.$post({ param: { planId }, json: { transactionIds } }, keyHeader(key))),
+    onMutate: ({ transactionIds }) => hide(transactionIds, false),
+    ...options,
+  });
 
   return {
     /** Approves up to `APPROVE_LIMIT` transactions in one write. */
@@ -214,5 +223,6 @@ export function useApprovalWrites(planId: string) {
     /** Joins a bank transaction to the one already there that it is. */
     same: (input: { transactionId: string; sameAsId: string }) => same.mutate(withKey(input)),
     dismiss: (transactionIds: string[]) => dismiss.mutate(withKey({ transactionIds })),
+    dismissChanged: (transactionIds: string[]) => dismissChanged.mutate(withKey({ transactionIds })),
   };
 }

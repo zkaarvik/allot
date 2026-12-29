@@ -3,6 +3,7 @@ import {
   type ExistingTxn,
   type Feed,
   type IdentifiedTxn,
+  amountToNote,
   coverageGaps,
   linesForAmount,
   planPage,
@@ -504,6 +505,34 @@ describe("linesForAmount", () => {
         -10,
       ).needsReview,
     ).toBe(false);
+  });
+});
+
+describe("amountToNote", () => {
+  const approved = { status: "pending", needsReview: false, amount: -100, approvedAmount: null } as const;
+
+  it.each([
+    ["a gas pre-authorization that becomes the real amount", -100, -5275, -100],
+    ["a tip", -6000, -7500, null],
+    ["more than a tip", -6000, -7501, -6000],
+    ["a small amount that grows by less than $5.00", -100, -599, null],
+    ["a small amount that grows by $5.00", -100, -600, -100],
+    ["a hold that comes down", -20_000, -11_000, -20_000],
+    ["the same amount", -100, -100, null],
+  ])("%s", (_name, amount, to, noted) => {
+    expect(amountToNote({ ...approved, amount }, to)).toBe(noted);
+  });
+
+  it("says nothing of one that isn't approved yet, or had posted", () => {
+    expect(amountToNote({ ...approved, needsReview: true }, -5275)).toBeNull();
+    expect(amountToNote({ ...approved, status: "posted" }, -5275)).toBeNull();
+  });
+
+  it("keeps the approved amount through later changes, until the amount is back near it", () => {
+    const noted = { ...approved, amount: -5275, approvedAmount: -100 };
+    expect(amountToNote(noted, -5500)).toBe(-100);
+    expect(amountToNote({ ...noted, status: "posted", needsReview: true }, -5500)).toBe(-100);
+    expect(amountToNote(noted, -150)).toBeNull();
   });
 });
 

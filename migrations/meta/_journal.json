@@ -43,6 +43,13 @@
       "when": 1798392642556,
       "tag": "0005_not_reconciled_index",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798575406239,
+      "tag": "0006_approved_amount",
+      "breakpoints": true
     }
   ]
 }
