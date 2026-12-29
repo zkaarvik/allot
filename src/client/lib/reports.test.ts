@@ -1,12 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   earlierDates,
   fromFirstUsed,
   fullMonths,
+  loadFigures,
   netWorthChanges,
   periodLabel,
   rangeDates,
   reportDates,
+  type ReportSearch,
   toCsv,
 } from "./reports";
 
@@ -58,6 +61,36 @@ describe("reportDates", () => {
     expect(reportDates({ range: "all" }, today, "2016-03-04")).toEqual({ from: "2016-03-04", to: today });
     expect(reportDates({ range: "all" }, today, "2027-01-05")).toEqual({ from: today, to: today });
     expect(reportDates({ range: "last-year" }, today, "2026-03-04")).toEqual({ from: "2025-01-01", to: "2025-12-31" });
+  });
+});
+
+describe("loadFigures", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** What's asked for: each request's name and what it's narrowed to. */
+  const asked = (search: Partial<ReportSearch>) => {
+    vi.stubGlobal("fetch", async () => Response.json({ rows: [] }));
+    const client = new QueryClient();
+    loadFigures(client, "p1", { report: "spending", range: "this-month", ...search }, "2026-12-18");
+    return client
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey.slice(3));
+  };
+  const query = { from: "2026-12-01", to: "2026-12-18" };
+  it("has each report's figures, with the filters they need", () => {
+    expect(asked({})).toEqual([["spending", query]]);
+    expect(asked({ report: "trend", mine: true })).toEqual([["spending", { ...query, mine: "true" }]]);
+    expect(asked({ report: "cashflow", accounts: ["a1", "a2"] })).toEqual([
+      ["spending", { ...query, accounts: "a1,a2" }],
+      ["income", { ...query, accounts: "a1,a2" }],
+    ]);
+    expect(asked({ report: "income", mine: true })).toEqual([["income", query]]);
+    expect(asked({ report: "net-worth" })).toEqual([["net-worth", { ...query, from: "2026-11-01" }]]);
+  });
+  it("waits for the plan's first date where the figures depend on it", () => {
+    expect(asked({ range: "all" })).toEqual([]);
+    expect(asked({ range: "custom", from: "2026-01-01", to: "2026-06-30" })).toEqual([]);
+    expect(asked({ report: "changes" })).toEqual([]);
   });
 });
 

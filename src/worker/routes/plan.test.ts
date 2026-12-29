@@ -1,6 +1,4 @@
-import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import { parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -10,6 +8,7 @@ import { DEV_SEED, seedDevData } from "../devSeed";
 import { categoryList } from "../queries/lists";
 import { monthView } from "../queries/month";
 import { db, planApi } from "../test/api";
+import { tripsCounted } from "../test/tripsCounted";
 
 const THIS_MONTH = monthOf(todayIn(DEFAULT_TIME_ZONE, Date.now()));
 
@@ -378,32 +377,8 @@ describe("an empty plan", () => {
 });
 
 describe("the plan screen's trips to the database", () => {
-  /** The database, counting the batches and the queries made on their own. */
-  const counting = () => {
-    const trips = { batches: 0, alone: 0 };
-    const counted = new Proxy(env.DB, {
-      get(target, key) {
-        if (key === "batch") return (statements: D1PreparedStatement[]) => (trips.batches++, target.batch(statements));
-        if (key === "prepare")
-          return (query: string) => {
-            const statement = target.prepare(query);
-            const bind = statement.bind.bind(statement);
-            statement.bind = (...values: unknown[]) => {
-              const bound = bind(...values);
-              const raw = bound.raw.bind(bound);
-              bound.raw = (options: never) => (trips.alone++, raw(options));
-              return bound;
-            };
-            return statement;
-          };
-        return Reflect.get(target, key) as unknown;
-      },
-    });
-    return { counted: drizzle(counted, { schema: s }), trips };
-  };
-
   it("reads a month in one batch", async () => {
-    const { counted, trips } = counting();
+    const { counted, trips } = tripsCounted();
     await monthView(counted, planId, "2026-12", "2026-12");
     await monthView(counted, planId, "2027-03", "2026-12");
     expect(trips).toEqual({ batches: 2, alone: 0 });
@@ -422,7 +397,7 @@ describe("the plan screen's trips to the database", () => {
       ["Pets", 1],
       ["Groceries", 1],
     ]);
-    const { counted, trips } = counting();
+    const { counted, trips } = tripsCounted();
     const groups = await categoryList(counted, planId);
     expect(groups.map((g) => [g.name, g.categories.map((c) => c.name)])).toEqual([
       ["Everyday", ["Groceries", "Pets", "Dining out"]],

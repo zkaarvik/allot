@@ -14,7 +14,8 @@ import { createPair } from "../services/sharing";
 import { createTransaction, createTransfer } from "../services/transactions";
 import type { WriteContext } from "../services/write";
 import { readsNoted } from "../test/rowsRead";
-import { incomeRows, netWorthRows, reportLines, sameDaysRows, spendingRows } from "./reports";
+import { tripsCounted } from "../test/tripsCounted";
+import { incomeRows, netWorthRows, reportLines, reportLookups, sameDaysRows, spendingRows } from "./reports";
 
 const db = drizzle(env.DB, { schema: s });
 const NOW = Date.UTC(2026, 11, 15, 21);
@@ -101,6 +102,23 @@ beforeAll(async () => {
 const sum = (rows: { amount: number }[]) => rows.reduce((t, r) => t + r.amount, 0);
 
 describe("reports", () => {
+  it("lists: accounts, categories, groups and the first date, in one trip to the database", async () => {
+    const { counted, trips } = tripsCounted();
+    const lists = await reportLookups(counted, ctx.planId);
+    expect(trips).toEqual({ batches: 1, alone: 0 });
+    expect(lists.accounts.map((a) => [a.name, a.onBudget])).toEqual([
+      ["Chequing", true],
+      ["Visa", true],
+      ["House", false],
+    ]);
+    const everyday = lists.groups.find((g) => g.name === "Everyday")!;
+    expect(lists.categories.filter((c) => c.groupId === everyday.id)).toEqual([
+      { id: groceries, name: "Groceries", groupId: everyday.id, role: "spending", deleted: false },
+      { id: dining, name: "Dining out", groupId: everyday.id, role: "spending", deleted: false },
+    ]);
+    expect(lists.firstDate).toBe("2026-09-15");
+  });
+
   it("spending: by month and category, refunds taking it down, transfers and other dates left out", async () => {
     const rows = await spendingRows(db, ctx.planId, range);
     expect(rows.sort((a, b) => (a.month + a.categoryId < b.month + b.categoryId ? -1 : 1))).toEqual(

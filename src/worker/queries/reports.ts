@@ -20,6 +20,7 @@ import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { together } from "../together";
 
 export interface ReportFilter {
   /** Dates, inclusive: 2026-01-01 to 2026-12-31. */
@@ -297,10 +298,10 @@ export async function netWorthRows(db: Db, planId: string, f: ReportFilter) {
   return out.reverse();
 }
 
-/** The plan's accounts and categories, for the filters and names. */
+/** The plan's accounts and categories, for the filters and names, and the date of its first transaction. */
 export async function reportLookups(db: Db, planId: string) {
-  const [accounts, categories, groups] = await Promise.all([
-    db
+  const { accounts, categories, groups, first } = await together(db, {
+    accounts: db
       .select({
         id: s.accounts.id,
         name: s.accounts.name,
@@ -311,28 +312,28 @@ export async function reportLookups(db: Db, planId: string) {
       .from(s.accounts)
       .where(eq(s.accounts.planId, planId))
       .orderBy(s.accounts.sort, s.accounts.name),
-    db
+    categories: db
       .select({
         id: s.categories.id,
         name: s.categories.name,
         groupId: s.categories.groupId,
         role: s.categories.role,
-        deleted: isNotNull(s.categories.deletedAt).mapWith(Boolean),
+        deleted: isNotNull(s.categories.deletedAt).mapWith(Boolean).as("is_deleted"),
       })
       .from(s.categories)
       .where(eq(s.categories.planId, planId))
       .orderBy(s.categories.sort),
-    db
+    groups: db
       .select({ id: s.categoryGroups.id, name: s.categoryGroups.name })
       .from(s.categoryGroups)
       .where(eq(s.categoryGroups.planId, planId))
       .orderBy(s.categoryGroups.sort),
-  ]);
-  const [first] = await db
-    .select({ date: sql<string | null>`min(${s.transactions.date})` })
-    .from(s.transactions)
-    .where(and(eq(s.transactions.planId, planId), isNull(s.transactions.deletedAt)));
-  return { accounts, categories, groups, firstDate: first?.date ?? null };
+    first: db
+      .select({ date: sql<string | null>`min(${s.transactions.date})`.as("first_date") })
+      .from(s.transactions)
+      .where(and(eq(s.transactions.planId, planId), isNull(s.transactions.deletedAt))),
+  });
+  return { accounts, categories, groups, firstDate: first[0]?.date ?? null };
 }
 
 export const LINES_LIMIT = 500;

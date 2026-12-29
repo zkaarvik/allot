@@ -1,11 +1,11 @@
-/** What changed, on the whole Reports screen, over months of spending played by the test. */
+/** The whole Reports screen: What changed, over months of spending played by the test, and what a first visit asks for. */
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addMonths } from "../../domain/months";
 import type { planApi } from "../lib/plan";
-import type { ReportLookups, ReportSearch } from "../lib/reports";
+import type { ReportKind, ReportLookups, ReportSearch } from "../lib/reports";
 import type { SpentRow } from "../lib/whatChanged";
 import { showScreen, thisMonth } from "../test/screen";
 import { ReportsScreen } from "./ReportsScreen";
@@ -23,20 +23,22 @@ const spent = (ago: number, categoryId: string, dollars: number): SpentRow => ({
   saved: 0,
 });
 
+const lists = (firstDate: string): ReportLookups => ({
+  accounts: [{ id: "a1", name: "Chequing", kind: "chequing", onBudget: true, closed: false }],
+  categories: (["Groceries", "Dining out"] as const).map((name) => ({
+    id: name,
+    name,
+    groupId: "everyday",
+    role: "spending",
+    deleted: false,
+  })),
+  groups: [{ id: "everyday", name: "Everyday" }],
+  firstDate,
+});
+
 async function open(rows: SpentRow[]) {
   const firstDate = `${rows.map((r) => r.month).sort()[0]!}-01`;
-  const lookups: ReportLookups = {
-    accounts: [{ id: "a1", name: "Chequing", kind: "chequing", onBudget: true, closed: false }],
-    categories: (["Groceries", "Dining out"] as const).map((name) => ({
-      id: name,
-      name,
-      groupId: "everyday",
-      role: "spending",
-      deleted: false,
-    })),
-    groups: [{ id: "everyday", name: "Everyday" }],
-    firstDate,
-  };
+  const lookups = lists(firstDate);
   function Screen() {
     const [search, setSearch] = useState<ReportSearch>({ report: "changes", range: "this-month" });
     return (
@@ -121,4 +123,58 @@ test("a plan that began less than a year ago has no last year to compare with", 
   await expect.element(report()).toMatchTextContent("less than usual");
   await choose(/Compared with$/, "vs last year");
   await expect.element(report()).toMatchTextContent("to compare with");
+});
+
+/** Opens a report whose lists don't answer until they're let through. */
+async function firstVisit(search: ReportSearch) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const { asked } = await showScreen(() => <ReportsScreen planId="p1" search={search} setSearch={() => {}} />, {
+    at: "/reports",
+    answers: {
+      // The plan began this month, so there's nothing earlier to compare with.
+      "GET /api/plans/p1/reports/lookups": () => held.then(() => lists(`${thisMonth}-01`)),
+      "GET /api/plans/p1/reports/spending": () => ({
+        rows: [
+          { month: thisMonth, categoryId: "Groceries", amount: 75_00 },
+          { month: thisMonth, categoryId: "Dining out", amount: 20_00 },
+        ],
+      }),
+      "GET /api/plans/p1/reports/income": () => ({ rows: [] }),
+      "GET /api/plans/p1/reports/net-worth": () => ({ rows: [] }),
+    },
+  });
+  const reports = () =>
+    asked.filter((request) => request.includes("/reports/")).map((request) => request.split("/").at(-1)!);
+  return { reports, answer };
+}
+
+test.each<[ReportKind, string[]]>([
+  ["spending", ["spending"]],
+  ["trend", ["spending"]],
+  ["cashflow", ["income", "spending"]],
+  ["net-worth", ["net-worth"]],
+  ["income", ["income"]],
+])("a first visit to %s asks for its figures along with the lists, and only once", async (report, figures) => {
+  const { reports, answer } = await firstVisit({ report, range: "12-months", accounts: ["a1"] });
+  await expect.poll(() => reports().sort()).toEqual([...figures, "lookups"].sort());
+  answer();
+  await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
+  await expect.element(page.getByText("Adding it up…")).not.toBeInTheDocument();
+  expect(reports().sort()).toEqual([...figures, "lookups"].sort());
+});
+
+test("all time's figures wait for the lists, which say when the plan began", async () => {
+  const { reports, answer } = await firstVisit({ report: "spending", range: "all" });
+  await expect.poll(reports).toEqual(["lookups"]);
+  answer();
+  await expect.poll(reports).toEqual(["lookups", "spending"]);
+});
+
+test("a filter on a category that no longer exists still opens on a first visit", async () => {
+  const { reports, answer } = await firstVisit({ report: "spending", range: "12-months", categories: ["gone"] });
+  await expect.poll(() => reports().sort()).toEqual(["lookups", "spending"]);
+  answer();
+  await expect.element(page.getByText("No spending in these dates.")).toBeVisible();
+  await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
 });

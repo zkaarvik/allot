@@ -2,7 +2,7 @@
  * Reports' server data and the pieces every report shares (product plan §5.7): the date ranges, the
  * queries, and CSV export. Each report builds a `ReportTable` to export; those by month show it under their chart too.
  */
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { addDays, dayLabel, daysBetween } from "../../domain/dates";
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
@@ -189,6 +189,9 @@ export const toQuery = (dates: { from: string; to: string }, accounts: string[] 
   ...(accounts && accounts.length > 0 ? { accounts: accounts.join(",") } : {}),
 });
 
+/** Net worth is read from the month before the range as well, which the first month's change is from. */
+export const netWorthFrom = (first: Month) => `${addMonths(first, -1)}-01`;
+
 export type ReportLookups = InferResponseType<typeof reportApi.lookups.$get, 200>;
 
 const keys = (planId: string, name: string, query: object) => ["plan", planId, "reports", name, query] as const;
@@ -240,6 +243,24 @@ export const linesQuery = (
     queryKey: keys(planId, "lines", query),
     queryFn: () => call(reportApi.lines.$get({ param: { planId }, query })),
   });
+
+/**
+ * Loads the figures a report starts with, when the address says all they need, so a first visit asks for them along
+ * with the lists rather than after them. Not when they need the plan's first date, which comes with the lists: for
+ * all time, a custom range, and What changed, which reads only the plan's full months. Each has to be the query the
+ * report itself makes, or it's read twice.
+ */
+export function loadFigures(queryClient: QueryClient, planId: string, search: ReportSearch, today: string) {
+  const { report, range, accounts, mine } = search;
+  if (report === "changes" || range === "all" || range === "custom") return;
+  const dates = reportDates(search, today, null);
+  const query = toQuery(dates, accounts);
+  if (report === "spending" || report === "trend" || report === "cashflow")
+    void queryClient.prefetchQuery(spendingQuery(planId, { ...query, ...(mine ? { mine: "true" as const } : {}) }));
+  if (report === "income" || report === "cashflow") void queryClient.prefetchQuery(incomeQuery(planId, query));
+  if (report === "net-worth")
+    void queryClient.prefetchQuery(netWorthQuery(planId, { ...query, from: netWorthFrom(monthOf(dates.from)) }));
+}
 
 /** A report's figures as a table: what Export CSV writes, and for a report by month, what's shown under its chart. */
 export interface ReportTable {
