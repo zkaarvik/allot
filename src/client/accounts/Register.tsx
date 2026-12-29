@@ -71,6 +71,8 @@ import { draftFrom, newDraft, type RowLabels, rowLabels, type TransactionDraft }
 /** What the dialog is open on: a draft, with the saved transaction it came from, and how to approve it when it waits for that. */
 export interface OpenTransaction {
   draft: TransactionDraft;
+  /** Whether the draft has changes from its row that aren't saved yet. */
+  changed?: boolean;
   transaction?: RegisterTransaction;
   onApprove?: (categoryId: string | null, saved: boolean) => void;
 }
@@ -258,6 +260,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
       <TransactionDialog
         planId={planId}
         draft={awaitingCategories ? null : (open?.draft ?? null)}
+        changed={open?.changed}
         transaction={open?.transaction}
         onApprove={open?.onApprove}
         accounts={list}
