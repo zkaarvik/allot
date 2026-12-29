@@ -1,4 +1,5 @@
 /** The register's search and filters (product plan §5.3), through the API. Everything is made up. */
+import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { type InferRequestType, parseResponse } from "hono/client";
 import { ulid } from "ulid";
@@ -6,6 +7,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { db, planApi } from "../test/api";
+import { readsNoted } from "../test/rowsRead";
+import { register } from "./lists";
 
 const planId = ulid();
 
@@ -218,6 +221,56 @@ describe("filtering the register", () => {
     const all = await page({ search: " " });
     expect(all.total).toBeNull();
     expect(all.transactions.map((t) => t.memo)).not.toContain("waiting");
+  });
+});
+
+describe("filtering by shared items to add to a tab", () => {
+  it("finds each plan's own from an index, not every item the two ever shared", async () => {
+    const [mine, theirs, pairId, open, closed] = [ulid(), ulid(), ulid(), ulid(), ulid()];
+    const householdId = DEV_SEED.household.id;
+    await db.insert(s.plans).values([
+      { id: mine, householdId, name: "Mine", personName: "Sam" },
+      { id: theirs, householdId, name: "Theirs", personName: "Riley" },
+    ]);
+    await db.insert(s.sharingPairs).values({ id: pairId, householdId, planAId: mine, planBId: theirs });
+    await db.insert(s.tabs).values([
+      { id: open, sharingPairId: pairId, name: "Now", isDefault: true },
+      { id: closed, sharingPairId: pairId, name: "Before", status: "closed" },
+    ]);
+    // Each plan shared 300: the last 2 are on no tab, the 3 before those are on the open one, and the rest are settled.
+    for (const plan of [mine, theirs]) {
+      await db
+        .insert(s.accounts)
+        .values({ id: `${plan}-a`, planId: plan, name: "Visa", kind: "credit_card", onBudget: true });
+      const each = "with recursive n(i) as (select 1 union all select i + 1 from n where i < 300)";
+      await env.DB.batch([
+        env.DB.prepare(
+          `insert into transactions (id, plan_id, account_id, date, amount, created_at, updated_at)
+          ${each} select ?1 || '-t' || i, ?1, ?1 || '-a', date('2026-01-01', '+' || i || ' days'), -100, 0, 0 from n`,
+        ).bind(plan),
+        env.DB.prepare(
+          `insert into transaction_lines (id, transaction_id, plan_id, amount, month, created_at, updated_at)
+          ${each} select ?1 || '-l' || i, ?1 || '-t' || i, ?1, -100, substr(date('2026-01-01', '+' || i || ' days'), 1, 7), 0, 0 from n`,
+        ).bind(plan),
+        env.DB.prepare(
+          `insert into shared_items (id, sharing_pair_id, line_id, payer_plan_id, date, description, original_amount, shared_amount, payer_share_bps, tab_id, created_at, updated_at)
+          ${each} select ?1 || '-s' || i, ?2, ?1 || '-l' || i, ?1, date('2026-01-01', '+' || i || ' days'), 'Shared', 100, 100, 5000,
+            case when i > 298 then null when i > 295 then ?3 else ?4 end, 0, 0 from n`,
+        ).bind(plan, pairId, open, closed),
+      ]);
+    }
+
+    for (const plan of [mine, theirs]) {
+      const noted = readsNoted();
+      const found = await register(noted.db, plan, { shared: "to_share", limit: 50 });
+      expect(found.transactions.map((t) => t.id)).toEqual([`${plan}-t300`, `${plan}-t299`]);
+      expect(found.total).toBe(2);
+      const [read] = noted.of("transactions");
+      expect(read).toBeGreaterThan(0);
+      expect(read).toBeLessThan(50);
+      expect((await register(db, plan, { shared: "on_tab", limit: 50 })).total).toBe(3);
+      expect((await register(db, plan, { shared: "settled", limit: 50 })).total).toBe(295);
+    }
   });
 });
 
