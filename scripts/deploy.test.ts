@@ -29,7 +29,7 @@ const APP = {
 };
 
 interface Has {
-  /** What's different about the folder. Without it, all of it is committed and passed CI. */
+  /** What's different about the folder. Without it, its packages are up to date and all of it is committed. */
   source?: Partial<Source>;
   /** Cloudflare's answer leaves out the Worker's database. */
   noBinding?: boolean;
@@ -145,7 +145,7 @@ function account(has: Has) {
       if (args[0] === "auth") signedIn = true;
       did.push([command, ...args, ...(env ? [`(${Object.values(env).join(", ")})`] : [])].join(" "));
     },
-    source: async () => ({ oldPackages: [], uncommitted: [], ci: { result: "passed" }, ...has.source }),
+    source: () => ({ oldPackages: [], uncommitted: [], ...has.source }),
     ask: async () => {
       const answer = answers.shift();
       if (answer === undefined) throw new Error("Asked more than expected");
@@ -307,42 +307,16 @@ describe("npm run deploy", () => {
     expect(secrets()).toBeNull();
   });
 
-  describe("something that isn't committed or tested", () => {
-    it.each<[string, Partial<Source>, string]>([
-      ["there are changes that aren't committed", { uncommitted: ["src/a.ts", "migrations/b.sql"] }, "src/a.ts"],
-      ["CI failed", { ci: { result: "failed", url: "https://github.com/run/1" } }, "https://github.com/run/1"],
-      ["CI is still running", { ci: { result: "running" } }, "still checking"],
-      ["CI never ran", { ci: { result: "none" } }, "hasn't checked"],
-      ["GitHub can't be asked", { ci: { result: "unknown" } }, "Couldn't ask GitHub"],
-    ])("asks before deploying when %s", async (_, source, message) => {
-      const no = account({ ...DEPLOYED, signedOut: true, source, answers: [""] });
-      await expect(deploy(no.tools)).rejects.toThrow("Nothing was deployed");
-      expect(no.said.join("\n")).toContain(message);
-      expect(no.did).toEqual([]);
+  it("asks before deploying changes that aren't committed, and names the first few", async () => {
+    const source = { uncommitted: ["1.ts", "2.ts", "3.ts", "4.ts", "5.ts", "6.ts", "7.ts"] };
+    const no = account({ ...DEPLOYED, signedOut: true, source, answers: [""] });
+    await expect(deploy(no.tools)).rejects.toThrow("Nothing was deployed");
+    expect(no.said.join()).toContain("5.ts and 2 more");
+    expect(no.did).toEqual([]);
 
-      const yes = account({ ...DEPLOYED, source, answers: ["y"] });
-      await deploy(yes.tools);
-      expect(yes.did.at(-1)).toBe("cf deploy --prebuilt");
-    });
-
-    it("asks once about everything, and shows only the first few files", async () => {
-      const uncommitted = ["1.ts", "2.ts", "3.ts", "4.ts", "5.ts", "6.ts", "7.ts"];
-      const { tools, said, unused } = account({
-        ...DEPLOYED,
-        source: { uncommitted, ci: { result: "none" } },
-        answers: ["y"],
-      });
-      await deploy(tools);
-      expect(said[0]).toContain("5.ts and 2 more");
-      expect(said[0]).toContain("CI hasn't checked");
-      expect(unused).toEqual([]);
-    });
-
-    it("asks nothing when there's no CI to ask, as in a downloaded ZIP", async () => {
-      const { tools, did } = account({ ...DEPLOYED, source: { ci: null } });
-      await deploy(tools);
-      expect(did.at(-1)).toBe("cf deploy --prebuilt");
-    });
+    const yes = account({ ...DEPLOYED, source, answers: ["y"] });
+    await deploy(yes.tools);
+    expect(yes.did.at(-1)).toBe("cf deploy --prebuilt");
   });
 
   describe("another database", () => {

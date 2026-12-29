@@ -81,7 +81,7 @@ migrations/          SQL migrations (drizzle-kit)
 scripts/
   ynab-export.ts     downloads a YNAB plan as JSON into private/
   deploy.ts          sets up and deploys Allot (§16)
-  source.ts          whether what's in the folder is committed and passed CI (§18)
+  source.ts          whether a folder's packages are up to date and its changes committed (§18)
 e2e/                 end-to-end tests (Playwright)
 docs/
 private/             real data, git-ignored
@@ -911,7 +911,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 ## 18. Build, deploy and CI
 - **Build:** `vite build` produces the static assets and the Worker in `.cloudflare/output/`. `cf deploy` publishes both.
 - **Configuration per deployment:** `npm run deploy` (`scripts/deploy.ts`) finds the D1 database the Worker uses (§16), creates one named `allot` the first time, and gives its ID to the build as `ALLOT_D1_DATABASE_ID`. The first time it also asks for the address (`ALLOT_ADDRESS`, for the build only), and finds the Access application on it or offers to create one. The address is on a domain in the account, which later deploys leave alone, or the free workers.dev one, which each deploy has to turn on again. Only a Worker that exists says what its free address is, so on a new account the script first deploys without an address, sets up Access, then deploys again with it. The Access settings are Worker secrets. Nothing specific to one deployment is committed.
-- **What's deployed is what was tested:** before anything else, `npm run deploy` compares the folder with what was committed and with CI (`scripts/source.ts`). It stops if the installed packages differ from `package-lock.json`. It asks first if there are uncommitted changes, or if CI hasn't passed on a push with the same code; changes to docs don't count, as in CI. It asks GitHub without signing in, so a private copy gets the question every time. A downloaded ZIP has no history, so only its packages are checked. `ALLOT_` variables and `NODE_ENV` from the terminal don't reach the build.
+- **What's in the folder:** before anything else, `npm run deploy` checks it (`scripts/source.ts`). It stops if the installed packages differ from `package-lock.json`, as after a `git pull` without `npm install`, and asks first if there are uncommitted changes, apart from docs. A downloaded ZIP has no history, so only its packages are checked. It doesn't look at CI: someone who only deploys Allot couldn't do anything about a failure. `ALLOT_` variables and `NODE_ENV` from the terminal don't reach the build.
 - **Migrations:** `npm run deploy` applies them (`cf d1 migrations apply`) after building and before deploying. Migrations must work alongside the previous Worker version for the seconds in between (add columns first, remove them later).
 - **CI (GitHub Actions)** on every push to `main` and every pull request, unless only docs changed: typecheck, lint, tests, build, a **Worker size check** (fail above 2.5 MB compressed, leaving margin under 3 MB) and the end-to-end tests. It doesn't deploy.
 - **Observability:** Workers Logs and traces on, with query strings redacted.

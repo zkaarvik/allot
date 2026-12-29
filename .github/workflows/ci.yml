@@ -1,6 +1,5 @@
 name: CI
 
-# scripts/source.ts leaves out the same paths when a deploy asks whether CI passed.
 on:
   push:
     branches: [main]

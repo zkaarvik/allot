@@ -1,7 +1,7 @@
 /**
  * `npm run deploy`: puts Allot on Cloudflare, the first time and every time after.
  *
- * It checks that what's in the folder is committed and passed CI, and asks before sending anything else. Then it
+ * It checks that the installed packages are up to date, and asks before sending changes that aren't committed. Then it
  * signs in to Cloudflare if needed, finds the database Allot uses (or offers to create one named `allot`),
  * uses the Cloudflare Access application that protects Allot's address (or offers to set one up), sets the
  * secrets that are missing, offers weekly backups (`-- --backups` offers them again), builds, applies the
@@ -35,8 +35,8 @@ export interface Tools {
   read: Read;
   /** Runs a command with its output shown. Throws when it fails. */
   run: (command: "cf" | "vite", args: string[], env?: Record<string, string>) => void;
-  /** What's in the folder, compared with what was committed and tested. */
-  source: () => Promise<Source>;
+  /** Whether the folder's packages are up to date, and its changes committed. */
+  source: () => Source;
   ask: (question: string) => Promise<string>;
   say: (message: string) => void;
   /** The public key of the pair in KEY_FILE, which is made if it isn't there. */
@@ -114,24 +114,16 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
   if (chosen.keyMade) say(SAVE_THE_KEY);
 }
 
-/** Asks before deploying something other than what was committed and tested. */
+/** Stops when the installed packages are out of date, and asks before deploying changes that aren't committed. */
 async function checkSource({ source, ask, say }: Tools) {
-  const { oldPackages, uncommitted, ci } = await source();
+  const { oldPackages, uncommitted } = source();
   if (oldPackages.length > 0)
     throw new Stop(
       `The installed packages aren't the ones this version was tested with (${someOf(oldPackages)}), so nothing was deployed. Run npm install, then deploy again.`,
     );
-  const page = ci?.url ? ` See ${ci.url}` : "";
-  const problems = [
-    uncommitted.length > 0 && `These changes aren't committed: ${someOf(uncommitted)}.`,
-    ci?.result === "failed" && `CI failed for this code.${page}`,
-    ci?.result === "running" && `CI is still checking this code.${page}`,
-    ci?.result === "none" && "CI hasn't checked this code. It may not be pushed to main yet.",
-    ci?.result === "unknown" && "Couldn't ask GitHub whether CI passed for this code.",
-  ].filter((p) => p !== false);
-  if (problems.length === 0) return;
-  say(`\nBefore this goes online:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
-  if (!isYes(await ask("Deploy it anyway? (y/N) "))) throw new Stop("Nothing was deployed.");
+  if (uncommitted.length === 0) return;
+  say(`These changes aren't committed: ${someOf(uncommitted)}.`);
+  if (!isYes(await ask("Deploy them anyway? (y/N) "))) throw new Stop("Nothing was deployed.");
 }
 
 /** The first few names in a list, and how many more there are. */

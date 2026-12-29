@@ -102,7 +102,7 @@ If yours covers the address another way, such as with a wildcard, the script won
 
 ## Updating
 
-> **Caution:** a deploy sends what's in your folder. In a Git clone, it asks first if you have changes that aren't committed, or if the project's automatic checks (CI) haven't passed for that code. In a downloaded ZIP, it can't tell.
+> **Caution:** a deploy sends what's in your folder. In a Git clone, it asks first if you've changed the code without committing it. In a downloaded ZIP, it can't tell.
 
 1. **Get the new code:** run `git pull`, or download the ZIP again. With a new ZIP, use its folder from now on. First move over anything in the old folder's `private/`, such as a backup key you haven't saved yet.
 2. **Install the packages:**
@@ -124,7 +124,7 @@ It says why. Fix the problem and run it again: it carries on with what's already
 | Problem | What to do |
 | --- | --- |
 | "The installed packages aren't the ones this version was tested with" | Run `npm install`, then deploy again. |
-| "Deploy it anyway?" | It lists what it found. Answer no, then commit your changes, or wait for CI to pass. Answer yes only if you know why it's safe. |
+| "These changes aren't committed" | It names the files. If you meant to change them, answer yes. If you didn't, answer no: `git status` shows what's different. |
 | "Cloudflare didn't say which database Allot uses" | Choose the one you've been using, as it says. After a restore, that's the restored one. |
 | "Couldn't find a Zero Trust team" | Turn on Zero Trust, as under [What you need](#what-you-need). |
 | "R2 isn't turned on" | Turn it on, as under [What you need](#what-you-need), or answer no to backups. |
