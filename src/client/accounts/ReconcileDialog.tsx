@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { dayLabel } from "../../domain/dates";
 import { amountText, cents } from "../../domain/money";
@@ -11,13 +11,12 @@ import { type ReconcileView, reconcileQuery, useReconcile } from "../lib/reconci
 import { registerQuery, useSetCleared } from "../lib/register";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
-import { Checkbox } from "../ui/Checkbox";
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { AmountField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
-import { owedBalance } from "./owedBalance";
+import { owedBalance, owedText, startsInCredit } from "./owedBalance";
 
 /** Compares an account with its bank, then marks what the bank has cleared as reconciled (product plan §5.3). */
 export function ReconcileDialog({
@@ -68,10 +67,12 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
   const reconcile = useReconcile(planId, account.id);
   // Money owed is a balance below zero in Allot, and usually a positive number on a statement.
   const owed = accountKindOptions.find((k) => k.id === account.kind)?.owed ?? false;
-  const bankOwes = owed && view.bank !== null && view.bank.balance > 0;
   const shown = (balance: number) => cents(owed ? Math.abs(balance) : balance);
   const [text, setText] = useState(() => (view.bank ? amountText(shown(view.bank.balance), currency) : ""));
-  const [inCredit, setInCredit] = useState(bankOwes);
+  // Which way round the amount is. Marking transactions cleared here doesn't change it, so it never turns around
+  // under what's typed.
+  const [inCredit, setInCredit] = useState(() => owed && startsInCredit(view));
+  const amountInput = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const typed = text.trim() === "" ? null : parseAmount(text, cents(0), currency);
@@ -101,6 +102,7 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
     }
   }
 
+  const balanceText = (value: number) => (owed ? owedText(cents(value), money) : money(cents(value)));
   const day = (at: number) => dayLabel(todayIn(timeZone, at), today);
   const figure = "flex items-baseline justify-between gap-3 border-t border-rule py-2 first:border-t-0";
   return (
@@ -115,12 +117,19 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
         Type the balance your bank shows. If it matches the cleared balance here, your cleared transactions are marked
         reconciled.
         {view.lastReconciledAt !== null &&
-          ` Last reconciled ${day(view.lastReconciledAt)}${view.lastReconciledBalance === null ? "" : ` at ${money(cents(view.lastReconciledBalance))}`}.`}
+          ` Last reconciled ${day(view.lastReconciledAt)}${view.lastReconciledBalance === null ? "" : ` at ${balanceText(view.lastReconciledBalance)}`}.`}
       </p>
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <AmountField
-            label={owed ? "Amount owed, from the bank" : "Balance from the bank"}
+            ref={amountInput}
+            label={
+              !owed
+                ? "Balance from the bank"
+                : inCredit
+                  ? "Amount owed to you, from the bank"
+                  : "Amount owed, from the bank"
+            }
             value={text}
             onChange={(value) => {
               setText(value);
@@ -131,29 +140,15 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
           {view.bank && (
             <p className="text-small text-slate">
               {view.bank.name} gave {money(shown(view.bank.balance))}
-              {bankOwes && " as owed to you"}
+              {owed && view.bank.balance > 0 && " as owed to you"}
               {view.bank.at !== null && ` on ${day(view.bank.at)}`}.
             </p>
-          )}
-          {owed && (
-            <Checkbox
-              isSelected={inCredit}
-              onChange={(value) => {
-                setInCredit(value);
-                setProblem(null);
-              }}
-              className="mt-1"
-            >
-              The bank owes you this amount
-            </Checkbox>
           )}
         </div>
         <dl>
           <div className={figure}>
             <dt className="text-slate">Cleared balance</dt>
-            <dd>
-              <Money amount={cents(view.clearedBalance)} className="font-semibold" />
-            </dd>
+            <dd className="tabular text-right font-semibold">{balanceText(view.clearedBalance)}</dd>
           </div>
           <div className={figure}>
             <dt className="text-slate">Difference</dt>
@@ -193,9 +188,27 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
             {account.onBudget &&
               (difference < 0 ? " The money comes out of Waiting for a job." : " The money goes to Waiting for a job.")}
           </p>
-          <Button saves variant="outline" size="small" isDisabled={reconcile.pending} onPress={() => void save(true)}>
-            Adjust and reconcile
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button saves variant="outline" size="small" isDisabled={reconcile.pending} onPress={() => void save(true)}>
+              Adjust and reconcile
+            </Button>
+            {/* Only here, because a balance that matches is already the right way round. */}
+            {owed && balance !== 0 && (
+              <Button
+                variant="quiet"
+                size="small"
+                isDisabled={reconcile.pending}
+                onPress={() => {
+                  setInCredit(!inCredit);
+                  setProblem(null);
+                  // The button goes away if the balances now match, so the focus goes back to the amount.
+                  amountInput.current?.focus();
+                }}
+              >
+                {inCredit ? "Change to owed by you" : "Change to owed to you"}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       <div className="flex justify-end gap-2">
