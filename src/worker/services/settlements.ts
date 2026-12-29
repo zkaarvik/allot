@@ -82,7 +82,7 @@ export function owesText(result: SettlementResult, a: PlanRow, b: PlanRow, curre
 }
 
 /** The items on one of the pair's tabs. The index is by pair, then tab: with the tab alone, every shared item is read. */
-const onTab = (pair: s.SharingPair, tabId: string) =>
+export const onTab = (pair: s.SharingPair, tabId: string) =>
   and(eq(s.sharedItems.sharingPairId, pair.id), eq(s.sharedItems.tabId, tabId));
 
 async function buildPreview(
