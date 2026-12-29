@@ -1,4 +1,4 @@
-/** What the setup form starts with, worked out from the browser. All but the time zone can be changed before saving. */
+/** What the setup form starts with, worked out from the browser. Everything can be changed before saving. */
 import { BANK_COUNTRIES, DEFAULT_BANK_COUNTRY } from "../../domain/household";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "../../domain/months";
 import { zonesIn } from "../lib/timeZones";

@@ -468,7 +468,7 @@ These are also logged in §12.
 9. **Dark mode:** yes, following the system setting. The palette gets a dark version from the start.
 10. **Tags:** none.
 11. **Income breakdown:** no income categories. Income reports group income by payee (employer, interest, tax refunds). Settle-up money isn't income, because it goes back into spending categories (§6.4).
-12. **Locale:** English, Canadian formats (`$1,234.56`, dates like `Dec 13, 2026`), weeks start on Sunday, calendar months. Amounts are shown in the plan's currency (`¥1,234` in a plan in yen), and "today" is in the household's time zone, which starts as the first person's browser's (D33).
+12. **Locale:** English, Canadian formats (`$1,234.56`, dates like `Dec 13, 2026`), weeks start on Sunday, calendar months. Amounts are shown in the plan's currency (`¥1,234` in a plan in yen), and "today" is in the household's time zone, Pacific by default (D33).
 
 ## 11. Not included
 - Notifications (in-app banners only)
@@ -508,7 +508,7 @@ Missing numbers no longer apply.
 | D20 | Editing the past? | Allowed, and changes ripple forward. Reconciled transactions too: they aren't locked, nothing asks first, and bank updates change them. |
 | D21 | Offline? | Read-only offline; changes need a connection. |
 | D22 | Undo? | Activity log with undo for big or destructive actions; small edits are a nice-to-have. |
-| D23 | Dark mode, tags, income, locale? | Dark mode yes; no tags; income grouped by payee; Canadian formats; the household's time zone, from the first person's browser (D33). |
+| D23 | Dark mode, tags, income, locale? | Dark mode yes; no tags; income grouped by payee; Canadian formats; the household's time zone, Pacific by default (D33). |
 | D24 | Shared states? | Three visible states: Shared, On a tab, Settled. "Shared" matches the "Share" button that leads to it. Ticking doesn't add to a tab; items are added on the Settle up screen (§6.2). |
 | D25 | Removing a bank? | Choose: **Pause syncing** (keep the Plaid link, can resume) or **Remove the link at Plaid**. Transactions stay either way. |
 | D26 | Backups? | Weekly, encrypted, stored in R2 by the Worker and kept for a year. |
@@ -518,7 +518,7 @@ Missing numbers no longer apply.
 | D30 | Where are new transactions approved? | **In each account**, pinned to the top of its register, with a count per account and **All accounts** for one pass. No separate inbox (§5.2). |
 | D31 | Assigning money you don't have yet? | Allowed, up to a year ahead (§4.2). "Waiting for a job" goes below $0, turns brick and stays red until it's fixed. No expected-income tracking (§4.2). |
 | D32 | Banks Plaid doesn't cover? | **Entered by hand, or imported from files.** The browser extension can come later. |
-| D33 | Plans outside Canada? | A plan's currency (any ISO 4217 currency) is chosen when the plan is made in Settings, and is fixed once the plan holds money. The household chooses the country whose banks Plaid offers and the time zone "today" follows. Setting up asks for the country but not the time zone, which starts as the first person's browser's and can be changed in Settings. Where the browser can't say, they're Canada and Vancouver. One currency per plan and no conversion: a bank account or a YNAB plan in another currency can't come into it. |
+| D33 | Plans outside Canada? | A plan's currency (any ISO 4217 currency) is chosen when the plan is made in Settings, and is fixed once the plan holds money. The household chooses the country whose banks Plaid offers and the time zone "today" follows; both default to Canada and Vancouver. One currency per plan and no conversion: a bank account or a YNAB plan in another currency can't come into it. |
 | D34 | How dense should the screens be? | **Flat and dense on a wider screen**, like a ledger: small corners, 28 px rows, the plan as one table, and a sidebar with the sections and every account beside every screen. It replaces D29's soft, rounded look there; the coin, the slot, the palette and the typefaces stay, and so does the phone's roomier layout. Targets show only what's missing. |
 | D35 | How does someone get started? | **Whoever Cloudflare Access lets in sets themselves up** the first time their email is seen: the first person makes the household, the rest join it. No invitations and no SQL. An empty plan asks for accounts and categories, or a YNAB import. |
 | D36 | How does the YNAB history fit Cloudflare's free plan? | **All of it, over a few days.** The import stops itself before the daily limit and carries on the next day, rather than leaving out older years or paying for a month. |

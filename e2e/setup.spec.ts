@@ -10,8 +10,8 @@ test("someone new sets up their plan, then adds an account and categories", asyn
   await page.goto("/plans/01JDEVPLANSAM0000000000000/accounts");
   await expect(page.getByRole("heading", { name: "Set up your plan" })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
-  // The household is already there, so its bank country isn't asked for.
-  await expect(page.getByRole("button", { name: /Country your banks are in/ })).toHaveCount(0);
+  // The household is already there, so its settings aren't asked for.
+  await expect(page.getByRole("button", { name: /Time zone/ })).toHaveCount(0);
 
   await expect(page.getByText("You can import from YNAB on the next screen.")).toBeVisible();
   await page.getByRole("button", { name: "Make plan" }).click();
