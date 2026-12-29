@@ -22,17 +22,20 @@ export function ReceiptScreen({
   planId,
   settlementId,
   from,
+  page,
 }: {
   planId: string;
   settlementId: string;
   /** "all" when it was opened from the list of every settlement. */
   from?: "all" | undefined;
+  /** Which page of that list, when it isn't the first. */
+  page?: number | undefined;
 }) {
   usePageTitle("Receipt");
   return (
     <main className="flex w-full flex-col gap-3">
       {from === "all" ? (
-        <BackLink to="/plans/$planId/settle/all" planId={planId}>
+        <BackLink to="/plans/$planId/settle/all" planId={planId} page={page}>
           Settlements
         </BackLink>
       ) : (

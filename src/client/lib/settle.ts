@@ -2,7 +2,7 @@
  * The Settle up screen's data (product plan §6.3): the read, the count for the navigation, and the
  * writes. Every write shows its summary with Undo and refreshes the plan, the Settle up screen included.
  */
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { call } from "./api";
 import { keyHeader, planApi, usePlanWrite } from "./plan";
@@ -28,12 +28,17 @@ export const previewQuery = (planId: string, tabId: string) =>
     staleTime: 0,
   });
 
-/** Every settlement still in place, newest first. Settle up has only the latest. */
-export const settlementsQuery = (planId: string) =>
+/** A page of the settlements still in place, newest first. Settle up has only the latest. */
+export const settlementsQuery = (planId: string, page: number) =>
   queryOptions({
-    queryKey: ["plan", planId, "settle", "settlements"] as const,
-    queryFn: () => call(settleApi.settlements.$get({ param: { planId } })),
+    queryKey: ["plan", planId, "settle", "settlements", page] as const,
+    queryFn: () => call(settleApi.settlements.$get({ param: { planId }, query: { page: String(page) } })),
+    placeholderData: keepPreviousData,
   });
+
+/** Which page of the settlements an address asks for. The first isn't in the address. */
+export const pageSearch = (page: unknown): { page?: number } =>
+  typeof page === "number" && Number.isSafeInteger(page) && page > 1 ? { page } : {};
 
 /** A past settlement, as it was settled. */
 export const settlementQuery = (planId: string, settlementId: string) =>

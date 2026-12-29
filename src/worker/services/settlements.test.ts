@@ -5,7 +5,7 @@ import { ulid } from "ulid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
-import { settlementsOf, settleView } from "../queries/settle";
+import { SETTLEMENTS_PER_PAGE, settlementsOf, settlementsPage, settleView } from "../queries/settle";
 import { readsNoted } from "../test/rowsRead";
 import { createAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
@@ -474,6 +474,38 @@ describe("settling a tab", () => {
     expect(await settlementsOf(db, pair.id)).toEqual(rest);
     expect(await settleView(db, pair)).toMatchObject({ settled: rest, moreSettled: false });
     await expectConsistent();
+  });
+
+  it("splits the full list into pages, and gives the last one when undoing leaves fewer", async () => {
+    const before = (await settlementsOf(db, pair.id)).length;
+    const tab = (await createTab(sam.ctx, "Paged")).value;
+    // Only the list reads these, so they need no transactions.
+    const made = Array.from({ length: 2 * SETTLEMENTS_PER_PAGE + 1 - before }, (_, n) => ({
+      id: ulid(),
+      tabId: tab.id,
+      attempt: n + 1,
+      status: "done" as const,
+      snapshot: { result: { netA: n } },
+      createdBy: sam.ctx.user.id,
+      createdAt: NOW + 20 * 86_400_000 + n,
+    }));
+    for (const row of made) await db.insert(s.settlements).values(row);
+
+    const all = await settlementsOf(db, pair.id);
+    const first = await settlementsPage(db, pair.id, 1);
+    expect(first).toEqual({ settlements: all.slice(0, SETTLEMENTS_PER_PAGE), page: 1, pages: 3 });
+    const third = await settlementsPage(db, pair.id, 3);
+    expect(third).toEqual({ settlements: all.slice(-1), page: 3, pages: 3 });
+
+    await db.delete(s.settlements).where(eq(s.settlements.id, made[0]!.id));
+    const left = all.filter((row) => row.id !== made[0]!.id);
+    expect(await settlementsPage(db, pair.id, 3)).toEqual({
+      settlements: left.slice(SETTLEMENTS_PER_PAGE),
+      page: 2,
+      pages: 2,
+    });
+    await db.delete(s.settlements).where(eq(s.settlements.tabId, tab.id));
+    await db.delete(s.tabs).where(eq(s.tabs.id, tab.id));
   });
 
   it("reads only the tab's items and the settlement's own entries, however much is settled already", async () => {

@@ -3,7 +3,7 @@ import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { todayIn } from "../../domain/months";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
-import type { SettledTab, SettleView, SettleWrites } from "../lib/settle";
+import { pageSearch, type SettledTab, type SettleView, type SettleWrites } from "../lib/settle";
 import { askToUndoSettlement } from "../lib/settlementUndo";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
@@ -22,6 +22,7 @@ export function SettlementList({
   me,
   writes,
   full = false,
+  page,
 }: {
   settlements: readonly SettledTab[];
   v: SettleView;
@@ -29,6 +30,8 @@ export function SettlementList({
   writes: SettleWrites;
   /** The list of every settlement: a receipt opened from it goes back there, and on a phone each has two lines. */
   full?: boolean;
+  /** Which page of that list this is. */
+  page?: number;
 }) {
   const currency = useCurrency();
   const { timeZone } = usePlanSettings();
@@ -47,7 +50,7 @@ export function SettlementList({
             <Link
               to="/plans/$planId/settle/$settlementId"
               params={{ planId: me.id, settlementId: settlement.id }}
-              search={full ? { from: "all" } : {}}
+              search={full ? { from: "all", ...pageSearch(page) } : {}}
               className={cx(
                 "group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7",
                 full && "max-sm:flex-wrap max-sm:justify-between max-sm:py-2",

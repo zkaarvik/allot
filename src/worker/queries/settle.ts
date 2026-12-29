@@ -41,6 +41,8 @@ async function itemRows(db: Db, pairId: string) {
 /** How many settlements Settle up shows. The rest are on a page of their own. */
 const RECENT = 5;
 
+const inPlace = (pairId: string) => and(eq(s.tabs.sharingPairId, pairId), eq(s.settlements.status, "done"));
+
 /** The pair's settlements still in place, newest first, which either plan can undo. */
 export const settlementsOf = (db: Db, pairId: string) =>
   db
@@ -53,8 +55,30 @@ export const settlementsOf = (db: Db, pairId: string) =>
     })
     .from(s.settlements)
     .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
-    .where(and(eq(s.tabs.sharingPairId, pairId), eq(s.settlements.status, "done")))
+    .where(inPlace(pairId))
     .orderBy(desc(s.settlements.createdAt), desc(s.settlements.id));
+
+/** How many settlements are on each page of the full list. */
+export const SETTLEMENTS_PER_PAGE = 25;
+
+/** One page of the pair's settlements, from 1. Past the end, it's the last page, since undoing can leave fewer. */
+export async function settlementsPage(db: Db, pairId: string, asked: number) {
+  const read = (page: number) =>
+    settlementsOf(db, pairId)
+      .limit(SETTLEMENTS_PER_PAGE)
+      .offset((page - 1) * SETTLEMENTS_PER_PAGE);
+  const [[total], settlements] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(s.settlements)
+      .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
+      .where(inPlace(pairId)),
+    read(asked),
+  ]);
+  const pages = Math.max(1, Math.ceil(total!.n / SETTLEMENTS_PER_PAGE));
+  if (asked > pages) return { settlements: await read(pages), page: pages, pages };
+  return { settlements, page: asked, pages };
+}
 
 /** The Settle up screen for a plan, or null when it doesn't share expenses. */
 export async function settleView(db: Db, pair: s.SharingPair) {
