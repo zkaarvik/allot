@@ -217,6 +217,7 @@ test("searching is held back while a row has changes that aren't saved", async (
   const search = page.getByRole("searchbox");
   asked.length = 0;
   await userEvent.fill(search, "telus");
+  await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("Save or cancel the changes to Costco first.")).toBeVisible();
   await expect.element(search).toHaveValue("");
   expect(asked).toEqual([]);
@@ -224,6 +225,7 @@ test("searching is held back while a row has changes that aren't saved", async (
   await userEvent.click(button("Save"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
   await userEvent.fill(search, "telus");
+  await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("No transactions match.")).toBeVisible();
   await userEvent.click(button("Empty the search"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();

@@ -10,9 +10,6 @@ import { FilterBar } from "./FilterBar";
 
 beforeEach(() => page.viewport(1000, 800));
 
-/** Longer than the search waits after the last letter. */
-const PAUSE_MS = 700;
-
 /** The bar over filters kept as the address keeps them. Gives each change it made. */
 async function setUp(start: RegisterFilters = {}) {
   const changed = vi.fn<(change: RegisterFilters) => void>();
@@ -42,34 +39,40 @@ async function setUp(start: RegisterFilters = {}) {
 
 const search = () => page.getByRole("searchbox", { name: "Search the transactions" });
 const amount = (label: string) => page.getByRole("textbox", { name: label });
-const pause = () => new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+const hint = () => page.getByText("Press Enter to search");
 
-test("a search runs once typing pauses, not at each letter", async () => {
+test("a search runs only with Enter, and says so until then", async () => {
   const changed = await setUp();
   await userEvent.click(search());
+  await expect.element(hint()).not.toBeInTheDocument();
   await userEvent.keyboard("cost");
+  await expect.element(hint()).toBeVisible();
+  // Longer than anyone pauses between letters.
+  await new Promise((resolve) => setTimeout(resolve, 700));
   expect(changed).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
-  expect(changed.mock.calls).toEqual([[{ q: "cost" }]]);
-});
-
-test("one letter waits for Enter", async () => {
-  const changed = await setUp();
-  await userEvent.click(search());
-  await userEvent.keyboard("z");
-  await pause();
-  expect(changed).not.toHaveBeenCalled();
-  await expect.element(search()).toHaveValue("z");
   await userEvent.keyboard("{Enter}");
-  expect(changed.mock.calls).toEqual([[{ q: "z" }]]);
+  expect(changed.mock.calls).toEqual([[{ q: "cost" }]]);
+  await expect.element(hint()).not.toBeInTheDocument();
+
+  // Changing what was searched for needs Enter again, and going back to it doesn't.
+  await userEvent.keyboard("c");
+  await expect.element(hint()).toBeVisible();
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(hint()).not.toBeInTheDocument();
+  expect(changed).toHaveBeenCalledTimes(1);
 });
 
-test("emptying the search shows everything again", async () => {
+test.each([
+  ["the cross", () => userEvent.click(page.getByRole("button", { name: "Empty the search" }))],
+  ["Escape", () => userEvent.type(search(), "{Escape}")],
+  ["deleting the text", () => userEvent.clear(search())],
+])("emptying the search with %s shows everything again without Enter", async (_, empty) => {
   const changed = await setUp({ q: "costco" });
   await expect.element(search()).toHaveValue("costco");
-  await userEvent.click(page.getByRole("button", { name: "Empty the search" }));
+  await empty();
   await expect.element(search()).toHaveValue("");
-  await vi.waitFor(() => expect(changed.mock.calls).toEqual([[{ q: undefined }]]));
+  expect(changed.mock.calls).toEqual([[{ q: undefined }]]);
+  await expect.element(hint()).not.toBeInTheDocument();
 });
 
 test("an amount applies with Enter or on leaving its field, once each", async () => {

@@ -16,6 +16,7 @@ test("search and filter the register, with the search kept in the address", asyn
 
   // The list comes right after the search, which says what it didn't look at.
   await bar.getByRole("searchbox").fill("42");
+  await bar.getByRole("searchbox").press("Enter");
   await expect(page.getByText("2 transactions match. 3 transactions to approve aren't included.")).toBeVisible();
   await expect(rows).toHaveCount(2);
   await expect(waiting).toBeHidden();
