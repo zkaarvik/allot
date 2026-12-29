@@ -5,7 +5,7 @@
  * ranked list whose rows open their transactions. Each exports as CSV.
  * The filters are in the address, so a report can be shared as a link.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { addDays, dayLabel } from "../../domain/dates";
@@ -24,9 +24,11 @@ import {
   fullMonths,
   incomeQuery,
   linesQuery,
+  loadFigures,
   lookupsQuery,
   monthDates,
   netWorthChanges,
+  netWorthFrom,
   netWorthQuery,
   periodLabel,
   RANGE_LABELS,
@@ -136,6 +138,13 @@ export function ReportsScreen({
   const wide = useWide();
   const lookups = useQuery(lookupsQuery(planId));
   const today = useToday();
+  const queryClient = useQueryClient();
+  // Not while saved data is being put back, which may have the lists.
+  const firstVisit = lookups.isLoading;
+  // The report asks for its own figures once it's shown, which is after the lists: it needs their names.
+  useEffect(() => {
+    if (firstVisit) loadFigures(queryClient, planId, search, today);
+  }, [firstVisit, planId, search, today, queryClient]);
   const currency = useCurrency();
   const [table, setTable] = useState<ReportTable | null>(null);
   const sharing = usePlanPair(planId) !== null;
@@ -1026,9 +1035,9 @@ function CashflowReport({ ctx }: { ctx: Context }) {
 }
 
 function NetWorthReport({ ctx }: { ctx: Context }) {
-  // The month before the range as well, which the first month's change is from.
-  const before = addMonths(ctx.months[0]!, -1);
-  const options = netWorthQuery(ctx.planId, { ...ctx.query, from: `${before}-01` });
+  const from = netWorthFrom(ctx.months[0]!);
+  const before = monthOf(from);
+  const options = netWorthQuery(ctx.planId, { ...ctx.query, from });
   const worth = useQuery(options);
   const old = useOld(options.queryKey, worth);
   const today = useToday();

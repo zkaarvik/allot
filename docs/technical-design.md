@@ -789,7 +789,8 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 - **Lines that need a category** are read by a query of their own, by the same rule as the plan's totals, and answered under the ID `none` (`NEEDS_CATEGORY`), as in the register's category filter.
 - **Income by payee:** income lines grouped by payee.
 - **Charts** are drawn in the browser with Recharts (`client/reports/charts.tsx`), loaded only on the Reports route (code-split, about 137 KB gzipped). Every chart has its table under it, which is also what Export CSV writes. The file starts with a byte-order mark, so Excel reads its accents, and text that looks like a formula is written with an apostrophe before it.
-- **In the code:** `/api/plans/:planId/reports/…` returns small aggregates by month and category, payee or account for a date range and accounts; the client filters categories, builds the charts and tables, and keeps the filters in the address.
+- **In the code:** `/api/plans/:planId/reports/…` returns small aggregates by month and category, payee or account for a date range and accounts; the client filters categories, builds the charts and tables, and keeps the filters in the address. The lists for the filters and names (`GET …/reports/lookups`) are read in one trip.
+- **A first visit** asks for the figures along with the lists when the address says all they need (`loadFigures` in `client/lib/reports.ts`). All time, a custom range and What changed wait, since their dates depend on the plan's first transaction, which comes with the lists. So does the comparison with earlier dates.
 
 ## 14. Front end
 
