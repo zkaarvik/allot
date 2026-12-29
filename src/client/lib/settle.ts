@@ -10,6 +10,7 @@ import { keyHeader, planApi, usePlanWrite } from "./plan";
 const settleApi = planApi.settle;
 
 export type SettleView = InferResponseType<typeof settleApi.$get, 200>;
+export type SettledTab = SettleView["settled"][number];
 export type SettleItem = SettleView["toShare"][number];
 
 export const settleQuery = (planId: string) =>
@@ -25,6 +26,13 @@ export const previewQuery = (planId: string, tabId: string) =>
     queryKey: ["plan", planId, "settle", "preview", tabId] as const,
     queryFn: () => call(settleApi.tabs[":tabId"].preview.$get({ param: { planId, tabId } })),
     staleTime: 0,
+  });
+
+/** Every settlement still in place, newest first. Settle up has only the latest. */
+export const settlementsQuery = (planId: string) =>
+  queryOptions({
+    queryKey: ["plan", planId, "settle", "settlements"] as const,
+    queryFn: () => call(settleApi.settlements.$get({ param: { planId } })),
   });
 
 /** A past settlement, as it was settled. */

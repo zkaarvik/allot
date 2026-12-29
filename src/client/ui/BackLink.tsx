@@ -10,7 +10,7 @@ export function BackLink({
   className,
   children,
 }: {
-  to: "/plans/$planId/settings" | "/plans/$planId/settle";
+  to: "/plans/$planId/settings" | "/plans/$planId/settle" | "/plans/$planId/settle/all";
   planId: string;
   className?: string;
   children: ReactNode;

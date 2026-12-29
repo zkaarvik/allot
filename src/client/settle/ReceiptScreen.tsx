@@ -1,6 +1,6 @@
 /**
- * A settlement (route /plans/$planId/settle/$settlementId, product plan §6.4), opened by settling and from
- * Recently settled: its receipt, to send to the other person, then what it did in each plan.
+ * A settlement (route /plans/$planId/settle/$settlementId, product plan §6.4), opened by settling from
+ * Recently settled and from the list of every settlement: its receipt, to send to the other person, then what it did in each plan.
  */
 import { useQuery } from "@tanstack/react-query";
 import { dayLabel } from "../../domain/dates";
@@ -18,13 +18,28 @@ import { receiptOf } from "./receipt";
 import { ReceiptImage } from "./ReceiptImage";
 import { otherOf, owedText, planOf, sideOf, totalsFor } from "./shares";
 
-export function ReceiptScreen({ planId, settlementId }: { planId: string; settlementId: string }) {
+export function ReceiptScreen({
+  planId,
+  settlementId,
+  from,
+}: {
+  planId: string;
+  settlementId: string;
+  /** "all" when it was opened from the list of every settlement. */
+  from?: "all" | undefined;
+}) {
   usePageTitle("Receipt");
   return (
     <main className="flex w-full flex-col gap-3">
-      <BackLink to="/plans/$planId/settle" planId={planId}>
-        Settle up
-      </BackLink>
+      {from === "all" ? (
+        <BackLink to="/plans/$planId/settle/all" planId={planId}>
+          Settlements
+        </BackLink>
+      ) : (
+        <BackLink to="/plans/$planId/settle" planId={planId}>
+          Settle up
+        </BackLink>
+      )}
       <Settlement planId={planId} settlementId={settlementId} />
     </main>
   );

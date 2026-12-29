@@ -27,6 +27,7 @@ import { Route as PlansPlanIdImportIndexRouteImport } from './routes/plans.$plan
 import { Route as PlansPlanIdImportReportRouteImport } from './routes/plans.$planId.import.report'
 import { Route as PlansPlanIdSettingsSectionRouteImport } from './routes/plans.$planId.settings.$section'
 import { Route as PlansPlanIdSettleSettlementIdRouteImport } from './routes/plans.$planId.settle_.$settlementId'
+import { Route as PlansPlanIdSettleAllRouteImport } from './routes/plans.$planId.settle_.all'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -122,6 +123,11 @@ const PlansPlanIdSettleSettlementIdRoute =
     path: '/settle/$settlementId',
     getParentRoute: () => PlansPlanIdRoute,
   } as any)
+const PlansPlanIdSettleAllRoute = PlansPlanIdSettleAllRouteImport.update({
+  id: '/settle_/all',
+  path: '/settle/all',
+  getParentRoute: () => PlansPlanIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/plans/$planId/import/report': typeof PlansPlanIdImportReportRoute
   '/plans/$planId/settings/$section': typeof PlansPlanIdSettingsSectionRoute
   '/plans/$planId/settle/$settlementId': typeof PlansPlanIdSettleSettlementIdRoute
+  '/plans/$planId/settle/all': typeof PlansPlanIdSettleAllRoute
   '/plans/$planId/accounts/': typeof PlansPlanIdAccountsIndexRoute
   '/plans/$planId/import/': typeof PlansPlanIdImportIndexRoute
 }
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/plans/$planId/import/report': typeof PlansPlanIdImportReportRoute
   '/plans/$planId/settings/$section': typeof PlansPlanIdSettingsSectionRoute
   '/plans/$planId/settle/$settlementId': typeof PlansPlanIdSettleSettlementIdRoute
+  '/plans/$planId/settle/all': typeof PlansPlanIdSettleAllRoute
   '/plans/$planId/accounts': typeof PlansPlanIdAccountsIndexRoute
   '/plans/$planId/import': typeof PlansPlanIdImportIndexRoute
 }
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/plans/$planId/import/report': typeof PlansPlanIdImportReportRoute
   '/plans/$planId/settings/$section': typeof PlansPlanIdSettingsSectionRoute
   '/plans/$planId/settle_/$settlementId': typeof PlansPlanIdSettleSettlementIdRoute
+  '/plans/$planId/settle_/all': typeof PlansPlanIdSettleAllRoute
   '/plans/$planId/accounts/': typeof PlansPlanIdAccountsIndexRoute
   '/plans/$planId/import/': typeof PlansPlanIdImportIndexRoute
 }
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/plans/$planId/import/report'
     | '/plans/$planId/settings/$section'
     | '/plans/$planId/settle/$settlementId'
+    | '/plans/$planId/settle/all'
     | '/plans/$planId/accounts/'
     | '/plans/$planId/import/'
   fileRoutesByTo: FileRoutesByTo
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/plans/$planId/import/report'
     | '/plans/$planId/settings/$section'
     | '/plans/$planId/settle/$settlementId'
+    | '/plans/$planId/settle/all'
     | '/plans/$planId/accounts'
     | '/plans/$planId/import'
   id:
@@ -239,6 +250,7 @@ export interface FileRouteTypes {
     | '/plans/$planId/import/report'
     | '/plans/$planId/settings/$section'
     | '/plans/$planId/settle_/$settlementId'
+    | '/plans/$planId/settle_/all'
     | '/plans/$planId/accounts/'
     | '/plans/$planId/import/'
   fileRoutesById: FileRoutesById
@@ -378,6 +390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlansPlanIdSettleSettlementIdRouteImport
       parentRoute: typeof PlansPlanIdRoute
     }
+    '/plans/$planId/settle_/all': {
+      id: '/plans/$planId/settle_/all'
+      path: '/settle/all'
+      fullPath: '/plans/$planId/settle/all'
+      preLoaderRoute: typeof PlansPlanIdSettleAllRouteImport
+      parentRoute: typeof PlansPlanIdRoute
+    }
   }
 }
 
@@ -416,6 +435,7 @@ interface PlansPlanIdRouteChildren {
   PlansPlanIdIndexRoute: typeof PlansPlanIdIndexRoute
   PlansPlanIdImportReportRoute: typeof PlansPlanIdImportReportRoute
   PlansPlanIdSettleSettlementIdRoute: typeof PlansPlanIdSettleSettlementIdRoute
+  PlansPlanIdSettleAllRoute: typeof PlansPlanIdSettleAllRoute
   PlansPlanIdImportIndexRoute: typeof PlansPlanIdImportIndexRoute
 }
 
@@ -430,6 +450,7 @@ const PlansPlanIdRouteChildren: PlansPlanIdRouteChildren = {
   PlansPlanIdIndexRoute: PlansPlanIdIndexRoute,
   PlansPlanIdImportReportRoute: PlansPlanIdImportReportRoute,
   PlansPlanIdSettleSettlementIdRoute: PlansPlanIdSettleSettlementIdRoute,
+  PlansPlanIdSettleAllRoute: PlansPlanIdSettleAllRoute,
   PlansPlanIdImportIndexRoute: PlansPlanIdImportIndexRoute,
 }
 

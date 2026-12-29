@@ -8,17 +8,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
-import { todayIn } from "../../domain/months";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
 import { useWide } from "../accounts/rows";
 import { usePageTitle } from "../lib/pageTitle";
-import { useCurrency, usePlanSettings } from "../lib/planSettings";
+import { useCurrency } from "../lib/planSettings";
 import { type SettleItem, type SettleView, type SettleWrites, settleQuery, useSettleWrites } from "../lib/settle";
-import { askToUndoSettlement } from "../lib/settlementUndo";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { ColumnTotal } from "../ui/ColumnTotal";
-import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { keepFocus } from "../ui/focus";
 import { AppDialog } from "../ui/Dialog";
@@ -26,13 +23,14 @@ import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
-import { Panel, rowRule } from "../ui/Panel";
+import { Panel } from "../ui/Panel";
 import { headingClass, StickyHeader } from "../ui/StickyHeader";
 import { CategoryTable } from "./CategoryTable";
 import { ItemForm } from "./ItemForm";
 import { ItemList } from "./ItemList";
 import { SettleDialog } from "./SettleDialog";
-import { otherOf, owedText, owedWith, owesText, type Plan, planOf, type TabTotals, tabTotals } from "./shares";
+import { SettlementList } from "./SettlementList";
+import { otherOf, owedWith, owesText, type Plan, planOf, type TabTotals, tabTotals } from "./shares";
 
 type Tab = SettleView["tabs"][number];
 
@@ -432,51 +430,19 @@ function ViewSwitch({ byCategory, onChange }: { byCategory: boolean; onChange: (
  * rather than in a panel.
  */
 function RecentlySettled({ v, me, writes }: { v: SettleView; me: Plan; writes: SettleWrites }) {
-  const currency = useCurrency();
-  const { timeZone } = usePlanSettings();
-  const today = useToday();
-  const other = otherOf(v, me.id).personName;
   return (
     <section aria-label="Recently settled" className="px-(--panel-x) pt-1.5 text-small text-slate">
       <h2 className="flex min-h-8 items-center font-semibold">Recently settled</h2>
-      <ul>
-        {v.settled.map((settlement) => {
-          const owed = owedText(other, cents(me.id === v.planA.id ? settlement.netA : -settlement.netA || 0), currency);
-          return (
-            <li key={settlement.id} className={cx("flex items-center gap-x-2.5", rowRule())}>
-              <Link
-                to="/plans/$planId/settle/$settlementId"
-                params={{ planId: me.id, settlementId: settlement.id }}
-                className="group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7"
-              >
-                <span className="tabular w-[100px] flex-none max-sm:w-auto">
-                  {dayLabel(todayIn(timeZone, settlement.settledAt), today)}
-                </span>
-                <span {...clipped()} className="min-w-0 flex-1 truncate group-hover:underline">
-                  {settlement.tabName}
-                </span>
-                <span className="flex-none">{owed}</span>
-              </Link>
-              <Button
-                saves
-                size="small"
-                variant="quiet"
-                className="-mr-3.5 sm:-mr-2.5 sm:min-h-6! sm:py-0!"
-                aria-label={`Undo settling ${settlement.tabName}`}
-                isDisabled={writes.undoSettlement.pending}
-                onPress={() =>
-                  askToUndoSettlement({
-                    settlement: `${settlement.tabName}: ${owed}`,
-                    undo: () => void writes.undoSettlement.run(settlement.id).catch(() => {}),
-                  })
-                }
-              >
-                Undo
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+      <SettlementList settlements={v.settled} v={v} me={me} writes={writes} />
+      {v.moreSettled && (
+        <Link
+          to="/plans/$planId/settle/all"
+          params={{ planId: me.id }}
+          className="mt-1 inline-block rounded-tab font-semibold underline underline-offset-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus max-sm:py-2.5"
+        >
+          See all
+        </Link>
+      )}
     </section>
   );
 }

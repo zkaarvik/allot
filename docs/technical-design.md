@@ -413,7 +413,7 @@ A transaction is the money movement in one account. Its **lines** carry categori
 - **Sharing:**
   - `/api/sharing`: the household's pairs, usual split, shared categories, and each plan's mappings and settlement account (`/sharing/plans/:planId/…`). A shared category can be renamed or archived (`PATCH /sharing/categories/:id`), which no screen offers yet.
   - `/api/plans/:planId/shared`: tick lines as shared, untick, change an item. `POST …/transactions` with `shared` ticks a new transaction's lines in the same write.
-  - `/api/plans/:planId/settle`: the Settle up read and count, moving items, Add all, tabs. Settling: `GET …/settle/tabs/:tabId/preview`, `POST …/settle/tabs/:tabId/settle`, `POST …/settle/settlements/:id/undo`.
+  - `/api/plans/:planId/settle`: the Settle up read and count, moving items, Add all, tabs. Settling: `GET …/settle/tabs/:tabId/preview`, `POST …/settle/tabs/:tabId/settle`, `POST …/settle/settlements/:id/undo`. The Settle up read has the 5 latest settlements and whether there are more (`moreSettled`). `GET …/settle/settlements` has them all, asked for only by their own page, and `GET …/settle/settlements/:id` is a receipt.
 - **Development only:** `dev/…`, for test users, made-up budgets, the Fake bank's controls (§9.5) and Plaid's Sandbox (§9.4).
 
 ## 9. Bank sync

@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
+import { settlementsOf, settleView } from "../queries/settle";
 import { readsNoted } from "../test/rowsRead";
 import { createAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
@@ -446,6 +447,32 @@ describe("settling a tab", () => {
     await db.batch([accountTotalsStatement(db, riley.plan.id)]);
     await undoSettlement(sam.ctx, settled.value.settlementId);
     expect((await settlementRows(riley.plan.id)).filter((t) => t.deletedAt === null)).toEqual([]);
+    await expectConsistent();
+  });
+
+  it("lists every settlement still in place, newest first, with only the latest 5 on Settle up", async () => {
+    const before = await settlementsOf(db, pair.id);
+    const made: { id: string; tabName: string; settledAt: number; netA: number }[] = [];
+    for (let n = 1; n <= 7 - before.length; n++) {
+      const tab = (await createTab(sam.ctx, `Trip ${n}`)).value;
+      const payer = n === 2 ? riley : sam;
+      await moveItems(sam.ctx, { itemIds: [await spend(payer, payer.groceries, 1_000 * n)], tabId: tab.id });
+      const settledAt = NOW + n * 86_400_000;
+      const netA = n === 2 ? -1_000 : 500 * n;
+      const { settlementId } = (await settleTab({ ...sam.ctx, now: settledAt }, tab.id, { netA })).value;
+      made.unshift({ id: settlementId, tabName: `Trip ${n}`, settledAt, netA });
+    }
+    expect(made.length).toBeGreaterThan(5);
+    expect(await settlementsOf(db, pair.id)).toEqual([...made, ...before]);
+    const view = await settleView(db, pair);
+    expect(view.settled).toEqual(made.slice(0, 5));
+    expect(view.moreSettled).toBe(true);
+
+    // An undone one leaves the list. With 5 left, Settle up has them all.
+    const [first, second, ...rest] = [...made, ...before];
+    for (const { id } of [first!, second!]) await undoSettlement({ ...riley.ctx, now: NOW + 9 * 86_400_000 }, id);
+    expect(await settlementsOf(db, pair.id)).toEqual(rest);
+    expect(await settleView(db, pair)).toMatchObject({ settled: rest, moreSettled: false });
     await expectConsistent();
   });
 
