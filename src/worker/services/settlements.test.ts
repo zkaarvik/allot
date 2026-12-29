@@ -12,7 +12,7 @@ import { applyBankPage } from "./bankSync";
 import { pairAsTransfer } from "./approvals";
 import { bulkEdit } from "./bulk";
 import { createCategory, createGroup } from "./categories";
-import { addAllToDefault, createTab, moveItems } from "./settle";
+import { addAllToDefault, createTab, moveItems, updateTab } from "./settle";
 import { settlementDetails, settlementPreview, settleTab, undoSettlement } from "./settlements";
 import { refuseSettlementChange, shareLines } from "./sharedItems";
 import { createPair, createSharedCategories, setMappings, setSettlementAccount } from "./sharing";
@@ -582,5 +582,12 @@ describe("settling a tab", () => {
     // It's still the entry that settled it that's marked undone.
     const entry = await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, settled.activityId) });
     expect(entry!.undoneBy).toBe(undone.activityId);
+
+    // Checking that a tab is empty, before removing it.
+    const empty = (await createTab(sam.ctx, "Cabin")).value;
+    const removing = readsNoted();
+    await updateTab({ ...sam.ctx, db: removing.db }, empty.id, { remove: true });
+    expect(removing.of("shared_items")).toHaveLength(1);
+    expect(Math.max(...removing.of("shared_items"))).toBeLessThan(10);
   });
 });

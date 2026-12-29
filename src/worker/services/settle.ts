@@ -13,6 +13,7 @@ import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { stamp } from "./lookups";
+import { onTab } from "./settlements";
 import { requirePair, stateOf } from "./sharedItems";
 import { newId, runWrite, type WriteContext } from "./write";
 
@@ -160,11 +161,7 @@ export function updateTab(
     const tab = await openTab(db, pair, tabId);
     if (input.remove) {
       if (tab.isDefault) throw invalid("default_tab", `${tab.name} is the default tab, so it stays.`);
-      const onIt = await db
-        .select({ id: s.sharedItems.id })
-        .from(s.sharedItems)
-        .where(eq(s.sharedItems.tabId, tab.id))
-        .limit(1);
+      const onIt = await db.select({ id: s.sharedItems.id }).from(s.sharedItems).where(onTab(pair, tab.id)).limit(1);
       if (onIt.length > 0)
         throw conflict(
           "tab_not_empty",
