@@ -1,13 +1,12 @@
-import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
-import type { InferResponseType } from "hono/client";
 import { type BigChange, bigChange } from "../../domain/activity";
 import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
+import { activityQuery, type ActivityEntry } from "../lib/activity";
 import { usePageTitle } from "../lib/pageTitle";
 import { usePlanSettings } from "../lib/planSettings";
-import { call } from "../lib/api";
-import { planApi, planKeys, useUndo } from "../lib/plan";
+import { useUndo } from "../lib/plan";
 import { settlementIn } from "../lib/settlementUndo";
 import { useToday } from "../lib/thisMonth";
 import { hasKeyboard, redoKeys, undoKeys } from "../lib/undoKey";
@@ -18,24 +17,6 @@ import { Key } from "../ui/Key";
 import { Panel, rowRule } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { activityDays, type ActivityRow } from "./rows";
-
-type Entry = InferResponseType<typeof planApi.activity.$get, 200>["entries"][number];
-
-const PAGE = 50;
-
-const activityQuery = (planId: string) =>
-  infiniteQueryOptions({
-    queryKey: [...planKeys.all(planId), "activity"] as const,
-    queryFn: ({ pageParam }) =>
-      call(
-        planApi.activity.$get({
-          param: { planId },
-          query: { limit: String(PAGE), ...(pageParam ? { before: String(pageParam) } : {}) },
-        }),
-      ),
-    initialPageParam: 0,
-    getNextPageParam: (last) => (last.entries.length < PAGE ? undefined : last.entries.at(-1)?.at),
-  });
 
 /**
  * Every change to the plan, newest first, with Undo (technical design §12): one list, with each day's name staying
@@ -125,7 +106,13 @@ function useTimeOf() {
 const timeColumn = "tabular w-[72px] flex-none whitespace-nowrap text-small text-slate max-sm:hidden";
 
 /** One change, or several to the same thing with the last one's words. A big change has an icon and stronger text. */
-function Row({ row: { entry, earlier }, onUndo }: { row: ActivityRow<Entry>; onUndo: ReturnType<typeof useUndo> }) {
+function Row({
+  row: { entry, earlier },
+  onUndo,
+}: {
+  row: ActivityRow<ActivityEntry>;
+  onUndo: ReturnType<typeof useUndo>;
+}) {
   const [open, setOpen] = useState(false);
   const timeOf = useTimeOf();
   const { timeZone } = usePlanSettings();
