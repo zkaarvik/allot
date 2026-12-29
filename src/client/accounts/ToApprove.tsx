@@ -139,7 +139,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     setCategorising(null);
   };
 
-  /** On a phone: the details in the dialog, with the suggested category filled in, ready to approve from there. */
+  /** The details in the dialog, from a phone's row or the menu, with the suggested category filled in, ready to approve from there. */
   const openToApprove = (t: ApprovalItem) => {
     const draft = draftFrom(t, currency);
     const suggested = categoryFor(t);
@@ -494,9 +494,14 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                       onDirty={editor.setDirty}
                       nudge={nudge}
                       onHeld={editor.hold}
-                      onMore={(draft) => {
+                      onMore={(draft, changed) => {
                         editor.done();
-                        onOpen({ draft, transaction: t });
+                        onOpen({
+                          draft,
+                          changed,
+                          transaction: t,
+                          onApprove: (categoryId, saved) => approveOne(t, categoryId, saved),
+                        });
                       }}
                     />
                   ) : (
