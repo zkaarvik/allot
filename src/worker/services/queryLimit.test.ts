@@ -13,6 +13,9 @@ import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import { createScheduled, enterNow } from "./scheduled";
 import { createCategories, deleteCategory } from "./categories";
+import { addAllToDefault } from "./settle";
+import { settlementPreview, settleTab, undoSettlement } from "./settlements";
+import { createPair, createSharedCategories, setMappings, setSettlementAccount } from "./sharing";
 import { rebuildStatements } from "./totals";
 import {
   createTransaction,
@@ -375,4 +378,74 @@ it("adding, changing and approving transactions make few trips to the database, 
   expect(entered.result.summary).toBe("Entered the scheduled −$12.00 at Market in Chequing today");
 
   expect(await rebuildStatements(real, planId, "2026-12")).toEqual([]);
+});
+
+it("settling a tab and undoing that make few trips to the database, one after another", async () => {
+  const { user, planId, ctx, trips } = await planToCount();
+  const otherPlanId = ulid();
+  await real
+    .insert(s.plans)
+    .values({ id: otherPlanId, householdId: user.householdId, name: "Riley's plan", personName: "Riley" });
+  const pair = await createPair(real, user, { planAId: planId, planBId: otherPlanId }, NOW);
+  const [shared] = await createSharedCategories(real, user, ["Groceries"], NOW);
+  const place = { accountId: "", categoryId: "" };
+  for (const id of [planId, otherPlanId]) {
+    const own = { ...ctx(), planId: id, scope: undefined };
+    await createCategories(
+      { ...own, idempotencyKey: ulid() },
+      { groups: [{ name: "Everyday", categories: ["Food"] }] },
+    );
+    const account = await createAccount(
+      { ...own, idempotencyKey: ulid() },
+      { name: "Chequing", kind: "chequing", startingBalance: cents(100_000), date: "2026-11-01" },
+    );
+    const [category] = await real
+      .select()
+      .from(s.categories)
+      .where(and(eq(s.categories.planId, id), eq(s.categories.role, "spending")));
+    const [plan] = await real.select().from(s.plans).where(eq(s.plans.id, id));
+    const mapping = { categoryId: category!.id, sharedCategoryId: shared!.id };
+    await setMappings(real, user, plan!, { import: [mapping] }, NOW);
+    await setSettlementAccount(real, user, plan!, account.value.id, NOW);
+    if (id === planId) Object.assign(place, { accountId: account.value.id, categoryId: category!.id });
+  }
+  const lines = [{ categoryId: place.categoryId, amount: cents(-5000) }];
+  await createTransaction(ctx(), {
+    accountId: place.accountId,
+    date: "2026-12-10",
+    payee: "Shop",
+    lines,
+    shared: true,
+  });
+  await addAllToDefault(ctx());
+  const [tab] = await real.select().from(s.tabs).where(eq(s.tabs.sharingPairId, pair.id));
+
+  expect((await trips(() => settlementPreview(ctx().db, ctx().scope!.plan, tab!.id))).trips).toBe(1);
+  // The revisions with all the preview says, each plan's payee and waiting e-Transfer, and the write. Between them,
+  // the lines the totals have and the months' figures: one for each plan, both at once.
+  const settled = await trips(() => settleTab(ctx(), tab!.id, { netA: 2500 }));
+  expect(settled.trips).toBe(3 + 2 * 2);
+  // Nothing was matched, so what's undone is all found with the revisions.
+  const undone = await trips(() => undoSettlement(ctx(), settled.result.value.settlementId));
+  expect(undone.trips).toBe(2 + 2 * 2);
+
+  // An e-Transfer it's matched with takes no more to settle, and one more to undo: its payee, named from the bank's text.
+  const etransfer = await createTransaction(ctx(), {
+    accountId: place.accountId,
+    date: "2026-12-14",
+    lines: [{ categoryId: null, amount: cents(2500) }],
+  });
+  await real
+    .update(s.transactions)
+    .set({ source: "bank", externalId: "etr", payeeRaw: "INTERAC E-TRANSFER", needsReview: true })
+    .where(eq(s.transactions.id, etransfer.value.id));
+  await real.batch(
+    (await rebuildStatements(real, planId, "2026-12")) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+  );
+  const matched = await trips(() => settleTab(ctx(), tab!.id, { netA: 2500 }));
+  expect(matched.result.value.matched).toBe(1);
+  expect(matched.trips).toBe(3 + 2 * 2);
+  const split = await trips(() => undoSettlement(ctx(), matched.result.value.settlementId));
+  expect(split.trips).toBe(3 + 2 * 2);
+  for (const id of [planId, otherPlanId]) expect(await rebuildStatements(real, id, "2026-12")).toEqual([]);
 });

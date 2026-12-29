@@ -17,25 +17,10 @@ const mappingColumns = {
 type Mapping = { kind: "import" | "settlement"; categoryId: string; sharedCategoryId: string; name: string };
 
 /**
- * Where a shared category's line goes in a plan: its settlement mapping, else the one category whose
- * import mapping points at it. Null when neither says.
+ * Where each shared category's line goes in a plan, from the plan's mappings: its settlement mapping, else the
+ * one category whose import mapping points at it. Left out when neither says.
  */
-export async function settlementTargets(db: Db, planId: string, sharedCategoryIds: string[]) {
-  const mappings = await db
-    .select(mappingColumns)
-    .from(s.sharedCategoryMappings)
-    .innerJoin(s.categories, eq(s.categories.id, s.sharedCategoryMappings.categoryId))
-    .where(
-      and(
-        eq(s.sharedCategoryMappings.planId, planId),
-        inArray(s.sharedCategoryMappings.sharedCategoryId, sharedCategoryIds),
-        isNull(s.categories.deletedAt),
-      ),
-    );
-  return targetsFrom(mappings, sharedCategoryIds);
-}
-
-function targetsFrom(mappings: readonly Mapping[], sharedCategoryIds: readonly string[]) {
+export function targetsFrom(mappings: readonly Mapping[], sharedCategoryIds: readonly string[]) {
   const targets = new Map<string, { categoryId: string; name: string }>();
   for (const id of sharedCategoryIds) {
     const settlement = mappings.find((m) => m.kind === "settlement" && m.sharedCategoryId === id);
@@ -85,12 +70,15 @@ export const unsettledItems = (db: Db, planId: string) =>
     .where(unsettledIn(sql`(p.plan_a_id = ${planId} or p.plan_b_id = ${planId})`));
 
 /** Where each shared category goes in the plan, for `owedByCategory`. Not run yet, so it can go in a batch. */
-export const planMappings = (db: Db, planId: string) =>
+export const planMappings = (db: Db, planId: string) => mappingsOf(db, [planId]);
+
+/** Where each shared category goes in each of these plans, for `targetsFrom`. Not run yet, so it can go in a batch. */
+export const mappingsOf = (db: Db, planIds: SQL | string[]) =>
   db
-    .select(mappingColumns)
+    .select({ ...mappingColumns, planId: s.sharedCategoryMappings.planId })
     .from(s.sharedCategoryMappings)
     .innerJoin(s.categories, eq(s.categories.id, s.sharedCategoryMappings.categoryId))
-    .where(and(eq(s.sharedCategoryMappings.planId, planId), isNull(s.categories.deletedAt)));
+    .where(and(inArray(s.sharedCategoryMappings.planId, planIds), isNull(s.categories.deletedAt)));
 
 /**
  * What settling everything unsettled would bring to each of the plan's categories (positive), or take from it

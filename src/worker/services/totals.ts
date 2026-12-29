@@ -108,7 +108,7 @@ interface TransactionFacts {
 }
 
 /** What the totals need to know about a plan whatever the change is. Not run yet, so a write reads it with its revision. */
-export const planFactReads = (db: Db, planId: string) => ({
+export const planFactReads = (db: Db, planId: string | SQL) => ({
   // Asked for apart, SQLite takes each from the end of the index. Together, it reads every month.
   first: db
     .select({ month: min(s.planMonths.month) })
@@ -127,7 +127,7 @@ export const planFactReads = (db: Db, planId: string) => ({
     .from(s.categories)
     .where(eq(s.categories.planId, planId)),
 });
-type PlanFacts = { [K in keyof ReturnType<typeof planFactReads>]: Awaited<ReturnType<typeof planFactReads>[K]> };
+export type PlanFacts = { [K in keyof ReturnType<typeof planFactReads>]: Awaited<ReturnType<typeof planFactReads>[K]> };
 
 interface TotalsOptions {
   rebuild?: boolean;

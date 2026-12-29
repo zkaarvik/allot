@@ -6,7 +6,7 @@
  * line per shared category through the plan's settlement mapping. The owed plan gets inflows, the
  * other outflows, and B's lines are the exact negation of A's (`domain/settlement.ts`).
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lte, max, min, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, max, min, type SQL, sql } from "drizzle-orm";
 import { cents, type Cents, formatMoney } from "../../domain/money";
 import { MATCH_DAYS } from "../../domain/bank/apply";
 import { addDays, daysBetween } from "../../domain/dates";
@@ -23,13 +23,22 @@ import {
 import * as s from "../../db/schema";
 import { waitsForApproval } from "../chunks";
 import type { Db } from "../env";
-import { settlementTargets } from "../queries/owed";
+import { mappingsOf, targetsFrom } from "../queries/owed";
+import { type Found, together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
-import { refuseWhileFollowing } from "./followYnab";
-import { payeeNamed, stamp } from "./lookups";
-import { requirePair } from "./sharedItems";
-import { newId, planRevision, runWrite, type WriteContext, type WriteScope } from "./write";
+import { followingRead, refuseIfFollowing } from "./followYnab";
+import { payeeFrom, payeeRead, stamp } from "./lookups";
+import { pairsRead, requiredPair, requirePair } from "./sharedItems";
+import {
+  newId,
+  otherPlanFrom,
+  otherPlanReads,
+  type Planned,
+  runWrite,
+  type WriteContext,
+  type WriteScope,
+} from "./write";
 
 type PlanRow = Pick<s.Plan, "id" | "name" | "personName" | "settlementAccountId">;
 
@@ -55,7 +64,8 @@ export interface SettlementPreview {
   tabId: string;
   tabName: string;
   result: SettlementResult;
-  legs: PreviewLeg[];
+  /** Plan A's, then plan B's. */
+  legs: [PreviewLeg, PreviewLeg];
   /** What stops settling, in words, with the plan it's in (null: the tab itself) and the choice that fixes it there. Empty when it can go ahead. */
   problems: {
     planId: string | null;
@@ -85,12 +95,63 @@ export function owesText(result: SettlementResult, a: PlanRow, b: PlanRow, curre
 const onTab = (pair: s.SharingPair, tabId: string) =>
   and(eq(s.sharedItems.sharingPairId, pair.id), eq(s.sharedItems.tabId, tabId));
 
-async function buildPreview(
-  db: Db,
+/** The pair a tab is in, as a subquery: `tabId` can be one too. */
+const pairOfTab = (tabId: string | SQL) => sql`(select sharing_pair_id from tabs where id = ${tabId})`;
+
+/** Both plans of a tab's pair, as a subquery for `IN`. */
+const plansOfTab = (tabId: string | SQL) =>
+  sql`(select plan_a_id from sharing_pairs where id = ${pairOfTab(tabId)}
+    union all select plan_b_id from sharing_pairs where id = ${pairOfTab(tabId)})`;
+
+/** The plan this one shares a tab with, as a subquery. */
+const otherPlanOfTab = (planId: string, tabId: string | SQL) =>
+  sql`(select case plan_a_id when ${planId} then plan_b_id else plan_a_id end from sharing_pairs where id = ${pairOfTab(tabId)})`;
+
+/** All that `tabToSettle` and `buildPreview` need, for one trip to the database. */
+const previewReads = (db: Db, planId: string, tabId: string) => ({
+  pairs: pairsRead(db, planId),
+  tab: db.select().from(s.tabs).where(eq(s.tabs.id, tabId)),
+  items: db
+    .select()
+    .from(s.sharedItems)
+    .where(and(eq(s.sharedItems.sharingPairId, pairOfTab(tabId)), eq(s.sharedItems.tabId, tabId))),
+  plans: db
+    .select({
+      id: s.plans.id,
+      name: s.plans.name,
+      personName: s.plans.personName,
+      settlementAccountId: s.plans.settlementAccountId,
+      // Named, because a batch can't have two columns called `name`.
+      accountName: sql<string | null>`${s.accounts.name}`.as("account_name"),
+      accountClosed: s.accounts.closed,
+    })
+    .from(s.plans)
+    .leftJoin(s.accounts, eq(s.accounts.id, s.plans.settlementAccountId))
+    .where(inArray(s.plans.id, plansOfTab(tabId))),
+  sharedCategories: db
+    .select({ id: s.sharedCategories.id, name: s.sharedCategories.name })
+    .from(s.sharedCategories)
+    .where(
+      eq(s.sharedCategories.householdId, sql`(select household_id from sharing_pairs where id = ${pairOfTab(tabId)})`),
+    ),
+  mappings: mappingsOf(db, plansOfTab(tabId)),
+});
+type PreviewFound = Found<ReturnType<typeof previewReads>>;
+
+/** The tab `previewReads` found, refused unless it's this plan's and open. */
+function tabToSettle(found: PreviewFound, plan: s.Plan) {
+  const pair = requiredPair(found.pairs, plan);
+  const [tab] = found.tab;
+  if (tab?.sharingPairId !== pair.id) throw notFound("tab_not_found", "This tab doesn't exist.");
+  if (tab.status !== "open") throw conflict("tab_closed", `${tab.name} is already settled.`);
+  return { pair, tab };
+}
+
+function buildPreview(
+  { items, plans, sharedCategories, mappings }: PreviewFound,
   pair: s.SharingPair,
   tab: s.Tab,
-): Promise<SettlementPreview & { items: s.SharedItem[] }> {
-  const items = await db.select().from(s.sharedItems).where(onTab(pair, tab.id));
+): SettlementPreview {
   const problems: SettlementPreview["problems"] = [];
   if (items.length === 0) problems.push({ planId: null, text: `${tab.name} has nothing on it to settle.` });
   if (items.some((i) => i.sharedCategoryId === null))
@@ -105,34 +166,13 @@ async function buildPreview(
         payerShareBps: i.payerShareBps,
       })),
   );
-  const plans = await db
-    .select({
-      id: s.plans.id,
-      name: s.plans.name,
-      personName: s.plans.personName,
-      settlementAccountId: s.plans.settlementAccountId,
-      accountName: s.accounts.name,
-      accountClosed: s.accounts.closed,
-    })
-    .from(s.plans)
-    .leftJoin(s.accounts, eq(s.accounts.id, s.plans.settlementAccountId))
-    .where(inArray(s.plans.id, [pair.planAId, pair.planBId]));
-  const sharedNames = new Map(
-    (
-      await db
-        .select({ id: s.sharedCategories.id, name: s.sharedCategories.name })
-        .from(s.sharedCategories)
-        .where(eq(s.sharedCategories.householdId, pair.householdId))
-    ).map((c) => [c.id, c.name]),
-  );
-  const legs: PreviewLeg[] = [];
-  for (const side of ["A", "B"] as const) {
+  const sharedNames = new Map(sharedCategories.map((c) => [c.id, c.name]));
+  const legOf = (side: Side): PreviewLeg => {
     const plan = plans.find((p) => p.id === (side === "A" ? pair.planAId : pair.planBId))!;
     const other = plans.find((p) => p.id !== plan.id)!;
     const raw = legLines(result, side);
-    const targets = await settlementTargets(
-      db,
-      plan.id,
+    const targets = targetsFrom(
+      mappings.filter((m) => m.planId === plan.id),
       raw.map((l) => l.categoryId),
     );
     for (const { categoryId } of raw.filter((l) => !targets.has(l.categoryId))) {
@@ -154,7 +194,7 @@ async function buildPreview(
         .filter((l) => targets.has(l.categoryId))
         .map((l) => ({ target: targets.get(l.categoryId)!.categoryId, amount: l.amount })),
     );
-    legs.push({
+    return {
       planId: plan.id,
       personName: plan.personName,
       accountId,
@@ -169,24 +209,17 @@ async function buildPreview(
           .map((l) => l.categoryId),
         amount: line.amount,
       })),
-    });
-  }
-  return { tabId: tab.id, tabName: tab.name, result, legs, problems, items };
-}
-
-async function tabOfPair(db: Db, pair: s.SharingPair, tabId: string): Promise<s.Tab> {
-  const tab = await db.query.tabs.findFirst({ where: and(eq(s.tabs.id, tabId), eq(s.tabs.sharingPairId, pair.id)) });
-  if (!tab) throw notFound("tab_not_found", "This tab doesn't exist.");
-  return tab;
+    };
+  };
+  const legs: SettlementPreview["legs"] = [legOf("A"), legOf("B")];
+  return { tabId: tab.id, tabName: tab.name, result, legs, problems };
 }
 
 /** What settling a tab would do, for the confirmation step. */
 export async function settlementPreview(db: Db, plan: s.Plan, tabId: string): Promise<SettlementPreview> {
-  const pair = await requirePair(db, plan);
-  const tab = await tabOfPair(db, pair, tabId);
-  if (tab.status !== "open") throw conflict("tab_closed", `${tab.name} is already settled.`);
-  const { items: _items, ...preview } = await buildPreview(db, pair, tab);
-  return preview;
+  const found = await together(db, previewReads(db, plan.id, tabId));
+  const { pair, tab } = tabToSettle(found, plan);
+  return buildPreview(found, pair, tab);
 }
 
 /** A settlement still in place, from what it kept: each plan's account and categories are named as they were then. */
@@ -219,39 +252,47 @@ export async function settlementDetails(db: Db, plan: s.Plan, settlementId: stri
 /** How far back an e-Transfer already in the bank can be and still be taken as this settlement's (ahead: sync's `MATCH_DAYS`). */
 export const WAITING_DAYS = 14;
 
+/** What `legChanges` needs for a settlement's transaction in one plan: nothing when there's none to make. */
+function legReads(db: Db, leg: PreviewLeg, today: string) {
+  if (leg.lines.length === 0) return { payee: null, waiting: null, lines: null };
+  const { waiting, lines } = waitingReads(db, leg.planId, leg.accountId!, leg.amount, today);
+  return { payee: payeeRead(db, leg.planId, leg.payee), waiting, lines };
+}
+
+/** The bank and file transactions `waitingTransaction` picks from, and their lines. */
+function waitingReads(db: Db, planId: string, accountId: string, amount: number, today: string) {
+  const which = and(
+    eq(s.transactions.planId, planId),
+    eq(s.transactions.accountId, accountId),
+    eq(s.transactions.amount, amount),
+    waitsForApproval,
+    inArray(s.transactions.source, ["bank", "file"]),
+    isNotNull(s.transactions.externalId),
+    isNull(s.transactions.transferTransactionId),
+    isNull(s.transactions.deletedAt),
+    gte(s.transactions.date, addDays(today, -WAITING_DAYS)),
+    lte(s.transactions.date, addDays(today, MATCH_DAYS)),
+  );
+  return {
+    waiting: db.select().from(s.transactions).where(which),
+    lines: db
+      .select()
+      .from(s.transactionLines)
+      .where(
+        inArray(
+          s.transactionLines.transactionId,
+          db.select({ id: s.transactions.id }).from(s.transactions).where(which),
+        ),
+      ),
+  };
+}
+
 /**
  * A bank or file transaction already waiting in the settlement account with exactly the leg's amount and
  * nothing categorized: the e-Transfer arrived before the settling (sent early, or kept when a settlement
  * was undone and settled again). The nearest date wins.
  */
-async function waitingBankTransaction(db: Db, planId: string, accountId: string, amount: number, today: string) {
-  const rows = await db
-    .select()
-    .from(s.transactions)
-    .where(
-      and(
-        eq(s.transactions.planId, planId),
-        eq(s.transactions.accountId, accountId),
-        eq(s.transactions.amount, amount),
-        waitsForApproval,
-        inArray(s.transactions.source, ["bank", "file"]),
-        isNotNull(s.transactions.externalId),
-        isNull(s.transactions.transferTransactionId),
-        isNull(s.transactions.deletedAt),
-        gte(s.transactions.date, addDays(today, -WAITING_DAYS)),
-        lte(s.transactions.date, addDays(today, MATCH_DAYS)),
-      ),
-    );
-  if (rows.length === 0) return null;
-  const lines = await db
-    .select()
-    .from(s.transactionLines)
-    .where(
-      inArray(
-        s.transactionLines.transactionId,
-        rows.map((r) => r.id),
-      ),
-    );
+function waitingTransaction(rows: s.Transaction[], lines: s.TransactionLine[], today: string) {
   const open = rows
     .filter((r) => lines.every((l) => l.transactionId !== r.id || l.categoryId === null))
     .sort(
@@ -329,35 +370,38 @@ function legChanges(
  * the preview showed (B owes A), so a tab changed in the meantime is refused rather than settled unseen.
  */
 export function settleTab(ctx: WriteContext, tabId: string, input: { netA: number }) {
-  return runWrite(ctx, async (scope) => {
-    const { db, plan, now, user } = scope;
-    const pair = await requirePair(db, plan);
-    const tab = await tabOfPair(db, pair, tabId);
-    if (tab.status !== "open") throw conflict("tab_closed", `${tab.name} is already settled.`);
-    const preview = await buildPreview(db, pair, tab);
+  const reads = {
+    ...previewReads(ctx.db, ctx.planId, tabId),
+    ...otherPlanReads(ctx.db, otherPlanOfTab(ctx.planId, tabId)),
+    imports: followingRead(ctx.db, plansOfTab(tabId)),
+    attempts: ctx.db
+      .select({ last: max(s.settlements.attempt) })
+      .from(s.settlements)
+      .where(eq(s.settlements.tabId, tabId)),
+  };
+  const build = async (
+    scope: WriteScope<typeof reads>,
+  ): Promise<Planned<{ settlementId: string; matched: number }>> => {
+    const { db, plan, now, user, found } = scope;
+    const { pair, tab } = tabToSettle(found, plan);
+    const preview = buildPreview(found, pair, tab);
     if (preview.problems.length > 0) throw invalid("settle_blocked", preview.problems.map((p) => p.text).join(" "));
     if (preview.result.netA !== input.netA)
       throw conflict("settlement_changed", `${tab.name} changed since you looked. Check the amounts again.`);
 
-    const otherPlanId = plan.id === pair.planAId ? pair.planBId : pair.planAId;
-    const otherPlan = (await db.query.plans.findFirst({ where: eq(s.plans.id, otherPlanId) }))!;
-    const otherRevision = await planRevision(db, otherPlan.id);
+    const other = otherPlanFrom(found);
     // A settlement adds transactions to both plans, which YNAB doesn't have.
-    for (const p of [plan, otherPlan]) await refuseWhileFollowing(db, p, "settling up waits");
+    for (const p of [plan, other.plan]) refuseIfFollowing(found.imports, p, "settling up waits");
 
-    const [last] = await db
-      .select({ attempt: max(s.settlements.attempt) })
-      .from(s.settlements)
-      .where(eq(s.settlements.tabId, tab.id));
     const settlement: s.Settlement = {
       id: newId(now),
       tabId: tab.id,
-      attempt: (last?.attempt ?? 0) + 1,
+      attempt: (found.attempts[0]?.last ?? 0) + 1,
       status: "done",
       snapshot: {
         result: preview.result,
         legs: preview.legs,
-        itemIds: preview.items.map((i) => i.id),
+        itemIds: found.items.map((i) => i.id),
       } satisfies SettlementSnapshot,
       createdBy: user.id,
       ...stamp(now),
@@ -366,11 +410,24 @@ export function settleTab(ctx: WriteContext, tabId: string, input: { netA: numbe
     const theirs: RowChange[] = [];
     const legRows: { planId: string; changes: RowChange[]; leg: s.SettlementLeg }[] = [];
     let matched = 0;
-    for (const leg of preview.legs) {
+    const [legA, legB] = preview.legs;
+    const [a, b] = [legReads(db, legA, scope.today), legReads(db, legB, scope.today)];
+    const inPlans = await together(db, {
+      payeeA: a.payee,
+      waitingA: a.waiting,
+      linesA: a.lines,
+      payeeB: b.payee,
+      waitingB: b.waiting,
+      linesB: b.lines,
+    });
+    for (const [leg, payees, rows, lines] of [
+      [legA, inPlans.payeeA, inPlans.waitingA, inPlans.linesA],
+      [legB, inPlans.payeeB, inPlans.waitingB, inPlans.linesB],
+    ] as const) {
       if (leg.lines.length === 0) continue;
       const changes = leg.planId === plan.id ? mine : theirs;
-      const payee = await payeeNamed(db, leg.planId, leg.payee, now);
-      const waiting = await waitingBankTransaction(db, leg.planId, leg.accountId!, leg.amount, scope.today);
+      const payee = payeeFrom(payees, leg.planId, leg.payee, now);
+      const waiting = waitingTransaction(rows, lines, scope.today);
       const built = legChanges(scope, leg.planId, leg, payee.payeeId, waiting);
       if (built.matched) matched++;
       changes.push(...payee.changes, ...built.changes);
@@ -392,9 +449,8 @@ export function settleTab(ctx: WriteContext, tabId: string, input: { netA: numbe
     );
     for (const { changes, leg } of legRows) changes.push(created("settlement_legs", leg));
 
-    const a = pair.planAId === plan.id ? plan : otherPlan;
-    const b = pair.planAId === plan.id ? otherPlan : plan;
-    const owes = owesText(preview.result, a, b, plan.currency);
+    const [planA, planB] = pair.planAId === plan.id ? [plan, other.plan] : [other.plan, plan];
+    const owes = owesText(preview.result, planA, planB, plan.currency);
     const note = matched > 0 ? `; matched the e-Transfer${matched === 1 ? "" : "s"} already in the bank` : "";
     return {
       value: { settlementId: settlement.id, matched },
@@ -402,45 +458,32 @@ export function settleTab(ctx: WriteContext, tabId: string, input: { netA: numbe
       action: "settlement.settle",
       summary: `Settled the ${tab.name} tab: ${owes}${note}`,
       other: {
-        plan: otherPlan,
-        revision: otherRevision,
+        ...other,
         changes: theirs,
         summary: `${plan.personName} settled the ${tab.name} tab: ${owes}${note}`,
       },
     };
-  });
+  };
+  return runWrite(ctx, build, reads);
 }
 
+/** What the bank calls a matched settlement transaction, as an import would name it, rather than "Settle up: …" or no payee. */
+const bankPayee = (row: s.Transaction) =>
+  cleanName(row.payeeRaw ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+
 /** The bank's side of a matched settlement transaction, as its own transaction waiting to be approved. */
-async function splitOutBank(
-  db: Db,
-  row: s.Transaction,
-  now: number,
-): Promise<{ changes: RowChange[]; standalone: s.Transaction }> {
-  const link = row.connectionAccountId
-    ? await db
-        .select({ provider: s.connections.provider })
-        .from(s.connectionAccounts)
-        .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
-        .where(eq(s.connectionAccounts.id, row.connectionAccountId))
-    : [];
-  // Named from the bank's text, as an import would name it, rather than "Settle up: …" or no payee.
-  const payee = await payeeNamed(
-    db,
-    row.planId,
-    cleanName(row.payeeRaw ?? "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 200),
-    now,
-  );
+function splitOutBank(row: s.Transaction, provider: string | undefined, payees: { id: string }[], now: number) {
+  const payee = payeeFrom(payees, row.planId, bankPayee(row), now);
   const standalone: s.Transaction = {
     ...row,
     id: newId(now),
     payeeId: payee.payeeId,
     memo: null,
     needsReview: true,
-    source: link[0]?.provider === "file" ? "file" : "bank",
+    source: provider === "file" ? "file" : "bank",
     createdBy: null,
     ...stamp(now),
   };
@@ -454,31 +497,56 @@ async function splitOutBank(
     month: monthOf(row.date),
     ...stamp(now),
   };
-  return {
-    standalone,
-    changes: [...payee.changes, created("transactions", standalone), created("transaction_lines", line)],
-  };
+  return [...payee.changes, created("transactions", standalone), created("transaction_lines", line)];
 }
 
-async function undoLeg(
-  db: Db,
-  leg: s.SettlementLeg,
-  now: number,
-): Promise<{ changes: RowChange[]; unmatched: boolean }> {
-  const row = await db.query.transactions.findFirst({ where: eq(s.transactions.id, leg.transactionId) });
-  if (!row || row.deletedAt !== null) return { changes: [], unmatched: false };
-  const changes: RowChange[] = [];
-  const matched = row.externalId !== null;
-  if (matched) changes.push(...(await splitOutBank(db, row, now)).changes);
-  changes.push(
-    updated("transactions", row, {
-      ...row,
-      ...(matched ? { externalId: null, pendingExternalId: null, connectionAccountId: null } : {}),
-      deletedAt: now,
-      updatedAt: now,
-    }),
+/** All that undoing a settlement needs, for one trip to the database. */
+function undoReads(db: Db, planId: string, settlementId: string) {
+  const tabId = sql`(select tab_id from settlements where id = ${settlementId})`;
+  const newerTab = and(
+    eq(s.tabs.sharingPairId, pairOfTab(tabId)),
+    eq(s.tabs.isDefault, true),
+    eq(s.tabs.status, "open"),
   );
-  return { changes, unmatched: matched };
+  const legTransactions = db
+    .select({ id: s.settlementLegs.transactionId })
+    .from(s.settlementLegs)
+    .where(eq(s.settlementLegs.settlementId, settlementId));
+  return {
+    pairs: pairsRead(db, planId),
+    settlement: db.select().from(s.settlements).where(eq(s.settlements.id, settlementId)),
+    tab: db.select().from(s.tabs).where(eq(s.tabs.id, tabId)),
+    ...otherPlanReads(db, otherPlanOfTab(planId, tabId)),
+    transactions: db
+      .select()
+      .from(s.transactions)
+      .where(and(inArray(s.transactions.id, legTransactions), isNull(s.transactions.deletedAt))),
+    // Which bank, or a file, each one matched came from.
+    providers: db
+      .select({ connectionAccountId: s.connectionAccounts.id, provider: s.connections.provider })
+      .from(s.connectionAccounts)
+      .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
+      .where(
+        inArray(
+          s.connectionAccounts.id,
+          db
+            .select({ id: s.transactions.connectionAccountId })
+            .from(s.transactions)
+            .where(inArray(s.transactions.id, legTransactions)),
+        ),
+      ),
+    newer: db.select().from(s.tabs).where(newerTab).limit(1),
+    onNewer: db
+      .select()
+      .from(s.sharedItems)
+      .where(
+        and(
+          eq(s.sharedItems.sharingPairId, pairOfTab(tabId)),
+          eq(s.sharedItems.tabId, sql`(${db.select({ id: s.tabs.id }).from(s.tabs).where(newerTab).limit(1)})`),
+        ),
+      ),
+    entry: settleEntryRead(db, tabId, settlementId),
+  };
 }
 
 /**
@@ -487,47 +555,54 @@ async function undoLeg(
  * was opened since, its items join the reopened one and it goes.
  */
 export function undoSettlement(ctx: WriteContext, settlementId: string, options: { activityId?: string } = {}) {
-  return runWrite(ctx, async ({ db, plan, now, activityId }) => {
-    const pair = await requirePair(db, plan);
-    const settlement = await db.query.settlements.findFirst({ where: eq(s.settlements.id, settlementId) });
-    const tab = settlement
-      ? await db.query.tabs.findFirst({
-          where: and(eq(s.tabs.id, settlement.tabId), eq(s.tabs.sharingPairId, pair.id)),
-        })
-      : undefined;
-    if (!settlement || !tab) throw notFound("settlement_not_found", "This settlement isn't shared with this plan.");
+  type Reads = ReturnType<typeof undoReads>;
+  const build = async ({ db, plan, now, activityId, found }: WriteScope<Reads>): Promise<Planned<null>> => {
+    const pair = requiredPair(found.pairs, plan);
+    const [settlement] = found.settlement;
+    const [tab] = found.tab;
+    if (!settlement || tab?.sharingPairId !== pair.id)
+      throw notFound("settlement_not_found", "This settlement isn't shared with this plan.");
     if (settlement.status !== "done") throw conflict("already_undone", "This settlement has already been undone.");
 
-    const otherPlanId = plan.id === pair.planAId ? pair.planBId : pair.planAId;
-    const otherPlan = (await db.query.plans.findFirst({ where: eq(s.plans.id, otherPlanId) }))!;
-    const otherRevision = await planRevision(db, otherPlan.id);
-    const legs = await db.select().from(s.settlementLegs).where(eq(s.settlementLegs.settlementId, settlement.id));
+    const other = otherPlanFrom(found);
+    const matched = found.transactions.filter((t) => t.externalId !== null);
+    // Named from the bank's text, which is only known now.
+    const payees = await together(
+      db,
+      Object.fromEntries(matched.map((t) => [t.id, payeeRead(db, t.planId, bankPayee(t))])),
+    );
     const mine: RowChange[] = [];
     const theirs: RowChange[] = [];
-    let unmatched = 0;
-    for (const leg of legs) {
-      const undone = await undoLeg(db, leg, now);
-      (leg.planId === plan.id ? mine : theirs).push(...undone.changes);
-      if (undone.unmatched) unmatched++;
+    for (const row of found.transactions) {
+      const changes = row.planId === plan.id ? mine : theirs;
+      const isMatched = matched.includes(row);
+      if (isMatched) {
+        const link = found.providers.find((p) => p.connectionAccountId === row.connectionAccountId);
+        changes.push(...splitOutBank(row, link?.provider, payees[row.id] ?? [], now));
+      }
+      changes.push(
+        updated("transactions", row, {
+          ...row,
+          ...(isMatched ? { externalId: null, pendingExternalId: null, connectionAccountId: null } : {}),
+          deletedAt: now,
+          updatedAt: now,
+        }),
+      );
     }
+    const unmatched = matched.length;
     mine.push(updated("settlements", settlement, { ...settlement, status: "undone", updatedAt: now }));
     mine.push(updated("tabs", tab, { ...tab, status: "open", closedAt: null, closedBy: null, updatedAt: now }));
-    if (tab.isDefault) {
-      const newer = await db.query.tabs.findFirst({
-        where: and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.isDefault, true), eq(s.tabs.status, "open")),
-      });
-      if (newer) {
-        const onNewer = await db.select().from(s.sharedItems).where(onTab(pair, newer.id));
-        for (const item of onNewer)
-          mine.push(updated("shared_items", item, { ...item, tabId: tab.id, updatedAt: now }));
-        mine.push(deleted("tabs", newer));
-      }
+    const [newer] = found.newer;
+    if (tab.isDefault && newer) {
+      for (const item of found.onNewer)
+        mine.push(updated("shared_items", item, { ...item, tabId: tab.id, updatedAt: now }));
+      mine.push(deleted("tabs", newer));
     }
     const note =
       unmatched > 0
         ? `; the e-Transfer${unmatched === 1 ? "" : "s"} it matched now wait${unmatched === 1 ? "s" : ""} to be approved`
         : "";
-    const entry = options.activityId ?? (await settleEntryId(db, pair, settlement));
+    const entry = options.activityId ?? found.entry[0]?.id;
     return {
       value: null,
       changes: mine,
@@ -536,33 +611,31 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
       summary: `Undid the settlement of the ${tab.name} tab${note}`,
       undoable: false,
       other: {
-        plan: otherPlan,
-        revision: otherRevision,
+        ...other,
         changes: theirs,
         summary: `${plan.personName} undid the settlement of the ${tab.name} tab${note}`,
       },
       extra: entry ? [db.update(s.activityLog).set({ undoneBy: activityId }).where(eq(s.activityLog.id, entry))] : [],
     };
-  });
+  };
+  return runWrite(ctx, build, undoReads(ctx.db, ctx.planId, settlementId));
 }
 
 /**
- * The activity entry that settled this settlement, so undoing it from the Settle up screen marks it undone.
+ * Finds the activity entry that settled this settlement, so undoing it from the Settle up screen marks it undone.
  * One write made both, at the same moment, so only the entries of that moment are read.
  */
-async function settleEntryId(db: Db, pair: s.SharingPair, settlement: s.Settlement): Promise<string | null> {
-  const [entry] = await db
+const settleEntryRead = (db: Db, tabId: SQL, settlementId: string) =>
+  db
     .select({ id: s.activityLog.id })
     .from(s.activityLog)
     .where(
       and(
-        inArray(s.activityLog.planId, [pair.planAId, pair.planBId]),
-        eq(s.activityLog.at, settlement.createdAt),
+        inArray(s.activityLog.planId, plansOfTab(tabId)),
+        eq(s.activityLog.at, sql`(select created_at from settlements where id = ${settlementId})`),
         eq(s.activityLog.action, "settlement.settle"),
         isNull(s.activityLog.undoneBy),
-        sql`${s.activityLog.undo} like ${`%${settlement.id}%`}`,
+        sql`${s.activityLog.undo} like ${`%${settlementId}%`}`,
       ),
     )
     .limit(1);
-  return entry?.id ?? null;
-}
