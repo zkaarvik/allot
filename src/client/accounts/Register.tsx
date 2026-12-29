@@ -28,6 +28,7 @@ import { usePayeesAhead } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
 import { undoKeys } from "../lib/undoKey";
+import { useNarrow } from "../lib/useBeside";
 import {
   type CategoryGroup,
   categoriesQuery,
@@ -292,6 +293,8 @@ function RegisterHeader({ account, pending, ...rest }: RegisterHeaderProps) {
 /**
  * What's true of the account: its name and menu, its balances beside the bank's with reconciling them, and the
  * bank behind it. The name and balances stay at the top of the screen; the bank's line scrolls away under them.
+ * In a narrow window, what the name needs room for moves out of that row: the parts of the balance have a line of
+ * their own under it, and linking a bank goes with the bank's line.
  */
 function AccountHeader({
   planId,
@@ -302,6 +305,7 @@ function AccountHeader({
   const { timeZone } = usePlanSettings();
   const today = useToday();
   const wide = useWide();
+  const narrow = useNarrow();
   const old = useOld(planKeys.accounts(planId));
   const links = useQuery(connectionsQuery(planId)).data?.connections;
   const bank = sourcesByAccount(links ?? []).get(account.id)?.bank;
@@ -310,12 +314,35 @@ function AccountHeader({
   const notes = [account.onBudget ? null : "Tracking account.", account.closed ? "Closed." : null]
     .filter(Boolean)
     .join(" ");
+  /** What the balance is made of, and the bank's own, which stay together wherever they go. */
+  const parts = (
+    <>
+      {atBank !== null && (
+        <span>
+          <Money amount={atBank} /> at the bank
+        </span>
+      )}
+      {uncleared === 0 ? (
+        <span>All cleared</span>
+      ) : (
+        <>
+          <span>
+            <Money amount={cents(account.clearedBalance)} /> cleared
+          </span>
+          <span>
+            <Money amount={uncleared} /> not cleared
+          </span>
+        </>
+      )}
+    </>
+  );
   return (
     <Dims amounts old={old}>
       <StickyHeader
         label={account.name}
         line={
           <>
+            {wide && narrow && <p className="flex basis-full flex-wrap justify-end gap-x-3">{parts}</p>}
             {notes && <p>{notes}</p>}
             {!wide && atBank !== null && (
               <p>
@@ -341,14 +368,14 @@ function AccountHeader({
             </h1>
             {wide && menu}
           </MenuArea>
-          {wide && <BankLine place="title" planId={planId} account={account} />}
+          {!narrow && <BankLine place="title" planId={planId} account={account} />}
         </div>
         {wide ? (
           <div className="flex flex-none items-center gap-5">
             <div className="text-right">
               <span className="sr-only">Balance</span>
               <span className="flex items-center justify-end gap-2 whitespace-nowrap">
-                {owesOnCard(account) && (
+                {!narrow && owesOnCard(account) && (
                   <span className="rounded-tab border border-marigold px-1.5 text-small leading-snug font-semibold">
                     To pay
                   </span>
@@ -359,25 +386,13 @@ function AccountHeader({
                   className="font-display text-[1.5rem] leading-[1.1] font-extrabold"
                 />
               </span>
-              <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
-                {atBank !== null && (
-                  <span className="max-md:hidden">
-                    <Money amount={atBank} /> at the bank
-                  </span>
-                )}
-                {uncleared === 0 ? (
-                  <span>All cleared</span>
-                ) : (
-                  <>
-                    <span>
-                      <Money amount={cents(account.clearedBalance)} /> cleared
-                    </span>
-                    <span>
-                      <Money amount={uncleared} /> not cleared
-                    </span>
-                  </>
-                )}
-              </p>
+              {narrow ? (
+                owesOnCard(account) && <p className="text-small leading-tight font-semibold">To pay</p>
+              ) : (
+                <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
+                  {parts}
+                </p>
+              )}
             </div>
             {!account.closed && (
               <Button saves size="small" aria-label="Reconcile the account" onPress={onReconcile}>
