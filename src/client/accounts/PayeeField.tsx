@@ -1,6 +1,6 @@
 /** The payee field: type any name, or choose one used before, which fills in its last category (product plan §5.3). */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ComboBox, ComboBoxStateContext, Input, Label, ListBox, ListBoxItem } from "react-aria-components";
 import { matchPayees, payeeCategoryQuery, payeeNamed, type PayeeOption, payeesQuery } from "../lib/payees";
 import { cx } from "../ui/cx";
@@ -20,22 +20,29 @@ interface PayeeFieldProps {
 
 export function PayeeField({ planId, ...props }: PayeeFieldProps) {
   const payees = useQuery(payeesQuery(planId)).data?.payees;
-  return <PayeeInput payees={payees ?? []} {...props} />;
+  return <PayeeInput payees={payees} {...props} />;
 }
 
-/** The field itself, given its payees. Nothing is chosen unless it's clicked or reached with the arrow keys: a new name stays as typed. */
+const NONE: readonly PayeeOption[] = [];
+
+/** The field itself, given its payees, or undefined until they're loaded. Nothing is chosen unless it's clicked or reached with the arrow keys: a new name stays as typed. */
 export function PayeeInput({
-  payees,
+  payees: loaded,
   value,
   onChange,
   onKnown,
   compact = false,
   autoFocus,
-}: Omit<PayeeFieldProps, "planId"> & { payees: readonly PayeeOption[] }) {
+}: Omit<PayeeFieldProps, "planId"> & { payees: readonly PayeeOption[] | undefined }) {
+  const payees = loaded ?? NONE;
   // React Aria opens the list whenever the text changes, filling in a chosen name included. With nothing
   // more to offer for that name, the list stays closed.
   const [picked, setPicked] = useState<string | null>(null);
   const options = value === picked ? [] : matchPayees(payees, value);
+  const checkKnown = () => {
+    const known = payeeNamed(payees, value);
+    if (known) onKnown?.(known);
+  };
   return (
     <ComboBox
       items={options}
@@ -59,10 +66,9 @@ export function PayeeInput({
         autoFocus={autoFocus}
         placeholder={compact ? "Payee" : undefined}
         className={compact ? compactInputClass : inputClass}
-        onLeave={() => {
-          const known = payeeNamed(payees, value);
-          if (known) onKnown?.(known);
-        }}
+        loaded={loaded !== undefined}
+        hasOptions={options.length > 0}
+        onLeave={checkKnown}
       />
       <Popover offset={4} className={popoverClass}>
         <ListBox<PayeeOption> className="max-h-[300px] overflow-y-auto outline-none">
@@ -81,30 +87,56 @@ export function PayeeInput({
  * React Aria's Tab and Enter choose whatever is highlighted, including the item under a resting pointer.
  * Here they only do once an arrow key put the highlight there; otherwise Tab moves on and Enter saves
  * the form, with the name as typed.
+ *
+ * It also catches up when the payees load after someone starts typing, as on a slow connection: React Aria only opens
+ * the list when the text changes, and a whole name typed before then wasn't known when the field was left.
  */
 function TypedInput({
   autoFocus,
   placeholder,
   className,
+  loaded,
+  hasOptions,
   onLeave,
 }: {
   autoFocus?: boolean | undefined;
   placeholder?: string | undefined;
   className: string;
+  loaded: boolean;
+  hasOptions: boolean;
+  /** Called when the field is left, and again if the payees load after that. */
   onLeave: () => void;
 }) {
   const state = useContext(ComboBoxStateContext);
   const arrowed = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  /** Whether anything was typed since the field was entered. */
+  const typed = useRef(false);
+  /** Whether the field has been left, with what it holds not looked up if the payees weren't there. */
+  const left = useRef(false);
+  const catchUp = useEffectEvent(() => {
+    if (document.activeElement !== input.current) {
+      if (left.current) onLeave();
+    } else if (typed.current && hasOptions) state?.open(null, "input");
+  });
+  useEffect(() => {
+    if (loaded) catchUp();
+  }, [loaded]);
   return (
     <Input
+      ref={input}
       autoComplete="off"
       autoFocus={autoFocus}
       placeholder={placeholder}
       className={className}
       onBlur={(e) => {
         // React Aria sends made-up blur events as the highlight moves through the list.
-        if (e.nativeEvent.isTrusted) onLeave();
+        if (!e.nativeEvent.isTrusted) return;
+        typed.current = false;
+        left.current = true;
+        onLeave();
       }}
+      onInput={() => (typed.current = true)}
       onKeyDownCapture={(e) => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowed.current = true;
         else if (e.key !== "Tab" && e.key !== "Enter") arrowed.current = false;

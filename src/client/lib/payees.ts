@@ -1,5 +1,5 @@
 /** Payees to choose from while typing one, and the category each was last given (product plan §5.3). */
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { call } from "./api";
 import { planApi } from "./plan";
 
@@ -13,6 +13,19 @@ export const payeesQuery = (planId: string) =>
     queryKey: ["plan", planId, "payees"] as const,
     queryFn: () => call(planApi.payees.$get({ param: { planId } })),
   });
+
+/**
+ * For a button that opens a payee field: loads the payees as the pointer or the focus reaches it, so they're there
+ * sooner. The field reads them itself when it opens. Ones already loaded or saved do until then.
+ */
+export function usePayeesAhead(planId: string) {
+  const queryClient = useQueryClient();
+  const load = () => {
+    const query = payeesQuery(planId);
+    if (!queryClient.getQueryData(query.queryKey)) void queryClient.prefetchQuery(query);
+  };
+  return { onHoverStart: load, onFocus: load, onPressStart: load };
+}
 
 /** Under the plan's key, so a write that could change the answer has it read again. */
 export const payeeCategoryQuery = (planId: string, payeeId: string) =>
