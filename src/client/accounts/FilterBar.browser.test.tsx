@@ -88,11 +88,14 @@ test("an amount applies with Enter or on leaving its field, once each", async ()
   await expect.element(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
 });
 
-test("text that isn't an amount is said to be wrong, and changes nothing", async () => {
+test.each([
+  ["lots", '"lots" isn\'t an amount. Type one such as 12.50.'],
+  ["99999999999999", '"99999999999999" is too large. Type one such as 12.50.'],
+])("%s is said to be wrong, and changes nothing", async (text, problem) => {
   const changed = await setUp();
   await userEvent.click(page.getByRole("button", { name: "Filters", exact: true }));
   await userEvent.click(amount("Smallest amount"));
-  await userEvent.keyboard("lots{Enter}");
-  await expect.element(page.getByRole("alert")).toBeVisible();
+  await userEvent.keyboard(`${text}{Enter}`);
+  await expect.element(page.getByRole("alert")).toMatchTextContent(problem);
   expect(changed).not.toHaveBeenCalled();
 });

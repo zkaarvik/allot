@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { Dialog, DialogTrigger, Input, Label, ListBox, ListBoxItem, TextField } from "react-aria-components";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
 import { useCurrency } from "../lib/planSettings";
 
@@ -131,6 +131,12 @@ function MoveForm({
   const options = request.direction === "to" ? sourcesFirst(pots, request.amount) : pots;
 
   function amount(): Cents | null {
+    if (typed === null && text.trim() !== "") {
+      setProblem(
+        `${notAnAmount(text, request.amount, currency)} Type one such as ${amountText(cents(1250), currency)}.`,
+      );
+      return null;
+    }
     if (typed === null || typed <= 0) {
       setProblem(`Type an amount above ${formatMoney(cents(0), currency)}.`);
       return null;

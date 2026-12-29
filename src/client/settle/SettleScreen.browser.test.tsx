@@ -78,6 +78,28 @@ test("the focus stays by a button that goes away, as each item is added to the t
   await expect.poll(() => document.querySelectorAll("main :focus").length).toBe(1);
 });
 
+test("a shared part that can't be saved is said to be too large, not an amount, or not above zero", async () => {
+  await page.viewport(1280, 900);
+  const { asked } = await showScreen(() => <SettleScreen planId="p1" tabId={undefined} onOpenTab={() => {}} />, {
+    at: "/settle",
+    answers: { "GET /api/plans/p1/settle": () => ({ ...nothingOpen, toShare: [item("Aritzia")] }) },
+  });
+  await press(page.getByRole("button", { name: /^Change Aritzia/ }));
+  const form = page.getByRole("dialog", { name: "Aritzia" });
+  for (const [text, problem] of [
+    ["99999999999999", '"99999999999999" is too large. Type one such as 10.00.'],
+    ["abc", '"abc" isn\'t an amount. Type one such as 10.00.'],
+    ["0", "Type a shared part above zero."],
+    ["", "Type a shared part above zero."],
+    ["11", "The shared part can't be more than the whole, $10.00."],
+  ] as const) {
+    await form.getByRole("textbox", { name: "Shared part" }).fill(text);
+    await press(form.getByRole("button", { name: "Save", exact: true }));
+    await expect.element(form.getByRole("alert")).toMatchTextContent(problem);
+  }
+  expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
+});
+
 test.each([true, false])("Recently settled links to every settlement only when there are more: %s", async (more) => {
   const { asked } = await showScreen(() => <SettleScreen planId="p1" tabId={undefined} onOpenTab={() => {}} />, {
     at: "/settle",

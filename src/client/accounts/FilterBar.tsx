@@ -4,7 +4,7 @@
  */
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button as AriaButton, Input, Label, SearchField, TextField } from "react-aria-components";
-import { parseAmount } from "../../domain/amountInput";
+import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents } from "../../domain/money";
 import { NEEDS_CATEGORY, SEARCH_MAX } from "../../domain/registerSearch";
 import type { AccountSummary } from "../lib/plan";
@@ -278,17 +278,20 @@ function AmountLimit({
   const shown = value === undefined ? "" : amountText(cents(value), currency);
   const [text, setText] = useState(shown);
   const [seen, setSeen] = useState(shown);
-  const [unreadable, setUnreadable] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   if (shown !== seen) {
     setSeen(shown);
     setText(shown);
-    setUnreadable(false);
+    setProblem(null);
   }
   const apply = () => {
-    if (text === shown) return setUnreadable(false);
+    if (text === shown) return setProblem(null);
     const amount = text.trim() === "" ? undefined : parseAmount(text, cents(0), currency);
-    if (amount === null) return setUnreadable(true);
-    setUnreadable(false);
+    if (amount === null)
+      return setProblem(
+        `${notAnAmount(text, cents(0), currency)} Type one such as ${amountText(cents(1250), currency)}.`,
+      );
+    setProblem(null);
     const next = amount === undefined ? undefined : Math.abs(amount);
     setText(next === value || !onChange(next) ? shown : next === undefined ? "" : amountText(cents(next), currency));
   };
@@ -297,7 +300,7 @@ function AmountLimit({
       value={text}
       onChange={setText}
       onBlur={apply}
-      isInvalid={unreadable}
+      isInvalid={problem !== null}
       className="flex min-w-0 flex-col gap-1 sm:w-[130px]"
     >
       <Label className={labelClass}>{label}</Label>
@@ -310,9 +313,9 @@ function AmountLimit({
         }}
         className={cx(inputClass, "tabular text-right")}
       />
-      {unreadable && (
-        <p role="alert" className="text-small text-negative">
-          Type an amount such as {amountText(cents(1250), currency)}.
+      {problem && (
+        <p role="alert" className="text-small wrap-anywhere text-negative">
+          {problem}
         </p>
       )}
     </TextField>
