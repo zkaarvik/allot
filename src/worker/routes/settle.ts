@@ -7,10 +7,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { apiError } from "../errors";
-import { settleView, toShareCount } from "../queries/settle";
+import { settlementsPage, settleView, toShareCount } from "../queries/settle";
 import { addAllToDefault, createTab, moveItems, updateTab } from "../services/settle";
 import { settlementDetails, settlementPreview, settleTab, undoSettlement } from "../services/settlements";
-import { pairOfPlan } from "../services/sharedItems";
+import { pairOfPlan, requirePair } from "../services/sharedItems";
 import { id, valid, writeContext } from "./shared";
 
 const name = z.string().trim().min(1).max(100);
@@ -50,6 +50,10 @@ export const settleRoutes = new Hono<AppEnv>()
   .post("/tabs/:tabId/settle", valid("json", z.object({ netA: z.number().int() })), async (c) =>
     c.json(await settleTab(writeContext(c), c.req.param("tabId"), c.req.valid("json")), 201),
   )
+  .get("/settlements", valid("query", z.object({ page: z.coerce.number().int().min(1).default(1) })), async (c) => {
+    const pair = await requirePair(c.var.db, c.var.plan);
+    return c.json(await settlementsPage(c.var.db, pair.id, c.req.valid("query").page));
+  })
   .get("/settlements/:settlementId", async (c) =>
     c.json(await settlementDetails(c.var.db, c.var.plan, c.req.param("settlementId"))),
   )

@@ -38,6 +38,48 @@ async function itemRows(db: Db, pairId: string) {
     .orderBy(asc(s.sharedItems.date), asc(s.sharedItems.id));
 }
 
+/** How many settlements Settle up shows. The rest are on a page of their own. */
+const RECENT = 5;
+
+const inPlace = (pairId: string) => and(eq(s.tabs.sharingPairId, pairId), eq(s.settlements.status, "done"));
+
+/** The pair's settlements still in place, newest first, which either plan can undo. */
+export const settlementsOf = (db: Db, pairId: string) =>
+  db
+    .select({
+      id: s.settlements.id,
+      tabName: s.tabs.name,
+      settledAt: s.settlements.createdAt,
+      /** What plan A was owed. Taken out here, as the snapshot also has every item. */
+      netA: sql<number>`json_extract(${s.settlements.snapshot}, '$.result.netA')`,
+    })
+    .from(s.settlements)
+    .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
+    .where(inPlace(pairId))
+    .orderBy(desc(s.settlements.createdAt), desc(s.settlements.id));
+
+/** How many settlements are on each page of the full list. */
+export const SETTLEMENTS_PER_PAGE = 25;
+
+/** One page of the pair's settlements, from 1. Past the end, it's the last page, since undoing can leave fewer. */
+export async function settlementsPage(db: Db, pairId: string, asked: number) {
+  const read = (page: number) =>
+    settlementsOf(db, pairId)
+      .limit(SETTLEMENTS_PER_PAGE)
+      .offset((page - 1) * SETTLEMENTS_PER_PAGE);
+  const [[total], settlements] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(s.settlements)
+      .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
+      .where(inPlace(pairId)),
+    read(asked),
+  ]);
+  const pages = Math.max(1, Math.ceil(total!.n / SETTLEMENTS_PER_PAGE));
+  if (asked > pages) return { settlements: await read(pages), page: pages, pages };
+  return { settlements, page: asked, pages };
+}
+
 /** The Settle up screen for a plan, or null when it doesn't share expenses. */
 export async function settleView(db: Db, pair: s.SharingPair) {
   const [plans, tabs, sharedCategories] = await Promise.all([
@@ -64,18 +106,8 @@ export async function settleView(db: Db, pair: s.SharingPair) {
   ]);
   const [items, settled] = await Promise.all([
     itemRows(db, pair.id),
-    db
-      .select({
-        id: s.settlements.id,
-        tabName: s.tabs.name,
-        settledAt: s.settlements.createdAt,
-        snapshot: s.settlements.snapshot,
-      })
-      .from(s.settlements)
-      .innerJoin(s.tabs, eq(s.tabs.id, s.settlements.tabId))
-      .where(and(eq(s.tabs.sharingPairId, pair.id), eq(s.settlements.status, "done")))
-      .orderBy(desc(s.settlements.createdAt))
-      .limit(5),
+    // One more than it shows, which says whether there are others.
+    settlementsOf(db, pair.id).limit(RECENT + 1),
   ]);
   const planA = plans.find((p) => p.id === pair.planAId)!;
   const planB = plans.find((p) => p.id === pair.planBId)!;
@@ -86,11 +118,10 @@ export async function settleView(db: Db, pair: s.SharingPair) {
     sharedCategories,
     toShare: items.filter((i) => i.tabId === null),
     tabs: tabs.map((tab) => ({ ...tab, items: items.filter((i) => i.tabId === tab.id) })),
-    /** The latest settlements still in place, newest first, which either plan can undo. */
-    settled: settled.map(({ snapshot, ...row }) => ({
-      ...row,
-      netA: (snapshot as { result: { netA: number } }).result.netA,
-    })),
+    /** The latest settlements. */
+    settled: settled.slice(0, RECENT),
+    /** Whether there are older ones. */
+    moreSettled: settled.length > RECENT,
   };
 }
 

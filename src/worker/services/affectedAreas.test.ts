@@ -66,6 +66,7 @@ async function readAll(): Promise<Record<PlanArea, string>> {
     scheduled: await parseResponse(planApi.scheduled.$get({ param })),
     settle: [
       settle,
+      await parseResponse(planApi.settle.settlements.$get({ param, query: {} })),
       ...(await Promise.all(
         settle.tabs.map((t) =>
           parseResponse(planApi.settle.tabs[":tabId"].preview.$get({ param: { planId, tabId: t.id } })),
