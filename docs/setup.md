@@ -76,7 +76,7 @@ What's left to you:
 6. **Save the backups' private key** if it made one, as it says at the end. See [Backups and restoring](backups.md).
 7. **Open the address** it prints at the end. A new address can take a few minutes to start working.
 8. **Sign in** on Cloudflare's page. If it asks for your email, it sends you a code to enter. Allot's setup screen comes next. If no code arrives, see [If something goes wrong](#if-something-goes-wrong).
-9. **Set up your plan.** The first person also chooses the household's bank country and time zone.
+9. **Set up your plan.** The first person also chooses the country the household's banks are in. The household's time zone starts as that person's browser's.
 10. **Ask everyone else to sign in** at the same address. They join the same household, with a plan of their own or one already made for them in Settings.
 
 Plan names, people's names on plans, the bank country and the time zone can be changed later in Settings. A plan's currency can be changed only while the plan holds no money.

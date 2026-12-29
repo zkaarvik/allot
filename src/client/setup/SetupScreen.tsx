@@ -1,6 +1,7 @@
 /**
  * The first screen for someone Cloudflare Access let in whose email is new to Allot (technical design §5).
- * The first person also chooses the household's country and time zone; everyone after them joins it.
+ * The first person also chooses the country the household's banks are in; everyone after them joins it.
+ * The household's time zone is the browser's, and can be changed in Settings.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
@@ -8,7 +9,7 @@ import { ApiError, api, call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { meQuery, type SetupView, setupQuery } from "../lib/queries";
-import { countryChoices, currencyChoices, timeZoneChoices } from "../settings/choices";
+import { countryChoices, currencyChoices } from "../settings/choices";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Field } from "../ui/Field";
@@ -51,7 +52,7 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
   // Until they're changed, the plan's name follows the person's, and its currency the country.
   const [chosenPlanName, setPlanName] = useState<string | null>(null);
   const [chosenCurrency, setCurrency] = useState<string | null>(null);
-  const [timeZone, setTimeZone] = useState(browserTimeZone);
+  const [timeZone] = useState(() => browserTimeZone());
   const [bankCountry, setBankCountry] = useState(() => countryOf(timeZone));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -125,20 +126,12 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
           </>
         )}
         {!joining && (
-          <>
-            <ChoiceSelect
-              label="Country your banks are in"
-              value={bankCountry}
-              onChange={setBankCountry}
-              options={countryChoices()}
-            />
-            <ChoiceSelect
-              label="Time zone"
-              value={timeZone}
-              onChange={setTimeZone}
-              options={timeZoneChoices(timeZone, bankCountry)}
-            />
-          </>
+          <ChoiceSelect
+            label="Country your banks are in"
+            value={bankCountry}
+            onChange={setBankCountry}
+            options={countryChoices()}
+          />
         )}
         <Problem message={problem} />
         <Button saves type="submit" variant="primary" isDisabled={saving} className="self-end">
