@@ -1,7 +1,8 @@
 /**
  * `npm run deploy`: puts Allot on Cloudflare, the first time and every time after.
  *
- * It signs in to Cloudflare if needed, finds the database Allot uses (or offers to create one named `allot`),
+ * It checks that the installed packages are up to date, and asks before sending changes that aren't committed. Then it
+ * signs in to Cloudflare if needed, finds the database Allot uses (or offers to create one named `allot`),
  * uses the Cloudflare Access application that protects Allot's address (or offers to set one up), sets the
  * secrets that are missing, offers weekly backups (`-- --backups` offers them again), builds, applies the
  * migrations and deploys. `-- --database <name>` switches to another database, such as one a backup was
@@ -20,8 +21,7 @@ import { BACKUP_BUCKET, BACKUP_FOLDER } from "../src/domain/backup.ts";
 import { publicKeyOf } from "./backupKey.ts";
 import { type Database, databases, liveDatabaseId, NAME, type Read, readCf, root, Stop } from "./cf.ts";
 import { backupOf, readProgress, tokenKeyOf } from "./restored.ts";
-
-/** The Worker's and the database's name, as in cloudflare.config.ts. */
+import { type Source, sourceIn } from "./source.ts";
 
 /** The answer that asks for a free workers.dev address instead of one on a domain. */
 const FREE = "";
@@ -35,6 +35,8 @@ export interface Tools {
   read: Read;
   /** Runs a command with its output shown. Throws when it fails. */
   run: (command: "cf" | "vite", args: string[], env?: Record<string, string>) => void;
+  /** Whether the folder's packages are up to date, and its changes committed. */
+  source: () => Source;
   ask: (question: string) => Promise<string>;
   say: (message: string) => void;
   /** The public key of the pair in KEY_FILE, which is made if it isn't there. */
@@ -47,15 +49,17 @@ export interface Tools {
 
 export async function deploy(tools: Tools, options: { backups?: boolean; database?: string } = {}): Promise<void> {
   const { read, say } = tools;
+  await checkSource(tools);
   signIn(tools);
   // Everything that can stop the deploy or needs an answer comes before anything changes, as far as it can.
   const isNew = !(read(["workers", "list"]) as { name: string }[]).some((w) => w.name === NAME);
   let set = new Set(
     isNew ? [] : (read(["workers", "secrets", "list", "--worker", NAME]) as { name: string }[]).map((s) => s.name),
   );
-  const chosenDatabase = await chooseDatabase(tools, isNew ? null : liveDatabaseId(read), options.database);
+  const chosenDatabase = await chooseDatabase(tools, isNew, isNew ? null : liveDatabaseId(read), options.database);
   let databaseId = chosenDatabase.id;
   const served = isNew ? null : servedAt(worker(read));
+  if (served) refuseIfOpenToAll(read, served);
   // Access goes with an address, so a new address needs it checked even when the Worker has Access settings.
   const teamDomain = !served || !set.has("ACCESS_TEAM_DOMAIN") || !set.has("ACCESS_AUD") ? accessTeam(read) : null;
 
@@ -109,6 +113,22 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
   if (chosenDatabase.after) say(chosenDatabase.after);
   if (chosen.keyMade) say(SAVE_THE_KEY);
 }
+
+/** Stops when the installed packages are out of date, and asks before deploying changes that aren't committed. */
+async function checkSource({ source, ask, say }: Tools) {
+  const { oldPackages, uncommitted } = source();
+  if (oldPackages.length > 0)
+    throw new Stop(
+      `The installed packages aren't the ones this version was tested with (${someOf(oldPackages)}), so nothing was deployed. Run npm install, then deploy again.`,
+    );
+  if (uncommitted.length === 0) return;
+  say(`These changes aren't committed: ${someOf(uncommitted)}.`);
+  if (!isYes(await ask("Deploy them anyway? (y/N) "))) throw new Stop("Nothing was deployed.");
+}
+
+/** The first few names in a list, and how many more there are. */
+const someOf = (names: string[]) =>
+  names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
 
 /** Builds, applies the migrations and deploys. The build holds the database's ID and the address, and what's deployed is that build. */
 function release(
@@ -208,11 +228,8 @@ type AccessChoice =
  */
 async function chooseAccess(tools: Tools, address: string, teamDomain: string): Promise<AccessChoice> {
   const { read, ask, say } = tools;
-  const applications = read(["zero-trust", "access", "applications", "list"]) as AccessApplication[];
-  // An exact match: the application that lets Plaid's webhooks past sign-in is for a path on the same address.
-  const found = applications.find(
-    (a) => a.type === "self_hosted" && (a.domain === address || a.self_hosted_domains?.includes(address)),
-  );
+  const applications = accessApplications(read);
+  const found = applicationOn(applications, address);
   if (found) {
     refuseOpenToAll(found);
     say(`Cloudflare Access already protects ${address} (the "${found.name}" application), so Allot will use that.`);
@@ -266,6 +283,21 @@ const TURN_ON_ZERO_TRUST = `Couldn't find a Zero Trust team, which Cloudflare Ac
   1. Open https://one.dash.cloudflare.com and choose a team name.
   2. Choose the Free plan. Cloudflare asks for payment details, but it doesn't charge for that plan.
   3. Run npm run deploy again.`;
+
+const accessApplications = (read: Read) =>
+  read(["zero-trust", "access", "applications", "list"]) as AccessApplication[];
+
+/** An exact match: the application that lets Plaid's webhooks past sign-in is for a path on the same address. */
+const applicationOn = (applications: AccessApplication[], address: string) =>
+  applications.find(
+    (a) => a.type === "self_hosted" && (a.domain === address || a.self_hosted_domains?.includes(address)),
+  );
+
+/** Its policy may have been opened up in the dashboard since the last deploy. One that covers the address another way isn't found. */
+function refuseIfOpenToAll(read: Read, address: string) {
+  const found = applicationOn(accessApplications(read), address);
+  if (found) refuseOpenToAll(found);
+}
 
 /** Everyone Access lets in can open and change every plan, so an application open to anyone isn't used. */
 function refuseOpenToAll(application: AccessApplication) {
@@ -341,12 +373,22 @@ interface ChosenDatabase {
  * The database to deploy with: the one Allot uses, or the first time, the one named "allot". `--database`
  * switches to another, such as one a backup was loaded into, or back again.
  */
-async function chooseDatabase(tools: Tools, live: string | null, wanted?: string): Promise<ChosenDatabase> {
+async function chooseDatabase(
+  tools: Tools,
+  isNew: boolean,
+  live: string | null,
+  wanted?: string,
+): Promise<ChosenDatabase> {
   const { read, ask } = tools;
   const all = databases(read);
   const current = all.find((d) => d.uuid === live);
   if (!wanted) {
     if (current) refuseOldDatabase(read, current);
+    // Guessing could bring back the database from before a restore.
+    else if (!isNew && !live && all.length > 1)
+      throw new Stop(
+        `Cloudflare didn't say which database Allot uses. To choose one, run npm run deploy -- --database <name>. There's ${all.map((d) => d.name).join(", ")}.`,
+      );
     return { id: current?.uuid ?? firstDatabase(read, all, live), tokenKey: null };
   }
 
@@ -564,16 +606,21 @@ function missingSecrets(
   return secrets;
 }
 
+/** The terminal's variables, without those that would change what's built: only the deploy itself sets ALLOT_ ones. */
+const ownEnv = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_ENV" && !name.startsWith("ALLOT_")));
+
 /** The real tools: `cf` and `vite` from this project, and the terminal. */
 function terminalTools(): Tools {
   const bin = (name: string) => join(root, "node_modules", ".bin", name);
   return {
     read: readCf,
     run(command, args, env = {}) {
-      const done = spawnSync(bin(command), args, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
+      const done = spawnSync(bin(command), args, { cwd: root, stdio: "inherit", env: { ...ownEnv(), ...env } });
       if (done.status !== 0)
         throw new Stop(`${command} ${args[0]} didn't finish, so the deploy stopped there. It's safe to run again.`);
     },
+    source: () => sourceIn(root),
     async ask(question) {
       if (!process.stdin.isTTY) throw new Stop(`This needs an answer, so run it in a terminal: ${question}`);
       const terminal = createInterface({ input: process.stdin, output: process.stdout });
