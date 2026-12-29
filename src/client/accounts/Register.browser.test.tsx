@@ -1,16 +1,19 @@
 /** The whole register, over a few transactions played by the test: where the focus goes, and what holds back a search. */
 import { useState } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addDays } from "../../domain/dates";
 import type { ApprovalItem } from "../lib/approvals";
 import type { RegisterPage, RegisterTransaction } from "../lib/register";
 import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
+import type { meQuery } from "../lib/queries";
 import { smallPlan } from "../test/plan";
-import { type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
+import { account, type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
 import { Toaster } from "../ui/Toaster";
 import { Register } from "./Register";
+
+type Me = Awaited<ReturnType<NonNullable<typeof meQuery.queryFn>>>;
 
 beforeEach(() => page.viewport(1280, 900));
 
@@ -54,25 +57,36 @@ const scheduled = (payee: string, days: number): ScheduledItem => ({
   lines: [{ id: `${payee}-line`, categoryId: "groceries", amount: -50_00, memo: null }],
 });
 
-async function open({
-  waiting = [],
-  upcoming = [],
-  more = {},
-}: { waiting?: ApprovalItem[]; upcoming?: ScheduledItem[]; more?: Answers } = {}) {
+interface Opened {
+  waiting?: ApprovalItem[];
+  upcoming?: ScheduledItem[];
+  answers?: Answers;
+}
+
+async function open({ waiting = [], upcoming = [], answers: more }: Opened = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
+  /** What each change to a transaction sent. */
+  const sent: unknown[] = [];
   const plan = smallPlan([
     { id: "groceries", name: "Groceries" },
     { id: "dining", name: "Dining out" },
   ]);
   const answers: Answers = {
     ...plan.answers,
-    ...more,
+    "GET /api/me": () =>
+      ({
+        user: { id: "u1", name: "Robin", email: "robin@example.com" },
+        household: { name: "", bankCountry: "CA", timeZone: "America/Vancouver", importDailyLimit: true },
+        plans: [],
+        defaultPlanId: null,
+      }) satisfies Me,
     "GET /api/plans/p1/transactions": ({ query }) => {
       const q = query.get("search");
       const transactions = q ? register.filter((t) => t.payee!.toLowerCase().includes(q)) : register;
       return { transactions, nextCursor: null, total: q ? transactions.length : null } satisfies RegisterPage;
     },
     "PUT /api/plans/p1/transactions/:id": ({ params, body }) => {
+      sent.push(body);
       const { payee } = body as { payee: string };
       register = register.map((t) => (t.id === params["id"] ? { ...t, payee } : t));
       return written("Changed.", ["register"], "transaction.update");
@@ -92,6 +106,7 @@ async function open({
       upcoming = upcoming.filter((t) => t.id !== params["id"]);
       return written("Deleted.", ["scheduled"], "scheduled.delete");
     },
+    ...more,
   };
   function Screen() {
     const [filters, setFilters] = useState<RegisterFilters>({});
@@ -109,7 +124,7 @@ async function open({
   }
   const shown = await showScreen(Screen, { at: "/accounts/a1", answers });
   await expect.element(button(/^Change Costco/)).toBeVisible();
-  return shown;
+  return { ...shown, sent };
 }
 
 const region = (name: string) => page.getByRole("region", { name, exact: true });
@@ -154,6 +169,42 @@ test("approving goes on to what's still to approve", async () => {
   await expect.element(waiting.getByRole("button", { name: /^Change Safeway/ })).toHaveFocus();
 });
 
+test("More details of one to approve saves what was typed in its row, then approves it", async () => {
+  const { asked, sent } = await open({ waiting: [toApprove("Safeway", "groceries")] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }));
+  await userEvent.fill(waiting.getByRole("textbox", { name: "Amount" }), "-12.50");
+  await userEvent.click(waiting.getByRole("button", { name: "More details" }));
+  const dialog = page.getByRole("dialog");
+  asked.length = 0;
+  await userEvent.click(dialog.getByRole("button", { name: "Save and approve" }));
+  await expect.element(waiting).not.toBeInTheDocument();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([
+    "PUT /api/plans/p1/transactions/Safeway",
+    "POST /api/plans/p1/approvals",
+  ]);
+  expect(sent[0]).toMatchObject({ lines: [{ categoryId: "groceries", amount: -12_50 }] });
+});
+
+test("More details of a split to approve asks for each line's category before saving", async () => {
+  const split = toApprove("Safeway", null);
+  const [line] = split.lines;
+  split.lines = [
+    { ...line!, id: "one", amount: -6_00, categoryId: "groceries" },
+    { ...line!, id: "two", amount: -4_00, categoryId: null },
+  ];
+  const { asked } = await open({ waiting: [split] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }).first());
+  await userEvent.click(waiting.getByRole("button", { name: "More details" }));
+  const dialog = page.getByRole("dialog");
+  asked.length = 0;
+  await userEvent.click(dialog.getByRole("button", { name: "Save and approve" }));
+  await expect.element(dialog.getByText("Choose a category for each line first.")).toBeVisible();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([]);
+});
+
 test("deleting scheduled transactions goes on to the next one, then to the first row below", async () => {
   await open({ upcoming: [scheduled("Hollyburn", 5), scheduled("Telus", 6)] });
   await press(page.getByRole("button", { name: /2 upcoming/ }));
@@ -172,6 +223,7 @@ test("searching is held back while a row has changes that aren't saved", async (
   const search = page.getByRole("searchbox");
   asked.length = 0;
   await userEvent.fill(search, "telus");
+  await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("Save or cancel the changes to Costco first.")).toBeVisible();
   await expect.element(search).toHaveValue("");
   expect(asked).toEqual([]);
@@ -179,6 +231,7 @@ test("searching is held back while a row has changes that aren't saved", async (
   await userEvent.click(button("Save"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
   await userEvent.fill(search, "telus");
+  await userEvent.keyboard("{Enter}");
   await expect.element(page.getByText("No transactions match.")).toBeVisible();
   await userEvent.click(button("Empty the search"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
@@ -201,7 +254,7 @@ test("one press approves more than the list shows, and one Undo takes the parts 
   let undoing = 0;
   const { asked } = await open({
     waiting: all,
-    more: {
+    answers: {
       "POST /api/plans/p1/activity/:id/undo": async ({ params }) => {
         expect(++undoing).toBe(1);
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -219,4 +272,32 @@ test("one press approves more than the list shows, and one Undo takes the parts 
   await vi.waitFor(() => expect(undone).toHaveLength(3));
   const number = (id: string) => Number(id.split("-")[1]);
   expect(undone.map(number)).toEqual(undone.map(number).sort((a, b) => b - a));
+});
+
+test("in a narrow window, an account's name and a new row's fields have room beside a long balance", async () => {
+  await page.viewport(640, 900);
+  // As wide as the screen is beside the strip of icons.
+  document.body.style.paddingLeft = "68px";
+  onTestFinished(() => void document.body.style.removeProperty("padding-left"));
+  const chequing = { ...account("a1", "Chequing"), balance: -4_999_999_998_007_00, clearedBalance: 2_000_00 };
+  await open({ answers: { "GET /api/plans/p1/accounts": () => ({ accounts: [chequing] }) } });
+  const name = page.getByRole("heading", { name: "Chequing", exact: true }).element();
+  expect(name.clientWidth).toBeGreaterThan(0);
+  expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+  // The parts of the balance stay together, apart from what's said about the bank.
+  const cleared = page.getByText("$2,000.00 cleared", { exact: true }).element().getBoundingClientRect();
+  const uncleared = page
+    .getByText(/^−\$[\d,.]+ not cleared$/)
+    .element()
+    .getBoundingClientRect();
+  expect(uncleared.top).toBe(cleared.top);
+  await expect.element(button("Link a bank")).toBeVisible();
+  expect(button("Link a bank").element().getBoundingClientRect().top).toBeGreaterThanOrEqual(cleared.bottom);
+
+  await userEvent.click(button("Add a transaction"));
+  const row = page.getByRole("form", { name: "Add a transaction" });
+  for (const field of ["Payee", "Category"]) {
+    const { width } = row.getByRole("combobox", { name: field }).element().getBoundingClientRect();
+    expect(width, field).toBeGreaterThan(200);
+  }
 });

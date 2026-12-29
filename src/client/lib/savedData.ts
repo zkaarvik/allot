@@ -24,6 +24,9 @@ export const SAVED_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 /** Pages of a register kept on the device: scrolling back through years shouldn't save them all. */
 const SAVED_PAGES = 2;
 
+/** The daily screens aren't read again for offline use when what's saved was read this recently. */
+const RECENT_MS = 5 * 60 * 1000;
+
 /** Reading the saved data must not hold up opening the app for longer than this. */
 const RESTORE_LIMIT_MS = 2000;
 
@@ -60,6 +63,52 @@ export function trimmed(client: PersistedClient): PersistedClient {
   };
 }
 
+/**
+ * The cache as it's saved while a change is on its way: all out of date. What the change shows before it's answered
+ * looks just read, and closing Allot now would leave that as the recent copy.
+ */
+export function outOfDate(client: PersistedClient): PersistedClient {
+  return {
+    ...client,
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) => ({
+        ...query,
+        state: { ...query.state, isInvalidated: true },
+      })),
+    },
+  };
+}
+
+/** Recent saved data that was put back and not read since, with when it was read. */
+const putBack = new WeakMap<object, number>();
+
+/**
+ * How long data counts as fresh. Going back to a screen or a tab within a minute shows what's there; changes made
+ * here still refresh what they change at once. What was put back from the device never does, so a screen that shows
+ * it asks for the latest.
+ */
+export const freshFor = (query: { state: { dataUpdatedAt: number } }) =>
+  putBack.get(query) === query.state.dataUpdatedAt ? 0 : 60 * 1000;
+
+/**
+ * Marks everything put back as out of date: opening or reloading Allot always asks for what's on the screen, however
+ * recently it was saved. The mark comes off what's recent, unless a change had put it there. A mark is saved too, and
+ * one from opening Allot would look like a change's the next time. `freshFor` has screens read it all the same.
+ */
+export async function markPutBack(queryClient: QueryClient) {
+  const recent = queryClient
+    .getQueryCache()
+    .getAll()
+    .filter((query) => !query.isStaleByTime(RECENT_MS));
+  // These are marked for a moment too, so `watchOldFigures` notes that their figures are old.
+  await queryClient.invalidateQueries({ refetchType: "none" });
+  for (const query of recent) {
+    putBack.set(query, query.state.dataUpdatedAt);
+    query.setState({ isInvalidated: false });
+  }
+}
+
 let stopped = false;
 
 /** Nothing more is saved from this tab, or with false, saving carries on. */
@@ -89,7 +138,11 @@ const persister = createAsyncStoragePersister({
 export async function restoreSavedData(queryClient: QueryClient) {
   const options = {
     queryClient,
-    persister,
+    persister: {
+      ...persister,
+      persistClient: (client: PersistedClient) =>
+        persister.persistClient(queryClient.isMutating() > 0 ? outOfDate(client) : client),
+    },
     maxAge: SAVED_FOR_MS,
     buster: __BUILD_ID__,
     dehydrateOptions: {
@@ -101,8 +154,7 @@ export async function restoreSavedData(queryClient: QueryClient) {
     persistQueryClientRestore(options).catch(() => undefined),
     new Promise((resolve) => setTimeout(resolve, RESTORE_LIMIT_MS)),
   ]);
-  // Opening or reloading Allot always asks for the latest, however recently this was saved.
-  await queryClient.invalidateQueries({ refetchType: "none" });
+  await markPutBack(queryClient);
   persistQueryClientSubscribe(options);
 }
 
@@ -113,12 +165,13 @@ export function forgetPlans(queryClient: QueryClient) {
 
 /**
  * Loads what the daily jobs need, so those screens open offline even if they weren't opened today: this
- * month, the accounts, what waits to be approved, and the newest transactions.
+ * month, the accounts, what waits to be approved, and the newest transactions. Those read in the last few minutes,
+ * also before a reload, aren't read again.
  */
 export async function saveDailyScreens(queryClient: QueryClient, planId: string) {
   const me = queryClient.getQueryData(meQuery.queryKey);
   if (!me?.plans.some((p) => p.id === planId)) return;
-  const fresh = { staleTime: 5 * 60 * 1000 };
+  const fresh = { staleTime: RECENT_MS };
   const month = monthOf(todayIn(me.household.timeZone, Date.now()));
   await Promise.all([
     queryClient.prefetchQuery({ ...monthQuery(planId, month), ...fresh }),

@@ -51,7 +51,7 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
   // Until they're changed, the plan's name follows the person's, and its currency the country.
   const [chosenPlanName, setPlanName] = useState<string | null>(null);
   const [chosenCurrency, setCurrency] = useState<string | null>(null);
-  const [timeZone, setTimeZone] = useState(browserTimeZone);
+  const [timeZone, setTimeZone] = useState(() => browserTimeZone());
   const [bankCountry, setBankCountry] = useState(() => countryOf(timeZone));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -136,7 +136,7 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
               label="Time zone"
               value={timeZone}
               onChange={setTimeZone}
-              options={timeZoneChoices(timeZone)}
+              options={timeZoneChoices(timeZone, bankCountry)}
             />
           </>
         )}

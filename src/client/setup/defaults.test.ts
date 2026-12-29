@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { BANK_COUNTRIES } from "../../domain/household";
 import { isPlanCurrency } from "../../domain/money";
-import { countryOf, currencyIn } from "./defaults";
+import { browserTimeZone, countryOf, currencyIn } from "./defaults";
 
 describe("the setup form's starting values", () => {
+  it("have the browser's time zone, or Vancouver's when it can't tell", () => {
+    expect(browserTimeZone("Europe/Paris")).toBe("Europe/Paris");
+    expect(browserTimeZone("UTC")).toBe("UTC");
+    expect(browserTimeZone("Etc/Unknown")).toBe("America/Vancouver");
+    expect(browserTimeZone("")).toBe("America/Vancouver");
+  });
+
   it("finds the country from the time zone, and falls back to Canada", () => {
     expect(countryOf("America/Vancouver")).toBe("CA");
     expect(countryOf("America/New_York")).toBe("US");

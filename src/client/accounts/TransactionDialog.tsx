@@ -36,6 +36,7 @@ import {
   blankLine,
   buildDraft,
   checkSplit,
+  filledLines,
   isScheduled,
   type SplitCheck,
   startSplit,
@@ -47,6 +48,8 @@ interface TransactionDialogProps {
   planId: string;
   /** The transaction to add or change; null when the dialog is closed. */
   draft: TransactionDraft | null;
+  /** Whether the draft already has changes that aren't saved, made in its row before the dialog opened. */
+  changed?: boolean | undefined;
   accounts: AccountSummary[];
   groups: CategoryGroup[];
   onClose: () => void;
@@ -72,6 +75,7 @@ export function TransactionDialog({ draft, onClose, ...props }: TransactionDialo
 function TransactionForm({
   planId,
   initial,
+  changed = false,
   accounts,
   groups,
   onClose,
@@ -135,11 +139,15 @@ function TransactionForm({
 
   function save(approving = onApprove !== undefined) {
     const category = transfer || draft.split ? null : draft.categoryId;
-    const unchanged = JSON.stringify(draft) === JSON.stringify(initial);
+    const unchanged = !changed && JSON.stringify(draft) === JSON.stringify(initial);
     if (onApprove && approving) {
       const needed = !split && (crossesBudget || (!transfer && categorised));
       if (needed && !draft.categoryId) {
         setProblem("Choose a category first.");
+        return;
+      }
+      if (split && categorised && !transfer && filledLines(draft).some((l) => !l.categoryId)) {
+        setProblem("Choose a category for each line first.");
         return;
       }
       if (unchanged) {

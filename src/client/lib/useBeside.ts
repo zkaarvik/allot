@@ -34,6 +34,12 @@ const ROOMY = 1000;
 /** Whether the open screen is roomy: what the `roomy:` and `tight:` classes go by (styles.css). */
 export const isRoomy = () => roomBeside() >= ROOMY;
 
+/** With less room than this, an account's header and a row that's changed in place don't fit on one line. */
+const NARROW = 780;
+
+/** Whether the open screen is that narrow, as a phone always is. */
+export const useNarrow = () => useSyncExternalStore(subscribe, () => roomBeside() < NARROW);
+
 /** Marks the page as roomy or not, from now on. Runs before the first render, once the sidebar has its width. */
 export function watchRoom() {
   const mark = () => document.documentElement.toggleAttribute("data-roomy", isRoomy());

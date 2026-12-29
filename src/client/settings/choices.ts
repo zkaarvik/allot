@@ -1,6 +1,7 @@
 /** The lists the Settings screen chooses from, with names people read. */
 import { BANK_COUNTRIES } from "../../domain/household";
 import { planCurrencies } from "../../domain/money";
+import { timeZoneName, zonesIn } from "../lib/timeZones";
 import type { Choice } from "../ui/ChoiceSelect";
 
 const currencyNames = new Intl.DisplayNames("en-CA", { type: "currency" });
@@ -25,9 +26,13 @@ export function countryChoices(): Choice[] {
 
 let zones: Choice[] | null = null;
 
-/** Every time zone, as "America/Vancouver" with spaces for underscores. */
-export function timeZoneChoices(current: string): Choice[] {
-  zones ??= Intl.supportedValuesOf("timeZone").map((zone) => ({ id: zone, name: zone.replace(/_/g, " ") }));
+/** Every time zone by name: first those of the country the household's banks are in, then the rest. */
+export function timeZoneChoices(current: string, country: string): Choice[] {
+  zones ??= Intl.supportedValuesOf("timeZone")
+    .map((zone) => ({ id: zone, name: timeZoneName(zone) }))
+    .sort(byName);
   // The runtime may list a zone under another name ("UTC"); the household's own stays choosable.
-  return zones.some((z) => z.id === current) ? zones : [{ id: current, name: current.replace(/_/g, " ") }, ...zones];
+  const all = zones.some((z) => z.id === current) ? zones : [{ id: current, name: timeZoneName(current) }, ...zones];
+  const likely = new Set(zonesIn(country));
+  return [...all.filter((z) => likely.has(z.id)), ...all.filter((z) => !likely.has(z.id))];
 }
