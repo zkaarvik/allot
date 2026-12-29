@@ -271,15 +271,19 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
   else if (status === "uncleared") found.push(eq(t.cleared, status), notReconciled);
   else if (status) found.push(eq(t.cleared, status));
   if (shared) {
-    const state =
+    // Those with no tab are few, so they're looked up by pair and tab, as in `unsettledIn` (`queries/owed.ts`). The
+    // cross joins keep that order: otherwise SQLite reads every item ever shared.
+    const items =
       shared === "to_share"
-        ? sql`si.tab_id is null`
-        : shared === "on_tab"
-          ? sql`tb.status = 'open'`
-          : sql`tb.status = 'closed'`;
-    found.push(
-      sql`${t.id} in (select tl.transaction_id from shared_items si join transaction_lines tl on tl.id = si.line_id left join tabs tb on tb.id = si.tab_id where si.payer_plan_id = ${planId} and ${state})`,
-    );
+        ? sql`sharing_pairs p
+            cross join shared_items si on si.sharing_pair_id = p.id and si.tab_id is null
+            cross join transaction_lines tl on tl.id = si.line_id
+            where ${planId} in (p.plan_a_id, p.plan_b_id)`
+        : sql`shared_items si
+            join transaction_lines tl on tl.id = si.line_id
+            join tabs tb on tb.id = si.tab_id
+            where tb.status = ${shared === "on_tab" ? sql`'open'` : sql`'closed'`}`;
+    found.push(sql`${t.id} in (select tl.transaction_id from ${items} and si.payer_plan_id = ${planId})`);
   }
   return found.filter((c) => c !== undefined);
 }
