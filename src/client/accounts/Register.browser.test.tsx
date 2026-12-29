@@ -250,6 +250,15 @@ test("in a narrow window, an account's name and a new row's fields have room bes
   const name = page.getByRole("heading", { name: "Chequing", exact: true }).element();
   expect(name.clientWidth).toBeGreaterThan(0);
   expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+  // The parts of the balance stay together, apart from what's said about the bank.
+  const cleared = page.getByText("$2,000.00 cleared", { exact: true }).element().getBoundingClientRect();
+  const uncleared = page
+    .getByText(/^−\$[\d,.]+ not cleared$/)
+    .element()
+    .getBoundingClientRect();
+  expect(uncleared.top).toBe(cleared.top);
+  await expect.element(button("Link a bank")).toBeVisible();
+  expect(button("Link a bank").element().getBoundingClientRect().top).toBeGreaterThanOrEqual(cleared.bottom);
 
   await userEvent.click(button("Add a transaction"));
   const row = page.getByRole("form", { name: "Add a transaction" });

@@ -293,7 +293,8 @@ function RegisterHeader({ account, pending, ...rest }: RegisterHeaderProps) {
 /**
  * What's true of the account: its name and menu, its balances beside the bank's with reconciling them, and the
  * bank behind it. The name and balances stay at the top of the screen; the bank's line scrolls away under them.
- * In a narrow window, what the name needs room for moves from the row to that line.
+ * In a narrow window, what the name needs room for moves out of that row: the parts of the balance have a line of
+ * their own under it, and linking a bank goes with the bank's line.
  */
 function AccountHeader({
   planId,
@@ -313,21 +314,39 @@ function AccountHeader({
   const notes = [account.onBudget ? null : "Tracking account.", account.closed ? "Closed." : null]
     .filter(Boolean)
     .join(" ");
+  /** What the balance is made of, and the bank's own, which stay together wherever they go. */
+  const parts = (
+    <>
+      {atBank !== null && (
+        <span>
+          <Money amount={atBank} /> at the bank
+        </span>
+      )}
+      {uncleared === 0 ? (
+        <span>All cleared</span>
+      ) : (
+        <>
+          <span>
+            <Money amount={cents(account.clearedBalance)} /> cleared
+          </span>
+          <span>
+            <Money amount={uncleared} /> not cleared
+          </span>
+        </>
+      )}
+    </>
+  );
   return (
     <Dims amounts old={old}>
       <StickyHeader
         label={account.name}
         line={
           <>
+            {wide && narrow && <p className="flex basis-full flex-wrap justify-end gap-x-3">{parts}</p>}
             {notes && <p>{notes}</p>}
-            {narrow && atBank !== null && (
+            {!wide && atBank !== null && (
               <p>
                 At the bank <Money amount={atBank} />.
-              </p>
-            )}
-            {wide && narrow && uncleared !== 0 && (
-              <p>
-                <Money amount={uncleared} /> not cleared.
               </p>
             )}
             <BankLine place="line" planId={planId} account={account} />
@@ -367,28 +386,13 @@ function AccountHeader({
                   className="font-display text-[1.5rem] leading-[1.1] font-extrabold"
                 />
               </span>
-              <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
-                {!narrow && atBank !== null && (
-                  <span>
-                    <Money amount={atBank} /> at the bank
-                  </span>
-                )}
-                {uncleared === 0 ? (
-                  <span>All cleared</span>
-                ) : (
-                  <>
-                    <span>
-                      <Money amount={cents(account.clearedBalance)} /> cleared
-                    </span>
-                    {!narrow && (
-                      <span>
-                        <Money amount={uncleared} /> not cleared
-                      </span>
-                    )}
-                  </>
-                )}
-                {narrow && owesOnCard(account) && <span className="font-semibold text-ink">To pay</span>}
-              </p>
+              {narrow ? (
+                owesOnCard(account) && <p className="text-small leading-tight font-semibold">To pay</p>
+              ) : (
+                <p className="flex justify-end gap-x-3 text-small leading-tight whitespace-nowrap text-slate">
+                  {parts}
+                </p>
+              )}
             </div>
             {!account.closed && (
               <Button saves size="small" aria-label="Reconcile the account" onPress={onReconcile}>
