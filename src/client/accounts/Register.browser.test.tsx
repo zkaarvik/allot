@@ -1,6 +1,6 @@
 /** The whole register, over a few transactions played by the test: where the focus goes, and what holds back a search. */
 import { useState } from "react";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addDays } from "../../domain/dates";
 import type { ApprovalItem } from "../lib/approvals";
@@ -9,6 +9,7 @@ import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
 import { smallPlan } from "../test/plan";
 import { type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
+import { Toaster } from "../ui/Toaster";
 import { Register } from "./Register";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -53,7 +54,11 @@ const scheduled = (payee: string, days: number): ScheduledItem => ({
   lines: [{ id: `${payee}-line`, categoryId: "groceries", amount: -50_00, memo: null }],
 });
 
-async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[]; upcoming?: ScheduledItem[] } = {}) {
+async function open({
+  waiting = [],
+  upcoming = [],
+  more = {},
+}: { waiting?: ApprovalItem[]; upcoming?: ScheduledItem[]; more?: Answers } = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
   const plan = smallPlan([
     { id: "groceries", name: "Groceries" },
@@ -61,6 +66,7 @@ async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[];
   ]);
   const answers: Answers = {
     ...plan.answers,
+    ...more,
     "GET /api/plans/p1/transactions": ({ query }) => {
       const q = query.get("search");
       const transactions = q ? register.filter((t) => t.payee!.toLowerCase().includes(q)) : register;
@@ -71,11 +77,15 @@ async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[];
       register = register.map((t) => (t.id === params["id"] ? { ...t, payee } : t));
       return written("Changed.", ["register"], "transaction.update");
     },
-    "GET /api/plans/p1/approvals": () => ({ transactions: waiting, total: waiting.length, vanished: [] }),
+    "GET /api/plans/p1/approvals": () => ({
+      transactions: waiting.slice(0, 200),
+      total: waiting.length,
+      vanished: [],
+    }),
     "POST /api/plans/p1/approvals": ({ body }) => {
       const approved = (body as { items: { transactionId: string }[] }).items.map((i) => i.transactionId);
       waiting = waiting.filter((t) => !approved.includes(t.id));
-      return written("Approved.", ["approvals", "register"], "transaction.approve");
+      return { ...written("Approved.", ["approvals", "register"], "transaction.approve"), value: { approved } };
     },
     "GET /api/plans/p1/scheduled": () => ({ due: 0, scheduled: upcoming }),
     "DELETE /api/plans/p1/scheduled/:id": ({ params }) => {
@@ -93,6 +103,7 @@ async function open({ waiting = [], upcoming = [] }: { waiting?: ApprovalItem[];
           filters={filters}
           setFilters={(change) => setFilters((now) => ({ ...now, ...change }))}
         />
+        <Toaster />
       </main>
     );
   }
@@ -182,4 +193,30 @@ test("the payees load once the focus reaches Add a transaction, not before", asy
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("combobox", { name: "Payee" })).toHaveFocus();
   expect(adding.asked.filter((request) => request === payees)).toHaveLength(1);
+});
+
+test("one press approves more than the list shows, and one Undo takes the parts back one at a time, newest first", async () => {
+  const all = Array.from({ length: 250 }, (_, i) => toApprove(`Shop ${i}`, "groceries"));
+  const undone: string[] = [];
+  let undoing = 0;
+  const { asked } = await open({
+    waiting: all,
+    more: {
+      "POST /api/plans/p1/activity/:id/undo": async ({ params }) => {
+        expect(++undoing).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        undoing--;
+        undone.push(params["id"]!);
+        return written("Undid.", ["approvals", "register"], "undo");
+      },
+    },
+  });
+  await press(region("To approve").getByRole("button", { name: "Approve all" }));
+  await expect.element(region("To approve")).not.toBeInTheDocument();
+  expect(asked.filter((a) => a === "POST /api/plans/p1/approvals")).toHaveLength(3);
+  await expect.element(page.getByText("Approved 250 transactions")).toBeVisible();
+  await press(button("Undo"));
+  await vi.waitFor(() => expect(undone).toHaveLength(3));
+  const number = (id: string) => Number(id.split("-")[1]);
+  expect(undone.map(number)).toEqual(undone.map(number).sort((a, b) => b - a));
 });

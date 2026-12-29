@@ -15,13 +15,13 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } fr
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import {
-  APPROVE_LIMIT,
   type ApprovalItem,
   approvalsQuery,
   categoryFor,
   isReady,
   readyToApprove,
   useApprovalWrites,
+  useApprovingAll,
   type VanishedItem,
 } from "../lib/approvals";
 import type { AccountSummary } from "../lib/plan";
@@ -80,6 +80,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const currency = useCurrency();
   const view = useQuery(approvalsQuery(planId, accountId));
   const writes = useApprovalWrites(planId);
+  const approvingAll = useApprovingAll(planId);
   const wide = useWide();
   const readOnly = useReadOnly();
   const pair = usePlanPair(planId);
@@ -123,7 +124,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
 
   /** Approves one; `saved` when its category was saved with other changes just before. */
   const approveOne = (t: ApprovalItem, categoryId = categoryFor(t), saved = false) => {
-    writes.approve([{ transactionId: t.id, categoryId: t.needsCategory && !saved ? categoryId : undefined }]);
+    writes.approve({ transactionId: t.id, categoryId: t.needsCategory && !saved ? categoryId : undefined });
   };
 
   /** Gives one its category and leaves it waiting to be approved. */
@@ -335,25 +336,26 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                 {showKeys ? "Hide shortcuts" : "Shortcuts"}
               </Button>
             )}
-            {ready.length > 1 && (
+            {view.data && (ready.length > 1 || approvingAll) && (
               <Button
                 saves
                 variant="primary"
                 size="small"
-                onPress={() =>
-                  writes.approve(
-                    ready.map((t) => ({
-                      transactionId: t.id,
-                      categoryId: t.needsCategory ? categoryFor(t) : undefined,
-                    })),
-                  )
-                }
+                isDisabled={approvingAll}
+                onPress={() => writes.approveAll(accountId, view.data)}
               >
-                {/* On a phone it's beside the heading, which says of what. */}
-                <span>
-                  Approve {Math.min(ready.length, APPROVE_LIMIT)}
-                  <span className="max-sm:sr-only"> transactions</span>
-                </span>
+                {approvingAll ? (
+                  "Approving…"
+                ) : total > items.length ? (
+                  // How many of the ones not shown are ready isn't known.
+                  "Approve all"
+                ) : (
+                  // On a phone it's beside the heading, which says of what.
+                  <span>
+                    Approve {ready.length}
+                    <span className="max-sm:sr-only"> transactions</span>
+                  </span>
+                )}
               </Button>
             )}
           </div>

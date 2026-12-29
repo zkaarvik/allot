@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HISTORY_USES, suggestedCategories, transferPairs, usuallyShared } from "../../domain/approvals";
 import { addDays } from "../../domain/dates";
-import { type ApprovalItem, type ApprovalsView, restStands } from "./approvals";
+import { type ApprovalItem, approvalRun, type ApprovalsView, approveInParts, restStands } from "./approvals";
 
 type Line = ApprovalItem["lines"][number];
 const SHARED = {} as NonNullable<Line["shared"]>;
@@ -179,5 +179,60 @@ describe("restStands", () => {
       expect(left).toEqual(answer(after));
     }
     expect(held).toBeGreaterThan(100);
+  });
+});
+
+describe("approveInParts", () => {
+  /** A server with these waiting, which lists the newest 200. The part numbered `failsAt` is saved, but its answer is lost once. */
+  function server(waiting: ApprovalItem[], failsAt = 0) {
+    const parts: { ids: string[]; key: string }[] = [];
+    const saved = new Map<string, { activityId: string; value: { approved: string[] } }>();
+    const list = () => view(waiting.slice(0, 200), waiting.length);
+    const send = (items: { transactionId: string }[], key: string) => {
+      const ids = items.map((i) => i.transactionId);
+      parts.push({ ids, key });
+      if (!saved.has(key)) {
+        waiting = waiting.filter((t) => !ids.includes(t.id));
+        saved.set(key, { activityId: `change ${saved.size + 1}`, value: { approved: ids } });
+      }
+      return parts.length === failsAt ? Promise.reject(new Error("Lost")) : Promise.resolve(saved.get(key)!);
+    };
+    return { parts, list, send, read: () => Promise.resolve(list()), left: () => waiting.map((t) => t.id) };
+  }
+  const many = (n: number) => Array.from({ length: n }, (_, i) => item(`t${i}`, { categoryId: "groceries" }));
+
+  it("approves all that wait, beyond the ones in the list, at most 100 at a time", async () => {
+    const { parts, list, send, read, left } = server(many(450));
+    const run = await approveInParts(approvalRun(list()), send, read);
+    expect(parts.map((p) => p.ids.length)).toEqual([100, 100, 100, 100, 50]);
+    expect(new Set(parts.map((p) => p.key)).size).toBe(5);
+    expect(run.approved).toBe(450);
+    expect(run.activityIds).toEqual(["change 1", "change 2", "change 3", "change 4", "change 5"]);
+    expect(left()).toEqual([]);
+  });
+
+  it("leaves the ones that need a category or may be there already, and gives the others what's suggested", async () => {
+    const waiting = [
+      item("needs"),
+      item("same", { categoryId: "groceries", suggestedSame: { id: "z", date: "2026-12-01", payee: "Costco" } }),
+      item("suggested", { suggestedCategoryId: "dining" }),
+      ...many(300),
+    ];
+    const { list, send, read, left } = server(waiting);
+    const run = approvalRun(list());
+    expect(run.items[0]).toEqual({ transactionId: "suggested", categoryId: "dining" });
+    expect((await approveInParts(run, send, read)).approved).toBe(301);
+    expect(left()).toEqual(["needs", "same"]);
+  });
+
+  it("goes on from the part that failed, with its key", async () => {
+    const { parts, list, send, read, left } = server(many(250), 2);
+    const run = approvalRun(list());
+    await expect(approveInParts(run, send, read)).rejects.toThrow("Lost");
+    expect([run.approved, run.activityIds]).toEqual([100, ["change 1"]]);
+    await approveInParts(run, send, read);
+    expect(parts[2]).toEqual(parts[1]);
+    expect(run.approved).toBe(250);
+    expect(left()).toEqual([]);
   });
 });

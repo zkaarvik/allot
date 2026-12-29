@@ -66,10 +66,10 @@ function List() {
   const { approve } = useApprovalWrites("p1");
   return data?.transactions.map((t) => (
     <div key={t.id}>
-      <button type="button" onClick={() => approve([{ transactionId: t.id, categoryId: t.suggestedCategoryId }])}>
+      <button type="button" onClick={() => approve({ transactionId: t.id, categoryId: t.suggestedCategoryId })}>
         Approve {t.id}
       </button>
-      <button type="button" onClick={() => approve([{ transactionId: t.id, categoryId: "other" }])}>
+      <button type="button" onClick={() => approve({ transactionId: t.id, categoryId: "other" })}>
         Other {t.id}
       </button>
     </div>

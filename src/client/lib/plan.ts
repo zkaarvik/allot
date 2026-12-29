@@ -177,6 +177,8 @@ const REFUSED_UNDOS = new Set(["undo_conflict", "already_undone", "not_undoable"
 export function useUndo(planId: string) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
+    // One at a time: a change in many parts is undone part by part, and the server refuses writes that keep colliding.
+    scope: { id: `undo ${planId}` },
     mutationFn: ({ activityId, key }: Keyed<{ activityId: string }>) =>
       call(planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } }, keyHeader(key))),
     retry: retryWrite,

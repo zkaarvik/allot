@@ -3,9 +3,11 @@
  * writes that approve, make a transfer, join two that are the same, and dismiss the note about removed pending transactions. Each
  * write takes its transactions off the list at once and puts them back if it fails. After approving, the rest of the list
  * on the screen stays as it is, unless the change could affect it (`restStands`): reading it again looks up every payee's history.
+ * Approving everything that's ready can take several writes, which are undone as one change.
  */
-import { type Query, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type Query, queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import { plural } from "../../domain/words";
 import { call } from "./api";
 import {
   type AccountSummary,
@@ -20,13 +22,13 @@ import {
 } from "./plan";
 import { changeSettled, changeStarted } from "./refreshPlan";
 import { showToast } from "./toast";
-import { announceChange } from "./undoKey";
+import { announceChange, rememberChange } from "./undoKey";
 
 export type ApprovalsView = InferResponseType<typeof planApi.approvals.$get, 200>;
 export type ApprovalItem = ApprovalsView["transactions"][number];
 export type VanishedItem = ApprovalsView["vanished"][number];
 
-/** The most transactions one approval sends (`APPROVE_LIMIT` on the server). */
+/** The most transactions one approval sends (`APPROVE_LIMIT` on the server). Approving them all sends several. */
 export const APPROVE_LIMIT = 100;
 
 export const approvalKeys = {
@@ -54,6 +56,64 @@ export const readyToApprove = (items: ApprovalItem[]) => items.filter((t) => isR
 /** The category to approve a transaction with: its suggested one, when it still needs a category. */
 export function categoryFor(t: ApprovalItem): string | null {
   return t.needsCategory && t.lines.length === 1 ? t.suggestedCategoryId : null;
+}
+
+type ApproveItem = { transactionId: string; categoryId?: string | null | undefined };
+
+/** What to send to approve one as it's shown: with its suggested category, when it needs one. */
+const asShown = (t: ApprovalItem): ApproveItem => ({
+  transactionId: t.id,
+  categoryId: t.needsCategory ? categoryFor(t) : undefined,
+});
+
+/** Whether more wait than the list has, which is only the newest. */
+const hasMore = (view: ApprovalsView) => view.total > view.transactions.length;
+
+/** Approving everything that's ready: how far it has come, so a part that's tried again goes on from there. */
+export interface ApprovalRun {
+  /** The ones to send next. */
+  items: ApproveItem[];
+  /** The next part's Idempotency-Key, kept until it's answered. */
+  key: string;
+  /** Whether to read the list again after these, for the ones it had no room for. */
+  more: boolean;
+  sent: Set<string>;
+  approved: number;
+  activityIds: string[];
+}
+
+export const approvalRun = (view: ApprovalsView): ApprovalRun => ({
+  items: readyToApprove(view.transactions).map(asShown),
+  key: crypto.randomUUID(),
+  more: hasMore(view),
+  sent: new Set(),
+  approved: 0,
+  activityIds: [],
+});
+
+/** Sends a run's parts one after another, and reads the list again until nothing new in it is ready. */
+export async function approveInParts(
+  run: ApprovalRun,
+  send: (items: ApproveItem[], key: string) => Promise<{ activityId: string; value: { approved: string[] } }>,
+  read: () => Promise<ApprovalsView>,
+): Promise<ApprovalRun> {
+  for (;;) {
+    while (run.items.length > 0) {
+      const part = run.items.slice(0, APPROVE_LIMIT);
+      const { activityId, value } = await send(part, run.key);
+      run.activityIds.push(activityId);
+      run.approved += value.approved.length;
+      for (const { transactionId } of part) run.sent.add(transactionId);
+      run.items = run.items.slice(APPROVE_LIMIT);
+      run.key = crypto.randomUUID();
+    }
+    if (!run.more) return run;
+    const view = await read();
+    run.items = readyToApprove(view.transactions)
+      .filter((t) => !run.sent.has(t.id))
+      .map(asShown);
+    run.more = hasMore(view) && run.items.length > 0;
+  }
 }
 
 /** With fewer left on the screen while more wait, the list is read again for the next ones. */
@@ -96,6 +156,11 @@ export function restStands(view: ApprovalsView, approved: readonly Approved[]): 
     });
   });
 }
+
+const approvingAllKey = (planId: string) => ["approve-all", planId];
+
+/** Whether all that are ready are being approved, which can take several requests. */
+export const useApprovingAll = (planId: string) => useIsMutating({ mutationKey: approvingAllKey(planId) }) > 0;
 
 export function useApprovalWrites(planId: string) {
   const queryClient = useQueryClient();
@@ -161,7 +226,7 @@ export function useApprovalWrites(planId: string) {
   };
 
   const approve = useMutation({
-    mutationFn: ({ key, items }: Keyed<{ items: { transactionId: string; categoryId?: string | null }[] }>) =>
+    mutationFn: ({ key, items }: Keyed<{ items: ApproveItem[] }>) =>
       call(planApi.approvals.$post({ param: { planId }, json: { items } }, keyHeader(key))),
     onMutate: ({ items }) =>
       hide(
@@ -183,6 +248,34 @@ export function useApprovalWrites(planId: string) {
       return changeSettled(queryClient, planId, result, stands);
     },
   });
+  /** Nothing leaves the list until all are answered: most of them may not be in it. */
+  const approveMany = useMutation({
+    mutationKey: approvingAllKey(planId),
+    mutationFn: ({ accountId, run }: { accountId: string | undefined; run: ApprovalRun }) =>
+      approveInParts(
+        run,
+        (items, key) => call(planApi.approvals.$post({ param: { planId }, json: { items } }, keyHeader(key))),
+        () => call(planApi.approvals.$get({ param: { planId }, query: accountId ? { accountId } : {} })),
+      ),
+    retry: retryWrite,
+    onMutate: () => changeStarted(planId),
+    onSuccess: (run) => announceRun(run),
+    onError: (error, { run }) => announceRun(run, error),
+    // The parts' answers are each about one of them, so everything is read again.
+    onSettled: () => changeSettled(queryClient, planId, undefined),
+  });
+
+  /** Says what a run approved, with one Undo for all its parts, and what stopped it. */
+  function announceRun({ activityIds, approved }: ApprovalRun, error?: Error) {
+    const done = `Approved ${plural(approved, "transaction", "transactions")}`;
+    if (activityIds.length > 0) rememberChange(planId, activityIds);
+    showToast({
+      message: error ? (approved > 0 ? `${done}, then stopped. ${error.message}` : error.message) : done,
+      tone: error ? "error" : "info",
+      ...(activityIds.length > 0 ? { undo: () => [...activityIds].reverse().forEach((id) => undo(id)) } : {}),
+    });
+  }
+
   const pair = useMutation({
     mutationFn: ({
       key,
@@ -206,9 +299,13 @@ export function useApprovalWrites(planId: string) {
   });
 
   return {
-    /** Approves up to `APPROVE_LIMIT` transactions in one write. */
-    approve: (items: { transactionId: string; categoryId?: string | null }[]) =>
-      approve.mutate(withKey({ items: items.slice(0, APPROVE_LIMIT) })),
+    approve: (item: ApproveItem) => approve.mutate(withKey({ items: [item] })),
+    /** Approves all that are ready, in the account or in all of them, with the ones that wait beyond the list. */
+    approveAll: (accountId: string | undefined, view: ApprovalsView) => {
+      const run = approvalRun(view);
+      if (run.more || run.items.length > APPROVE_LIMIT) approveMany.mutate({ accountId, run });
+      else approve.mutate(withKey({ items: run.items }));
+    },
     pair: (input: { transactionId: string; otherTransactionId: string; categoryId?: string | null }) =>
       pair.mutate(withKey(input)),
     /** Joins a bank transaction to the one already there that it is. */
