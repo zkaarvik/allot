@@ -7,6 +7,7 @@ import { publicKeyOf } from "./backupKey";
 import { Stop } from "./cf";
 import { deploy, type Tools } from "./deploy";
 import { privateKeyIn } from "./restore-backup";
+import type { Source } from "./source";
 
 const ALL_SECRETS = [
   "ACCESS_TEAM_DOMAIN",
@@ -28,6 +29,10 @@ const APP = {
 };
 
 interface Has {
+  /** What's different about the folder. Without it, all of it is committed and passed CI. */
+  source?: Partial<Source>;
+  /** Cloudflare's answer leaves out the Worker's database. */
+  noBinding?: boolean;
   signedOut?: boolean;
   worker?: boolean;
   addresses?: string[];
@@ -87,7 +92,9 @@ function account(has: Has) {
         return {
           bindings: [
             { type: "secret_text", name: "TOKEN_ENC_KEY" },
-            { type: "d1", name: "DB", database_id: `db-${(has.databases ?? []).indexOf(has.uses ?? "allot")}` },
+            ...(has.noBinding
+              ? []
+              : [{ type: "d1", name: "DB", database_id: `db-${(has.databases ?? []).indexOf(has.uses ?? "allot")}` }]),
           ],
         };
       if (is("workers secrets list")) return (has.secrets ?? []).map((name) => ({ name }));
@@ -138,6 +145,7 @@ function account(has: Has) {
       if (args[0] === "auth") signedIn = true;
       did.push([command, ...args, ...(env ? [`(${Object.values(env).join(", ")})`] : [])].join(" "));
     },
+    source: async () => ({ oldPackages: [], uncommitted: [], ci: { result: "passed" }, ...has.source }),
     ask: async () => {
       const answer = answers.shift();
       if (answer === undefined) throw new Error("Asked more than expected");
@@ -297,6 +305,44 @@ describe("npm run deploy", () => {
       "cf deploy --prebuilt",
     ]);
     expect(secrets()).toBeNull();
+  });
+
+  describe("something that isn't committed or tested", () => {
+    it.each<[string, Partial<Source>, string]>([
+      ["there are changes that aren't committed", { uncommitted: ["src/a.ts", "migrations/b.sql"] }, "src/a.ts"],
+      ["CI failed", { ci: { result: "failed", url: "https://github.com/run/1" } }, "https://github.com/run/1"],
+      ["CI is still running", { ci: { result: "running" } }, "still checking"],
+      ["CI never ran", { ci: { result: "none" } }, "hasn't checked"],
+      ["GitHub can't be asked", { ci: { result: "unknown" } }, "Couldn't ask GitHub"],
+    ])("asks before deploying when %s", async (_, source, message) => {
+      const no = account({ ...DEPLOYED, signedOut: true, source, answers: [""] });
+      await expect(deploy(no.tools)).rejects.toThrow("Nothing was deployed");
+      expect(no.said.join("\n")).toContain(message);
+      expect(no.did).toEqual([]);
+
+      const yes = account({ ...DEPLOYED, source, answers: ["y"] });
+      await deploy(yes.tools);
+      expect(yes.did.at(-1)).toBe("cf deploy --prebuilt");
+    });
+
+    it("asks once about everything, and shows only the first few files", async () => {
+      const uncommitted = ["1.ts", "2.ts", "3.ts", "4.ts", "5.ts", "6.ts", "7.ts"];
+      const { tools, said, unused } = account({
+        ...DEPLOYED,
+        source: { uncommitted, ci: { result: "none" } },
+        answers: ["y"],
+      });
+      await deploy(tools);
+      expect(said[0]).toContain("5.ts and 2 more");
+      expect(said[0]).toContain("CI hasn't checked");
+      expect(unused).toEqual([]);
+    });
+
+    it("asks nothing when there's no CI to ask, as in a downloaded ZIP", async () => {
+      const { tools, did } = account({ ...DEPLOYED, source: { ci: null } });
+      await deploy(tools);
+      expect(did.at(-1)).toBe("cf deploy --prebuilt");
+    });
   });
 
   describe("another database", () => {
@@ -520,6 +566,20 @@ describe("npm run deploy", () => {
       "the database is from before the migrations became one",
       { ...DEPLOYED, tables: ["d1_migrations", "households", "plans", "users"] },
       "npx cf d1 delete db-0",
+    ],
+    ["packages are out of date", { ...DEPLOYED, source: { oldPackages: ["hono"] } }, "Run npm install"],
+    [
+      "the Access application was opened to anyone since the last deploy",
+      {
+        ...DEPLOYED,
+        applications: [{ ...APP, policies: [{ decision: "allow", include: [{ everyone: {} }] }] }],
+      },
+      "lets anyone in",
+    ],
+    [
+      "it can't tell which of several databases Allot uses",
+      { ...DEPLOYED, databases: ["allot", "allot-2026-12-27t1100z"], noBinding: true },
+      "didn't say which database",
     ],
   ])("changes nothing when %s", async (_, has, message) => {
     const { tools, did } = account(has);
