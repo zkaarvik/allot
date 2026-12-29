@@ -7,7 +7,7 @@
  * On a wider screen one key does each thing to the row that has the focus: J moves down and K up (on into the register), A approves (or goes to
  * the category when one is needed), C changes the category, S shares, T accepts the suggested transfer, M matches the one it may be.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
@@ -78,7 +78,7 @@ const focusTransaction = (id: string | undefined) =>
 
 export function ToApprove({ planId, accountId, accounts, groups, today, editor, onOpen }: ToApproveProps) {
   const currency = useCurrency();
-  const view = useQuery(approvalsQuery(planId, accountId));
+  const view = useInfiniteQuery(approvalsQuery(planId, accountId));
   const writes = useApprovalWrites(planId);
   const approvingAll = useApprovingAll(planId);
   const wide = useWide();
@@ -105,6 +105,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
 
   const items = view.data?.transactions ?? [];
   const vanished = view.data?.vanished ?? [];
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = view;
   const menuRow = items.find((t) => t.id === menu?.id);
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const accountName = (id: string) => accountsById.get(id)?.name ?? "another account";
@@ -201,9 +202,10 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     const t = items[index];
     const move = moveOf(key, t !== undefined);
     if (move !== null) {
-      // Down from the last one goes on into the register.
-      if (t && move === 1 && index === items.length - 1) focusRow(rowsOf("register")[0]);
-      else focusTransaction(items[t ? Math.max(0, index + move) : 0]?.id);
+      // Down from the last one goes on into the register, once there are no more to load.
+      if (t && move === 1 && index === items.length - 1) {
+        if (!hasNextPage || isFetchNextPageError) focusRow(rowsOf("register")[0]);
+      } else focusTransaction(items[t ? Math.max(0, index + move) : 0]?.id);
       return true;
     }
     // Held down, the rest would run through the list.
@@ -233,7 +235,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
     return true;
   });
 
-  if (items.length === 0 && vanished.length === 0 && !categorising) return null;
+  if (items.length === 0 && !hasNextPage && vanished.length === 0 && !categorising) return null;
 
   return (
     <>
@@ -299,14 +301,13 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           shares={canShare(menuRow)}
         />
       )}
-      {items.length > 0 && (
+      {(items.length > 0 || hasNextPage) && (
         <Panel tone="approve" aria-label="To approve" className="overflow-hidden pt-1.5 pb-1.5">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 max-sm:py-1.5 sm:min-h-8">
             <div className="flex min-w-[160px] flex-1 flex-wrap items-baseline gap-x-3">
               <h2 className="font-display text-subtitle font-bold">
                 {plural(total, "transaction", "transactions")} to approve
               </h2>
-              {total > items.length && <p className="text-small text-slate">Showing the newest {items.length}.</p>}
             </div>
             {wide && !readOnly && showKeys && (
               // On a line of their own until there's room beside the heading and the button.
@@ -336,19 +337,16 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
                 {showKeys ? "Hide shortcuts" : "Shortcuts"}
               </Button>
             )}
-            {view.data && (ready.length > 1 || approvingAll) && (
+            {(ready.length > 1 || approvingAll) && (
               <Button
                 saves
                 variant="primary"
                 size="small"
                 isDisabled={approvingAll}
-                onPress={() => writes.approveAll(accountId, view.data)}
+                onPress={() => writes.approveAll(ready)}
               >
                 {approvingAll ? (
                   "Approving…"
-                ) : total > items.length ? (
-                  // How many of the ones not shown are ready isn't known.
-                  "Approve all"
                 ) : (
                   // On a phone it's beside the heading, which says of what.
                   <span>
@@ -525,9 +523,45 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
               );
             })}
           </ul>
+          {hasNextPage && (
+            <LoadMore busy={isFetching} failed={isFetchNextPageError} onLoad={() => void fetchNextPage()} />
+          )}
         </Panel>
       )}
     </>
+  );
+}
+
+/** How far below the screen the end of the list may be when the next page is asked for. */
+const LOAD_AHEAD = "600px";
+
+/** The end of the loaded pages, which loads the next one as it comes near the screen. */
+function LoadMore({ busy, failed, onLoad }: { busy: boolean; failed: boolean; onLoad: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const load = useEffectEvent(onLoad);
+  useEffect(() => {
+    // Asking for a page while the list is read again would stop that. Watching starts over after each read, so a page
+    // that leaves the end on the screen is followed by the next.
+    if (busy || failed || !ref.current) return;
+    const observer = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && load(), {
+      rootMargin: `${LOAD_AHEAD} 0px`,
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [busy, failed]);
+  return (
+    <div ref={ref} className={cx("flex min-h-11 items-center gap-3 text-small text-slate sm:pl-7", rowRule("approve"))}>
+      {failed && !busy ? (
+        <>
+          <p>Earlier transactions couldn't be loaded.</p>
+          <Button variant="quiet" size="small" onPress={onLoad}>
+            Try again
+          </Button>
+        </>
+      ) : (
+        <p>Loading earlier transactions</p>
+      )}
+    </div>
   );
 }
 

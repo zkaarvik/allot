@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
+import { APPROVALS_PAGE } from "../../domain/approvals";
+import { addDays } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
 import { approvals } from "../queries/approvals";
@@ -60,7 +62,7 @@ describe("approving", () => {
     await applyBankPage(sync, { added: [txn("a", { amount: -1500 })], nextCursor: "c1" });
     const { logged, queries, trips } = watched();
     expect((await approvals(logged, planId, { today: TODAY })).transactions).toHaveLength(1);
-    expect(queries).toHaveLength(9);
+    expect(queries).toHaveLength(10);
     expect(trips.count).toBe(2);
     for (const query of queries) {
       const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${query}`)
@@ -69,6 +71,66 @@ describe("approving", () => {
       const steps = plan.results.map((r) => r.detail);
       // Neither every transaction or line, nor every one of the plan's.
       expect(steps.filter((d) => /SCAN (transactions|transaction_lines)|transactions_plan_date/.test(d))).toEqual([]);
+    }
+  });
+
+  it("lists them a page at a time, with how many wait on the first", async () => {
+    const { planId, rrsp } = await setup();
+    const rows = Array.from({ length: APPROVALS_PAGE + 5 }, (_, i) => ({
+      id: `waiting-${String(i).padStart(3, "0")}`,
+      planId,
+      accountId: rrsp,
+      // Several on each day, so a page can end between two of the same date.
+      date: addDays(TODAY, -Math.floor(i / 7)),
+      amount: cents(-100 - i),
+      needsReview: true,
+      source: "bank" as const,
+    }));
+    const [first, ...rest] = rows.map((r) => db.insert(s.transactions).values(r));
+    await db.batch([first!, ...rest]);
+
+    const one = await approvals(db, planId, { today: TODAY });
+    expect([one.total, one.transactions.length]).toEqual([APPROVALS_PAGE + 5, APPROVALS_PAGE]);
+    const two = await approvals(db, planId, { today: TODAY, cursor: one.nextCursor! });
+    expect([two.total, two.transactions.length, two.nextCursor]).toEqual([null, 5, null]);
+    const listed = [...one.transactions, ...two.transactions].map((t) => t.id);
+    expect(listed.toSorted()).toEqual(rows.map((r) => r.id));
+  });
+
+  it("suggests the same wherever a page starts, though what suits a transaction may be on another page", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    // By hand: each could be either of the bank's two beside it, and is offered for the closest only.
+    for (const date of ["2026-12-05", "2026-12-09"])
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date,
+        payee: "Entered",
+        lines: [{ categoryId: groceries, amount: cents(-7000) }],
+      });
+    const bank = (id: string, date: string, amount: number, over = {}) =>
+      txn(id, { date, amount, description: `SHOP ${id}`, merchantName: undefined, ...over });
+    const visa = { providerAccountId: "td-visa" };
+    await applyBankPage(sync, {
+      added: [
+        bank("s1", "2026-12-02", -7000),
+        bank("s2", "2026-12-06", -7000),
+        bank("s3", "2026-12-10", -7000),
+        bank("s4", "2026-12-13", -7000),
+        // The payment in suits both payments out, and the closest is on the later page.
+        bank("p1", "2026-12-12", -5000),
+        bank("p2", "2026-12-09", 5000, visa),
+        bank("p3", "2026-12-08", -5000),
+        bank("p4", "2026-12-04", 5000, visa),
+      ],
+      nextCursor: "c1",
+    });
+    const { transactions } = await approvals(db, planId, { today: TODAY });
+    expect(transactions).toHaveLength(8);
+    expect(transactions.filter((t) => t.suggestedSame)).toHaveLength(2);
+    expect(transactions.filter((t) => t.suggestedTransfer)).toHaveLength(2);
+    for (const [i, t] of transactions.entries()) {
+      const later = await approvals(db, planId, { today: TODAY, cursor: `${t.date}|${t.id}` });
+      expect(later.transactions).toEqual(transactions.slice(i + 1));
     }
   });
 

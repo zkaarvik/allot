@@ -61,7 +61,7 @@ export function loadPlace(queryClient: QueryClient, wide: boolean, pathname: str
     if (!wide && !detail && search["view"] !== "all") return;
     // Along with the register, or they'd come after it: what waits to be approved would push its rows down, and the
     // rows would have no categories.
-    void queryClient.prefetchQuery(approvalsQuery(planId, detail || undefined));
+    void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, detail || undefined));
     void queryClient.prefetchQuery(categoriesQuery(planId));
     const filters = registerFiltersSchema.parse(search);
     // Its dates depend on today's, which isn't known on a first visit.

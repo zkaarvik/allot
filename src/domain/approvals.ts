@@ -4,6 +4,8 @@
  */
 import { daysBetween } from "./dates";
 
+/** The most transactions to approve in one page of the list. */
+export const APPROVALS_PAGE = 200;
 /** How far apart two sides of a suggested transfer may be dated: a card payment posts a day or two later. */
 export const TRANSFER_PAIR_DAYS = 4;
 /** How far back a payee's history counts for a suggested category. */

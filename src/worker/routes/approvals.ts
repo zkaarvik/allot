@@ -12,10 +12,10 @@ import { APPROVE_LIMIT, approve, dismissVanished, joinSame, pairAsTransfer } fro
 import { id, valid, writeContext } from "./shared";
 
 export const approvalRoutes = new Hono<AppEnv>()
-  .get("/", valid("query", z.object({ accountId: id.optional() })), async (c) =>
+  .get("/", valid("query", z.object({ accountId: id.optional(), cursor: z.string().max(100).optional() })), async (c) =>
     c.json(
       await approvals(c.var.db, c.var.plan.id, {
-        accountId: c.req.valid("query").accountId,
+        ...c.req.valid("query"),
         today: todayIn(c.var.household.timeZone, Date.now()),
       }),
     ),

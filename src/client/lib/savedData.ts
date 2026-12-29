@@ -176,7 +176,7 @@ export async function saveDailyScreens(queryClient: QueryClient, planId: string)
   await Promise.all([
     queryClient.prefetchQuery({ ...monthQuery(planId, month), ...fresh }),
     queryClient.prefetchQuery({ ...accountsQuery(planId), ...fresh }),
-    queryClient.prefetchQuery({ ...approvalsQuery(planId, undefined), ...fresh }),
+    queryClient.prefetchInfiniteQuery({ ...approvalsQuery(planId, undefined), ...fresh }),
     queryClient.prefetchQuery({ ...connectionsQuery(planId), ...fresh }),
     queryClient.prefetchQuery({ ...sharingQuery, ...fresh }),
     queryClient.prefetchQuery({ ...categoriesQuery(planId), ...fresh }),

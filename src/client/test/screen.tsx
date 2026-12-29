@@ -18,7 +18,7 @@ import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { monthOf, todayIn } from "../../domain/months";
 import type { PlanArea } from "../../domain/planAreas";
-import type { ApprovalsView } from "../lib/approvals";
+import type { ApprovalsPage } from "../lib/approvals";
 import { setConnection } from "../lib/connection";
 import type { AccountSummary, planApi, Written } from "../lib/plan";
 import { PlanSettingsContext } from "../lib/planSettings";
@@ -61,7 +61,8 @@ const nothingElse: Answers = {
   "GET /api/plans/p1/payees": () => ({ payees: [] }) satisfies InferResponseType<typeof planApi.payees.$get, 200>,
   "GET /api/plans/p1/connections": () => ({ connections: [], plaidLinks: { used: 0, limit: 10 } }),
   "GET /api/plans/p1/connections/providers": () => ({ providers: [] }),
-  "GET /api/plans/p1/approvals": () => ({ transactions: [], total: 0, vanished: [] }) satisfies ApprovalsView,
+  "GET /api/plans/p1/approvals": () =>
+    ({ transactions: [], total: 0, nextCursor: null, vanished: [] }) satisfies ApprovalsPage,
   "GET /api/plans/p1/scheduled": () =>
     ({ due: 0, scheduled: [] }) satisfies InferResponseType<typeof planApi.scheduled.$get, 200>,
 };

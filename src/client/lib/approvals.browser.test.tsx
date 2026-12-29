@@ -1,8 +1,15 @@
 /** Approving with the list on the screen: when the rest of the list is read again, and when it's left as it is. */
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useInfiniteQuery } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { type ApprovalItem, approvalKeys, approvalsQuery, useApprovalWrites } from "./approvals";
+import {
+  type ApprovalItem,
+  approvalKeys,
+  type ApprovalsData,
+  approvalsQuery,
+  approvalsView,
+  useApprovalWrites,
+} from "./approvals";
 
 const ALL = approvalKeys.approvals("p1", undefined);
 const server = {
@@ -43,7 +50,7 @@ beforeEach(() => {
     if (!url.includes("/approvals")) return json({});
     if (init?.method !== "POST") {
       server.reads++;
-      const answer = { total: server.waiting.length, transactions: server.waiting, vanished: [] };
+      const answer = { total: server.waiting.length, transactions: server.waiting, nextCursor: null, vanished: [] };
       await server.reading;
       return json(answer);
     }
@@ -62,7 +69,7 @@ beforeEach(() => {
 });
 
 function List() {
-  const { data } = useQuery(approvalsQuery("p1", undefined));
+  const { data } = useInfiniteQuery(approvalsQuery("p1", undefined));
   const { approve } = useApprovalWrites("p1");
   return data?.transactions.map((t) => (
     <div key={t.id}>
@@ -87,7 +94,7 @@ async function open() {
   await expect.element(screen.getByRole("button", { name: "Approve 1" })).toBeVisible();
   expect(server.reads).toBe(1);
   const settled = () => vi.waitFor(() => expect(client.isMutating() + client.isFetching()).toBe(0));
-  const shown = () => client.getQueryData<{ transactions: ApprovalItem[] }>(ALL)!.transactions.map((t) => t.id);
+  const shown = () => approvalsView(client.getQueryData<ApprovalsData>(ALL)!).transactions.map((t) => t.id);
   return { client, click, settled, shown };
 }
 

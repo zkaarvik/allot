@@ -94,7 +94,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const wide = useWide();
   const pair = usePlanPair(planId);
   const today = useToday();
-  const waiting = useQuery(approvalsQuery(planId, accountId));
+  const waiting = useInfiniteQuery(approvalsQuery(planId, accountId));
   // A row or its details asked for before the categories are there opens once they are: one typed until then would
   // find nothing, and be lost. Not "isPending", which offline could stay so.
   const awaitingCategories = categories.isLoading;
@@ -456,7 +456,7 @@ function TransactionList({
   const options = registerQuery(planId, accountId, query);
   const register = useInfiniteQuery(options);
   const old = useOld(options.queryKey, register);
-  const waiting = useQuery(approvalsQuery(planId, accountId));
+  const waiting = useInfiniteQuery(approvalsQuery(planId, accountId));
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
   // What waits to be approved has the same columns, so its amounts count too.
   const amountsEms = useMemo(
