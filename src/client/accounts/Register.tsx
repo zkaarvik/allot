@@ -1,4 +1,4 @@
-import { useInfiniteQuery, usePrefetchQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -24,7 +24,7 @@ import { lastAccount, startingAccount } from "../lib/lastAccount";
 import { useOld } from "../lib/oldFigures";
 import { type AccountSummary, accountsQuery, owesOnCard, planKeys } from "../lib/plan";
 import { usePageTitle } from "../lib/pageTitle";
-import { payeesQuery } from "../lib/payees";
+import { usePayeesAhead } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
 import { undoKeys } from "../lib/undoKey";
@@ -86,8 +86,7 @@ interface RegisterProps {
 export function Register({ planId, accountId, filters, setFilters }: RegisterProps) {
   const accounts = useQuery(accountsQuery(planId));
   const categories = useQuery(categoriesQuery(planId));
-  // Ready before anyone types a payee: ones that arrive later don't open the list.
-  usePrefetchQuery(payeesQuery(planId));
+  const payeesAhead = usePayeesAhead(planId);
   const [open, setOpen] = useState<OpenTransaction | null>(null);
   const wide = useWide();
   const pair = usePlanPair(planId);
@@ -174,6 +173,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const approving = !query && readyToApprove(waiting.data?.transactions ?? []).length > 0;
   const addButton = (
     <Button
+      {...payeesAhead}
       ref={opener}
       saves
       variant={approving ? "secondary" : "primary"}

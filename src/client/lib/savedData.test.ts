@@ -8,7 +8,7 @@ describe("isSaved", () => {
     expect(isSaved(["sharing"])).toBe(true);
     expect(isSaved(["plan", "p1", "month", "2026-12"])).toBe(true);
     expect(isSaved(["plan", "p1", "settle"])).toBe(true);
-    // So opening a register doesn't read every payee again.
+    // So the list of payees opens at once the next time Allot does.
     expect(isSaved(["plan", "p1", "payees"])).toBe(true);
   });
 

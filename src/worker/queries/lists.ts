@@ -6,6 +6,7 @@ import { accentsFor, caseVariants, NEEDS_CATEGORY, type SearchWord, withoutAccen
 import { among, checked, notReconciled } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
+import { together } from "../together";
 
 /**
  * Every account with its stored balance, cleared balance and count of transactions to approve (D30).
@@ -35,25 +36,27 @@ export function accountListQuery(db: Db, planId: string) {
     .orderBy(desc(s.accounts.onBudget), asc(s.accounts.sort), asc(s.accounts.name));
 }
 
-/** Groups and their categories, hidden ones included, for pickers and settings. */
+/** Groups and their categories, hidden ones included, for pickers and settings. Read in one trip to the database. */
 export async function categoryList(db: Db, planId: string) {
-  const groups = await db
-    .select()
-    .from(s.categoryGroups)
-    .where(and(eq(s.categoryGroups.planId, planId), isNull(s.categoryGroups.deletedAt)))
-    .orderBy(asc(s.categoryGroups.sort), asc(s.categoryGroups.name));
-  const categories = await db
-    .select({
-      id: s.categories.id,
-      groupId: s.categories.groupId,
-      name: s.categories.name,
-      role: s.categories.role,
-      hidden: s.categories.hidden,
-      monthlyTarget: s.categories.monthlyTarget,
-    })
-    .from(s.categories)
-    .where(and(eq(s.categories.planId, planId), isNull(s.categories.deletedAt)))
-    .orderBy(asc(s.categories.sort), asc(s.categories.name));
+  const { groups, categories } = await together(db, {
+    groups: db
+      .select()
+      .from(s.categoryGroups)
+      .where(and(eq(s.categoryGroups.planId, planId), isNull(s.categoryGroups.deletedAt)))
+      .orderBy(asc(s.categoryGroups.sort), asc(s.categoryGroups.name)),
+    categories: db
+      .select({
+        id: s.categories.id,
+        groupId: s.categories.groupId,
+        name: s.categories.name,
+        role: s.categories.role,
+        hidden: s.categories.hidden,
+        monthlyTarget: s.categories.monthlyTarget,
+      })
+      .from(s.categories)
+      .where(and(eq(s.categories.planId, planId), isNull(s.categories.deletedAt)))
+      .orderBy(asc(s.categories.sort), asc(s.categories.name)),
+  });
   return groups.map((g) => ({
     id: g.id,
     name: g.name,

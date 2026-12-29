@@ -2,7 +2,7 @@
  * Getting around on a phone (product plan §9): a one-row header that says where you are, with the plan
  * menu, and the daily sections in a bar at the bottom, in reach of a thumb, around the coin that adds a transaction. Wider screens have the header in the plan's route.
  */
-import { usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
@@ -13,7 +13,7 @@ import { newDraft, type TransactionDraft } from "./accounts/transactionForm";
 import { useReadOnly } from "./lib/connection";
 import { lastAccount, startingAccount } from "./lib/lastAccount";
 import { lastAccountsLink, lastMonthLink, lastReportLink } from "./lib/lastPlace";
-import { payeesQuery } from "./lib/payees";
+import { usePayeesAhead } from "./lib/payees";
 import { accountsQuery } from "./lib/plan";
 import { categoriesQuery } from "./lib/register";
 import { useToday } from "./lib/thisMonth";
@@ -165,8 +165,7 @@ const tabClass =
 function AddTab({ planId, accountId, canAdd }: Pick<PhoneTabsProps, "planId" | "accountId" | "canAdd">) {
   const accounts = useQuery(accountsQuery(planId)).data?.accounts ?? [];
   const groups = useQuery(categoriesQuery(planId)).data?.groups ?? [];
-  // Ready before anyone types a payee: ones that arrive later don't open the list.
-  usePrefetchQuery(payeesQuery(planId));
+  const payeesAhead = usePayeesAhead(planId);
   const readOnly = useReadOnly();
   const today = useToday();
   const [draft, setDraft] = useState<TransactionDraft | null>(null);
@@ -174,6 +173,7 @@ function AddTab({ planId, accountId, canAdd }: Pick<PhoneTabsProps, "planId" | "
   return (
     <>
       <AriaButton
+        {...payeesAhead}
         aria-label="Add a transaction"
         isDisabled={!canAdd || !start || readOnly}
         onPress={() => start && setDraft(newDraft(start.id, today))}
