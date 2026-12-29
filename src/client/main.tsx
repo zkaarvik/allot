@@ -9,7 +9,7 @@ import { watchForUpdates } from "./lib/appUpdate";
 import { restoreWidths } from "./lib/columnWidths";
 import { watchConnection } from "./lib/connection";
 import { useDataRemoved, watchDataRemoved } from "./lib/deviceData";
-import { loadHome } from "./lib/firstOpen";
+import { loadHome, loadPlace } from "./lib/firstOpen";
 import { watchOldFigures } from "./lib/oldFigures";
 import { forgetPlans, restoreSavedData, SAVED_FOR_MS } from "./lib/savedData";
 import { restoreSidebar } from "./lib/sidebar";
@@ -78,6 +78,9 @@ if (router.history.location.pathname === "/") {
   loadHome(queryClient, wide, () =>
     Promise.all([routesById["/plans/$planId"], ...screens].map(async (route) => router.loadRouteChunk(route))),
   );
+} else {
+  const { pathname, search } = router.state.location;
+  loadPlace(queryClient, isWide(), pathname, search);
 }
 
 function App() {

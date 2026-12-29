@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadHome } from "./firstOpen";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadHome, loadPlace } from "./firstOpen";
 import { homePlan, rememberHomePlan, rememberPlace } from "./lastPlace";
 import { meQuery } from "./queries";
 
@@ -77,4 +77,75 @@ it("ignores a remembered plan it can't read", () => {
     kept.set("allot-home-plan", saved);
     expect(homePlan()).toBeNull();
   }
+});
+
+describe("a plan's own address", () => {
+  /** What's asked for beside who it is and the accounts, which every screen of a plan needs. */
+  const figures = (path: string, { wide = true, search = {} } = {}) => {
+    loadPlace(queryClient, wide, path, search);
+    const keys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey);
+    queryClient.clear();
+    expect(keys.slice(0, 2)).toEqual([["me"], ["plan", "p1", "accounts"]]);
+    return keys.slice(2).map((key) => key.slice(2));
+  };
+
+  /** What a register's screen has beside its rows. */
+  const beside = (account: string) => [["approvals", account], ["categories"]];
+
+  it("asks for the figures of the screen it opens", () => {
+    expect(figures("/plans/p1/2026-10")).toEqual([["month", "2026-10"]]);
+    expect(figures("/plans/p1/accounts")).toEqual([...beside("all"), ["register", "all", "any"]]);
+    expect(figures("/plans/p1/accounts/a1")).toEqual([...beside("a1"), ["register", "a1", "any"]]);
+    expect(figures("/plans/p1/reports")).toEqual([["reports", "lookups"]]);
+    expect(figures("/plans/p1/settle")).toEqual([["settle"]]);
+    expect(figures("/plans/p1/settle/all", { search: { page: 2 } })).toEqual([
+      ["settle"],
+      ["settle", "settlements", 2],
+    ]);
+    expect(figures("/plans/p1/settle/s1")).toEqual([["settle"], ["settle", "settlement", "s1"]]);
+    expect(figures("/plans/p1/activity")).toEqual([["activity"]]);
+    expect(figures("/plans/p1/settings/plan")).toEqual([]);
+  });
+
+  it("asks for this month at the plan's bare address, once the time zone is known here", () => {
+    expect(figures("/plans/p1")).toEqual([]);
+    // Still December there.
+    rememberHomePlan({ planId: "p2", timeZone: "America/Vancouver" });
+    expect(figures("/plans/p1")).toEqual([["month", "2026-12"]]);
+    expect(figures("/plans/p1/")).toEqual([["month", "2026-12"]]);
+  });
+
+  it("asks for a register on a phone only when one is open", () => {
+    expect(figures("/plans/p1/accounts", { wide: false })).toEqual([]);
+    expect(figures("/plans/p1/accounts", { wide: false, search: { view: "all" } })).toEqual([
+      ...beside("all"),
+      ["register", "all", "any"],
+    ]);
+    expect(figures("/plans/p1/accounts/a1", { wide: false })).toEqual([...beside("a1"), ["register", "a1", "any"]]);
+  });
+
+  it("asks for a register as it's filtered", () => {
+    expect(figures("/plans/p1/accounts", { search: { q: 42, status: "nonsense" } })).toEqual([
+      ...beside("all"),
+      ["register", "all", { search: "42" }],
+    ]);
+    const search = { range: "this-month" };
+    expect(figures("/plans/p1/accounts", { search })).toEqual(beside("all"));
+    rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
+    expect(figures("/plans/p1/accounts", { search })).toEqual([
+      ...beside("all"),
+      ["register", "all", { from: "2026-12-01", to: "2026-12-31" }],
+    ]);
+  });
+
+  it("asks for nothing with saved data, or outside a plan", () => {
+    loadPlace(queryClient, true, "/plaid/oauth", {});
+    queryClient.setQueryData(meQuery.queryKey, { plans: [] } as never);
+    loadPlace(queryClient, true, "/plans/p1/2026-10", {});
+    expect(asked).toEqual([]);
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
+  });
 });
