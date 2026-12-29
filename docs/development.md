@@ -133,7 +133,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 | `npm run backup:restore` | Lists the backups in R2, or restores one into a new local database: `-- <backup> --key <private key file>`. Add `--local` for backups made by the dev server, with **Back up now** in Settings. |
 | `npm run backup:upload` | Loads a restored backup into a new database on Cloudflare, over several days on the free plan: `-- <backup>`. See [Restoring](backups.md#restoring). |
 
-[CI](../.github/workflows/ci.yml) runs the first seven on every push to `main` and every pull request, unless only docs changed. The end-to-end tests run beside the other checks, and a newer push cancels a run that's still going. It doesn't deploy.
+[CI](../.github/workflows/ci.yml) runs the first seven on every push to `main` and every pull request, unless only docs changed. The end-to-end tests run beside the other checks. On a pull request, a newer push cancels a run that's still going; on `main`, every push is checked to the end. When an end-to-end test fails, even if it passes on its second try, its trace is kept for a week under **Artifacts** on the run's page: open it with `npx playwright show-trace <file>`. CI doesn't deploy.
 
 A hook can check the formatting and lint before each commit, in about 2 seconds: run `git config core.hooksPath .githooks` once. `git commit --no-verify` skips it.
 
