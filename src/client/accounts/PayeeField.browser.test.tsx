@@ -8,7 +8,7 @@ import { PayeeInput } from "./PayeeField";
 
 const payees = ["Costco", "Costco Gas", "Starbucks"].map((name) => ({ id: name.toLowerCase(), name }));
 
-function Harness() {
+function Harness({ loaded = true }: { loaded?: boolean }) {
   const [value, setValue] = useState("");
   const [known, setKnown] = useState<string[]>([]);
   const [saved, setSaved] = useState("");
@@ -21,7 +21,7 @@ function Harness() {
       }}
     >
       <PayeeInput
-        payees={payees}
+        payees={loaded ? payees : undefined}
         value={value}
         onChange={setValue}
         onKnown={(p) => setKnown((all) => [...all, p.name])}
@@ -38,10 +38,11 @@ const field = () => page.getByRole("combobox", { name: "Payee" });
 const option = (name: string) => page.getByRole("option", { name, exact: true });
 const known = () => page.getByTestId("known");
 
-async function type(text: string) {
-  await render(<Harness />);
+async function type(text: string, loaded = true) {
+  const { rerender } = await render(<Harness loaded={loaded} />);
   await userEvent.click(field());
   await userEvent.keyboard(text);
+  return { load: () => rerender(<Harness />) };
 }
 
 describe("payee field", () => {
@@ -86,6 +87,27 @@ describe("payee field", () => {
     await type("costco{Tab}");
     await expect.element(known()).toMatchTextContent("Costco");
     await expect.element(field()).toHaveValue("costco");
+  });
+
+  describe("when the payees load after someone starts typing", () => {
+    test("the list opens then, and works by keyboard", async () => {
+      const { load } = await type("sta", false);
+      await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+      await load();
+      await expect.element(option("Starbucks")).toBeVisible();
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      await expect.element(field()).toHaveValue("Starbucks");
+      await expect.element(known()).toMatchTextContent("Starbucks");
+    });
+
+    test("a whole name typed before then is known, and the list stays closed once the field is left", async () => {
+      const { load } = await type("costco{Tab}", false);
+      await expect.element(known()).toMatchTextContent("");
+      await load();
+      await expect.element(known()).toMatchTextContent("Costco");
+      await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+      await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+    });
   });
 
   test("the list stays in its box when there's little room, and scrolls", async () => {

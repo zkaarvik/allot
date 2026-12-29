@@ -172,3 +172,14 @@ test("searching is held back while a row has changes that aren't saved", async (
   await userEvent.click(button("Empty the search"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
 });
+
+test("the payees load once the focus reaches Add a transaction, not before", async () => {
+  const payees = "GET /api/plans/p1/payees";
+  const adding = await open();
+  expect(adding.asked).not.toContain(payees);
+  (button("Add a transaction").element() as HTMLElement).focus();
+  await expect.poll(() => adding.asked).toContain(payees);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("combobox", { name: "Payee" })).toHaveFocus();
+  expect(adding.asked.filter((request) => request === payees)).toHaveLength(1);
+});
