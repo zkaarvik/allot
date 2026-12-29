@@ -574,8 +574,8 @@ describe("settling a tab", () => {
     await settlementDetails(noted.db, sam.plan, settled.value.settlementId);
     const undone = await undoSettlement({ ...sam.ctx, db: noted.db, now: now + 1_000 }, settled.value.settlementId);
 
-    // The preview, settling and the receipt.
-    expect(noted.of("shared_items")).toHaveLength(3);
+    // The preview, settling, the receipt, and what's on a newer default tab when undoing.
+    expect(noted.of("shared_items")).toHaveLength(4);
     expect(Math.max(...noted.of("shared_items"))).toBeLessThan(10);
     expect(noted.of("activity_log")).toHaveLength(1);
     expect(Math.max(...noted.of("activity_log"))).toBeLessThan(10);

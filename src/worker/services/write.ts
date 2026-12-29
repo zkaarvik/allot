@@ -5,7 +5,7 @@
  * 3. write one atomic D1 batch: claim the next revision, apply the change, update the totals, log it.
  * If another writer claimed that revision first, the batch fails as a whole and the write is retried.
  */
-import { and, eq, lt, lte, max, sql } from "drizzle-orm";
+import { and, eq, lt, lte, max, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ulid } from "ulid";
 import { monthOf, todayIn } from "../../domain/months";
@@ -17,7 +17,7 @@ import { affectedAreas } from "./affectedAreas";
 import { type RowChange, statementsFor } from "./changes";
 import { conflict, notFound } from "./errors";
 import { type RegisterTouch, registerTouch } from "./registerTouch";
-import { planFactReads, totalsStatements } from "./totals";
+import { type PlanFacts, planFactReads, totalsStatements } from "./totals";
 
 export interface WriteContext {
   db: Db;
@@ -67,21 +67,54 @@ export interface ReconciledTransactions {
   at: number;
 }
 
-export interface OtherPlan {
-  plan: s.Plan;
-  revision: number;
+export interface OtherPlan extends ReadOtherPlan {
   changes: RowChange[];
   /** The other plan's activity summary. */
   summary: string;
 }
 
+/** What a write needs to know about a second plan before changing it. */
+interface ReadOtherPlan {
+  plan: s.Plan;
+  revision: number;
+  /** What the totals need to know about it. */
+  facts: PlanFacts;
+}
+
+/** Finds a second plan, for `otherPlanFrom`: `planId` can be a subquery. For a write's `reads`, so it's as of the same moment as the rest. */
+export function otherPlanReads(db: Db, planId: SQL) {
+  const facts = planFactReads(db, planId);
+  return {
+    otherPlan: db.select().from(s.plans).where(eq(s.plans.id, planId)),
+    otherCurrent: revisionRead(db, planId),
+    otherFirst: facts.first,
+    otherLast: facts.last,
+    otherAccounts: facts.accounts,
+    otherCategories: facts.categories,
+  };
+}
+
+/** The second plan `otherPlanReads` found. Refuses while a YNAB import is part way through, as `planRevision` does. */
+export function otherPlanFrom(found: Found<ReturnType<typeof otherPlanReads>>): ReadOtherPlan {
+  return {
+    plan: found.otherPlan[0]!,
+    revision: revisionFrom(found.otherCurrent),
+    facts: {
+      first: found.otherFirst,
+      last: found.otherLast,
+      accounts: found.otherAccounts,
+      categories: found.otherCategories,
+    },
+  };
+}
+
 /**
- * A plan's latest revision, for a write that claims it (`Planned.other` too). Refuses while a YNAB import
+ * A plan's latest revision, for a write that claims it. Refuses while a YNAB import
  * is part way through: it holds only some of the plan's data, and would find rows it didn't bring.
  */
 export const planRevision = async (db: Db, planId: string) => revisionFrom(await revisionRead(db, planId));
 
-const revisionRead = (db: Db, planId: string) =>
+const revisionRead = (db: Db, planId: string | SQL) =>
   db
     .select({
       revision: max(s.planRevisions.revision),
@@ -188,13 +221,20 @@ export async function runWrite<T, R extends Reads = Record<never, never>>(
     const revision = revisionFrom(current);
 
     const planned = await build({ db, plan, user, now, today, activityId, found: all as Found<R> });
+    // Each plan's totals are read by themselves, both at once.
+    const [totals, others] = await Promise.all([
+      totalsStatements(db, planId, planned.changes, monthOf(today), { facts }),
+      planned.other
+        ? otherPlanStatements(db, planned.other, user, now, monthOf(today), activityId, planned.action)
+        : [],
+    ]);
     const statements: BatchItem<"sqlite">[] = [
       db.insert(s.planRevisions).values({ planId, revision: revision + 1, createdAt: now }),
       db
         .delete(s.planRevisions)
         .where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, revision))),
       ...statementsFor(db, planned.changes),
-      ...(await totalsStatements(db, planId, planned.changes, monthOf(today), { facts })),
+      ...totals,
       db.insert(s.activityLog).values({
         id: activityId,
         householdId: plan.householdId,
@@ -210,9 +250,7 @@ export async function runWrite<T, R extends Reads = Record<never, never>>(
         } satisfies UndoRecipe,
         undoable: planned.undoable ?? true,
       }),
-      ...(planned.other
-        ? await otherPlanStatements(db, planned.other, user, now, monthOf(today), activityId, planned.action)
-        : []),
+      ...others,
       ...(planned.extra ?? []),
     ];
     const result: WriteResult<T> = {
@@ -268,7 +306,7 @@ async function otherPlanStatements(
       .delete(s.planRevisions)
       .where(and(eq(s.planRevisions.planId, planId), lte(s.planRevisions.revision, other.revision))),
     ...statementsFor(db, other.changes),
-    ...(await totalsStatements(db, planId, other.changes, month)),
+    ...(await totalsStatements(db, planId, other.changes, month, { facts: other.facts })),
     db.insert(s.activityLog).values({
       id: ulid(now),
       householdId: other.plan.householdId,

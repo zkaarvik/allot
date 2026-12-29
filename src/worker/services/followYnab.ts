@@ -36,18 +36,33 @@ import { newId, planRevision } from "./write";
 
 // ——— What following turns off ———
 
-export async function followsYnab(db: Db, planId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ acceptedAt: s.ynabImports.acceptedAt, ynabPlanId: s.ynabImports.ynabPlanId })
+/** Finds what says whether these plans follow YNAB, for `refuseIfFollowing`. Not run yet, so it can be read together with other things. */
+export const followingRead = (db: Db, planIds: SQL | string[]) =>
+  db
+    .select({
+      planId: s.ynabImports.planId,
+      acceptedAt: s.ynabImports.acceptedAt,
+      ynabPlanId: s.ynabImports.ynabPlanId,
+    })
     .from(s.ynabImports)
-    .where(eq(s.ynabImports.planId, planId));
-  // An import from before plans could follow YNAB doesn't know which plan it came from.
-  return row !== undefined && row.acceptedAt === null && row.ynabPlanId !== null;
-}
+    .where(inArray(s.ynabImports.planId, planIds));
+type ImportRow = Awaited<ReturnType<typeof followingRead>>[number];
+
+/** An import from before plans could follow YNAB doesn't know which plan it came from. */
+const isFollowed = (rows: ImportRow[], planId: string) =>
+  rows.some((r) => r.planId === planId && r.acceptedAt === null && r.ynabPlanId !== null);
+
+export const followsYnab = async (db: Db, planId: string): Promise<boolean> =>
+  isFollowed(await followingRead(db, [planId]), planId);
 
 /** Refuses what would add transactions YNAB has, or never will: banks, bank files and settling up. */
 export async function refuseWhileFollowing(db: Db, plan: Pick<s.Plan, "id" | "name">, what: string) {
-  if (await followsYnab(db, plan.id)) {
+  refuseIfFollowing(await followingRead(db, [plan.id]), plan, what);
+}
+
+/** The same, from what `followingRead` found. */
+export function refuseIfFollowing(rows: ImportRow[], plan: Pick<s.Plan, "id" | "name">, what: string) {
+  if (isFollowed(rows, plan.id)) {
     throw conflict(
       "following_ynab",
       `${plan.name} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`,

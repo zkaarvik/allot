@@ -25,7 +25,8 @@ export function stateOf(tabStatus: "open" | "closed" | null): SharedState {
   return tabStatus === null ? "to_share" : tabStatus === "open" ? "on_tab" : "settled";
 }
 
-const pairsRead = (db: Db, planId: string) =>
+/** Finds the pairs a plan shares in, for `requiredPair`. Not run yet, so it can be read together with other things. */
+export const pairsRead = (db: Db, planId: string) =>
   db
     .select()
     .from(s.sharingPairs)
@@ -33,7 +34,10 @@ const pairsRead = (db: Db, planId: string) =>
 
 /** The pair a plan shares in. A plan in several pairs (not in v1) must name one. */
 export async function pairOfPlan(db: Db, planId: string, pairId?: string | null): Promise<s.SharingPair | null> {
-  const pairs = await pairsRead(db, planId);
+  return pairFrom(await pairsRead(db, planId), pairId);
+}
+
+function pairFrom(pairs: s.SharingPair[], pairId?: string | null): s.SharingPair | null {
   if (pairId) return pairs.find((p) => p.id === pairId) ?? null;
   if (pairs.length > 1)
     throw invalid(
@@ -45,7 +49,12 @@ export async function pairOfPlan(db: Db, planId: string, pairId?: string | null)
 
 /** The pair a plan shares in, refused when it doesn't share with any. */
 export async function requirePair(db: Db, plan: Pick<s.Plan, "id" | "name">): Promise<s.SharingPair> {
-  const pair = await pairOfPlan(db, plan.id);
+  return requiredPair(await pairsRead(db, plan.id), plan);
+}
+
+/** The pair `pairsRead` found, refused when there's none. */
+export function requiredPair(pairs: s.SharingPair[], plan: Pick<s.Plan, "name">): s.SharingPair {
+  const pair = pairFrom(pairs);
   if (!pair)
     throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
   return pair;
