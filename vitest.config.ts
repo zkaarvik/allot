@@ -41,6 +41,7 @@ export default defineConfig({
             "@tanstack/query-persist-client-core",
             "@tanstack/react-virtual",
             "idb-keyval",
+            "react-dom/client",
             "recharts",
             "ulid",
           ],
