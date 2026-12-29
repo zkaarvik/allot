@@ -11,11 +11,13 @@ import { type ReconcileView, reconcileQuery, useReconcile } from "../lib/reconci
 import { registerQuery, useSetCleared } from "../lib/register";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { AmountField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
+import { owedBalance } from "./owedBalance";
 
 /** Compares an account with its bank, then marks what the bank has cleared as reconciled (product plan §5.3). */
 export function ReconcileDialog({
@@ -64,15 +66,16 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
   const money = useFormatMoney();
   const today = useToday();
   const reconcile = useReconcile(planId, account.id);
-  // Money owed is a balance below zero in Allot, and a positive number on a statement.
+  // Money owed is a balance below zero in Allot, and usually a positive number on a statement.
   const owed = accountKindOptions.find((k) => k.id === account.kind)?.owed ?? false;
-  const sign = owed ? -1 : 1;
-  const [text, setText] = useState(() => (view.bank ? amountText(cents(sign * view.bank.balance), currency) : ""));
+  const bankOwes = owed && view.bank !== null && view.bank.balance > 0;
+  const shown = (balance: number) => cents(owed ? Math.abs(balance) : balance);
+  const [text, setText] = useState(() => (view.bank ? amountText(shown(view.bank.balance), currency) : ""));
+  const [inCredit, setInCredit] = useState(bankOwes);
   const [problem, setProblem] = useState<string | null>(null);
 
   const typed = text.trim() === "" ? null : parseAmount(text, cents(0), currency);
-  // `|| 0`: nothing owed is 0, not −0.
-  const balance = typed === null ? null : cents(sign * typed || 0);
+  const balance = typed === null ? null : owed ? owedBalance(typed, inCredit) : typed;
   const difference = balance === null ? null : cents(balance - view.clearedBalance);
   const matches = difference === 0;
 
@@ -127,9 +130,22 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
           />
           {view.bank && (
             <p className="text-small text-slate">
-              {view.bank.name} gave {money(cents(sign * view.bank.balance || 0))}
+              {view.bank.name} gave {money(shown(view.bank.balance))}
+              {bankOwes && " as owed to you"}
               {view.bank.at !== null && ` on ${day(view.bank.at)}`}.
             </p>
+          )}
+          {owed && (
+            <Checkbox
+              isSelected={inCredit}
+              onChange={(value) => {
+                setInCredit(value);
+                setProblem(null);
+              }}
+              className="mt-1"
+            >
+              The bank owes you this amount
+            </Checkbox>
           )}
         </div>
         <dl>
