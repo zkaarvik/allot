@@ -44,7 +44,7 @@ async function setUp(problem: "failed" | null, client = new QueryClient()) {
     </QueryClientProvider>,
   );
   await expect.element(page.getByText("The screen")).toBeVisible();
-  await vi.waitFor(() => expect(client.getQueryData(backupsQuery.queryKey)).toEqual(status));
+  await expect.poll(() => client.getQueryData(backupsQuery.queryKey)).toEqual(status);
   return asked;
 }
 

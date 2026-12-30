@@ -120,17 +120,68 @@ export function refuseSharedMove(items: readonly ItemWithState[], fromAccountId:
   );
 }
 
+/** The shared category each of a plan's categories is matched to in Settings. */
+export type CategoryMatches = ReadonlyMap<string, string>;
+
+/** Finds a plan's category matches, for `matchesFrom`. Not run yet, so it can be read together with other things. */
+export const matchesRead = (db: Db, planId: string) =>
+  db
+    .select({
+      categoryId: s.sharedCategoryMappings.categoryId,
+      sharedCategoryId: s.sharedCategoryMappings.sharedCategoryId,
+    })
+    .from(s.sharedCategoryMappings)
+    .where(and(eq(s.sharedCategoryMappings.planId, planId), eq(s.sharedCategoryMappings.kind, "import")));
+
+export const matchesFrom = (rows: Awaited<ReturnType<typeof matchesRead>>): CategoryMatches =>
+  new Map(rows.map((m) => [m.categoryId, m.sharedCategoryId]));
+
+const matchOf = (matches: CategoryMatches, categoryId: string | null) =>
+  categoryId === null ? null : (matches.get(categoryId) ?? null);
+
+type LineChange = { before: s.TransactionLine; after: s.TransactionLine };
+
+/**
+ * The shared category of an item whose line changed: the new category's match, when the item has none yet or still
+ * has the old category's. One chosen by hand stays, as does a settled item's, and an item on a tab always keeps one.
+ */
+function sharedCategoryAfter(item: ItemWithState, { before, after }: LineChange, matches: CategoryMatches) {
+  const current = item.sharedCategoryId;
+  if (item.state === "settled" || before.categoryId === after.categoryId) return current;
+  if (current !== null && current !== matchOf(matches, before.categoryId)) return current;
+  const match = matchOf(matches, after.categoryId);
+  return match === null && item.state === "on_tab" ? current : match;
+}
+
+/** The shared-item changes that go with giving lines another category, and changing nothing else about them. */
+export function sharedCategoryChanges(
+  items: readonly ItemWithState[],
+  lines: readonly LineChange[],
+  matches: CategoryMatches,
+  now: number,
+): RowChange[] {
+  const byId = new Map(lines.map((l) => [l.before.id, l]));
+  return items.flatMap((item) => {
+    const line = byId.get(item.lineId);
+    const sharedCategoryId = line ? sharedCategoryAfter(item, line, matches) : item.sharedCategoryId;
+    if (sharedCategoryId === item.sharedCategoryId) return [];
+    const { state: _state, ...row } = item;
+    return [updated("shared_items", row, { ...row, sharedCategoryId, updatedAt: now })];
+  });
+}
+
 /**
  * The shared-item changes that go with changing a transaction's lines: `items` are those on its lines, `kept`
- * lines keep their id (with their new amount), and `removed` lines go away.
- * A To share item follows its line; an item on a tab follows its amount; a settled item's amount
+ * lines keep their id (with their new amount and category), and `removed` lines go away.
+ * A To share item follows its line; an item on a tab follows its amount and category; a settled item's amount
  * can't change, and only a To share item can lose its line.
  */
 export function sharedLineChanges(
   items: readonly ItemWithState[],
   transaction: { date: string; description: string },
-  kept: readonly { before: s.TransactionLine; after: s.TransactionLine }[],
+  kept: readonly LineChange[],
   removed: readonly s.TransactionLine[],
+  matches: CategoryMatches,
   now: number,
 ): RowChange[] {
   const changes: RowChange[] = [];
@@ -142,7 +193,8 @@ export function sharedLineChanges(
       changes.push(deleted("shared_items", row));
       continue;
     }
-    const line = kept.find((k) => k.before.id === item.lineId)!.after;
+    const change = kept.find((k) => k.before.id === item.lineId)!;
+    const line = change.after;
     const original = costOf(line.amount);
     if (original !== item.originalAmount && state === "settled") {
       throw conflict(
@@ -164,12 +216,14 @@ export function sharedLineChanges(
       ...row,
       originalAmount: original,
       sharedAmount,
+      sharedCategoryId: sharedCategoryAfter(item, change, matches),
       date: state === "settled" ? row.date : transaction.date,
       description: state === "settled" ? row.description : transaction.description,
     };
     if (
       after.originalAmount !== row.originalAmount ||
       after.sharedAmount !== row.sharedAmount ||
+      after.sharedCategoryId !== row.sharedCategoryId ||
       after.date !== row.date ||
       after.description !== row.description
     ) {
@@ -260,10 +314,7 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
   }
   if (rows.length !== ids.length) throw notFound("line_not_found", "One of these lines isn't in the plan.");
   const already = new Set((await itemsOnLines(db, ids)).map((i) => i.lineId));
-  const mappings = await db
-    .select()
-    .from(s.sharedCategoryMappings)
-    .where(and(eq(s.sharedCategoryMappings.planId, plan.id), eq(s.sharedCategoryMappings.kind, "import")));
+  const matches = matchesFrom(await matchesRead(db, plan.id));
   const payerShareBps =
     input.payerShareBps ??
     usualShareOf({ usualSplitPlanId: pair.usualSplitPlanId, usualSplitBps: pair.usualSplitBps }, plan.id);
@@ -290,7 +341,7 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
       originalAmount: original,
       sharedAmount,
       payerShareBps,
-      sharedCategoryId: mappings.find((m) => m.categoryId === line.categoryId)?.sharedCategoryId ?? null,
+      sharedCategoryId: matchOf(matches, line.categoryId),
       tabId: null,
       ...stamp(now),
     };
@@ -406,13 +457,7 @@ export function updateSharedItem(
 /** Finds what's needed to share a new line, for `shareContextFrom`. Not run yet, so it can be read together with other things. */
 export const shareContextReads = (db: Db, planId: string) => ({
   pairs: pairsRead(db, planId),
-  mappings: db
-    .select({
-      categoryId: s.sharedCategoryMappings.categoryId,
-      sharedCategoryId: s.sharedCategoryMappings.sharedCategoryId,
-    })
-    .from(s.sharedCategoryMappings)
-    .where(and(eq(s.sharedCategoryMappings.planId, planId), eq(s.sharedCategoryMappings.kind, "import"))),
+  mappings: matchesRead(db, planId),
 });
 
 /** The plan's pair, its usual share and its category mappings. Null when it doesn't share, or with more than one plan. */
@@ -422,7 +467,7 @@ export function shareContextFrom({ pairs, mappings }: Found<ReturnType<typeof sh
   return {
     pair,
     usualShare: usualShareOf({ usualSplitPlanId: pair.usualSplitPlanId, usualSplitBps: pair.usualSplitBps }, planId),
-    sharedCategoryOf: new Map(mappings.map((m) => [m.categoryId, m.sharedCategoryId])),
+    matches: matchesFrom(mappings),
   };
 }
 
@@ -444,7 +489,7 @@ function newSharedItem(
     originalAmount: costOf(line.amount),
     sharedAmount: costOf(line.amount),
     payerShareBps: context.usualShare,
-    sharedCategoryId: line.categoryId ? (context.sharedCategoryOf.get(line.categoryId) ?? null) : null,
+    sharedCategoryId: matchOf(context.matches, line.categoryId),
     tabId: null,
     ...stamp(now),
   };

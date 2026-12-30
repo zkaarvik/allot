@@ -30,6 +30,8 @@ import { rememberPayee, rememberPayeeReads } from "./payeeNames";
 import {
   itemsFrom,
   itemsOnTransactionsRead,
+  matchesFrom,
+  matchesRead,
   refuseSettled,
   refuseSettlementChange,
   refuseSharedMove,
@@ -426,6 +428,7 @@ export function updateTransaction(
     payee: payeeOfRead(ctx.db, transactionId),
     lines: ctx.db.select().from(s.transactionLines).where(ofIt),
     items: itemsOnTransactionsRead(ctx.db, ofIt),
+    matches: matchesRead(ctx.db, ctx.planId),
   };
   const build = async (scope: WriteScope<typeof reads>) => {
     const { db, plan, now, found } = scope;
@@ -468,7 +471,14 @@ export function updateTransaction(
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
-      ...sharedLineChanges(items, { date: after.date, description }, lines.keptRows, lines.removed, now),
+      ...sharedLineChanges(
+        items,
+        { date: after.date, description },
+        lines.keptRows,
+        lines.removed,
+        matchesFrom(found.matches),
+        now,
+      ),
       ...lines.changes,
       ...renamed.changes,
     ];

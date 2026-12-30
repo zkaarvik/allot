@@ -148,11 +148,15 @@ export const button = (name: string | RegExp) => page.getByRole("button", { name
 
 /** Presses a button by keyboard, once it's on. */
 export async function press(target: Locator) {
-  await vi.waitFor(() => {
-    const element = target.element();
-    if (!(element instanceof HTMLElement) || element.matches(":disabled")) throw new Error("It's still off.");
-    element.focus();
-  });
+  await vi.waitFor(
+    () => {
+      const element = target.element();
+      if (!(element instanceof HTMLElement) || element.matches(":disabled")) throw new Error("It's still off.");
+      element.focus();
+    },
+    // As long as `expect` waits in vitest.config.ts, which doesn't cover this.
+    { timeout: 5000 },
+  );
   await userEvent.keyboard("{Enter}");
 }
 

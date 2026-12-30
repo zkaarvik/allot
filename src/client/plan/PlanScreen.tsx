@@ -1275,22 +1275,35 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
   );
 }
 
-/** What's owed for shared categories that have no category here yet, so it can't be shown beside one. */
+/** What's owed that can't be shown beside a category: its shared category has none here yet, or it has none itself. */
 function OwedUnplaced({ planId, view }: { planId: string; view: MonthView }) {
+  const link =
+    "rounded-tab font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus";
   return view.owedUnplaced.map(({ sharedCategoryId, name, amount }) => (
-    <p key={sharedCategoryId} className="flex flex-wrap items-baseline gap-x-3 px-3.5 py-1.5 text-small sm:px-2.5">
+    <p
+      key={sharedCategoryId ?? "none"}
+      className="flex flex-wrap items-baseline gap-x-3 px-3.5 py-1.5 text-small sm:px-2.5"
+    >
       <span>
-        {amount > 0 ? "You're owed" : "You owe"} <Money amount={cents(Math.abs(amount))} /> for {name}, which has no
-        category in this plan.
+        {amount > 0 ? "You're owed" : "You owe"} <Money amount={cents(Math.abs(amount))} /> for{" "}
+        {sharedCategoryId === null
+          ? "shared transactions with no shared category yet."
+          : `${name}, which has no category in this plan.`}
       </span>
-      <Link
-        to="/plans/$planId/settings/$section"
-        params={{ planId, section: "shared-expenses" }}
-        hash="shared-categories"
-        className="rounded-tab font-semibold underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        Choose a category<span className="sr-only"> for {name}</span>
-      </Link>
+      {sharedCategoryId === null ? (
+        <Link to="/plans/$planId/settle" params={{ planId }} className={link}>
+          Choose in Settle up
+        </Link>
+      ) : (
+        <Link
+          to="/plans/$planId/settings/$section"
+          params={{ planId, section: "shared-expenses" }}
+          hash="shared-categories"
+          className={link}
+        >
+          Choose a category<span className="sr-only"> for {name}</span>
+        </Link>
+      )}
     </p>
   ));
 }

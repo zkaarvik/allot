@@ -10,6 +10,7 @@ import * as s from "../../db/schema";
 import { plural } from "../../domain/words";
 import { among, checked } from "../chunks";
 import type { Db } from "../env";
+import { together } from "../together";
 import { type RowChange, updated } from "./changes";
 import { invalid, notFound } from "./errors";
 import { categoryInPlan } from "./lookups";
@@ -17,8 +18,11 @@ import {
   itemsFrom,
   itemsOnLines,
   itemsOnTransactionsRead,
+  matchesFrom,
+  matchesRead,
   refuseSettlementChange,
   shareChanges,
+  sharedCategoryChanges,
   sharedChangesForDelete,
   unshareChanges,
 } from "./sharedItems";
@@ -136,14 +140,27 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
           lines: [{ categoryId: null }],
         });
         // A split's lines each have their own category, so one for them all would lose that.
-        return takes && own.length === 1 && own[0]!.categoryId !== category.id ? [{ t, other, line: own[0]! }] : [];
+        return takes && own.length === 1 && own[0]!.categoryId !== category.id
+          ? [{ t, other, before: own[0]!, after: { ...own[0]!, categoryId: category.id, updatedAt: now } }]
+          : [];
       });
       // A transfer is one change, so its other side's account counts too.
       refuseClosed(accountsOf(fitting.flatMap(({ t, other }) => (other ? [t, other] : [t]))));
-      const changes = fitting.flatMap(({ t, line }) => [
-        updated("transactions", t, { ...t, updatedAt: now }),
-        updated("transaction_lines", line, { ...line, categoryId: category.id, updatedAt: now }),
-      ]);
+      const onLines = among(
+        s.transactionLines.id,
+        fitting.map((f) => f.before.id),
+      );
+      const { shared, matches } = await together(db, {
+        shared: itemsOnTransactionsRead(db, onLines),
+        matches: matchesRead(db, plan.id),
+      });
+      const changes = [
+        ...fitting.flatMap(({ t, before, after }) => [
+          updated("transactions", t, { ...t, updatedAt: now }),
+          updated("transaction_lines", before, after),
+        ]),
+        ...sharedCategoryChanges(itemsFrom(shared), fitting, matchesFrom(matches), now),
+      ];
       return result(
         changes,
         fitting.length,

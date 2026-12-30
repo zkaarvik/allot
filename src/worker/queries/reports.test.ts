@@ -9,6 +9,7 @@ import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import * as s from "../../db/schema";
 import { createAccount } from "../services/accounts";
 import { createCategory, createGroup, deleteCategory } from "../services/categories";
+import { reconcile } from "../services/reconcile";
 import { createScheduled, enterNow } from "../services/scheduled";
 import { shareLines } from "../services/sharedItems";
 import { createPair } from "../services/sharing";
@@ -387,5 +388,32 @@ describe("reports", () => {
     ]);
     expect(await listed("spending")).toEqual([["Mortgage", -2_500]]);
     expect(await listed()).toHaveLength(3);
+  });
+
+  it("income: counts what reconciling adjusts, up or down, but no starting balance, whatever its payee is called", async () => {
+    const opened = Date.UTC(2026, 4, 1, 21);
+    const { value: account } = await createAccount(
+      { ...ctx, now: opened },
+      { name: "Adjusted", kind: "chequing", startingBalance: cents(20_000), date: "2026-05-01" },
+    );
+    const adjust = (month: number, from: number, to: number) =>
+      reconcile({ ...ctx, now: Date.UTC(2026, month - 1, 10, 21) }, account.id, {
+        clearedBalance: cents(from),
+        balance: cents(to),
+        adjust: true,
+      });
+    await adjust(6, 20_000, 25_000);
+    await adjust(7, 25_000, 24_680);
+    const starting = and(eq(s.payees.planId, ctx.planId), eq(s.payees.name, "Starting balance"));
+    await db.update(s.payees).set({ name: "Opening" }).where(starting);
+
+    const days = { from: "2026-05-01", to: "2026-07-31", accountIds: [account.id] };
+    const rows = await incomeRows(db, ctx.planId, days);
+    expect(rows.map((r) => [r.month, r.payee, r.amount]).sort()).toEqual([
+      ["2026-06", "Balance adjustment", 5_000],
+      ["2026-07", "Balance adjustment", -320],
+    ]);
+    const listed = await reportLines(db, ctx.planId, { ...days, payeeId: rows[0]!.payeeId });
+    expect(listed.lines.map((l) => l.amount)).toEqual([-320, 5_000]);
   });
 });
