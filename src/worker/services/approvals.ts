@@ -18,7 +18,10 @@ import {
   itemsFrom,
   itemsOnLines,
   itemsOnTransactionsRead,
+  matchesFrom,
+  matchesRead,
   refuseSettlementChange,
+  sharedCategoryChanges,
   sharedChangesForDelete,
   sharedLineChanges,
 } from "./sharedItems";
@@ -52,6 +55,7 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
   const ids = [...new Set(items.map((i) => i.transactionId))];
   const chosen = new Map(items.map((i) => [i.transactionId, i.categoryId]));
   const { db, planId } = ctx;
+  const categorises = items.some((i) => i.categoryId);
   const reads = {
     transactions: db
       .select({ t: s.transactions, payee: s.payees.name })
@@ -77,6 +81,9 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       planId,
       [...chosen.values()].flatMap((id) => id ?? []),
     ),
+    // A shared line's shared category follows the category it's given.
+    shared: categorises ? itemsOnTransactionsRead(db, among(s.transactionLines.transactionId, ids)) : null,
+    matches: categorises ? matchesRead(db, planId) : null,
   };
   const build = async ({ plan, now, today, found: all }: WriteScope<typeof reads>) => {
     const found = all.transactions;
@@ -94,6 +101,7 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
     const categories = new Set(all.chosen.map((c) => c.id));
 
     const changes: RowChange[] = [];
+    const categorised: { before: s.TransactionLine; after: s.TransactionLine }[] = [];
     for (const { t, payee } of waiting) {
       const account = accounts.get(t.accountId)!;
       const otherAccountId = t.transferTransactionId ? otherAccount.get(t.transferTransactionId) : undefined;
@@ -114,6 +122,7 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
         if (line.categoryId !== categoryId) {
           const after = { ...line, categoryId, updatedAt: now };
           changes.push(updated("transaction_lines", line, after));
+          categorised.push({ before: line, after });
           own = [after];
         }
       }
@@ -125,6 +134,7 @@ export function approve(ctx: WriteContext, items: ApproveItem[]) {
       }
       changes.push(updated("transactions", t, { ...t, needsReview: false, updatedAt: now }));
     }
+    changes.push(...sharedCategoryChanges(itemsFrom(all.shared), categorised, matchesFrom(all.matches), now));
 
     const accountNames = [...new Set(waiting.map((r) => accounts.get(r.t.accountId)!.name))];
     const where = accountNames.length === 1 ? accountNames[0]! : `${accountNames.length} accounts`;
@@ -200,7 +210,7 @@ export function pairAsTransfer(
       updated("transactions", out, outAfter),
       updated("transactions", into, intoAfter),
       // A shared line that becomes a transfer isn't spending any more: its To share item goes.
-      ...sharedLineChanges(items, { date: out.date, description: "" }, [], [...outLines, ...intoLines], now),
+      ...sharedLineChanges(items, { date: out.date, description: "" }, [], [...outLines, ...intoLines], new Map(), now),
       ...[...outLines, ...intoLines].map((l) => deleted("transaction_lines", l)),
       ...lineRows(scope, outAfter, sides.fromLines).map((l) => created("transaction_lines", l)),
       ...lineRows(scope, intoAfter, sides.toLines).map((l) => created("transaction_lines", l)),
