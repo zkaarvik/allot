@@ -25,10 +25,11 @@ import {
   syncSummary,
   unfeedAccount,
 } from "../lib/connections";
-import { planKeys } from "../lib/plan";
+import { accountsQuery, planKeys } from "../lib/plan";
 import { forgetLinkSession, openPlaidLink, rememberLinkSession } from "../lib/plaidLink";
 import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
+import { bankAccountName } from "./bankAccountName";
 import { accountKindOptions } from "./KindSelect";
 import type { Feed } from "./LinkBankDialog";
 
@@ -133,8 +134,12 @@ export function useFeed(planId: string) {
       if (feed === "new") {
         // As when linking: the bank's balance today starts the account, and transactions come from tomorrow.
         const kind = suggestedKind(bank.type, null);
+        const { accounts } = await queryClient.fetchQuery(accountsQuery(planId));
         const created = await createAccount(planId, {
-          name: bank.name,
+          name: bankAccountName(
+            bank,
+            accounts.map((a) => a.name),
+          ),
           kind,
           onBudget: accountKindOptions.find((k) => k.id === kind)?.budget ?? false,
           startingBalance: bank.balanceCurrent ?? 0,

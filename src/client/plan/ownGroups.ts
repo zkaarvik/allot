@@ -1,4 +1,6 @@
 /** Groups and categories being named for a new plan, before they're added. */
+import { sameName } from "../../domain/words";
+
 export interface OwnGroup {
   /** Set for a group that's in the plan already, with nothing in it yet. */
   id?: string;
@@ -29,3 +31,18 @@ export const namedGroups = (groups: OwnGroup[]) =>
       categories: g.categories.map((c) => c.trim()).filter(Boolean),
     }))
     .filter((g) => g.categories.length > 0);
+
+/** The first name that's there already: a group's, or with `index` a category's in its group. Blank ones don't count. */
+export function repeatedName(groups: OwnGroup[]): { at: number; index?: number; name: string } | null {
+  const repeated = (names: string[]) =>
+    names.findIndex((name, i) => name !== "" && names.slice(0, i).some((earlier) => sameName(earlier, name)));
+  const names = groups.map((g) => g.name.trim());
+  const at = repeated(names);
+  if (at >= 0) return { at, name: names[at]! };
+  for (const [group, { categories }] of groups.entries()) {
+    const trimmed = categories.map((c) => c.trim());
+    const index = repeated(trimmed);
+    if (index >= 0) return { at: group, index, name: trimmed[index]! };
+  }
+  return null;
+}

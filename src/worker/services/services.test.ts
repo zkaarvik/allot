@@ -10,12 +10,14 @@ import { createAccount, updateAccount } from "./accounts";
 import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
 import {
+  createCategories,
   createCategory,
   createGroup,
   deleteCategory,
   deleteGroup,
   orderCategories,
   updateCategory,
+  updateGroup,
 } from "./categories";
 import { setMonthNotes } from "./notes";
 import { reconcile } from "./reconcile";
@@ -792,6 +794,77 @@ describe("safety", () => {
         { categoryId: theirs.groceries, month: DECEMBER, amount: cents(100) },
       ),
     ).rejects.toThrow("doesn't exist in your household");
+  });
+});
+
+describe("names already taken", () => {
+  it("refuses a second category with the same name in a group, however it would get there", async () => {
+    const { ctx, groceries, dining } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+    const later = (await createGroup(ctx, { name: "Later" })).value.id;
+    const taken = "There's already a category called Groceries in Everyday. Choose another name.";
+
+    await expect(createCategory(ctx, { groupId, name: " groceries " })).rejects.toThrow(taken);
+    await expect(updateCategory(ctx, dining, { name: "Groceries" })).rejects.toThrow(taken);
+    const other = (await createCategory(ctx, { groupId: later, name: "Groceries" })).value.id;
+    await expect(updateCategory(ctx, other, { groupId })).rejects.toThrow(taken);
+    // Its own name, with other capitals.
+    expect((await updateCategory(ctx, groceries, { name: "GROCERIES" })).value.name).toBe("GROCERIES");
+  });
+
+  it("says when the one with the name is hidden, and lets a deleted one's name be used again", async () => {
+    const { ctx, dining } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, dining) }))!;
+    await updateCategory(ctx, dining, { hidden: true });
+    await expect(createCategory(ctx, { groupId, name: "Dining out" })).rejects.toThrow(
+      "There's already a hidden category called Dining out in Everyday. Show Dining out again, or choose another name.",
+    );
+    await deleteCategory(ctx, dining, {});
+    await expect(createCategory(ctx, { groupId, name: "Dining out" })).resolves.toBeTruthy();
+  });
+
+  it("refuses a second group or account with the same name in a plan, a closed account's too", async () => {
+    const { ctx, visa } = await setup();
+    const later = (await createGroup(ctx, { name: "Later" })).value.id;
+    const group = "There's already a group called Everyday. Choose another name.";
+    await expect(createGroup(ctx, { name: "everyday" })).rejects.toThrow(group);
+    await expect(updateGroup(ctx, later, { name: "Everyday" })).rejects.toThrow(group);
+
+    const cash = { kind: "cash", startingBalance: cents(0) } as const;
+    const added = (await createAccount(ctx, { ...cash, name: "Cash" })).value.id;
+    await expect(updateAccount(ctx, added, { name: "RBC chequing" })).rejects.toThrow(
+      "There's already an account called RBC chequing. Choose another name.",
+    );
+    await updateAccount(ctx, visa, { closed: true });
+    await expect(createAccount(ctx, { ...cash, name: "Scotiabank Visa" })).rejects.toThrow(
+      "There's already a closed account called Scotiabank Visa. Reopen Scotiabank Visa, or choose another name.",
+    );
+  });
+
+  it("refuses names repeated in groups added together, and lets two groups swap theirs", async () => {
+    const { ctx } = await setup();
+    await expect(createCategories(ctx, { groups: [{ name: "Bills", categories: ["Rent", "rent"] }] })).rejects.toThrow(
+      "There's already a category called Rent in Bills. Choose another name.",
+    );
+    const same = { name: "Bills", categories: ["Rent"] };
+    await expect(createCategories(ctx, { groups: [same, same] })).rejects.toThrow("a group called Bills");
+
+    const one = (await createGroup(ctx, { name: "One" })).value.id;
+    const two = (await createGroup(ctx, { name: "Two" })).value.id;
+    await createCategories(ctx, {
+      groups: [
+        { id: one, name: "Two", categories: ["Rent"] },
+        { id: two, name: "One", categories: ["Rent"] },
+      ],
+    });
+    expect((await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.id, one) }))?.name).toBe("Two");
+  });
+
+  it("leaves names that are the same already, such as from YNAB, until one is renamed", async () => {
+    const { ctx, groceries, dining } = await setup();
+    await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, dining));
+    await updateCategory(ctx, dining, { name: "Groceries", hidden: true });
+    await updateCategory(ctx, groceries, { name: "Food" });
   });
 });
 

@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { ulid } from "ulid";
 import { FULL_BPS, validateShareBps } from "../../domain/settlement";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
+import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
@@ -217,8 +218,6 @@ export async function setSettlementAccount(
   ]);
   return accountId;
 }
-
-const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
 
 async function checkNameFree(db: Db, householdId: string, name: string, exceptId?: string) {
   const others = await db

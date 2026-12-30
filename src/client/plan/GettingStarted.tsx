@@ -35,8 +35,9 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
   const [own, setOwn] = useState<OwnGroup[] | null>(null);
   const hasCategories = groups.some((g) => g.categories.length > 0);
   const close = () => setOpen(null);
+  const ownGroups = groups.filter((g) => !g.system && !g.hidden);
   const openOwn = () => {
-    setOwn((typed) => typed ?? startingGroups(groups.filter((g) => !g.system && !g.hidden)));
+    setOwn((typed) => typed ?? startingGroups(ownGroups));
     setOpen("own");
   };
 
@@ -135,7 +136,7 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
       <AddAccountDialog planId={planId} isOpen={open === "account"} onClose={close} />
       <LinkBankDialog planId={planId} isOpen={open === "bank"} onClose={close} />
       <AppDialog isOpen={open === "categories"} onClose={close} title="Choose categories" size="medium">
-        <StarterCategories planId={planId} onClose={close} />
+        <StarterCategories planId={planId} inPlan={ownGroups} onClose={close} />
       </AppDialog>
       <AppDialog isOpen={open === "own"} onClose={close} title="Add your own categories" size="medium">
         {own && (
@@ -197,7 +198,16 @@ function Step({
 }
 
 /** The starter list: tick what to add, and change any name first. */
-function StarterCategories({ planId, onClose }: { planId: string; onClose: () => void }) {
+function StarterCategories({
+  planId,
+  inPlan,
+  onClose,
+}: {
+  planId: string;
+  /** The plan's own groups, which categories for a group of the same name go in. */
+  inPlan: MonthView["groups"];
+  onClose: () => void;
+}) {
   const writes = useCategoryWrites(planId);
   const [groups, setGroups] = useState(STARTER_GROUPS);
   const [problem, setProblem] = useState<string | null>(null);
@@ -205,7 +215,7 @@ function StarterCategories({ planId, onClose }: { planId: string; onClose: () =>
   const [unnamed, setUnnamed] = useState<{ at: number; index: number } | null>(null);
   const unnamedRow = useRef<HTMLLIElement>(null);
   const unnamedId = useId();
-  const chosen = chosenGroups(groups);
+  const chosen = chosenGroups(groups, inPlan);
   const count = chosen.reduce((n, g) => n + g.categories.length, 0);
 
   // The list can be taller than the window, so the field and what's wrong with it are brought into view together.

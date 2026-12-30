@@ -1,3 +1,5 @@
+import { sameName } from "../../domain/words";
+
 /** Categories to choose from for a new plan. The ones most people have start ticked. */
 export interface StarterGroup {
   name: string;
@@ -40,9 +42,22 @@ export const STARTER_GROUPS: readonly StarterGroup[] = [
   { name: "Savings", categories: [on("Emergency fund"), on("Travel"), off("Retirement")] },
 ];
 
-/** What to add: each group with its ticked categories, leaving out groups with none. */
-export function chosenGroups(groups: readonly StarterGroup[]): { name: string; categories: string[] }[] {
+/**
+ * What to add: each group with its ticked categories, leaving out groups with none. Categories go in the group of
+ * that name if the plan has one already (`inPlan`), such as an empty one.
+ */
+export function chosenGroups(
+  groups: readonly StarterGroup[],
+  inPlan: readonly { id: string; name: string }[],
+): { id?: string; name: string; categories: string[] }[] {
   return groups
-    .map((g) => ({ name: g.name, categories: g.categories.filter((c) => c.ticked).map((c) => c.name.trim()) }))
+    .map((g) => {
+      const existing = inPlan.find((p) => sameName(p.name, g.name));
+      return {
+        ...(existing && { id: existing.id }),
+        name: existing?.name ?? g.name,
+        categories: g.categories.filter((c) => c.ticked).map((c) => c.name.trim()),
+      };
+    })
     .filter((g) => g.categories.length > 0);
 }

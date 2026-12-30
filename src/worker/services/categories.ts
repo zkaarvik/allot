@@ -1,10 +1,11 @@
 /** Category groups and categories. Payment and income categories are managed by the app. */
 import { and, eq, inArray, isNull, max, type SQL } from "drizzle-orm";
 import { cents, formatMoney } from "../../domain/money";
+import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
-import { invalid } from "./errors";
+import { conflict, invalid } from "./errors";
 import { categoryInPlan, groupInPlan, newCategory, reorder, stamp } from "./lookups";
 import { newId, runWrite, type WriteContext } from "./write";
 
@@ -24,8 +25,49 @@ function requireName(name: string, what: string): string {
   return trimmed;
 }
 
+/** The plan's groups, Allot's own included: they're in the same lists to choose from. */
+const groupsNamed = (db: Db, planId: string) =>
+  db
+    .select({ id: s.categoryGroups.id, name: s.categoryGroups.name, hidden: s.categoryGroups.hidden })
+    .from(s.categoryGroups)
+    .where(and(eq(s.categoryGroups.planId, planId), isNull(s.categoryGroups.deletedAt)));
+
+const categoriesNamed = (db: Db, groupId: string) =>
+  db
+    .select({ id: s.categories.id, name: s.categories.name, hidden: s.categories.hidden })
+    .from(s.categories)
+    .where(and(eq(s.categories.groupId, groupId), isNull(s.categories.deletedAt)));
+
+interface Named {
+  id: string;
+  name: string;
+  hidden: boolean;
+}
+
+/** Refuses a name another group has. `exceptId` is the one being renamed. */
+function refuseTakenGroup(groups: Named[], name: string, exceptId?: string) {
+  const taken = groups.find((g) => g.id !== exceptId && sameName(g.name, name));
+  if (taken) throw conflict("group_exists", `There's already a ${called("group", taken)}. ${nextStep(taken)}`);
+}
+
+/** Refuses a name another category in the group has. `exceptId` is the one being renamed or moved. */
+function refuseTakenCategory(categories: Named[], name: string, groupName: string, exceptId?: string) {
+  const taken = categories.find((c) => c.id !== exceptId && sameName(c.name, name));
+  if (taken)
+    throw conflict(
+      "category_exists",
+      `There's already a ${called("category", taken)} in ${groupName}. ${nextStep(taken)}`,
+    );
+}
+
+const called = (what: string, { name, hidden }: Named) => `${hidden ? "hidden " : ""}${what} called ${name}`;
+const nextStep = ({ name, hidden }: Named) =>
+  hidden ? `Show ${name} again, or choose another name.` : "Choose another name.";
+
 export function createGroup(ctx: WriteContext, input: { name: string; sort?: number }) {
   return runWrite(ctx, async ({ db, plan, now }) => {
+    const name = requireName(input.name, "group");
+    refuseTakenGroup(await groupsNamed(db, plan.id), name);
     const sort =
       input.sort ??
       (await nextSort(
@@ -36,7 +78,7 @@ export function createGroup(ctx: WriteContext, input: { name: string; sort?: num
     const group: s.CategoryGroup = {
       id: newId(now),
       planId: plan.id,
-      name: requireName(input.name, "group"),
+      name,
       sort,
       hidden: false,
       system: null,
@@ -59,9 +101,12 @@ export function updateGroup(
 ) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const before = await groupInPlan(db, plan.id, groupId);
+    const name = input.name === undefined ? before.name : requireName(input.name, "group");
+    // One that shares its name already, such as from YNAB, can still change in other ways.
+    if (name !== before.name) refuseTakenGroup(await groupsNamed(db, plan.id), name, before.id);
     const after: s.CategoryGroup = {
       ...before,
-      name: input.name === undefined ? before.name : requireName(input.name, "group"),
+      name,
       sort: input.sort ?? before.sort,
       hidden: input.hidden ?? before.hidden,
       updatedAt: now,
@@ -79,11 +124,10 @@ export function createCategory(ctx: WriteContext, input: { groupId: string; name
   return runWrite(ctx, async ({ db, plan, now }) => {
     const group = await groupInPlan(db, plan.id, input.groupId);
     if (group.system) throw invalid("system_group", `Categories in ${group.name} are managed by Allot.`);
+    const name = requireName(input.name, "category");
+    refuseTakenCategory(await categoriesNamed(db, group.id), name, group.name);
     const sort = input.sort ?? (await nextSort(db, s.categories, eq(s.categories.groupId, group.id)));
-    const category = newCategory(
-      { planId: plan.id, groupId: group.id, name: requireName(input.name, "category"), sort },
-      now,
-    );
+    const category = newCategory({ planId: plan.id, groupId: group.id, name, sort }, now);
     return {
       value: category,
       changes: [created("categories", category)],
@@ -108,17 +152,28 @@ export function createCategories(
       and(eq(s.categoryGroups.planId, plan.id), isNull(s.categoryGroups.system)),
     );
     const changes: RowChange[] = [];
+    // As they'll be named after this, so two groups can swap names.
+    const named = (await groupsNamed(db, plan.id)).map((g) => {
+      const wanted = input.groups.find((w) => w.id === g.id);
+      return wanted ? { ...g, name: requireName(wanted.name, "group") } : g;
+    });
     for (const [i, wanted] of input.groups.entries()) {
       const name = requireName(wanted.name, "group");
+      const categories: Named[] = [];
       let groupId: string;
       let firstCategory = 0;
       if (wanted.id) {
         const before = await groupInPlan(db, plan.id, wanted.id);
         if (before.system) throw invalid("system_group", `Categories in ${before.name} are managed by Allot.`);
-        if (before.name !== name) changes.push(updated("category_groups", before, { ...before, name, updatedAt: now }));
+        if (before.name !== name) {
+          refuseTakenGroup(named, name, before.id);
+          changes.push(updated("category_groups", before, { ...before, name, updatedAt: now }));
+        }
         groupId = before.id;
+        categories.push(...(await categoriesNamed(db, groupId)));
         firstCategory = await nextSort(db, s.categories, eq(s.categories.groupId, groupId));
       } else {
+        refuseTakenGroup(named, name);
         const group: s.CategoryGroup = {
           id: newId(now),
           planId: plan.id,
@@ -130,16 +185,16 @@ export function createCategories(
           ...stamp(now),
         };
         changes.push(created("category_groups", group));
+        named.push(group);
         groupId = group.id;
       }
-      wanted.categories.forEach((category, index) => {
+      wanted.categories.forEach((wantedName, index) => {
+        const categoryName = requireName(wantedName, "category");
+        refuseTakenCategory(categories, categoryName, name);
         const sort = Math.min(firstCategory + index, 999_999);
-        changes.push(
-          created(
-            "categories",
-            newCategory({ planId: plan.id, groupId, name: requireName(category, "category"), sort }, now),
-          ),
-        );
+        const category = newCategory({ planId: plan.id, groupId, name: categoryName, sort }, now);
+        categories.push(category);
+        changes.push(created("categories", category));
       });
     }
     const count = input.groups.reduce((n, g) => n + g.categories.length, 0);
@@ -166,9 +221,15 @@ export function updateCategory(
       newGroup = await groupInPlan(db, plan.id, input.groupId);
       if (newGroup.system) throw invalid("system_group", `Categories in ${newGroup.name} are managed by Allot.`);
     }
+    const name = input.name === undefined ? before.name : requireName(input.name, "category");
+    // One that shares its name already, such as from YNAB, can still change in other ways.
+    if (newGroup || name !== before.name) {
+      const group = newGroup ?? (await groupInPlan(db, plan.id, before.groupId));
+      refuseTakenCategory(await categoriesNamed(db, group.id), name, group.name, before.id);
+    }
     const after: s.Category = {
       ...before,
-      name: input.name === undefined ? before.name : requireName(input.name, "category"),
+      name,
       groupId: newGroup?.id ?? before.groupId,
       // A category moved to another group goes to the end of the group.
       sort:
