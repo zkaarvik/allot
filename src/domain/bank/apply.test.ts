@@ -279,6 +279,34 @@ describe("planPage: added transactions", () => {
       expect(plan({ pendingProviderTxnId: "p1" })).toEqual([`post_pending ${held.id}`]);
     });
 
+    it.each<[string, Partial<ExistingTxn>]>([
+      ["a transfer", { isTransfer: true }],
+      ["a settlement", { source: "settlement", description: "Alex" }],
+      ["a scheduled one", { scheduled: true, description: "Rent" }],
+      ["one from YNAB", { source: "ynab", isTransfer: true }],
+    ])("moves %s only to a transaction like the one the page removes", (_, over) => {
+      const held = row({
+        bankText: "E-TRANSFER 0042",
+        connectionAccountId: "ca-td",
+        externalId: "p1",
+        status: "pending",
+        ...over,
+      });
+      const plan = (description: string) =>
+        kinds(
+          planPage({
+            feeds: [feed],
+            added: [bank({ providerTxnId: "q", description })],
+            removed: [{ providerTxnId: "p1" }],
+            existing: [held],
+          }),
+        );
+      expect(plan("SHELL C01234")).toEqual(["insert q", `unmatch ${held.id}`]);
+      expect(plan("E-TRANSFER 0077")).toEqual([
+        `match ${held.id}${held.source === "ynab" ? " (previous source)" : ""}`,
+      ]);
+    });
+
     it("asks again about one from the bank whose new amount is that of an unmatched entry", () => {
       const pending = fromBank("p1", { status: "pending", amount: -1000 });
       const entered = row({ description: "Lunch", amount: -1250 });
@@ -587,6 +615,9 @@ describe("similarDescriptions", () => {
     ["7-11 STORE 33", "7-11", true],
     ["H&M", "A&W", false],
     ["POS PURCHASE 4021", "A&W", true],
+    ["POS PURCHASE 12/05", "Tim Hortons", true],
+    ["INTERAC PURCHASE - 40", "A&W", true],
+    ["POS PURCHASE 7-11", "7-11", true],
   ])("%s and %s: %s", (a, b, alike) => {
     expect(similarDescriptions(a, b)).toBe(alike);
   });

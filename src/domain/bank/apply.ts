@@ -78,6 +78,8 @@ export interface ExistingTxn {
   scheduled?: boolean;
   isTransfer: boolean;
   deleted: boolean;
+  /** Set by `planPage`: the page removes the bank transaction it was matched to, so it can match another. */
+  freed?: boolean;
 }
 
 export type SkipReason = "no_account" | "before_start" | "duplicate";
@@ -132,12 +134,17 @@ const NOISE = new Set([
   "ltd",
 ]);
 
-/** The lowercase words of a name, without the ones every bank adds and reference numbers. */
+/**
+ * The lowercase words of a name, without the ones every bank adds and reference numbers. Short numbers can be
+ * a name ("7-11"), but beside only a bank's words they're a date or a reference ("POS PURCHASE 12/05").
+ */
 function nameParts(text: string): string[] {
-  return text
+  const all = text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((w) => w && !NOISE.has(w) && !/^\d{3,}$/.test(w));
+    .filter((w) => w);
+  const parts = all.filter((w) => !NOISE.has(w) && !/^\d{3,}$/.test(w));
+  return all.some((w) => NOISE.has(w)) && parts.every((w) => /^\d+$/.test(w)) ? [] : parts;
 }
 
 /** The words long enough to compare by themselves. */
@@ -172,9 +179,12 @@ export function similarDescriptions(a: string | null, b: string | null): boolean
   return ca.length >= 4 && cb.length >= 4 && (ca.includes(cb) || cb.includes(ca));
 }
 
-/** Whether a bank transaction looks like one already in Allot: by its payee or the bank text it came with. A transfer has neither. */
+/**
+ * Whether a bank transaction looks like one already in Allot: by its payee or the bank text it came with. A
+ * transfer has neither, unless it was matched before: then it has the text of the one the bank removed.
+ */
 function alike(txn: IdentifiedTxn, e: ExistingTxn): boolean {
-  if (e.isTransfer) return true;
+  if (e.isTransfer && !e.freed) return true;
   const theirs = [e.description, e.bankText].filter((t) => t?.trim());
   if (theirs.length === 0) return true;
   return [txn.description, txn.merchantName].some(
@@ -222,7 +232,8 @@ function offerable(entryDate: string, bankDate: string): boolean {
  * for the same amount would take the entry meant for the second. An entry named something else, such as
  * "Lunch" where the bank writes the restaurant, may be another purchase whose own transaction hasn't come
  * yet, so it's left for the person to say (`sameTransactions`). A settlement or a schedule was expected at
- * this amount and date, and its name is often nothing like the bank's, so those match last instead.
+ * this amount and date, and its name is often nothing like the bank's, so those match last instead. Not one
+ * that was matched before (`freed`): the bank's text for it is known, so another's isn't it.
  */
 function matchEntered(
   candidates: readonly { txn: IdentifiedTxn; accountId: string }[],
@@ -243,7 +254,7 @@ function matchEntered(
       // An entry with no payee, or a transfer, says nothing either way.
       const named = !e.isTransfer && !!e.description?.trim();
       const like = alike(txn, e) || (!!e.payeeId && givenPayees?.get(txn.providerTxnId) === e.payeeId);
-      if (!like && e.source !== "settlement" && !e.scheduled) return [];
+      if (!like && (e.freed || (e.source !== "settlement" && !e.scheduled))) return [];
       return [{ txn, e, order, gap, rank: !like ? 2 : named ? 0 : 1 }];
     }),
   );
@@ -346,7 +357,7 @@ export function planPage(input: PageInput): PageAction[] {
     e.externalId !== null &&
     removedIds.has(e.externalId) &&
     !posting.has(e.id)
-      ? { ...e, connectionAccountId: null, externalId: null }
+      ? { ...e, connectionAccountId: null, externalId: null, freed: true }
       : e,
   );
 
