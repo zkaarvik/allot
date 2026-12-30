@@ -1,10 +1,13 @@
 /**
- * What waits to be approved (product plan §5.2, D30), for one account or all of them: each transaction
+ * What waits to be approved (product plan §5.2, D30), for one account or all of them, a page at a time: each transaction
  * with its suggested category, suggested transfer, and the one from YNAB it may be, and the pending transactions the bank removed.
+ * A page looks up only its own transactions' suggestions. Two on different pages can suit the same third one, so what
+ * could go with it instead is read too, and every page answers the same.
  */
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
+  APPROVALS_PAGE,
   HISTORY_DAYS,
   HISTORY_USES,
   needsCategory,
@@ -22,21 +25,31 @@ import { among, checked, waitsForApproval } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
 
-/** The most transactions sent to approve at once; `total` says how many there are. */
-export const APPROVALS_LIMIT = 200;
 /** Transfers are suggested for transactions this recent, so the search for the other side stays small. */
 export const PAIR_RECENT_DAYS = 60;
 const VANISHED_LIMIT = 50;
 
-export async function approvals(db: Db, planId: string, options: { accountId?: string; today: string }) {
+/** The cursor is "date|id" of the last transaction on the page before, as in the register. */
+export async function approvals(
+  db: Db,
+  planId: string,
+  options: { accountId?: string | undefined; cursor?: string | undefined; today: string },
+) {
   const other = alias(s.transactions, "other");
   const conditions = [eq(s.transactions.planId, planId), waitsForApproval, isNull(s.transactions.deletedAt)];
   if (options.accountId) conditions.push(eq(s.transactions.accountId, options.accountId));
 
-  const count = db
-    .select({ total: sql<number>`count(*)` })
-    .from(s.transactions)
-    .where(and(...conditions));
+  // Only the first page says how many wait, and what the bank removed.
+  const first = !options.cursor;
+  const count = first
+    ? db
+        .select({ total: sql<number>`count(*)` })
+        .from(s.transactions)
+        .where(and(...conditions))
+    : null;
+  const [cursorDate, cursorId] = options.cursor?.split("|") ?? [];
+  if (cursorDate && cursorId)
+    conditions.push(sql`(${s.transactions.date}, ${s.transactions.id}) < (${cursorDate}, ${cursorId})`);
   const waiting = db
     .select({
       id: s.transactions.id,
@@ -62,18 +75,18 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
     .leftJoin(other, eq(other.id, s.transactions.transferTransactionId))
     .where(and(...conditions))
     .orderBy(desc(s.transactions.date), desc(s.transactions.id))
-    .limit(APPROVALS_LIMIT);
+    .limit(APPROVALS_PAGE + 1);
   // Found again rather than by the IDs above, so their lines come in the same trip.
   const waitingIds = db
     .select({ id: s.transactions.id })
     .from(s.transactions)
     .where(and(...conditions))
     .orderBy(desc(s.transactions.date), desc(s.transactions.id))
-    .limit(APPROVALS_LIMIT);
+    .limit(APPROVALS_PAGE);
 
   const {
     count: [counted],
-    rows,
+    rows: found,
     foundLines,
     accounts,
     vanished,
@@ -97,8 +110,10 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       .select({ id: s.accounts.id, onBudget: s.accounts.onBudget, closed: s.accounts.closed })
       .from(s.accounts)
       .where(eq(s.accounts.planId, planId)),
-    vanished: vanishedRead(db, planId, options.accountId),
+    vanished: first ? vanishedRead(db, planId, options.accountId) : null,
   });
+  const rows = found.slice(0, APPROVALS_PAGE);
+  const last = found.length > rows.length ? rows.at(-1) : undefined;
   const lines = Map.groupBy(foundLines.map(withShared), (l) => l.transactionId);
   const onBudget = new Map(accounts.map((a) => [a.id, a.onBudget]));
 
@@ -144,7 +159,7 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
     ),
   );
 
-  const found = await together(db, {
+  const about = await together(db, {
     sharedHistory: sharedHistoryRead(
       db,
       planId,
@@ -152,16 +167,18 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       addDays(options.today, -HISTORY_DAYS),
     ),
     history: payeeHistoryRead(db, planId, payeeIds, addDays(options.today, -HISTORY_DAYS)),
+    waitingToo: waitingTooRead(db, planId, fromBank),
     same: sameRead(db, planId, fromBank),
-    partners: partnersRead(db, planId, pairable, open),
+    partners: partnersRead(db, planId, pairable, open, options.today),
   });
-  const suggestions = suggestedCategories(found.history);
-  const oftenShared = usuallyShared(found.sharedHistory);
-  const same = possiblySame(fromBank, found.same);
-  const partners = transferPartners(pairable, found.partners);
+  const suggestions = suggestedCategories(about.history);
+  const oftenShared = usuallyShared(about.sharedHistory);
+  const same = possiblySame(about.waitingToo, about.same);
+  const partners = transferPartners(pairable, about.partners);
 
   return {
-    total: counted?.total ?? 0,
+    /** How many wait, on every page; null on later pages. */
+    total: first ? (counted?.total ?? 0) : null,
     transactions: items.map(({ payeeId, fromBank: _fromBank, ...i }) => ({
       ...i,
       suggestedCategoryId:
@@ -171,28 +188,53 @@ export async function approvals(db: Db, planId: string, options: { accountId?: s
       suggestedSame: same.get(i.id) ?? null,
       suggestedTransfer: same.has(i.id) ? null : (partners.get(i.id) ?? null),
     })),
+    nextCursor: last ? `${last.date}|${last.id}` : null,
     vanished,
   };
 }
 
 type Item = { id: string; accountId: string; date: string; amount: number };
 
-/** The dates from `days` before the first of `items` to `days` after the last, as a condition. */
-function datesAround(items: Item[], days: number) {
-  const dates = items.map((i) => i.date).sort();
-  return and(
-    gte(s.transactions.date, addDays(dates[0]!, -days)),
-    lte(s.transactions.date, addDays(dates.at(-1)!, days)),
+/** Whether a transaction's amount is one of these. */
+const amountAmong = (column: SQLiteColumn, amounts: number[]) =>
+  sql`${column} IN (SELECT value FROM json_each(${JSON.stringify([...new Set(amounts)])}))`;
+
+/**
+ * The bank transactions waiting in the accounts of `items` with their amounts, on whichever page: `items` themselves,
+ * and those that may be the same one. Found from what waits, so an account's whole history isn't read.
+ */
+const sameAmounts = (w: typeof s.transactions, planId: string, items: Item[]) =>
+  and(
+    eq(w.planId, planId),
+    sql`${w.needsReview} = 1`,
+    isNull(w.deletedAt),
+    isNotNull(w.connectionAccountId),
+    inArray(w.source, ["bank", "file"]),
+    isNull(w.transferTransactionId),
+    among(sql`+${w.accountId}`, [...new Set(items.map((i) => i.accountId))]),
+    amountAmong(
+      w.amount,
+      items.map((i) => i.amount),
+    ),
   );
+
+function waitingTooRead(db: Db, planId: string, items: Item[]) {
+  if (items.length === 0) return null;
+  return db
+    .select({
+      id: s.transactions.id,
+      accountId: s.transactions.accountId,
+      date: s.transactions.date,
+      amount: s.transactions.amount,
+    })
+    .from(s.transactions)
+    .where(sameAmounts(s.transactions, planId, items));
 }
 
-/** Whether a transaction's amount is one of these. */
-const amountAmong = (amounts: number[]) =>
-  sql`${s.transactions.amount} IN (SELECT value FROM json_each(${JSON.stringify([...new Set(amounts)])}))`;
-
-/** Finds the transactions in the accounts of `items` that no bank has matched, with their amounts and around their dates. */
+/** Finds the transactions no bank has matched that any of `waitingTooRead` may be: in its account, with its amount and around its date. */
 function sameRead(db: Db, planId: string, items: Item[]) {
   if (items.length === 0) return null;
+  const w = alias(s.transactions, "w");
   const other = alias(s.transactions, "other");
   const otherAccount = alias(s.accounts, "other_account");
   return db
@@ -211,9 +253,13 @@ function sameRead(db: Db, planId: string, items: Item[]) {
     .leftJoin(otherAccount, eq(otherAccount.id, other.accountId))
     .where(
       and(
-        among(s.transactions.accountId, [...new Set(items.map((i) => i.accountId))]),
-        datesAround(items, MATCH_DAYS),
-        amountAmong(items.map((i) => i.amount)),
+        // The cross join keeps the order: from each that waits to the few dated around it.
+        sql`${s.transactions.id} in (
+          select near.id from ${s.transactions} w cross join ${s.transactions} near
+            on near.account_id = w.account_id and near.amount = w.amount
+            and near.date between date(w.date, ${`-${MATCH_DAYS} days`}) and date(w.date, ${`+${MATCH_DAYS} days`})
+          where ${sameAmounts(w as unknown as typeof s.transactions, planId, items)}
+        )`,
         checked(s.transactions.planId, planId),
         isNull(s.transactions.deletedAt),
         isNull(s.transactions.connectionAccountId),
@@ -222,7 +268,7 @@ function sameRead(db: Db, planId: string, items: Item[]) {
     );
 }
 
-/** For each of `items`, the one of what `sameRead` found that it may be: in its account, with its amount and around its date. */
+/** For each of `items`, the one of what `sameRead` found that it may be. */
 function possiblySame(items: Item[], rows: (Item & { payee: string | null })[]) {
   const found = new Map(rows.map((r) => [r.id, r]));
   return new Map(
@@ -307,8 +353,11 @@ interface PartnerOf {
   waiting: boolean;
 }
 
-/** Finds the transactions in open accounts that could be the other side of a transfer: around the dates of `items`, with an opposite amount. */
-function partnersRead(db: Db, planId: string, items: Item[], openAccountIds: string[]) {
+/**
+ * Finds the recent transactions in open accounts that could be either side of a transfer of an amount in `items`. Those
+ * with the same amount as one of `items` may suit its other side better, and they can be on another page.
+ */
+function partnersRead(db: Db, planId: string, items: Item[], openAccountIds: string[], today: string) {
   if (items.length === 0 || openAccountIds.length === 0) return null;
   return db
     .select({
@@ -322,8 +371,11 @@ function partnersRead(db: Db, planId: string, items: Item[], openAccountIds: str
     .where(
       and(
         among(s.transactions.accountId, openAccountIds),
-        datesAround(items, TRANSFER_PAIR_DAYS),
-        amountAmong(items.map((i) => -i.amount)),
+        gte(s.transactions.date, addDays(today, -PAIR_RECENT_DAYS - TRANSFER_PAIR_DAYS)),
+        amountAmong(
+          s.transactions.amount,
+          items.flatMap((i) => [i.amount, -i.amount]),
+        ),
         checked(s.transactions.planId, planId),
         isNull(s.transactions.deletedAt),
         isNull(s.transactions.transferTransactionId),

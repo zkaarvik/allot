@@ -1,15 +1,17 @@
 /** The whole register, over a few transactions played by the test: where the focus goes, and what holds back a search. */
 import { useState } from "react";
-import { beforeEach, expect, onTestFinished, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { APPROVALS_PAGE } from "../../domain/approvals";
 import { addDays } from "../../domain/dates";
-import type { ApprovalItem } from "../lib/approvals";
+import type { ApprovalItem, ApprovalsPage } from "../lib/approvals";
 import type { RegisterPage, RegisterTransaction } from "../lib/register";
 import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
 import type { meQuery } from "../lib/queries";
 import { smallPlan } from "../test/plan";
 import { account, type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
+import { Toaster } from "../ui/Toaster";
 import { Register } from "./Register";
 
 type Me = Awaited<ReturnType<NonNullable<typeof meQuery.queryFn>>>;
@@ -64,6 +66,7 @@ interface Opened {
 
 async function open({ waiting = [], upcoming = [], answers: more }: Opened = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
+  const order = waiting.map((t) => t.id);
   /** What each change to a transaction sent. */
   const sent: unknown[] = [];
   const plan = smallPlan([
@@ -90,11 +93,22 @@ async function open({ waiting = [], upcoming = [], answers: more }: Opened = {})
       register = register.map((t) => (t.id === params["id"] ? { ...t, payee } : t));
       return written("Changed.", ["register"], "transaction.update");
     },
-    "GET /api/plans/p1/approvals": () => ({ transactions: waiting, total: waiting.length, vanished: [] }),
+    "GET /api/plans/p1/approvals": ({ query }) => {
+      const after = query.get("cursor")?.split("|")[1];
+      const rest = after ? waiting.filter((t) => order.indexOf(t.id) > order.indexOf(after)) : waiting;
+      const transactions = rest.slice(0, APPROVALS_PAGE);
+      const last = rest.length > transactions.length ? transactions.at(-1)! : null;
+      return {
+        transactions,
+        total: after ? null : waiting.length,
+        nextCursor: last && `${last.date}|${last.id}`,
+        vanished: [],
+      } satisfies ApprovalsPage;
+    },
     "POST /api/plans/p1/approvals": ({ body }) => {
       const approved = (body as { items: { transactionId: string }[] }).items.map((i) => i.transactionId);
       waiting = waiting.filter((t) => !approved.includes(t.id));
-      return written("Approved.", ["approvals", "register"], "transaction.approve");
+      return { ...written("Approved.", ["approvals", "register"], "transaction.approve"), value: { approved } };
     },
     "GET /api/plans/p1/scheduled": () => ({ due: 0, scheduled: upcoming }),
     "DELETE /api/plans/p1/scheduled/:id": ({ params }) => {
@@ -113,6 +127,7 @@ async function open({ waiting = [], upcoming = [], answers: more }: Opened = {})
           filters={filters}
           setFilters={(change) => setFilters((now) => ({ ...now, ...change }))}
         />
+        <Toaster />
       </main>
     );
   }
@@ -240,6 +255,108 @@ test("the payees load once the focus reaches Add a transaction, not before", asy
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("combobox", { name: "Payee" })).toHaveFocus();
   expect(adding.asked.filter((request) => request === payees)).toHaveLength(1);
+});
+
+const shops = (count: number, suggested: string | null, name = "Shop") =>
+  Array.from({ length: count }, (_, i) => toApprove(`${name} ${i}`, suggested));
+const approvals = (asked: string[], method: string) =>
+  asked.filter((a) => a === `${method} /api/plans/p1/approvals`).length;
+
+test("what waits loads as it's scrolled to, and one press approves what's loaded, with one Undo", async () => {
+  const undone: string[] = [];
+  let undoing = 0;
+  const { asked } = await open({
+    waiting: shops(450, "groceries"),
+    answers: {
+      "POST /api/plans/p1/activity/:id/undo": async ({ params }) => {
+        expect(++undoing).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        undoing--;
+        undone.push(params["id"]!);
+        return written("Undid.", ["approvals", "register"], "undo");
+      },
+    },
+  });
+  const waiting = region("To approve");
+  await expect.element(waiting.getByRole("heading", { name: "450 transactions to approve" })).toBeVisible();
+  await expect.element(waiting.getByRole("button", { name: "Approve 200 transactions" })).toBeVisible();
+  expect(approvals(asked, "GET")).toBe(1);
+
+  waiting
+    .getByRole("button", { name: /^Change Shop 199,/ })
+    .element()
+    .scrollIntoView();
+  await expect.element(waiting.getByRole("button", { name: "Approve 400 transactions" })).toBeInTheDocument();
+  expect(approvals(asked, "GET")).toBe(2);
+
+  // The 50 that weren't loaded are still there, and come next.
+  await press(waiting.getByRole("button", { name: "Approve 400 transactions" }));
+  await expect.element(waiting.getByRole("heading", { name: "50 transactions to approve" })).toBeVisible();
+  await expect.element(waiting.getByRole("button", { name: "Approve 50 transactions" })).toBeVisible();
+  expect(approvals(asked, "POST")).toBe(4);
+  expect(approvals(asked, "GET")).toBe(3);
+  await expect.element(page.getByText("Approved 400 transactions")).toBeVisible();
+  await press(button("Undo"));
+  await vi.waitFor(() => expect(undone).toHaveLength(4));
+  const number = (id: string) => Number(id.split("-")[1]);
+  expect(undone.map(number)).toEqual(undone.map(number).sort((a, b) => b - a));
+});
+
+test("ones that are ready can be reached behind a page of ones that need a category", async () => {
+  await open({ waiting: [...shops(200, null, "Unknown"), ...shops(2, "groceries")] });
+  const waiting = region("To approve");
+  const last = waiting.getByRole("button", { name: /^Change Unknown 199,/ });
+  await expect.element(last).toBeInTheDocument();
+  expect(waiting.getByRole("button", { name: /^Approve/ }).elements()).toEqual([]);
+  last.element().scrollIntoView();
+  await press(waiting.getByRole("button", { name: "Approve 2 transactions" }));
+  await expect.element(waiting.getByRole("heading", { name: "200 transactions to approve" })).toBeVisible();
+});
+
+test("approving one keeps the place in several loaded pages, without reading them again", async () => {
+  const { asked } = await open({ waiting: shops(450, "groceries") });
+  const waiting = region("To approve");
+  const row = (i: number) => waiting.getByRole("button", { name: new RegExp(`^Change Shop ${i},`) });
+  await expect.element(row(199)).toBeInTheDocument();
+  row(199).element().scrollIntoView();
+  await expect.element(row(399)).toBeInTheDocument();
+  (row(250).element() as HTMLElement).focus();
+  const { top } = row(250).element().getBoundingClientRect();
+  await userEvent.keyboard("a");
+  await expect.element(row(250)).not.toBeInTheDocument();
+  await expect.element(waiting.getByRole("heading", { name: "449 transactions to approve" })).toBeInTheDocument();
+  await expect.element(row(251)).toHaveFocus();
+  expect(Math.abs(row(251).element().getBoundingClientRect().top - top)).toBeLessThan(40);
+  await expect.element(row(399)).toBeInTheDocument();
+  expect(approvals(asked, "GET")).toBe(2);
+});
+
+test("a page that can't be loaded says so, and can be tried again", async () => {
+  let failing = true;
+  const all = shops(250, "groceries");
+  await open({
+    answers: {
+      "GET /api/plans/p1/approvals": ({ query }) => {
+        if (!query.has("cursor"))
+          return {
+            transactions: all.slice(0, 200),
+            total: 250,
+            nextCursor: "x|y",
+            vanished: [],
+          } satisfies ApprovalsPage;
+        if (failing) return Response.json({ error: { code: "internal", message: "No." } }, { status: 500 });
+        return { transactions: all.slice(200), total: null, nextCursor: null, vanished: [] } satisfies ApprovalsPage;
+      },
+    },
+  });
+  const waiting = region("To approve");
+  const last = waiting.getByRole("button", { name: /^Change Shop 199,/ });
+  await expect.element(last).toBeInTheDocument();
+  last.element().scrollIntoView();
+  await expect.element(waiting.getByText("Earlier transactions couldn't be loaded.")).toBeInTheDocument();
+  failing = false;
+  await press(waiting.getByRole("button", { name: "Try again" }));
+  await expect.element(waiting.getByRole("button", { name: "Approve 250 transactions" })).toBeInTheDocument();
 });
 
 test("in a narrow window, an account's name and a new row's fields have room beside a long balance", async () => {
