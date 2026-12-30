@@ -12,6 +12,7 @@ import type { Read } from "../together";
 /** The tables a service may change through a change set, with the columns that identify a row. */
 export const changeTables = {
   accounts: { table: s.accounts, key: ["id"] },
+  account_sources: { table: s.accountSources, key: ["id"] },
   category_groups: { table: s.categoryGroups, key: ["id"] },
   categories: { table: s.categories, key: ["id"] },
   payees: { table: s.payees, key: ["id"] },

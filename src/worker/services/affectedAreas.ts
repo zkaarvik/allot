@@ -9,6 +9,7 @@ import type { RowChange, TableName } from "./changes";
 /** The areas whose reads use each table, or the totals worked out from it. A read that starts using another table goes here too. */
 const readFrom: Record<TableName, readonly PlanArea[]> = {
   accounts: ["accounts", "month", "register", "approvals", "reconcile", "reports", "scheduled", "settle"],
+  account_sources: ["connections", "reconcile"],
   category_groups: ["categories", "month", "reports"],
   // A deleted or hidden category is no longer suggested, and searches look at names.
   categories: ["categories", "month", "register", "approvals", "payee-category", "reports", "settle"],

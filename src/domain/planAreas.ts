@@ -16,8 +16,9 @@ export const planAreas = [
   "settle",
   /** Read apart from the rest of Settle up, for the navigation: `["plan", planId, "settle", "count"]`. */
   "settle-count",
-  // No change with an answer of this kind affects these two. What does, such as linking a bank, reads everything again.
+  /** Only closing or reopening an account answers with this one. Linking a bank reads everything again. */
   "connections",
+  /** No change with an answer of this kind affects these. */
   "link-providers",
 ] as const;
 

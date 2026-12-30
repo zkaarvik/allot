@@ -25,7 +25,7 @@ import {
   sharedChangesForDelete,
   sharedLineChanges,
 } from "./sharedItems";
-import { lineRows, transferSides } from "./transactions";
+import { lineRows, transferSides, usableAccount } from "./transactions";
 import { runWrite, type WriteContext, type WriteScope } from "./write";
 
 /** The most transactions one approval sends, so its batch stays small. */
@@ -244,6 +244,7 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
     if (bank.accountId !== kept.accountId || bank.amount !== kept.amount) {
       throw invalid("amounts_differ", "The same transaction has one amount, in one account. These differ.");
     }
+    await usableAccount(db, plan.id, bank.accountId);
     const after: s.Transaction = {
       ...kept,
       ...bankData(kept, {

@@ -30,6 +30,7 @@ import { conflict, invalid, notFound } from "./errors";
 import { followingRead, refuseIfFollowing } from "./followYnab";
 import { payeeFrom, payeeRead, stamp } from "./lookups";
 import { pairsRead, requiredPair, requirePair } from "./sharedItems";
+import { refuseClosedBalances } from "./transactions";
 import {
   newId,
   otherPlanFrom,
@@ -521,6 +522,18 @@ function undoReads(db: Db, planId: string, settlementId: string) {
       .select()
       .from(s.transactions)
       .where(and(inArray(s.transactions.id, legTransactions), isNull(s.transactions.deletedAt))),
+    legAccounts: db
+      .select()
+      .from(s.accounts)
+      .where(
+        inArray(
+          s.accounts.id,
+          db
+            .select({ id: s.transactions.accountId })
+            .from(s.transactions)
+            .where(inArray(s.transactions.id, legTransactions)),
+        ),
+      ),
     // Which bank, or a file, each one matched came from.
     providers: db
       .select({ connectionAccountId: s.connectionAccounts.id, provider: s.connections.provider })
@@ -589,6 +602,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
         }),
       );
     }
+    refuseClosedBalances(found.legAccounts, [...mine, ...theirs]);
     const unmatched = matched.length;
     mine.push(updated("settlements", settlement, { ...settlement, status: "undone", updatedAt: now }));
     mine.push(updated("tabs", tab, { ...tab, status: "open", closedAt: null, closedBy: null, updatedAt: now }));

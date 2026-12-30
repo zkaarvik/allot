@@ -8,7 +8,7 @@
  * loop within the request (`syncConnection`).
  */
 import { takesOverFrom } from "./bankStart";
-import { and, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { dayLabel } from "../../domain/dates";
 import { todayIn } from "../../domain/months";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -776,7 +776,7 @@ export async function plaidItemCount(db: Db, householdId: string) {
   return { used: row?.used ?? 0, limit: PLAID_ITEM_LIMIT };
 }
 
-/** The plan's connections with their bank accounts and what each feeds. */
+/** The plan's connections with their bank accounts and what each feeds. A closed account isn't fed (`loadFeeds`). */
 export async function listConnections(db: Db, plan: Pick<s.Plan, "id" | "currency">) {
   const planId = plan.id;
   // A file import's connection isn't a bank link.
@@ -798,7 +798,11 @@ export async function listConnections(db: Db, plan: Pick<s.Plan, "id" | "currenc
     .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
     .leftJoin(
       s.accountSources,
-      and(eq(s.accountSources.connectionAccountId, s.connectionAccounts.id), isNull(s.accountSources.activeTo)),
+      and(
+        eq(s.accountSources.connectionAccountId, s.connectionAccounts.id),
+        isNull(s.accountSources.activeTo),
+        sql`not exists (select 1 from accounts a where a.id = ${s.accountSources.accountId} and a.closed = 1)`,
+      ),
     )
     .where(eq(s.connections.planId, planId));
   return connections.map((c) => ({

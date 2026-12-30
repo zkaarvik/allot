@@ -341,6 +341,25 @@ describe("a change's answer names what it affects", () => {
         }),
       ),
     );
+    // One a bank feeds, whose link then shows it feeding nothing.
+    const linked = await parseResponse(
+      planApi.connections.$post({ param, json: { provider: "fake", publicToken: "fake-public-rbc" } }),
+    );
+    const fed = await parseResponse(
+      planApi.accounts.$post({ param, json: { name: "Old chequing", kind: "chequing", startingBalance: 0 } }),
+    );
+    await parseResponse(
+      planApi.connections.accounts[":connectionAccountId"].feeds.$put({
+        param: { planId, connectionAccountId: linked.accounts[0]!.connectionAccountId },
+        json: { accountId: fed.value.id, activeFrom: today },
+      }),
+    );
+    const closed = await check(() =>
+      parseResponse(
+        planApi.accounts[":accountId"].$patch({ param: { planId, accountId: fed.value.id }, json: { closed: true } }),
+      ),
+    );
+    expect(closed.affects).toContain("connections");
     const { accounts } = await parseResponse(planApi.accounts.$get({ param }));
     const accountIds = accounts.map((a) => a.id);
     expect(accountIds).toContain(value.id);

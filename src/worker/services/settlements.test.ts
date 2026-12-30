@@ -445,6 +445,12 @@ describe("settling a tab", () => {
     await db.update(s.transactions).set({ cleared: "reconciled" }).where(eq(s.transactions.id, leg.id));
     // Changed outside the app, so the stored balances are worked out again.
     await db.batch([accountTotalsStatement(db, riley.plan.id)]);
+    // Not while either plan's transaction is in a closed account, whose balance would change.
+    const setClosed = (closed: boolean) =>
+      db.update(s.accounts).set({ closed }).where(eq(s.accounts.id, riley.chequing));
+    await setClosed(true);
+    await expect(undoSettlement(sam.ctx, settled.value.settlementId)).rejects.toMatchObject({ code: "account_closed" });
+    await setClosed(false);
     await undoSettlement(sam.ctx, settled.value.settlementId);
     expect((await settlementRows(riley.plan.id)).filter((t) => t.deletedAt === null)).toEqual([]);
     await expectConsistent();
