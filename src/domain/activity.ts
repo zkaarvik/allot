@@ -17,6 +17,7 @@ const BIG: Record<string, BigChange> = {
   "rule.delete": "delete",
   "tab.remove": "delete",
   "connection.remove": "delete",
+  "account.close_linked": "delete",
   "transaction.bulk_cleared": "bulk",
   "transaction.bulk_categorise": "bulk",
   "transaction.bulk_share": "bulk",

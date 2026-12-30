@@ -93,7 +93,7 @@ function payeeName(txn: BankTxn): string | null {
   return name ? name.slice(0, 200) : null;
 }
 
-/** The feeds of a connection: each bank account with an active source, and where it starts. */
+/** The feeds of a connection: each bank account with an active source and an open account, and where it starts. */
 async function loadFeeds(db: Db, connection: s.Connection): Promise<Feed[]> {
   const rows = await db
     .select({
@@ -111,6 +111,8 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<Feed[]> {
         eq(s.connectionAccounts.connectionId, connection.id),
         isNull(s.accountSources.activeTo),
         eq(s.accounts.planId, connection.planId),
+        // Closing an account ends its source, but one closed by an earlier version, or by YNAB, can still have it.
+        eq(s.accounts.closed, false),
       ),
     );
   if (rows.length === 0) return [];

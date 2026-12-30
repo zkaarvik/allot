@@ -70,14 +70,33 @@ export function requireDate(date: string) {
   }
 }
 
+/** Refuses when any of these accounts is closed, naming it. */
+export function refuseClosed(accounts: Iterable<Pick<s.Account, "name" | "closed">>) {
+  for (const { name, closed } of accounts)
+    if (closed) throw invalid("account_closed", `${name} is closed. Reopen ${name} to add or change its transactions.`);
+}
+
+/** Refuses changes that would leave a closed account with another balance, given the accounts they could be in. */
+export function refuseClosedBalances(
+  accounts: readonly Pick<s.Account, "id" | "name" | "closed">[],
+  changes: readonly RowChange[],
+) {
+  const moved = new Map<string, number>();
+  const count = (row: s.Transaction | null, sign: 1 | -1) => {
+    if (row && row.deletedAt === null) moved.set(row.accountId, (moved.get(row.accountId) ?? 0) + sign * row.amount);
+  };
+  for (const change of changes) {
+    if (change.table !== "transactions") continue;
+    count(change.before, -1);
+    count(change.after, 1);
+  }
+  refuseClosed(accounts.filter((a) => (moved.get(a.id) ?? 0) !== 0));
+}
+
 /** The account `accountRead` found, if its transactions can be added or changed. */
 export function usable(found: s.Account[]) {
   const account = accountFrom(found);
-  if (account.closed)
-    throw invalid(
-      "account_closed",
-      `${account.name} is closed. Reopen ${account.name} to add or change its transactions.`,
-    );
+  refuseClosed([account]);
   return account;
 }
 
@@ -259,6 +278,24 @@ const sidesRead = (db: Db, planId: string, transactionId: string) =>
         eitherSide(s.transactions.id, transactionId),
         checked(s.transactions.planId, planId),
         isNull(s.transactions.deletedAt),
+      ),
+    );
+
+/** Finds the account a stored transaction is in and, for a transfer, its other side's. */
+const sideAccountsRead = (db: Db, planId: string, transactionId: string) =>
+  db
+    .select()
+    .from(s.accounts)
+    .where(
+      and(
+        inArray(
+          s.accounts.id,
+          db
+            .select({ id: s.transactions.accountId })
+            .from(s.transactions)
+            .where(eitherSide(s.transactions.id, transactionId)),
+        ),
+        eq(s.accounts.planId, planId),
       ),
     );
 
@@ -455,15 +492,16 @@ export function deleteTransaction(ctx: WriteContext, transactionId: string) {
   const reads = {
     sides: sidesRead(ctx.db, ctx.planId, transactionId),
     payee: payeeOfRead(ctx.db, transactionId),
-    account: accountOfRead(ctx.db, ctx.planId, transactionId),
+    sideAccounts: sideAccountsRead(ctx.db, ctx.planId, transactionId),
     items: itemsOnTransactionsRead(ctx.db, eitherSide(s.transactionLines.transactionId, transactionId)),
   };
   const build = async ({ db, plan, now, found }: WriteScope<typeof reads>) => {
     const { one: before, other } = sidesFrom(found.sides, transactionId);
     const rows = other ? [before, other] : [before];
+    refuseClosed(found.sideAccounts);
     // Another trip only for one from settling up.
     await refuseSettlementChange(db, rows, "it can't be deleted");
-    const account = accountFrom(found.account);
+    const account = accountFrom(found.sideAccounts.filter((a) => a.id === before.accountId));
     return {
       value: null,
       changes: [

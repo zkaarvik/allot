@@ -3,7 +3,7 @@
  * The inverse goes through `runWrite`, so the totals are recalculated and the undo is itself logged.
  * Redo makes an undone change again from the same recipe, with the same check.
  */
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { together } from "../together";
@@ -11,6 +11,7 @@ import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes"
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { undoSettlement } from "./settlements";
+import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
 export interface UndoContext {
@@ -52,6 +53,30 @@ export async function redoInPlan(ctx: WriteContext, activityId: string): Promise
   return redoActivity(ctx, activityId, ctx.planId);
 }
 
+/** Finds the plan's accounts, for `refuseClosedBalances`. */
+const accountsRead = (db: Db, planId: string) => db.select().from(s.accounts).where(eq(s.accounts.planId, planId));
+
+/**
+ * Has a bank send everything again when undoing gives it back an account to feed and it has synced since `at`: what it
+ * sent for the account meanwhile was passed over. What Allot already has is known by its IDs.
+ */
+function syncAgainStatements(db: Db, inverse: readonly RowChange[], at: number, now: number) {
+  const fed = inverse.flatMap((c) =>
+    c.table === "account_sources" && c.after?.activeTo === null ? [c.after.connectionAccountId] : [],
+  );
+  if (fed.length === 0) return [];
+  const connectionIds = db
+    .select({ id: s.connectionAccounts.connectionId })
+    .from(s.connectionAccounts)
+    .where(inArray(s.connectionAccounts.id, fed));
+  return [
+    db
+      .update(s.connections)
+      .set({ cursor: null, updatedAt: now })
+      .where(and(inArray(s.connections.id, connectionIds), gte(s.connections.lastSyncedAt, at))),
+  ];
+}
+
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
 const sameRow = (current: object | null, expected: object | null) =>
   current === null || expected === null
@@ -88,7 +113,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       "undo_conflict",
       `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
     );
-  const undoing = runWrite<null, ReturnType<typeof storedRowReads>>(
+  const undoing = runWrite(
     {
       db: ctx.db,
       user: ctx.user,
@@ -109,6 +134,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         // As it was, when it was last changed included: the change before this one can then be undone too.
         inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
       }
+      refuseClosedBalances(found.planAccounts, inverse);
       return {
         value: null,
         changes: inverse,
@@ -119,11 +145,12 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         registerUnknown: recipe.locked !== undefined,
         extra: [
           ...(recipe.locked ? [unreconcileStatement(db, recipe.locked, now)] : []),
+          ...syncAgainStatements(db, inverse, entry.at, now),
           db.update(s.activityLog).set({ undoneBy: undoId }).where(eq(s.activityLog.id, entry.id)),
         ],
       };
     },
-    storedRowReads(ctx.db, recipe.changes),
+    { ...storedRowReads(ctx.db, recipe.changes), planAccounts: accountsRead(ctx.db, entry.planId) },
   );
   return undoing.catch((err: unknown) => {
     // Such as a payee it added that a bank's transaction has been given since.
@@ -173,6 +200,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           seen.add(key);
         }
         if (found.deletedCategory.length > 0) throw refused();
+        refuseClosedBalances(found.planAccounts, changes);
         return {
           value: null,
           // When each row was last changed included, so the change can be undone again.
@@ -188,7 +216,11 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           ],
         };
       },
-      { ...storedRowReads(ctx.db, changes), deletedCategory: deletedCategoryRead(ctx.db, changes) },
+      {
+        ...storedRowReads(ctx.db, changes),
+        deletedCategory: deletedCategoryRead(ctx.db, changes),
+        planAccounts: accountsRead(ctx.db, entry.planId),
+      },
     );
   } catch (err) {
     // Such as a payee someone has added since with the same name, or a row it points at that's gone.

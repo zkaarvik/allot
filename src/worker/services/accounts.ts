@@ -3,6 +3,7 @@ import { and, eq, isNull, max, or, sum } from "drizzle-orm";
 import { type Cents, cents, formatMoney } from "../../domain/money";
 import { monthOf } from "../../domain/months";
 import * as s from "../../db/schema";
+import type { Db } from "../env";
 import { created, type RowChange, updated } from "./changes";
 import { invalid } from "./errors";
 import { accountInPlan, incomeCategory, payeeNamed, reorder, stamp } from "./lookups";
@@ -116,9 +117,24 @@ export interface UpdateAccountInput {
   closed?: boolean;
 }
 
-/** Renames, reorders or closes an account. Its kind and budget status are fixed once created. */
+/** The bank account feeding an account, with the names to call it by. */
+async function activeSource(db: Db, accountId: string) {
+  const [found] = await db
+    .select({ source: s.accountSources, bank: s.connectionAccounts.name, institution: s.connections.institutionName })
+    .from(s.accountSources)
+    .innerJoin(s.connectionAccounts, eq(s.connectionAccounts.id, s.accountSources.connectionAccountId))
+    .innerJoin(s.connections, eq(s.connections.id, s.connectionAccounts.connectionId))
+    .where(and(eq(s.accountSources.accountId, accountId), isNull(s.accountSources.activeTo)));
+  return found;
+}
+
+/**
+ * Renames, reorders or closes an account. Its kind and budget status are fixed once created. Closing it stops its bank
+ * from adding to it. So does reopening one that was closed while its bank still fed it: what the bank sent meanwhile
+ * was passed over, so carrying on would leave a gap no one was told of.
+ */
 export function updateAccount(ctx: WriteContext, accountId: string, input: UpdateAccountInput) {
-  return runWrite(ctx, async ({ db, plan, now }) => {
+  return runWrite(ctx, async ({ db, plan, now, today }) => {
     const before = await accountInPlan(db, plan.id, accountId);
     const name = input.name?.trim() ?? before.name;
     if (!name) throw invalid("name_required", "Give the account a name.");
@@ -164,13 +180,18 @@ export function updateAccount(ctx: WriteContext, accountId: string, input: Updat
       closed: input.closed ?? before.closed,
       updatedAt: now,
     };
+    const feed = after.closed !== before.closed ? await activeSource(db, before.id) : undefined;
+    const stopped = after.closed && feed ? feed : undefined;
     const summary =
       after.closed !== before.closed
-        ? `${after.closed ? "Closed" : "Reopened"} ${name}`
+        ? `${after.closed ? "Closed" : "Reopened"} ${name}${stopped ? ` and stopped bringing in transactions from ${stopped.institution} ${stopped.bank}` : ""}`
         : name !== before.name
           ? `Renamed ${before.name} to ${name}`
           : `Moved ${name}`;
-    return { value: after, changes: [updated("accounts", before, after)], action: "account.update", summary };
+    const changes: RowChange[] = [updated("accounts", before, after)];
+    if (feed)
+      changes.push(updated("account_sources", feed.source, { ...feed.source, activeTo: today, updatedAt: now }));
+    return { value: after, changes, action: stopped ? "account.close_linked" : "account.update", summary };
   });
 }
 
