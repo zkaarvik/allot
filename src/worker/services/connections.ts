@@ -373,9 +373,9 @@ export async function linkAccount(
       "connection.account",
       `Transactions from ${connection.institutionName} ${bankAccount.name} now go to ${account.name}, starting ${dayLabel(activeFrom, today)}`,
     ),
-    // A link that has synced already passed over what this account needs, so it reads again from the start:
-    // what it sent before is known by its IDs.
-    ...(ynab?.from && connection.cursor !== null
+    // A link that has synced already passed over what this account needs from before today, so it reads again
+    // from the start: what it sent before is known by its IDs.
+    ...((ynab?.from || activeFrom < today) && connection.cursor !== null
       ? [
           ctx.db
             .update(s.connections)

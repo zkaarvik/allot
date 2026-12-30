@@ -6,7 +6,8 @@
  * For each added transaction, in order:
  * 1. skip it if its bank account feeds no Allot account, or it's dated before the account's start (the
  *    later of where banks take over from YNAB and the day its source became active);
- * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
+ * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away), even to
+ *    another account, which it went to before or was moved to since;
  * 3. pending → posted: update the pending transaction in place, keeping what the person set. If its amount
  *    changed to that of an unmatched one, it waits to be approved again, where that one is offered;
  * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
@@ -113,6 +114,8 @@ export interface PageInput {
    * (deleted ones too), and rows dated in the `matchWindow` of the page's added and modified transactions.
    */
   existing: readonly ExistingTxn[];
+  /** What the fed bank accounts sent that's in another account now (`sentKey`). It stays there. */
+  elsewhere?: ReadonlySet<string>;
   /** The payee someone gave each added transaction's bank name, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
   givenPayees?: ReadonlyMap<string, string>;
 }
@@ -300,8 +303,23 @@ export function sameTransactions(
   return same;
 }
 
-export function planPage(input: PageInput): PageAction[] {
-  const feedsByProvider = new Map(input.feeds.map((f) => [f.providerAccountId, f]));
+/** A bank's transaction, by its bank account and the bank's ID. */
+export const sentKey = (connectionAccountId: string, externalId: string) => `${connectionAccountId}|${externalId}`;
+
+export function planPage({ elsewhere, ...page }: PageInput): PageAction[] {
+  const feedsByProvider = new Map(page.feeds.map((f) => [f.providerAccountId, f]));
+  // A posted transaction whose pending one is in another account is that one too.
+  const isElsewhere = (txn: IdentifiedTxn) => {
+    const feed = feedsByProvider.get(txn.providerAccountId);
+    return (
+      feed !== undefined &&
+      txn.date >= feed.startDate &&
+      [txn.providerTxnId, txn.pendingProviderTxnId].some(
+        (id) => id && elsewhere?.has(sentKey(feed.connectionAccountId, id)),
+      )
+    );
+  };
+  const input = { ...page, added: page.added.filter((txn) => !isElsewhere(txn)) };
   const sourceIds = new Set(input.feeds.map((f) => f.connectionAccountId));
   /** This source's rows by bank account and ID. */
   const bySourceId = new Map<string, ExistingTxn>();
@@ -319,7 +337,9 @@ export function planPage(input: PageInput): PageAction[] {
   }
   /** Inserts planned in this page, by bank account and ID, so later entries in the page can change them. */
   const inserts = new Map<string, Extract<PageAction, { kind: "insert" }>>();
-  const actions: PageAction[] = [];
+  const actions: PageAction[] = page.added
+    .filter(isElsewhere)
+    .map((txn) => ({ kind: "skip", reason: "duplicate", txn }));
 
   const closest = (txn: IdentifiedTxn, candidates: ExistingTxn[]): ExistingTxn | undefined =>
     candidates

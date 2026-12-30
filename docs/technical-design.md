@@ -486,6 +486,7 @@ interface BankTxn {
 **Changing an account's source** (for example, from one bank link to another):
 - Each account has **one active source at a time** (`account_sources`).
 - A change closes the old source on a date and opens the new one on that date. The old source's transactions stay as they are.
+- **The date** is asked for in Bank links, with today chosen, when a bank account is set to feed an existing account. It can't be later than today, since the old source ends at once. If it's earlier and the link has synced, `linkAccount` clears the connection's cursor, so the bank sends that time again. What the bank account already sent stays in the account it's in, and isn't added to the new one (`loadElsewhere`). One deleted from the old account does come to the new one.
 - Closing an account ends its source that day, in the same change, so undoing it brings the source back. If the bank synced in between, the undo also clears the connection's cursor: what the bank sent for the account was passed over, so it's asked for everything again. `loadFeeds` leaves out closed accounts too, for one closed before this, or by YNAB, with its source still active. Reopening ends such a source, so no gap goes unnoticed.
 - IDs from different sources never match. So for the first 14 days after that date, the pipeline also matches incoming transactions against the **previous source's** transactions by amount, date (±4 days) and similar description. Transactions from YNAB have their own rule (§9.7).
 

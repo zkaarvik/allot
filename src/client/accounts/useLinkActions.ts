@@ -123,12 +123,21 @@ export function useSyncAll(planId: string, links: Connection[]) {
   return { sync, count: ready.length };
 }
 
-/** Changes what a bank account feeds from today: an account, a new one, or nothing. */
+/** Changes what a bank account feeds: an account (from today, unless `from` says when), a new one, or nothing. */
 export function useFeed(planId: string) {
   const queryClient = useQueryClient();
   const today = useToday();
   return useMutation({
-    mutationFn: async ({ bank, feed }: { bank: BankAccount; feed: Feed; accountName: string | undefined }) => {
+    mutationFn: async ({
+      bank,
+      feed,
+      from = today,
+    }: {
+      bank: BankAccount;
+      feed: Feed;
+      accountName: string | undefined;
+      from?: string;
+    }) => {
       if (feed === "skip") return unfeedAccount(planId, bank.connectionAccountId, today);
       if (feed === "new") {
         // As when linking: the bank's balance today starts the account, and transactions come from tomorrow.
@@ -142,7 +151,7 @@ export function useFeed(planId: string) {
         });
         return feedAccount(planId, bank.connectionAccountId, created.value.id, addDays(today, 1));
       }
-      return feedAccount(planId, bank.connectionAccountId, feed, today);
+      return feedAccount(planId, bank.connectionAccountId, feed, from);
     },
     onSuccess: (result, { bank, feed, accountName }) =>
       showToast({

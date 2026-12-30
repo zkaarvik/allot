@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -338,5 +338,67 @@ describe("the same login linked twice", () => {
       completeLink(ctx(), "fake", { publicToken: "fake-public-rbc", institutionId: "rbc" }),
     ).resolves.toBeDefined();
     await expect(link(["4021", "7710"])).rejects.toMatchObject({ code: "connection_exists" });
+  });
+});
+
+describe("changing which account a bank account feeds, from an earlier date", () => {
+  const bankIds = async (accountId: string) =>
+    (
+      await db.query.transactions.findMany({
+        where: and(
+          eq(s.transactions.accountId, accountId),
+          isNotNull(s.transactions.connectionAccountId),
+          isNull(s.transactions.deletedAt),
+        ),
+      })
+    ).map((t) => ({ id: t.id, externalId: t.externalId!, date: t.date }));
+
+  async function newAccount(name: string) {
+    const user = (await db.query.users.findFirst({ where: eq(s.users.id, sam.id) }))!;
+    const input = { name, kind: "chequing" as const, startingBalance: cents(0), date: "2026-08-01" };
+    return (await createAccount({ db, user, planId: plan.id, now }, input)).value.id;
+  }
+
+  it("brings in what was passed over while it fed nothing", async () => {
+    const { connectionId } = await linkRbc();
+    await syncConnection(syncCtx, connectionId);
+    const ctx = { env: developmentEnv, db, plan, userId: sam.id, now };
+    const unused = (await listConnections(db, plan)).flatMap((c) => c.accounts).find((a) => a.accountId === null)!;
+    const savings = await newAccount("Savings");
+
+    await linkAccount(ctx, unused.connectionAccountId, { accountId: savings, activeFrom: "2026-10-01" });
+    await syncConnection(syncCtx, connectionId);
+    const rows = await bankIds(savings);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.date >= "2026-10-01")).toBe(true);
+  });
+
+  it("keeps what the old account has there, and brings in what was deleted from it", async () => {
+    const { connectionId, accountId } = await linkRbc();
+    await syncConnection(syncCtx, connectionId);
+    const ctx = { env: developmentEnv, db, plan, userId: sam.id, now };
+    const source = (await db.query.accountSources.findFirst({ where: eq(s.accountSources.accountId, accountId) }))!;
+    const before = await bankIds(accountId);
+    const gone = before.find((t) => t.date >= "2026-10-15")!;
+    await db.update(s.transactions).set({ deletedAt: now }).where(eq(s.transactions.id, gone.id));
+
+    const other = await newAccount("Other");
+    await linkAccount(ctx, source.connectionAccountId, { accountId: other, activeFrom: "2026-10-01" });
+    await syncConnection(syncCtx, connectionId);
+    expect(await bankIds(accountId)).toHaveLength(before.length - 1);
+    expect((await bankIds(other)).map((t) => t.externalId)).toEqual([gone.externalId]);
+  });
+
+  it("doesn't have the bank send everything again when it starts today", async () => {
+    const { connectionId, accountId } = await linkRbc();
+    await syncConnection(syncCtx, connectionId);
+    const ctx = { env: developmentEnv, db, plan, userId: sam.id, now };
+    const source = (await db.query.accountSources.findFirst({ where: eq(s.accountSources.accountId, accountId) }))!;
+    await linkAccount(ctx, source.connectionAccountId, {
+      accountId: await newAccount("Other"),
+      activeFrom: "2026-11-02",
+    });
+    const link = await db.query.connections.findFirst({ where: eq(s.connections.id, connectionId) });
+    expect(link!.cursor).not.toBeNull();
   });
 });

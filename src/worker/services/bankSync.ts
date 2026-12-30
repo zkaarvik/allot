@@ -19,6 +19,7 @@ import {
   linesForAmount,
   matchWindow,
   planPage,
+  sentKey,
 } from "../../domain/bank/apply";
 import { type BankTxn, withProviderTxnIds } from "../../domain/bank/types";
 import { bankNameKey, cleanName } from "../../domain/bankNames";
@@ -203,6 +204,44 @@ async function loadExisting(
   return rows;
 }
 
+/**
+ * Which of these the fed bank accounts sent to an account they don't feed now: they fed it before, or the
+ * transaction was moved there. A deleted one doesn't count, so it can come to the account fed now.
+ */
+async function loadElsewhere(
+  db: Db,
+  planId: string,
+  feeds: readonly Feed[],
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const fedBy = new Map(feeds.map((f) => [f.connectionAccountId, f.accountId]));
+  const found = new Set<string>();
+  // Naming the accounts and sources has it use the (account, source, external ID) index.
+  const accounts = db.select({ id: s.accounts.id }).from(s.accounts).where(eq(s.accounts.planId, planId));
+  for (const part of chunks(ids)) {
+    const rows = await db
+      .select({
+        accountId: s.transactions.accountId,
+        connectionAccountId: s.transactions.connectionAccountId,
+        externalId: s.transactions.externalId,
+      })
+      .from(s.transactions)
+      .where(
+        and(
+          inArray(s.transactions.accountId, accounts),
+          inArray(s.transactions.source, [...s.transactionSources]),
+          inArray(s.transactions.externalId, part),
+          isNull(s.transactions.deletedAt),
+        ),
+      );
+    for (const r of rows) {
+      const feeding = r.connectionAccountId && fedBy.get(r.connectionAccountId);
+      if (feeding && feeding !== r.accountId) found.add(sentKey(r.connectionAccountId!, r.externalId!));
+    }
+  }
+  return found;
+}
+
 export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<ApplyResult> {
   const { db } = ctx;
   const connection = await db.query.connections.findFirst({ where: eq(s.connections.id, ctx.connectionId) });
@@ -240,10 +279,19 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
     ]),
   ];
 
+  const sentIds = [
+    ...new Set(added.flatMap((t) => [t.providerTxnId, ...(t.pendingProviderTxnId ? [t.pendingProviderTxnId] : [])])),
+  ];
+
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const now = ctx.now ?? Date.now();
     const loaded = feeds.length > 0 ? await loadExisting(db, feeds, ids, windows) : new Map<string, LoadedRow>();
     const existing = [...loaded.values()].map(toExisting);
+    // A file's rows only ever go to the account it was imported into.
+    const elsewhere =
+      ctx.source === "file" || feeds.length === 0
+        ? new Set<string>()
+        : await loadElsewhere(db, connection.planId, feeds, sentIds);
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     // The payees people gave the bank's names (product plan §5.4).
     const names = await rememberedPayees(
@@ -263,6 +311,7 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
       modified,
       removed: [...removedIn, ...gaps.removed],
       existing,
+      elsewhere,
       givenPayees,
     });
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });

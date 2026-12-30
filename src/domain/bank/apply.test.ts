@@ -7,6 +7,7 @@ import {
   linesForAmount,
   planPage,
   sameTransactions,
+  sentKey,
   similarDescriptions,
 } from "./apply";
 
@@ -106,6 +107,21 @@ describe("planPage: added transactions", () => {
       existing: [row({ source: "ynab", externalId: "a" }), fromBank("a", { connectionAccountId: "ca-other" })],
     });
     expect(kinds(actions)).toEqual(["insert a"]);
+  });
+
+  it("leaves what this bank account sent to another account there, also once it posts", () => {
+    const actions = planPage({
+      feeds: [feed],
+      added: [
+        bank({ providerTxnId: "there" }),
+        bank({ providerTxnId: "posted", pendingProviderTxnId: "pending-there" }),
+        bank({ providerTxnId: "new" }),
+      ],
+      // Entered by hand here for the same amount: only the new one can be it.
+      existing: [row({ id: "entered", description: "Tim Hortons" })],
+      elsewhere: new Set([sentKey("ca-td", "there"), sentKey("ca-td", "pending-there"), sentKey("other", "new")]),
+    });
+    expect(kinds(actions)).toEqual(["skip duplicate", "skip duplicate", "match entered"]);
   });
 
   describe("pending → posted", () => {

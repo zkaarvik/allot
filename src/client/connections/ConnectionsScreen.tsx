@@ -22,7 +22,7 @@ import {
   statusMessage,
   syncedLabel,
 } from "../lib/connections";
-import { accountsQuery } from "../lib/plan";
+import { type AccountSummary, accountsQuery } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
@@ -30,6 +30,7 @@ import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Panel } from "../ui/Panel";
 import { ArrowDown } from "../ui/icons";
+import { ChangeFeedDialog } from "./ChangeFeedDialog";
 
 const PROVIDER_LABEL: Record<string, string> = {
   plaid: "Through Plaid",
@@ -199,6 +200,15 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
   const current: Feed = bank.accountId ?? "skip";
 
   const change = useFeed(planId);
+  const [changingTo, setChangingTo] = useState<AccountSummary | null>(null);
+
+  function choose(feed: Feed) {
+    if (feed === current) return;
+    const account = open.find((a) => a.id === feed);
+    // A new account starts at the bank's balance today, so only an existing one has a date to choose.
+    if (account) setChangingTo(account);
+    else change.mutate({ bank, feed, accountName: undefined });
+  }
 
   return (
     <li className="grid items-center gap-x-4 gap-y-1.5 border-t border-rule py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,18rem)]">
@@ -222,9 +232,7 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
           compact
           label={`Where ${bank.name} transactions go`}
           value={current}
-          onChange={(feed) =>
-            feed !== current && change.mutate({ bank, feed, accountName: open.find((a) => a.id === feed)?.name })
-          }
+          onChange={choose}
           options={
             bank.otherCurrency
               ? // Fed before Allot knew its currency: it can only stop. Sync already leaves its transactions out.
@@ -240,6 +248,13 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
           }
         />
       )}
+      <ChangeFeedDialog
+        bank={bank}
+        from={open.find((a) => a.id === current)}
+        to={changingTo}
+        change={change}
+        onClose={() => setChangingTo(null)}
+      />
     </li>
   );
 }

@@ -362,10 +362,12 @@ export function DateField({
   value,
   onChange,
   label = "Date",
+  max,
 }: {
   value: string;
   onChange: (date: string) => void;
   label?: string;
+  /** The last date a form takes. */ max?: string;
 }) {
   return (
     <label className="flex min-w-0 flex-col gap-1">
@@ -373,6 +375,7 @@ export function DateField({
       <input
         type="date"
         required
+        max={max}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cx(inputClass, "tabular min-w-0")}
