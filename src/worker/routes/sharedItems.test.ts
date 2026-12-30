@@ -334,6 +334,35 @@ describe("editing a shared transaction", () => {
     ).toMatchObject({ error: { code: "shared_settled" } });
   });
 
+  it("refuses to move to a tracking account until it's unticked", async () => {
+    const house = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param,
+          json: { name: "Cabin", kind: "investment", onBudget: false, startingBalance: 0, date: "2026-12-01" },
+        }),
+      )
+    ).value.id;
+    const t = await spend(5000);
+    const lineIds = [t.lines[0]!.id];
+    await parseResponse(planApi.shared.$post({ param, json: { lineIds } }));
+    const itemId = (await row(t.id)).lines[0]!.shared!.id;
+    const move = () =>
+      planApi.transactions[":transactionId"].$put({
+        param: { planId, transactionId: t.id },
+        json: { accountId: house, date: "2026-12-10", payee: "Costco", lines: [{ categoryId: null, amount: -5000 }] },
+      });
+    expect(await (await move()).json()).toMatchObject({ error: { code: "tracking_account" } });
+    await putOnTab(itemId);
+    expect(await (await move()).json()).toMatchObject({ error: { code: "shared_on_tab" } });
+    await putOnTab(itemId, null);
+    // Still where it was, and still shared.
+    expect((await row(t.id)).lines[0]!.shared).toMatchObject({ state: "to_share", sharedAmount: 5000 });
+
+    await parseResponse(planApi.shared.remove.$post({ param, json: { lineIds } }));
+    expect((await move()).status).toBe(200);
+  });
+
   it("deleting a transaction drops its To share item, and undo brings it back", async () => {
     const t = await spend(1200);
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } }));

@@ -27,7 +27,7 @@ export interface AllotFigures {
   categoryMonths: Pick<CategoryMonth, "month" | "categoryId" | "assigned" | "activity" | "available">[];
   /** Every month from the plan's first, in any order. */
   planMonths: Pick<PlanMonth, "month" | "assigned" | "fundsToDate" | "uncategorisedAvailable">[];
-  /** Per budget card and month: the change in its balance, and its lines with no category (not transfers). */
+  /** Per budget card and month: the change in its balance, and its lines with no category (not transfers between budget accounts). */
   cardMonths: { accountId: string; month: Month; change: Cents; uncategorised: Cents }[];
 }
 
@@ -163,9 +163,20 @@ function byMonth<T extends { month: Month }>(rows: readonly T[]): Map<Month, T[]
   return map;
 }
 
+/** Tells which of a mapped plan's transactions are a side of a transfer between two budget accounts. */
+function budgetTransfers(plan: MappedPlan): (t: MappedPlan["transactions"][number]) => boolean {
+  const onBudget = new Set(plan.accounts.filter((a) => a.onBudget).map((a) => a.id));
+  const accountOf = new Map(plan.transactions.map((t) => [t.id, t.accountId]));
+  return (t) =>
+    t.transferTransactionId !== null &&
+    onBudget.has(t.accountId) &&
+    onBudget.has(accountOf.get(t.transferTransactionId) ?? "");
+}
+
 /** The engine's input for a mapped plan, as the import's rebuild will see it once stored. */
 export function planDataOf(plan: MappedPlan): PlanData {
   const transactions = new Map(plan.transactions.map((t) => [t.id, t]));
+  const isBudgetTransfer = budgetTransfers(plan);
   return {
     accounts: plan.accounts.map((a) => ({ id: a.id, onBudget: a.onBudget })),
     categories: plan.categories.map((c) => ({ id: c.id, role: c.role })),
@@ -178,7 +189,7 @@ export function planDataOf(plan: MappedPlan): PlanData {
         categoryId: l.categoryId,
         month: l.month,
         amount: l.amount,
-        isTransfer: t.transferTransactionId !== null,
+        betweenBudgetAccounts: isBudgetTransfer(t),
       };
     }),
     assignments: plan.assignments,
@@ -198,6 +209,7 @@ export function allotFigures(
     if (t.cleared !== "uncleared") a.cleared += t.amount;
   }
   const transactions = new Map(plan.transactions.map((t) => [t.id, t]));
+  const isBudgetTransfer = budgetTransfers(plan);
   const cards = new Set(plan.accounts.filter((a) => a.onBudget && a.kind === "credit_card").map((a) => a.id));
   const cardMonths = new Map<string, { accountId: string; month: Month; change: number; uncategorised: number }>();
   for (const l of plan.lines) {
@@ -207,7 +219,7 @@ export function allotFigures(
     let row = cardMonths.get(key);
     if (!row) cardMonths.set(key, (row = { accountId: t.accountId, month: l.month, change: 0, uncategorised: 0 }));
     row.change += l.amount;
-    if (l.categoryId === null && t.transferTransactionId === null) row.uncategorised += l.amount;
+    if (l.categoryId === null && !isBudgetTransfer(t)) row.uncategorised += l.amount;
   }
   return {
     accounts: [...accounts.values()].map((a) => ({

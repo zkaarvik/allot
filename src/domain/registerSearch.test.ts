@@ -15,13 +15,25 @@ describe("searchWords", () => {
       expect(amount(text)).toEqual({ from: 125050, to: 125050 });
   });
 
+  it("reads a decimal comma as the amount fields do", () => {
+    for (const text of ["1250,50", "1.250,50", "$1.250,50", "1.250,50$", "-1250,5"])
+      expect(amount(text), text).toEqual({ from: 125050, to: 125050 });
+    expect(amount("1,250")).toEqual({ from: 125000, to: 125099 });
+    expect(amount("12,50", "JPY")).toBeNull();
+  });
+
+  it("doesn't do sums", () => {
+    for (const text of ["12+5", "12,50+5", "3*4", "(12)"]) expect(amount(text), text).toBeNull();
+  });
+
   it("matches any cents when only the dollars are typed", () => {
-    expect(amount("42")).toEqual({ from: 4200, to: 4299 });
+    for (const text of ["42", "42.", "42,"]) expect(amount(text), text).toEqual({ from: 4200, to: 4299 });
     expect(amount("42", "JPY")).toEqual({ from: 42, to: 42 });
   });
 
   it("leaves words that only contain digits as text", () => {
-    for (const text of ["7-eleven", "#905", "1,2", "12/18", "99999999999999999999"]) expect(amount(text)).toBeNull();
+    for (const text of ["7-eleven", "#905", "1,2,3", "12,3456", "12/18", "99999999999999999999"])
+      expect(amount(text)).toBeNull();
   });
 });
 

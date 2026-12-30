@@ -8,6 +8,7 @@
  * and the Worker passes both on as text.
  */
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { todayIn } from "../../domain/months";
 import { householdTimeZone } from "./settings";
@@ -92,15 +93,17 @@ export async function importFigures(db: Db, planId: string): Promise<string> {
     FROM category_months WHERE plan_id = ${planId} GROUP BY substr(month, 1, 4)`);
   const planMonths = await read(sql`
     SELECT json_group_array(json_array(month, assigned, funds_to_date, uncategorised_available)) AS rows FROM plan_months WHERE plan_id = ${planId}`);
-  // Each budget card's change in balance each month, and its lines with no category (not transfers).
+  // Each budget card's change in balance each month, and its lines with no category (not transfers between budget accounts).
   // CROSS JOIN keeps this order, so only the cards' transactions are read, not the whole plan's.
   const cardMonths = await read(sql`
     SELECT json_group_array(json_array(account_id, month, change, uncategorised)) AS rows FROM (
       SELECT t.account_id, l.month, sum(l.amount) AS change,
-        coalesce(sum(CASE WHEN l.category_id IS NULL AND t.transfer_transaction_id IS NULL THEN l.amount END), 0) AS uncategorised
+        coalesce(sum(CASE WHEN l.category_id IS NULL AND coalesce(oa.on_budget, 0) = 0 THEN l.amount END), 0) AS uncategorised
       FROM accounts a
       CROSS JOIN transactions t ON t.account_id = a.id
       CROSS JOIN transaction_lines l ON l.transaction_id = t.id
+      LEFT JOIN transactions o ON o.id = t.transfer_transaction_id
+      LEFT JOIN accounts oa ON oa.id = o.account_id
       WHERE a.plan_id = ${planId} AND t.deleted_at IS NULL AND a.kind = 'credit_card' AND a.on_budget = 1
       GROUP BY t.account_id, l.month)`);
   return `{"revision":${revision},"ynab":${row.figures},"allot":{"accounts":${accounts},"categoryMonths":${categoryMonths},"planMonths":${planMonths},"cardMonths":${cardMonths}}}`;
@@ -128,9 +131,11 @@ export const REPORT_LINES_LIMIT = 200;
 
 /**
  * The transactions behind a difference: a category's lines in a month, or for "Waiting for a job" the
- * month's income and lines with no category in budget accounts.
+ * month's income and lines that need a category: in budget accounts, and not transfers between two of them.
  */
 export async function reportTransactions(db: Db, planId: string, query: { month: string; categoryId?: string }) {
+  const otherSide = alias(s.transactions, "other_side");
+  const otherAccount = alias(s.accounts, "other_account");
   const where = query.categoryId
     ? and(
         eq(s.transactionLines.planId, planId),
@@ -141,7 +146,7 @@ export async function reportTransactions(db: Db, planId: string, query: { month:
         eq(s.transactionLines.planId, planId),
         eq(s.transactionLines.month, query.month),
         eq(s.accounts.onBudget, true),
-        sql`(${s.transactionLines.categoryId} IS NULL AND ${s.transactions.transferTransactionId} IS NULL OR ${s.categories.role} = 'income')`,
+        sql`(${s.transactionLines.categoryId} IS NULL AND coalesce(${otherAccount.onBudget}, 0) = 0 OR ${s.categories.role} = 'income')`,
       );
   const rows = await db
     .select({
@@ -158,6 +163,8 @@ export async function reportTransactions(db: Db, planId: string, query: { month:
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+    .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
+    .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
     .leftJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
     .where(and(where, isNull(s.transactions.deletedAt)))

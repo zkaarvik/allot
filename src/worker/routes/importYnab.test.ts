@@ -526,6 +526,37 @@ describe("the YNAB import report", () => {
     });
   });
 
+  it("lists a transfer to a tracking account with no category behind a month's difference, but not a card payment", async () => {
+    const plan = mapped();
+    expect((await importAll(plan)).status).toBe(200);
+    const accountOf = new Map(plan.transactions.map((t) => [t.id, t.accountId]));
+    const [chequing, visa, tracking] = [
+      plan.accounts.find((a) => a.name === "Chequing")!.id,
+      plan.accounts.find((a) => a.onBudget && a.kind === "credit_card")!.id,
+      plan.accounts.find((a) => !a.onBudget)!.id,
+    ];
+    const transferTo = (accountId: string) =>
+      plan.transactions.find(
+        (t) =>
+          t.accountId === chequing && t.transferTransactionId && accountOf.get(t.transferTransactionId) === accountId,
+      )!;
+    const [invested, payment] = [transferTo(tracking), transferTo(visa)];
+    await db
+      .update(s.transactionLines)
+      .set({ categoryId: null })
+      .where(eq(s.transactionLines.transactionId, invested.id));
+
+    const behind = async (date: string) =>
+      (
+        await parseResponse(
+          ynabImport.report.transactions.$get({ param: { planId }, query: { month: date.slice(0, 7) } }),
+        )
+      ).lines.map((l) => l.transactionId);
+    expect(await behind(invested.date)).toContain(invested.id);
+    expect(await behind(invested.date)).not.toContain(invested.transferTransactionId);
+    expect(await behind(payment.date)).not.toContain(payment.id);
+  });
+
   it("answers 404 for a plan with no import", async () => {
     const refused = await ynabImport.report.$get({ param: { planId } });
     expect(refused.status).toBe(404);

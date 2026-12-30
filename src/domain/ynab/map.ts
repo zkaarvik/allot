@@ -667,7 +667,8 @@ export function mapYnabPlan(ynab: YnabPlan, options: MapOptions): MapResult {
 
     if (!t.approved)
       warnings.add("to_approve", "Transactions not yet approved in YNAB come in waiting for approval.", example);
-    if (account.onBudget && !transferTransactionId && lineInputs.some((l) => l.categoryId === null)) {
+    const betweenBudgetAccounts = transferTransactionId !== null && otherAccount?.onBudget;
+    if (account.onBudget && !betweenBudgetAccounts && lineInputs.some((l) => l.categoryId === null)) {
       warnings.add("uncategorised", "Some transactions have no category. They come in needing one.", example);
     }
 
