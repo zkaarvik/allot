@@ -367,8 +367,9 @@ function TransactionForm({
       }
     />
   );
-  const sharedField = (sharesNew ||
-    (transaction && pair && !transfer && categorised && (shareable.length > 0 || shared))) && (
+  // One that's shared can be unticked with a tracking account chosen, which it has to be before it can move there.
+  const sharesSaved = categorised ? shareable.length > 0 || shared !== null : savedShared !== null;
+  const sharedField = (sharesNew || (transaction && pair && !transfer && sharesSaved)) && (
     <SharedField state={shared} person={otherPerson} onChange={(on) => setShared(on ? "to_share" : null)} />
   );
   const clearedBox = !transfer && !toSchedule && (

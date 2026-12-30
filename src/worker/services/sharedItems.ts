@@ -108,6 +108,19 @@ function refuseLocked(item: { state: SharedState }, what: string) {
 }
 
 /**
+ * Refuses to move a shared transaction to a tracking account, where nothing can be shared: the other person would
+ * still owe their part. One that's already in a tracking account can be changed while it stays there.
+ */
+export function refuseSharedMove(items: readonly ItemWithState[], fromAccountId: string, to: s.Account) {
+  if (items.length === 0 || to.onBudget || to.id === fromAccountId) return;
+  for (const item of items) refuseLocked(item, "This transaction");
+  throw invalid(
+    "tracking_account",
+    `${to.name} is a tracking account, so its transactions can't be shared. Untick shared first.`,
+  );
+}
+
+/**
  * The shared-item changes that go with changing a transaction's lines: `items` are those on its lines, `kept`
  * lines keep their id (with their new amount), and `removed` lines go away.
  * A To share item follows its line; an item on a tab follows its amount; a settled item's amount

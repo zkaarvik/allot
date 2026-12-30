@@ -32,6 +32,7 @@ import {
   itemsOnTransactionsRead,
   refuseSettled,
   refuseSettlementChange,
+  refuseSharedMove,
   settledRead,
   shareContextFrom,
   shareContextReads,
@@ -408,6 +409,8 @@ export function updateTransaction(
     });
     const account = usable(named.account);
     checkLines(account, input.lines, named.chosen);
+    const items = itemsFrom(found.items);
+    refuseSharedMove(items, before.accountId, account);
     const amount = total(input.lines);
     if (amount !== before.amount) refuseSettled(named.legs, [before], "its amount can't change", amount);
     const payee = payeeFrom(named.payee, plan.id, input.payee, now);
@@ -428,13 +431,7 @@ export function updateTransaction(
       ...payee.changes,
       updated("transactions", before, after),
       // Shared items first: one on a removed line goes before the line does.
-      ...sharedLineChanges(
-        itemsFrom(found.items),
-        { date: after.date, description },
-        lines.keptRows,
-        lines.removed,
-        now,
-      ),
+      ...sharedLineChanges(items, { date: after.date, description }, lines.keptRows, lines.removed, now),
       ...lines.changes,
       ...renamed.changes,
     ];
