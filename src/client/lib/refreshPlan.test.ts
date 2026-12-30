@@ -330,6 +330,24 @@ describe("refreshPlan", () => {
     expect(client.getQueryState(key)?.isInvalidated).toBe(false);
   });
 
+  it("shows marks at once, and keeps a reconciled one so when it's marked cleared", async () => {
+    const [cleared, reconciled] = [keyAt(1), keyAt(2)];
+    const markOf = (id: string) => data().pages[0]!.transactions.find((t) => t.id === id)?.cleared;
+    client.setQueryData<RegisterData>(key, (all) => ({
+      ...all!,
+      pages: all!.pages.map((page) => ({
+        ...page,
+        transactions: page.transactions.map((t) => (t.id === reconciled ? { ...t, cleared: "reconciled" } : t)),
+      })),
+    }));
+    await showCleared(client, "p1", [cleared, reconciled], true);
+    expect([markOf(cleared), markOf(reconciled)]).toEqual(["cleared", "reconciled"]);
+    const putBack = await showCleared(client, "p1", [cleared, reconciled], false);
+    expect([markOf(cleared), markOf(reconciled)]).toEqual(["uncleared", "uncleared"]);
+    putBack();
+    expect([markOf(cleared), markOf(reconciled)]).toEqual(["cleared", "reconciled"]);
+  });
+
   it("reads only the tick's page when nothing else was being read, or only the next page was", async () => {
     const tick = async () => {
       changeStarted("p1");

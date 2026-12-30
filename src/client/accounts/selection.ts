@@ -1,4 +1,5 @@
 /** Which register rows are selected for a bulk edit (product plan §5.3), and which of a row's lines sharing it changes. */
+import type { RegisterTransaction } from "../lib/register";
 import type { SharedState } from "../lib/sharing";
 
 /** The most one bulk edit takes: the server's `BULK_LIMIT`. */
@@ -29,6 +30,15 @@ export function toggled(
     else if (ids.size < SELECT_LIMIT) ids.add(each);
   }
   return { ids, anchor: id };
+}
+
+/** Marks the selected rows not cleared, saying which showed as only cleared: one reconciled since then stays reconciled. */
+export function markNotCleared(selected: readonly Pick<RegisterTransaction, "id" | "cleared">[]) {
+  return {
+    kind: "cleared" as const,
+    cleared: false,
+    shownCleared: selected.filter((t) => t.cleared === "cleared").map((t) => t.id),
+  };
 }
 
 /** The lines a row's shared toggle changes: ticking shares every line not shared yet; unticking, every line not on a tab yet. */
