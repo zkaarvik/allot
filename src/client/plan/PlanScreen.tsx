@@ -57,6 +57,7 @@ import { ArrowDown } from "../ui/icons";
 import { AccountList } from "./AccountList";
 import { AddForm } from "./AddForm";
 import { AssignedField, focusAssignedBeside } from "./AssignedField";
+import type { WaitingMoney } from "./AssignKeys";
 import { useCoinDrop } from "./coinDrop";
 import { EditCategoryDialog, RemoveCategoryDialog, type RemoveRequest } from "./CategoryDialogs";
 import { CategoryDetails, CategoryDetailsLoading } from "./CategoryDetails";
@@ -173,6 +174,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const actions: RowActions = {
     planId,
     limit,
+    waiting: { amount: cents(view.data?.waiting ?? 0), empty: view.data?.empty ?? false },
     onAssign: (category, amount) => assign({ categoryId: category.id, amount, delta: amount - category.assigned }),
     onEdit: setEditing,
     onRemove: (category, mode) => setRemoving({ category, mode }),
@@ -576,6 +578,7 @@ interface RowActions {
   planId: string;
   /** Why more can't be assigned, in a month too far ahead. */
   limit: string | null;
+  waiting: WaitingMoney;
   onAssign: (category: MonthCategory, amount: Cents) => void;
   onEdit: (category: MonthCategory) => void;
   /** Opens a category's details, wherever they go. */
@@ -1046,7 +1049,7 @@ interface CategoryRowProps {
 }
 
 function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
-  const { planId, onAssign, onMenu, limit, details: beside } = actions;
+  const { planId, onAssign, onMenu, limit, waiting, details: beside } = actions;
   const open = beside?.openId === category.id;
   const available = cents(category.available);
   const overspent = available < 0;
@@ -1127,6 +1130,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
         categoryName={category.name}
         assigned={cents(category.assigned)}
         onAssign={(amount) => onAssign(category, amount)}
+        waiting={waiting}
         limit={limit}
       />
       <span className={cx(cell.spent, "text-right text-slate")}>

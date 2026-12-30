@@ -13,6 +13,7 @@ import { dayLabel } from "../../domain/dates";
 import { type Cents, cents, formatMoney, negate } from "../../domain/money";
 import { todayIn } from "../../domain/months";
 import { nextScheduledDate, type ScheduleFrequency, scheduledDates } from "../../domain/schedule";
+import { describeScheduleChange } from "../../domain/transactionChange";
 import * as s from "../../db/schema";
 import { chunks } from "../chunks";
 import type { Db } from "../env";
@@ -268,6 +269,7 @@ export function updateScheduled(ctx: WriteContext, id: string, input: ScheduleIn
       memo: input.memo?.trim() || null,
       updatedAt: now,
     };
+    const newLines = scheduleLines(scope, id, input.lines);
     return {
       value: { id },
       changes: [
@@ -275,10 +277,14 @@ export function updateScheduled(ctx: WriteContext, id: string, input: ScheduleIn
         updated("scheduled_transactions", before, after),
         // Last first, because Undo goes through the changes backwards and so writes them again in their order.
         ...lines.toReversed().map((l) => deleted("scheduled_transaction_lines", l)),
-        ...scheduleLines(scope, id, input.lines).map((l) => created("scheduled_transaction_lines", l)),
+        ...newLines.map((l) => created("scheduled_transaction_lines", l)),
       ],
       action: "scheduled.update",
-      summary: `Changed the scheduled ${named(amount, input.payee, account, plan.currency)}`,
+      summary: describeScheduleChange(
+        { ...before, lines },
+        { ...after, lines: newLines },
+        named(amount, input.payee, account, plan.currency),
+      ),
     };
   });
 }

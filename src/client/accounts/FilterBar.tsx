@@ -2,7 +2,7 @@
  * The register's search and filters (product plan §5.3): the search and the shared states always show;
  * categories, accounts, dates, amounts and status are behind the Filters button.
  */
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button as AriaButton, Input, Label, SearchField, TextField } from "react-aria-components";
 import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents } from "../../domain/money";
@@ -20,11 +20,6 @@ import { inputClass, labelClass } from "../ui/fieldStyles";
 import { Cross } from "../ui/icons";
 import { DateField } from "./fields";
 import { useWide } from "./rows";
-
-/** How long after the last letter the search runs. */
-const TYPING_PAUSE_MS = 500;
-/** One letter matches nearly everything, and a search reads the whole plan: fewer than this wait for Enter. */
-const TYPED_AT_LEAST = 2;
 
 interface FilterBarProps {
   accountId: string | undefined;
@@ -107,7 +102,10 @@ export function FilterBar({ accountId, accounts, groups, today, sharing, filters
   );
 }
 
-/** The search runs once typing pauses, from the second letter on, or at once with Enter. Escape empties it. */
+/**
+ * The search runs only with Enter, because each one reads the plan's whole history. Emptying it, which Escape does
+ * too, shows everything again at once.
+ */
 function SearchBox({ value, onSearch }: { value: string; onSearch: (search: string) => boolean }) {
   const wide = useWide();
   const [text, setText] = useState(value);
@@ -122,41 +120,47 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (search: stri
       setText(value);
     }
   }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   const search = (typed: string) => {
-    clearTimeout(timer.current);
     const next = typed.trim();
     if (next === sent) return;
     if (onSearch(next)) setSent(next);
     else setText(sent);
   };
+  const unsearched = text.trim() !== "" && text.trim() !== sent;
   return (
-    <SearchField
-      aria-label="Search the transactions"
-      value={text}
-      maxLength={SEARCH_MAX}
-      onChange={(next) => {
-        setText(next);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => search(next.trim().length < TYPED_AT_LEAST ? "" : next), TYPING_PAUSE_MS);
-      }}
-      onSubmit={search}
-      className="group relative min-w-0 flex-1 sm:max-w-[380px] sm:min-w-[160px]"
-    >
-      <Input
-        placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"}
-        autoComplete="off"
-        className={cx(inputClass, "pr-11 sm:h-8 sm:text-small [&::-webkit-search-cancel-button]:hidden")}
-      />
-      <AriaButton
-        aria-label="Empty the search"
-        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden"
+    <>
+      <SearchField
+        aria-label="Search the transactions"
+        value={text}
+        maxLength={SEARCH_MAX}
+        onChange={(next) => {
+          setText(next);
+          if (next.trim() === "") search("");
+        }}
+        onSubmit={search}
+        className="group relative min-w-0 flex-1 sm:max-w-[380px] sm:min-w-[160px]"
       >
-        <Cross className="size-4" />
-      </AriaButton>
-    </SearchField>
+        <Input
+          placeholder={wide ? "Search payee, category, memo, amount" : "Search transactions"}
+          autoComplete="off"
+          enterKeyHint="search"
+          className={cx(inputClass, "pr-11 sm:h-8 sm:text-small [&::-webkit-search-cancel-button]:hidden")}
+        />
+        <AriaButton
+          aria-label="Empty the search"
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-control text-slate outline-none group-data-empty:hidden"
+        >
+          <Cross className="size-4" />
+        </AriaButton>
+      </SearchField>
+      {/* Until then, the list below isn't what was typed. This has a line of its own, under the whole bar. */}
+      {unsearched && (
+        <p role="status" className="order-last basis-full text-small text-slate">
+          Press Enter to search
+        </p>
+      )}
+    </>
   );
 }
 

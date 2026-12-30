@@ -242,6 +242,7 @@ test("the keyboard goes on from what waits to be approved into the register, and
 
   // A search has only the register.
   await page.getByRole("searchbox", { name: "Search the transactions" }).fill("Shop 6");
+  await page.getByRole("searchbox", { name: "Search the transactions" }).press("Enter");
   await expect(page.getByText(/transactions? match/)).toBeVisible();
   await expect(waiting).toBeHidden();
   await page.getByRole("searchbox", { name: "Search the transactions" }).blur();

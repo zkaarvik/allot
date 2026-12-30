@@ -10,13 +10,15 @@ import { showToast } from "../lib/toast";
 import { useCounted } from "../ui/counting";
 import { cx } from "../ui/cx";
 import { useDimmed } from "../ui/Dims";
-import { AssignKeys } from "./AssignKeys";
+import { AssignKeys, type WaitingMoney } from "./AssignKeys";
 
 interface AssignedFieldProps {
   categoryId: string;
   categoryName: string;
   assigned: Cents;
   onAssign: (amount: Cents) => void;
+  /** Shown beside a phone's keys while typing. */
+  waiting: WaitingMoney;
   /** Why more can't be assigned, in a month too far ahead: what's there can then only be lowered or removed. */
   limit?: string | null;
   className?: string;
@@ -61,6 +63,7 @@ export function AssignedField({
   categoryName,
   assigned,
   onAssign,
+  waiting,
   limit = null,
   className,
 }: AssignedFieldProps) {
@@ -158,6 +161,11 @@ export function AssignedField({
     return true;
   }
 
+  /** What's typed so far comes to, or null while it isn't an amount. */
+  const total = draft === null || draft.trim() === "" ? null : read(draft);
+  const allowed = total !== null && (limit === null || closerToZero(assigned, total));
+  const left = allowed && total !== assigned ? cents(waiting.amount - (total - assigned)) : null;
+
   const sum = draft !== null && /[+\-−–*×/÷]/.test(draft.trim().slice(1));
 
   /** Saves the amount and goes to the category after this one, or finishes at the last. */
@@ -254,8 +262,10 @@ export function AssignedField({
       {editing && !wide && (
         <AssignKeys
           field={input}
+          waiting={waiting}
+          left={left}
           // Only for a sum: an amount typed by itself says what it comes to.
-          result={draft !== null && /[+\-−*/]/.test(draft) ? read(draft) : null}
+          result={draft !== null && /[+\-−*/]/.test(draft) ? total : null}
           onSign={typeSign}
           onNext={goToNext}
           onSave={finish}

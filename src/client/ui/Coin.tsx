@@ -40,7 +40,7 @@ const coinLabel = {
   empty: "no money yet",
   waiting: "waiting for a job",
 };
-/** For the bar where the plan is narrow, so it stays two lines high. */
+/** For the bar where the plan is narrow, so it stays two lines high, and between the keys for an Assigned amount. */
 const coinShortLabel = { over: "over-assigned", done: "all assigned", empty: "no money yet", waiting: "to assign" };
 const coinColour = {
   over: "bg-brick text-on-brick [--coin-ring:var(--color-brick-stripe)]",
@@ -48,6 +48,9 @@ const coinColour = {
   empty: "bg-sage text-ink [--coin-ring:var(--color-sage-deep)]",
   waiting: "bg-marigold text-coin-text [--coin-ring:var(--color-marigold-light)]",
 };
+
+/** What an amount waiting is, in the fewest words: "to assign". */
+export const coinWords = (amount: Cents, empty: boolean) => coinShortLabel[coinState(amount, empty)];
 
 /** The coin as a small piece beside its amount, where there's only a line for it: the plan's bar. */
 export function CoinAmount({ amount, empty = false }: Pick<CoinProps, "amount" | "empty">) {

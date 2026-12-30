@@ -598,11 +598,14 @@ describe("scheduled transactions", () => {
 
   it("changes, skips, enters early and deletes, each with Undo", async () => {
     const { at, id, input, chequing, next } = await withRent({ date: "2027-01-31" });
-    await updateScheduled(at(), id, {
+    const changed = await updateScheduled(at(), id, {
       ...input,
       payee: "New landlord",
       lines: [{ categoryId: null, amount: cents(-190_000) }],
     });
+    expect(changed.summary).toBe(
+      "Changed the payee, category and amount of the scheduled −$1,900.00 at New landlord in Chequing",
+    );
     expect((await next())[0]).toMatchObject({ amount: -190_000, payee: "New landlord", lines: [{ categoryId: null }] });
     const skipped = await skipScheduled(at(), id);
     expect(skipped.summary).toContain("on Jan 31, 2027");

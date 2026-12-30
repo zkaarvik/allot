@@ -2,8 +2,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, call } from "../lib/api";
 import { meQuery } from "../lib/queries";
+import { timeZoneName } from "../lib/timeZones";
 import { showToast } from "../lib/toast";
-import type { Choice } from "../ui/ChoiceSelect";
 import { countryChoices, timeZoneChoices } from "./choices";
 import { ChoiceForm, Part, Rows, SettingRow } from "./forms";
 
@@ -19,7 +19,6 @@ export function RegionSettings() {
     showToast({ message: "Saved." });
   }
 
-  const name = (choices: Choice[], id: string) => choices.find((c) => c.id === id)?.name ?? id;
   return (
     <Part id="region" title="Country and time zone">
       {!household ? (
@@ -28,7 +27,7 @@ export function RegionSettings() {
         <Rows>
           <SettingRow
             label="Country your banks are in"
-            value={name(countryChoices(), household.bankCountry)}
+            value={countryChoices().find((c) => c.id === household.bankCountry)?.name ?? household.bankCountry}
             edit={(close) => (
               <ChoiceForm
                 title="Country your banks are in"
@@ -41,12 +40,12 @@ export function RegionSettings() {
           />
           <SettingRow
             label="Time zone"
-            value={name(timeZoneChoices(household.timeZone), household.timeZone)}
+            value={timeZoneName(household.timeZone)}
             edit={(close) => (
               <ChoiceForm
                 title="Time zone"
                 initial={household.timeZone}
-                options={timeZoneChoices(household.timeZone)}
+                options={timeZoneChoices(household.timeZone, household.bankCountry)}
                 onSave={(timeZone) => save({ timeZone })}
                 close={close}
               />
