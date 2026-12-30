@@ -340,7 +340,7 @@ A shared item moves through three states, and the state is always visible wherev
 - **Either person can edit any shared item** (ratio, shared amount, remove it from the tab). Every change is logged and can be undone.
 - **The default tab is called "Everyday expenses"**, which sets it apart from a trip's, and can be renamed. After it's settled, adding items opens a new one. Opening any new tab asks for its name, with that one filled in.
 - **Several open tabs** are allowed, such as a separate "Japan trip" tab. One shows at a time, chosen by name at the top. Items can be moved between open tabs.
-- **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically. Until it's settled, an item's shared category follows its transaction's category, unless someone chose another by hand.
+- **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically, and shared categories started from a plan's own are matched to them at once. Either person can rename a shared category, or remove one once everything in it is settled: past settlements keep it. Until it's settled, an item's shared category follows its transaction's category, unless someone chose another by hand.
 
 ### 6.4 Settling
 1. Either person clicks **Settle up** on a tab.

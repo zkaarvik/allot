@@ -2,11 +2,12 @@
  * Shared categories (product plan §6.3, technical design §11): the short list both plans count shared
  * spending in. One row for each, laid out like the register's, with this plan's categories in it and the one
  * settling up goes to; a row opens in place to change them and saves on its own. Name matching fills in what
- * it can in one go.
+ * it can in one go. Renaming or removing one changes it for both plans.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { likelyShared, plainCategoryName } from "../../domain/categoryMatch";
+import { plainCategoryName } from "../../domain/categoryMatch";
+import { plural } from "../../domain/words";
 import { api, call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { planKeys } from "../lib/plan";
@@ -16,6 +17,7 @@ import { showToast } from "../lib/toast";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
+import { AppDialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { OpenRow } from "../ui/OpenRow";
 import { Problem } from "../ui/Problem";
@@ -23,7 +25,16 @@ import { RowForm } from "../ui/RowForm";
 import { cx } from "../ui/cx";
 import { Panel } from "../ui/Panel";
 import { labelClass } from "../ui/fieldStyles";
-import { changes, type Mappings, ownIn, savedMappings, settleTarget, suggest } from "./categoryMappings";
+import {
+  changes,
+  type Mappings,
+  matchStarting,
+  ownIn,
+  savedMappings,
+  settleTarget,
+  startingCategories,
+  suggest,
+} from "./categoryMappings";
 import { Part, Rows } from "./forms";
 
 const NONE = "none";
@@ -98,8 +109,16 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
   }
 
   async function add(names: string[]) {
-    await call(api.sharing.categories.$post({ json: { names } }));
+    const { sharedCategories } = await call(api.sharing.categories.$post({ json: { names } }));
     await queryClient.invalidateQueries({ queryKey: sharingQuery.queryKey });
+    return sharedCategories;
+  }
+
+  async function update(sharedCategoryId: string, json: { name: string } | { archived: true }) {
+    await call(api.sharing.categories[":sharedCategoryId"].$patch({ param: { sharedCategoryId }, json }));
+    await queryClient.invalidateQueries({ queryKey: sharingQuery.queryKey });
+    // Its name is on the plan and in Settle up, in both plans.
+    await queryClient.invalidateQueries({ queryKey: ["plan"] });
   }
 
   async function run(work: () => Promise<string>) {
@@ -114,17 +133,15 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
     }
   }
 
-  /** Shared categories from the ones couples usually split, when there are none yet. */
+  /** Shared categories from the ones couples usually split, when there are none yet, matched to where they came from. */
   const startFromPlan = () =>
     run(async () => {
-      const likely = likelyShared(own);
-      const names = own
-        .filter((c) => likely.has(c.id))
-        .map((c) => plainCategoryName(c.name))
-        .filter(Boolean);
-      if (names.length === 0) throw new Error("No categories in this plan look shared. Add shared categories by name.");
-      await add(names);
-      return `Added ${names.length} shared ${names.length === 1 ? "category" : "categories"}.`;
+      const starting = startingCategories(own);
+      if (starting.length === 0)
+        throw new Error("No categories in this plan look shared. Add shared categories by name.");
+      const made = await add(starting.map((c) => c.name));
+      await saveMappings({ import: matchStarting(starting, made), settlement: [] });
+      return `Added and matched ${plural(made.length, "shared category", "shared categories")}.`;
     });
 
   const matchByName = () =>
@@ -178,6 +195,7 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
                 shared={shared}
                 saved={saved}
                 onSave={saveMappings}
+                onUpdate={update}
               />
             ))}
           </ul>
@@ -195,7 +213,10 @@ function Mapper({ planId, own, shared, saved }: { planId: string; own: Own[]; sh
           display={<span className="font-semibold">Add a shared category</span>}
           edit={(close) => (
             <AddForm
-              onAdd={async (name) => (await add([name]), showToast({ message: `Added ${name}.` }))}
+              onAdd={async (name) => {
+                await add([name]);
+                showToast({ message: `Added ${name}.` });
+              }}
               close={close}
             />
           )}
@@ -211,12 +232,14 @@ function SharedRow({
   shared,
   saved,
   onSave,
+  onUpdate,
 }: {
   category: Shared;
   own: Own[];
   shared: Shared[];
   saved: Mappings;
   onSave: (json: ReturnType<typeof changes>) => Promise<void>;
+  onUpdate: (sharedCategoryId: string, json: { name: string } | { archived: true }) => Promise<void>;
 }) {
   const inIt = ownIn(saved, category.id, own);
   const target = settleTarget(saved, category.id, own);
@@ -247,19 +270,28 @@ function SharedRow({
         )
       }
       edit={(close) => (
-        <MappingForm category={category} own={own} shared={shared} saved={saved} onSave={onSave} close={close} />
+        <CategoryForm
+          category={category}
+          own={own}
+          shared={shared}
+          saved={saved}
+          onSave={onSave}
+          onUpdate={onUpdate}
+          close={close}
+        />
       )}
     />
   );
 }
 
-/** Ticks this plan's categories that count in a shared one, and chooses where settling up goes. A category counts in one, so ticking it here takes it out of another. */
-function MappingForm({
+/** Renames or removes a shared category, ticks this plan's categories that count in it, and chooses where settling up goes. A category counts in one, so ticking it here takes it out of another. */
+function CategoryForm({
   category,
   own,
   shared,
   saved,
   onSave,
+  onUpdate,
   close,
 }: {
   category: Shared;
@@ -267,10 +299,15 @@ function MappingForm({
   shared: Shared[];
   saved: Mappings;
   onSave: (json: ReturnType<typeof changes>) => Promise<void>;
+  onUpdate: (sharedCategoryId: string, json: { name: string } | { archived: true }) => Promise<void>;
   close: () => void;
 }) {
   const [now, setNow] = useState<Mappings>(saved);
+  const [name, setName] = useState(category.name);
+  const [removing, setRemoving] = useState(false);
   const toSave = changes(saved, now);
+  const mapped = toSave.import.length + toSave.settlement.length > 0;
+  const newName = name.trim();
   const inIt = ownIn(now, category.id, own);
   const only = inIt.length === 1 ? inIt[0] : undefined;
   const elsewhere = (c: Own) =>
@@ -281,14 +318,23 @@ function MappingForm({
     <RowForm
       title={category.name}
       wide
-      changed={toSave.import.length + toSave.settlement.length > 0}
+      changed={mapped || newName !== category.name}
       onSave={async () => {
-        await onSave(toSave);
-        showToast({ message: `Saved ${category.name}.` });
+        if (!newName) return `Type a name, or cancel to keep ${category.name}.`;
+        if (newName !== category.name) await onUpdate(category.id, { name: newName });
+        if (mapped) await onSave(toSave);
+        showToast({ message: `Saved ${newName}.` });
       }}
       close={close}
+      extra={
+        <Button saves size="small" onPress={() => setRemoving(true)}>
+          Remove
+        </Button>
+      }
     >
-      <p className="font-semibold">{category.name}</p>
+      <div className="max-w-[360px]">
+        <Field label="Shared category" value={name} onChange={setName} />
+      </div>
       <fieldset className="flex flex-col gap-1.5">
         <legend className={cx(labelClass, "mb-1.5")}>Categories in this plan</legend>
         <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
@@ -315,7 +361,53 @@ function MappingForm({
         description={settleTarget(now, category.id, own) ? undefined : "Choose one before settling up."}
         className="max-w-[360px]"
       />
+      <AppDialog isOpen={removing} onClose={() => setRemoving(false)} title={`Remove ${category.name}?`}>
+        <RemoveForm
+          category={category}
+          onRemove={() => onUpdate(category.id, { archived: true })}
+          onClose={() => setRemoving(false)}
+        />
+      </AppDialog>
     </RowForm>
+  );
+}
+
+/** Asks before a shared category is removed, and says why when it can't be. */
+function RemoveForm({
+  category,
+  onRemove,
+  onClose,
+}: {
+  category: Shared;
+  onRemove: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    setProblem(null);
+    setBusy(true);
+    try {
+      await onRemove();
+      showToast({ message: `Removed ${category.name}.` });
+    } catch (error) {
+      setProblem(errorMessage(error));
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <p>
+        No category in either plan will count in {category.name} any more. Past settlements keep {category.name}.
+      </p>
+      <Problem message={problem} />
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button onPress={onClose}>Cancel</Button>
+        <Button saves variant="primary" isDisabled={busy} onPress={() => void remove()}>
+          Remove
+        </Button>
+      </div>
+    </>
   );
 }
 
