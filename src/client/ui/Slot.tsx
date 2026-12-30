@@ -12,8 +12,6 @@ interface SlotProps {
   funded: number;
   /** "row" is as wide as its cell. */
   size?: "medium" | "row";
-  /** Money still to be sorted out, as without a category: marigold, since a full sage slot would say all is well. */
-  toSort?: boolean;
   className?: string;
 }
 
@@ -22,7 +20,6 @@ const fillClass = {
     "bg-[repeating-linear-gradient(135deg,var(--color-brick)_0_6px,var(--color-brick-stripe)_6px_12px)] sm:bg-brick sm:bg-none",
   empty: "",
   low: "bg-marigold",
-  toSort: "bg-marigold",
   partial: "bg-sage sm:bg-sage-deep",
   full: "bg-sage sm:bg-sage-deep",
 } as const;
@@ -31,7 +28,6 @@ const amountClass = {
   overspent: "font-bold text-on-brick sm:text-negative",
   empty: "font-medium text-slate",
   low: "font-bold",
-  toSort: "font-bold text-coin-text sm:text-ink",
   partial: "font-bold",
   full: "font-bold",
 } as const;
@@ -50,10 +46,9 @@ const frameSize = (size: "medium" | "row") => (size === "row" ? "h-[30px] w-full
  * quiet sage however full it is, so the slots that need a look stand out.
  * The amount is always text, so the fill is never the only signal (technical design §14).
  */
-export function Slot({ available, funded, size = "medium", toSort = false, className }: SlotProps) {
+export function Slot({ available, funded, size = "medium", className }: SlotProps) {
   const dimmed = useDimmed();
-  const state = slotState(available, funded);
-  const kind = toSort && available > 0 ? "toSort" : state.kind;
+  const { kind, fill } = slotState(available, funded);
   return (
     <span className={cx(frame, frameSize(size), className)}>
       <span
@@ -65,7 +60,7 @@ export function Slot({ available, funded, size = "medium", toSort = false, class
             "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-450",
             fillClass[kind],
           )}
-          style={{ width: `${state.fill * 100}%` }}
+          style={{ width: `${fill * 100}%` }}
         />
       </span>
       <CountedMoney amount={available} scan="strong" quietCents={false} className={cx("relative", amountClass[kind])} />

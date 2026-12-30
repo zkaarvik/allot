@@ -84,6 +84,26 @@ describe("the plan API", () => {
     expect(later).toMatchObject({ uncategorisedAvailable: 0, waiting: 200000 });
   });
 
+  it("leaves money in out of what's spent until it has a category, but not out of what's available", async () => {
+    const { chequing } = await basics();
+    const date = `${THIS_MONTH}-01`;
+    const add = (amount: number) =>
+      planApi.transactions.$post({
+        param: { planId },
+        json: { accountId: chequing, date, lines: [{ categoryId: null, amount }] },
+      });
+    await parseResponse(add(150000));
+    expect(await monthOfPlan()).toMatchObject({ uncategorised: 0, uncategorisedAvailable: 150000, waiting: 200000 });
+    await parseResponse(add(-6420));
+    expect(await monthOfPlan()).toMatchObject({
+      uncategorised: -6420,
+      uncategorisedAvailable: 143580,
+      needCategory: { count: 2 },
+    });
+    // The month after has what's left, and no spending of its own.
+    expect(await monthOfPlan("2099-01")).toMatchObject({ uncategorised: 0, uncategorisedAvailable: 143580 });
+  });
+
   it("rebuilds the stored totals, changing nothing when they're already right", async () => {
     const { groceries } = await basics();
     await parseResponse(assign(groceries, 60000));

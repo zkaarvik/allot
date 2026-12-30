@@ -3,8 +3,10 @@ import { useLocation } from "@tanstack/react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addMonths } from "../../domain/months";
+import { cents } from "../../domain/money";
+import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
-import { button, choose, press, showScreen, thisMonth } from "../test/screen";
+import { type Asked, button, choose, press, showScreen, thisMonth } from "../test/screen";
 import { PlanScreen } from "./PlanScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -158,6 +160,54 @@ test("on a phone, a long amount fits, in columns as wide in every row", async ()
   expect(box("Dining out")).toMatchObject({ x: box("Groceries").x, width: box("Groceries").width });
   const { scrollWidth, clientWidth } = field("Groceries").element();
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
+
+/** A plan's month with some of its figures changed. */
+function withFigures(figures: Partial<MonthView>) {
+  const { answers } = smallPlan([groceries]);
+  const month = "GET /api/plans/p1/months/:month";
+  const view = answers[month] as (asked: Asked) => MonthView;
+  return { ...answers, [month]: (asked: Asked) => ({ ...view(asked), ...figures }) };
+}
+
+test("spending without a category shows what was spent, and nothing as available", async () => {
+  const answers = withFigures({
+    uncategorised: -42_50,
+    uncategorisedAvailable: 4957_50,
+    needCategory: { count: 2, total: cents(4957_50) },
+  });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(region("Needs a category")).toMatchTextContent(/\$42\.50 spent$/);
+  await expect.element(page.getByText(/4,957/)).not.toBeInTheDocument();
+  // A phone has no Spent column, so the row says what the amount is.
+  await page.viewport(400, 900);
+  await expect.element(region("Needs a category")).toMatchTextContent(/\$42\.50 spent$/);
+  await expect.element(page.getByText(/4,957/)).not.toBeInTheDocument();
+  // It's in the middle of the row, beside both the name and the link under it.
+  const middle = (element: Element) => {
+    const { top, height } = element.getBoundingClientRect();
+    return top + height / 2;
+  };
+  const row = region("Needs a category");
+  const amount = row.getByText(/spent$/).element().parentElement!;
+  expect(Math.abs(middle(amount) - middle(row.element()))).toBeLessThan(1);
+});
+
+test("a month with only money in to categorize has the row too, without an amount", async () => {
+  const answers = withFigures({
+    uncategorisedAvailable: 5000_00,
+    needCategory: { count: 1, total: cents(5000_00) },
+  });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(region("Needs a category")).toMatchTextContent(/^Needs a categoryCategorize 1\stransaction$/);
+  await expect.element(page.getByText(/1 transaction needs a category/)).not.toBeInTheDocument();
+});
+
+test("a month whose only spending to categorize is in another month has a reminder, and no row", async () => {
+  const answers = withFigures({ needCategory: { count: 1, total: cents(-42_50) } });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(page.getByText(/1 transaction needs a category \(\$42\.50\)/)).toBeVisible();
+  await expect.element(region("Needs a category")).not.toBeInTheDocument();
 });
 
 test("on a phone, the money waiting for a job is between the keys, as it will be left by what's typed, and fits", async () => {

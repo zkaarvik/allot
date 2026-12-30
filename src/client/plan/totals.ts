@@ -19,17 +19,17 @@ export function categoryTotals(categories: Pick<MonthCategory, "assigned" | "act
   };
 }
 
-/** Every category, hidden ones too, with what still needs a category: each column's whole month. */
+/**
+ * Every category, hidden ones too, with the spending that still needs a category: each column's whole month.
+ * "Needs a category" shows no Available, so it isn't in that total either.
+ */
 export function planTotals(
-  view: { groups: { categories: Parameters<typeof categoryTotals>[0] }[] } & Pick<
-    MonthView,
-    "uncategorised" | "uncategorisedAvailable"
-  >,
+  view: { groups: { categories: Parameters<typeof categoryTotals>[0] }[] } & Pick<MonthView, "uncategorised">,
 ): Totals {
   const all = categoryTotals(view.groups.flatMap((g) => g.categories));
   return {
     assigned: all.assigned,
     spent: cents(all.spent - view.uncategorised),
-    available: cents(all.available + view.uncategorisedAvailable),
+    available: all.available,
   };
 }
