@@ -8,7 +8,8 @@ import { monthOf, monthRange } from "../../domain/months";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import * as s from "../../db/schema";
 import { createAccount } from "../services/accounts";
-import { createCategory, createGroup } from "../services/categories";
+import { createCategory, createGroup, deleteCategory } from "../services/categories";
+import { createScheduled, enterNow } from "../services/scheduled";
 import { shareLines } from "../services/sharedItems";
 import { createPair } from "../services/sharing";
 import { createTransaction, createTransfer } from "../services/transactions";
@@ -281,6 +282,35 @@ describe("reports", () => {
     const lines = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, split.id));
     await shareLines(ctx, { lineIds: [lines.find((l) => l.categoryId === null)!.id] });
     expect(await spendingRows(db, ctx.planId, { ...days, mine: true })).toContainEqual({ ...needs, amount: 400 });
+  });
+
+  it("a transfer to a tracking account with no category counts as spending that needs one", async () => {
+    const days = { from: "2026-03-01", to: "2026-03-31" };
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+    // Only a date that's still to come can be scheduled.
+    const march = { ...ctx, now: Date.UTC(2026, 2, 5, 21) };
+    const { value: category } = await createCategory(march, { groupId, name: "Investing" });
+    const { id: tfsa } = (
+      await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0), date: "2026-03-01" })
+    ).value;
+    const { value: scheduled } = await createScheduled(march, {
+      accountId: chequing,
+      transferAccountId: tfsa,
+      frequency: "never",
+      date: "2026-03-05",
+      lines: [{ categoryId: category.id, amount: cents(-2_000) }],
+    });
+    // Nothing used it yet, so it doesn't ask for another one.
+    await deleteCategory(march, category.id, {});
+    await enterNow(march, scheduled.id);
+    const needs = { month: "2026-03", categoryId: NEEDS_CATEGORY, amount: 2_000 };
+    expect(await spendingRows(db, ctx.planId, days)).toEqual([needs]);
+    expect(await sameDaysRows(db, ctx.planId, days)).toEqual([
+      { ...needs, amount: 0, purchases: 0, settled: 0, saved: 2_000 },
+    ]);
+    const { lines } = await reportLines(db, ctx.planId, { ...days, categoryId: NEEDS_CATEGORY });
+    expect(lines.map((l) => [l.transferAccount, l.amount])).toEqual([["TFSA", -2_000]]);
+    expect(await monthView(db, ctx.planId, "2026-03", "2026-03")).toMatchObject({ uncategorised: -2_000 });
   });
 
   it("spending: one category's is its part of the whole report, my share only too", async () => {

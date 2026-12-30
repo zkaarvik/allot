@@ -5,7 +5,8 @@
  * signs in to Cloudflare if needed, finds the database Allot uses (or offers to create one named `allot`),
  * uses the Cloudflare Access application that protects Allot's address (or offers to set one up), sets the
  * secrets that are missing, offers weekly backups (`-- --backups` offers them again), builds, applies the
- * migrations and deploys. `-- --database <name>` switches to another database, such as one a backup was
+ * migrations and deploys. Last, it works out again any stored totals the new version counts differently.
+ * `-- --database <name>` switches to another database, such as one a backup was
  * loaded into. The database's ID is only given to the commands it runs, so nothing in the terminal points
  * local tools at production afterwards.
  */
@@ -18,10 +19,12 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { Encrypter } from "age-encryption";
 import { BACKUP_BUCKET, BACKUP_FOLDER } from "../src/domain/backup.ts";
+import { plural } from "../src/domain/words.ts";
 import { publicKeyOf } from "./backupKey.ts";
 import { type Database, databases, liveDatabaseId, NAME, type Read, readCf, root, Stop } from "./cf.ts";
 import { backupOf, readProgress, tokenKeyOf } from "./restored.ts";
 import { type Source, sourceIn } from "./source.ts";
+import { updateTotals } from "./totals.ts";
 
 /** The answer that asks for a free workers.dev address instead of one on a domain. */
 const FREE = "";
@@ -112,6 +115,23 @@ export async function deploy(tools: Tools, options: { backups?: boolean; databas
   say(`\nDeployed: https://${address}${served ? "" : "\nA new address can take a few minutes to start working."}`);
   if (chosenDatabase.after) say(chosenDatabase.after);
   if (chosen.keyMade) say(SAVE_THE_KEY);
+  await bringTotalsUpToDate(tools, databaseId);
+}
+
+/** After the new Worker is in place: the one before would store the old totals again with the next change. */
+async function bringTotalsUpToDate({ read, say }: Tools, databaseId: string) {
+  try {
+    const plans = await updateTotals(read, databaseId);
+    if (plans > 0)
+      say(`Worked out the totals of ${plural(plans, "plan", "plans")} again, for how this version counts.`);
+  } catch (error) {
+    // Drizzle's own message is only the query.
+    const why = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    throw new Stop(
+      `Allot is deployed, but some plans may show old totals, because working them out again didn't finish. Run npm run deploy again.\n\n${why instanceof Error ? why.message : String(why)}`,
+      { cause: error },
+    );
+  }
 }
 
 /** Stops when the installed packages are out of date, and asks before deploying changes that aren't committed. */

@@ -151,6 +151,7 @@ When a deploy stops, it says why. Fix the problem and run it again: it carries o
 | "These files have been changed" | If you meant to change them, answer yes. If you didn't, answer no, run `git stash --include-untracked` to set the changes aside, then deploy again. |
 | "Cloudflare didn't say which database Allot uses" | Choose the one you've been using, as it says. After a restore, that's the restored one. |
 | "Couldn't find a Zero Trust team" | Turn on Zero Trust, as under [What you need](#what-you-need). |
+| "Some plans may show old totals" | Allot is online, and no transaction is affected. Run the deploy again. |
 | "R2 isn't turned on" | Turn it on, as under [What you need](#what-you-need), or answer no to backups. |
 | "That isn't on a domain in this account" | Check that the domain is active and in the same Cloudflare account, or leave the address empty to use a free one. |
 | It's using the wrong Cloudflare account | Run `npx cf auth login --force` and sign in to the right one. |

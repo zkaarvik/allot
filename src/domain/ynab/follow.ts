@@ -752,18 +752,26 @@ function transactionFields(ours: AllotTransaction, theirs: UpdateTransaction): s
 function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month): UpdateStep[] {
   const accounts = new Map([...state.accounts.values()].map((a) => [a.id, a.onBudget]));
   const categories = new Map([...state.categories.values()].map((c) => [c.id, c.role]));
-  const linesOf = (
-    t: Pick<UpdateTransaction, "id" | "accountId" | "date" | "transferTransactionId"> & { lines: AllotLine[] },
-  ): EngineLine[] =>
-    t.lines.map((l) => ({
+  type Counted = Pick<UpdateTransaction, "id" | "accountId" | "date" | "transferTransactionId"> & {
+    lines: AllotLine[];
+  };
+  const transactions = new Map<string, Counted>(
+    [...state.transactions.values()].filter((t) => !t.deleted).map((t) => [t.id, t]),
+  );
+  /** Worked out for each step, as a transfer's other side can come in the same one. */
+  const linesOf = (t: Counted): EngineLine[] => {
+    const other = t.transferTransactionId === null ? undefined : transactions.get(t.transferTransactionId);
+    const betweenBudgetAccounts =
+      other !== undefined && Boolean(accounts.get(t.accountId)) && Boolean(accounts.get(other.accountId));
+    return t.lines.map((l) => ({
       transactionId: t.id,
       accountId: t.accountId,
       categoryId: l.categoryId,
       month: monthOf(t.date),
       amount: l.amount,
-      isTransfer: t.transferTransactionId !== null,
+      betweenBudgetAccounts,
     }));
-  const lines = new Map([...state.transactions.values()].filter((t) => !t.deleted).map((t) => [t.id, linesOf(t)]));
+  };
   const assignments = new Map(
     [...state.assignments].map(([key, a]) => [key, { month: a.month, categoryId: a.categoryId, amount: a.amount }]),
   );
@@ -774,8 +782,8 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
   return steps.map((step) => {
     for (const a of step.accounts) accounts.set(a.id, a.onBudget);
     for (const c of step.categories) categories.set(c.id, c.role);
-    for (const t of step.transactions) lines.set(t.id, linesOf(t));
-    for (const id of step.removed.transactions) lines.delete(id);
+    for (const t of step.transactions) transactions.set(t.id, t);
+    for (const id of step.removed.transactions) transactions.delete(id);
     for (const a of step.assignments) assignments.set(assignedKey(a.month, a.categoryId), a);
     for (const a of step.removed.assignments) assignments.delete(assignedKey(a.month, a.categoryId));
 
@@ -793,7 +801,7 @@ function withTotals(steps: UpdateRows[], state: FollowState, currentMonth: Month
       {
         accounts: [...accounts].map(([id, onBudget]) => ({ id, onBudget })),
         categories: [...categories].map(([id, role]) => ({ id, role })),
-        lines: [...lines.values()].flat(),
+        lines: [...transactions.values()].flatMap(linesOf),
         assignments: [...assignments.values()],
       },
       currentMonth,

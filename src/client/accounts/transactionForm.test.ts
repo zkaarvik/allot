@@ -12,6 +12,7 @@ import {
   newDraft,
   scheduleBody,
   rowLabels,
+  scheduleTakesCategory,
   signedAmountText,
   signedLineText,
   startSplit,
@@ -406,29 +407,50 @@ describe("inline amounts", () => {
 
 describe("rowLabels", () => {
   const names = (id: string) => id;
+  const onBudget = (id: string) => id !== "tfsa";
   it("names transfers by their other account", () => {
-    expect(rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, true)).toEqual({
+    expect(
+      rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, onBudget),
+    ).toEqual({
       payee: "Transfer from chequing",
       category: { kind: "name", text: "Transfer" },
     });
     const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
-    expect(rowLabels(row({ transferAccountId: "tfsa", lines }), names, names, true)).toMatchObject({
+    expect(rowLabels(row({ transferAccountId: "tfsa", lines }), names, names, onBudget)).toMatchObject({
       payee: "Transfer to tfsa",
       category: { kind: "name", text: "Split" },
       lines: [{ id: "l1" }, { id: "l2" }],
     });
   });
 
+  it("asks for the category of a transfer to a tracking account, on its budget side only", () => {
+    const none = [{ ...row({}).lines[0]!, categoryId: null }];
+    const category = (accountId: string, transferAccountId: string) =>
+      rowLabels(row({ accountId, transferAccountId, lines: none }), names, names, onBudget).category;
+    expect(category("chequing", "tfsa")).toEqual({ kind: "needs" });
+    expect(category("tfsa", "chequing")).toEqual({ kind: "name", text: "Transfer" });
+    expect(category("chequing", "visa")).toEqual({ kind: "name", text: "Transfer" });
+  });
+
   it("shows splits, missing categories, and nothing for tracking accounts", () => {
     const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
-    expect(rowLabels(row({ lines }), names, names, true).category).toEqual({ kind: "name", text: "Split" });
+    expect(rowLabels(row({ lines }), names, names, onBudget).category).toEqual({ kind: "name", text: "Split" });
     const partly = row({ lines: [lines[0]!, { ...lines[1]!, categoryId: null, memo: "soap" }] });
-    expect(rowLabels(partly, names, names, true).lines).toEqual([
+    expect(rowLabels(partly, names, names, onBudget).lines).toEqual([
       { id: "l1", category: { kind: "name", text: "groceries" }, memo: null, amount: -31265 },
       { id: "l2", category: { kind: "needs" }, memo: "soap", amount: -31265 },
     ]);
     const none = row({ lines: [{ ...row({}).lines[0]!, categoryId: null }] });
-    expect(rowLabels(none, names, names, true).category).toEqual({ kind: "needs" });
-    expect(rowLabels(none, names, names, false).category).toEqual({ kind: "none" });
+    expect(rowLabels(none, names, names, onBudget).category).toEqual({ kind: "needs" });
+    expect(rowLabels(none, names, names, () => false).category).toEqual({ kind: "none" });
+  });
+});
+
+describe("scheduleTakesCategory", () => {
+  it("is true for what's scheduled in a budget account, and a transfer with a tracking account either way", () => {
+    const takes = (accountId: string, transferAccountId: string | null) =>
+      scheduleTakesCategory({ accountId, transferAccountId }, (id) => id !== "tfsa");
+    expect([takes("chequing", null), takes("chequing", "tfsa"), takes("tfsa", "chequing")]).toEqual([true, true, true]);
+    expect([takes("tfsa", null), takes("chequing", "visa")]).toEqual([false, false]);
   });
 });

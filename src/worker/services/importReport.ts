@@ -92,15 +92,17 @@ export async function importFigures(db: Db, planId: string): Promise<string> {
     FROM category_months WHERE plan_id = ${planId} GROUP BY substr(month, 1, 4)`);
   const planMonths = await read(sql`
     SELECT json_group_array(json_array(month, assigned, funds_to_date, uncategorised_available)) AS rows FROM plan_months WHERE plan_id = ${planId}`);
-  // Each budget card's change in balance each month, and its lines with no category (not transfers).
+  // Each budget card's change in balance each month, and its lines with no category (not transfers between budget accounts).
   // CROSS JOIN keeps this order, so only the cards' transactions are read, not the whole plan's.
   const cardMonths = await read(sql`
     SELECT json_group_array(json_array(account_id, month, change, uncategorised)) AS rows FROM (
       SELECT t.account_id, l.month, sum(l.amount) AS change,
-        coalesce(sum(CASE WHEN l.category_id IS NULL AND t.transfer_transaction_id IS NULL THEN l.amount END), 0) AS uncategorised
+        coalesce(sum(CASE WHEN l.category_id IS NULL AND coalesce(oa.on_budget, 0) = 0 THEN l.amount END), 0) AS uncategorised
       FROM accounts a
       CROSS JOIN transactions t ON t.account_id = a.id
       CROSS JOIN transaction_lines l ON l.transaction_id = t.id
+      LEFT JOIN transactions o ON o.id = t.transfer_transaction_id
+      LEFT JOIN accounts oa ON oa.id = o.account_id
       WHERE a.plan_id = ${planId} AND t.deleted_at IS NULL AND a.kind = 'credit_card' AND a.on_budget = 1
       GROUP BY t.account_id, l.month)`);
   return `{"revision":${revision},"ynab":${row.figures},"allot":{"accounts":${accounts},"categoryMonths":${categoryMonths},"planMonths":${planMonths},"cardMonths":${cardMonths}}}`;

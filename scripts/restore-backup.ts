@@ -38,6 +38,7 @@ import {
 import { DEV_KEY_FILE } from "./backupKey.ts";
 import { root, Stop } from "./cf.ts";
 import { restoredFolder } from "./restored.ts";
+import { loadEngine } from "./totals.ts";
 
 const LOCAL_D1_ID = "00000000-0000-4000-8000-000000000000";
 const MIGRATIONS = join(root, "migrations");
@@ -166,24 +167,18 @@ export async function readSecrets(read: ReadFile, backup: string, privateKey: st
 
 /** Works out every plan's stored totals, with the Worker's own code. */
 export async function rebuildTotals(db: DatabaseSync): Promise<void> {
-  // Vite loads it because the Worker's imports leave out file extensions, which Node needs.
-  const { runnerImport } = await import("vite");
-  const load = async <T>(path: string) =>
-    (await runnerImport<T>(join(root, path), { configFile: false, root, logLevel: "error" })).module;
-  const { rebuildStatements } = await load<{
-    rebuildStatements: (db: unknown, planId: string, month: string) => Promise<unknown[]>;
-  }>("src/worker/services/totals.ts");
-  const { todayIn } = await load<{ todayIn: (timeZone: string, now: number) => string }>("src/domain/months.ts");
-
-  const d1 = drizzle(asD1(db) as Parameters<typeof drizzle>[0]);
+  const { statementsFor } = await loadEngine();
+  const d1 = asD1(db);
   const plans = db
-    .prepare("SELECT plans.id, time_zone FROM plans JOIN households ON households.id = household_id")
-    .all() as { id: string; time_zone: string }[];
+    .prepare("SELECT plans.id, time_zone AS timeZone FROM plans JOIN households ON households.id = household_id")
+    .all() as { id: string; timeZone: string }[];
   for (const plan of plans) {
-    const month = todayIn(plan.time_zone, Date.now()).slice(0, 7);
-    const statements = await rebuildStatements(d1, plan.id, month);
-    if (statements.length > 0) await d1.batch(statements as unknown as Parameters<typeof d1.batch>[0]);
-    if ((await rebuildStatements(d1, plan.id, month)).length > 0)
+    const statements = await statementsFor(d1, plan);
+    if (statements.length > 0)
+      await drizzle(d1 as Parameters<typeof drizzle>[0]).batch(
+        statements as unknown as Parameters<ReturnType<typeof drizzle>["batch"]>[0],
+      );
+    if ((await statementsFor(d1, plan)).length > 0)
       throw new Stop("The totals didn't come out the same twice, so don't rely on this copy.");
   }
 }

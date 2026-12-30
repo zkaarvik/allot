@@ -184,7 +184,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 
 ### 4.5 Transfers
 - Between two budget accounts: no category, and it doesn't affect the plan.
-- From a budget account to a tracking account (for example, a TFSA contribution): it's spending and needs a category.
+- From a budget account to a tracking account (for example, a TFSA contribution): it's spending and needs a category. Without one, such as when its category was deleted while it was still scheduled, it counts in "Needs a category" like any other spending.
 - **Matching:** when both sides of a transfer come in from the bank (the chequing debit and the card's payment credit), Allot suggests pairing them into one transfer.
 
 ### 4.6 Pending vs posted

@@ -40,9 +40,9 @@ const line = (
   categoryId: string | null,
   month: Month,
   amount: number,
-  isTransfer = false,
+  betweenBudgetAccounts = false,
   transactionId = `t${++transactions}`,
-): EngineLine => ({ transactionId, accountId, categoryId, month, amount: cents(amount), isTransfer });
+): EngineLine => ({ transactionId, accountId, categoryId, month, amount: cents(amount), betweenBudgetAccounts });
 const assign = (categoryId: string, month: Month, amount: number): EngineAssignment => ({
   categoryId,
   month,
@@ -171,7 +171,7 @@ describe("the money rules (product plan §4)", () => {
 
   it("counts a transfer to a tracking account as spending in its category", () => {
     const data = plan(
-      [line("chq", "savings", "2026-12", -50000, true), line("tfsa", null, "2026-12", 50000, true)],
+      [line("chq", "savings", "2026-12", -50000), line("tfsa", null, "2026-12", 50000)],
       [assign("savings", "2026-12", 50000)],
     );
     expect(row(rebuild(data, "2026-12"), "savings", "2026-12").available).toBe(0);
@@ -213,6 +213,17 @@ describe("the money rules (product plan §4)", () => {
       expect(rebuild(counted, "2026-12").planMonths.map((p) => p.uncategorisedCount)).toEqual([2, 0]);
     });
 
+    it("holds a transfer to a tracking account that has no category, like any other spending", () => {
+      const moved = plan([
+        line("chq", "income", "2026-11", 100000),
+        line("chq", null, "2026-11", -20000),
+        line("tfsa", null, "2026-11", 20000),
+      ]);
+      const months = rebuild(moved, "2026-12");
+      expect(months.planMonths[0]).toMatchObject({ uncategorised: -20000, uncategorisedCount: 1 });
+      expect(waiting(months, moved, "2026-12")).toBe(80000);
+    });
+
     it("carries an uncategorized inflow forward until it's categorized", () => {
       const inflow = plan([line("chq", null, "2026-11", 5000)]);
       const months = rebuild(inflow, "2026-12").planMonths;
@@ -249,22 +260,22 @@ const ordinaryLine = fc
   })
   .map((l) => [line(l.accountId, l.categoryId, l.month, l.amount)]);
 
-/** Both sides of a transfer. The budget side of a transfer to or from a tracking account has a category. */
+/** Both sides of a transfer. The budget side of a transfer to or from a tracking account has a category, or needs one. */
 const transfer = fc
   .record({
     from: fc.constantFrom(...accounts.map((a) => a.id)),
     to: fc.constantFrom(...accounts.map((a) => a.id)),
     month,
     amount: fc.integer({ min: 1, max: 60000 }),
-    categoryId: fc.constantFrom(...spendingIds),
+    categoryId: fc.constantFrom<string | null>(...spendingIds, null),
   })
   .filter((t) => t.from !== t.to)
   .map((t) => {
     const crossesBudget = (t.from === "tfsa") !== (t.to === "tfsa");
     const category = (id: string) => (crossesBudget && id !== "tfsa" ? t.categoryId : null);
     return [
-      line(t.from, category(t.from), t.month, -t.amount, true),
-      line(t.to, category(t.to), t.month, t.amount, true),
+      line(t.from, category(t.from), t.month, -t.amount, !crossesBudget),
+      line(t.to, category(t.to), t.month, t.amount, !crossesBudget),
     ];
   });
 
@@ -335,7 +346,7 @@ describe("budget engine properties", () => {
   const addedUp = (lines: readonly EngineLine[]): EngineSum[] => {
     const sums = new Map<string, { sum: EngineSum; ids: Set<string> }>();
     for (const l of lines) {
-      if (!budgetAccounts.includes(l.accountId) || (l.categoryId === null && l.isTransfer)) continue;
+      if (!budgetAccounts.includes(l.accountId) || (l.categoryId === null && l.betweenBudgetAccounts)) continue;
       const key = `${l.month}|${l.categoryId}`;
       const { sum, ids } = sums.get(key) ?? {
         sum: { categoryId: l.categoryId, month: l.month, amount: cents(0), transactions: 0 },

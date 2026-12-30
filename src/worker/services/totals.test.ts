@@ -248,6 +248,8 @@ describe("the stored months", () => {
         .where(eq(s.transactionLines.planId, planId)),
       db.select().from(s.assignments).where(eq(s.assignments.planId, planId)),
     ]);
+    const accountOf = new Map(lines.map(({ transactions: t }) => [t.id, t.accountId]));
+    const onBudget = (id: string) => accounts.find((a) => a.id === accountOf.get(id))?.onBudget;
     return rebuild(
       {
         accounts,
@@ -260,7 +262,9 @@ describe("the stored months", () => {
             categoryId: l.categoryId,
             month: l.month,
             amount: cents(l.amount),
-            isTransfer: t.transferTransactionId !== null,
+            betweenBudgetAccounts: Boolean(
+              onBudget(t.id) && t.transferTransactionId && onBudget(t.transferTransactionId),
+            ),
           })),
         assignments: assignments.map((a) => ({ ...a, amount: cents(a.amount) })),
       },

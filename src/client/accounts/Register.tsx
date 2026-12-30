@@ -745,7 +745,7 @@ function TransactionList({
                     t,
                     (id) => accountsById.get(id)?.name ?? "another account",
                     categoryName,
-                    account?.onBudget ?? true,
+                    (id) => accountsById.get(id)?.onBudget ?? true,
                   );
                   const date = dayLabel(t.date, today);
                   const cleared = (

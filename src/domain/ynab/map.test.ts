@@ -95,6 +95,16 @@ describe("mapYnabPlan", () => {
     );
   });
 
+  it("says when a transfer to a tracking account has no category, but not one between budget accounts", () => {
+    const p = plan();
+    p.transactions = p.transactions.filter((t) => t.id !== "t-uncat");
+    const codes = () => mapped(p).warnings.map((w) => w.code);
+    expect(codes()).not.toContain("uncategorised");
+    p.transactions.find((t) => t.id === "t-invest-out")!.category_id = null;
+    p.subtransactions = p.subtransactions.filter((l) => l.transaction_id !== "t-invest-out");
+    expect(codes()).toContain("uncategorised");
+  });
+
   it("says that targets aren't imported, leaving out hidden categories", () => {
     const p = plan();
     expect(mapped(p).warnings.map((w) => w.code)).not.toContain("targets");

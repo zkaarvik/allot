@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { and, eq, sum } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
@@ -7,6 +8,7 @@ import { cents } from "../../domain/money";
 import * as s from "../../db/schema";
 import { createAccount, updateAccount } from "./accounts";
 import { assign, assignMany, moveMoney } from "./assign";
+import { bulkEdit } from "./bulk";
 import {
   createCategory,
   createGroup,
@@ -27,7 +29,7 @@ import {
   updateTransfer,
 } from "./transactions";
 import { rebuildStatements } from "./totals";
-import { createScheduled } from "./scheduled";
+import { createScheduled, enterNow } from "./scheduled";
 import { createSharedCategories, setMappings } from "./sharing";
 import { redoActivity, undoActivity } from "./undo";
 import { runWrite, type WriteContext } from "./write";
@@ -292,6 +294,71 @@ describe("transfers", () => {
     expect(sides.filter((t) => t.transferTransactionId).every((t) => t.deletedAt !== null)).toBe(true);
     expect((await stored(planId, DECEMBER)).waiting).toBe(300000);
     await expectConsistent(planId);
+  });
+});
+
+describe("a transfer to a tracking account that has no category", () => {
+  it("counts in Needs a category until it gets one, through edits, deleting and undoing", async () => {
+    const { ctx, planId, chequing, groceries } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+    const { value: investing } = await createCategory(ctx, { groupId, name: "Investing" });
+    const { value: tfsa } = await createAccount(ctx, { name: "TFSA", kind: "investment", startingBalance: cents(0) });
+    const { value: scheduled } = await createScheduled(ctx, {
+      accountId: chequing,
+      transferAccountId: tfsa.id,
+      frequency: "never",
+      date: "2026-12-13",
+      lines: [{ categoryId: investing.id, amount: cents(-20000) }],
+    });
+    // Nothing has used the category yet, so it doesn't ask for another one.
+    await deleteCategory(ctx, investing.id, {});
+    await enterNow(ctx, scheduled.id);
+    const [side] = await db
+      .select()
+      .from(s.transactions)
+      .where(and(eq(s.transactions.accountId, chequing), eq(s.transactions.amount, -20000)));
+    const needs = async (month = DECEMBER) => {
+      await expectConsistent(planId);
+      const row = await db.query.planMonths.findFirst({
+        where: and(eq(s.planMonths.planId, planId), eq(s.planMonths.month, month)),
+      });
+      return [row?.uncategorised, row?.uncategorisedCount];
+    };
+    expect(await needs()).toEqual([-20000, 1]);
+    // One side on its own, then a change that adds up the lines it doesn't touch.
+    await setCleared(ctx, side!.id, true);
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-05",
+      lines: [{ categoryId: null, amount: cents(-500) }],
+    });
+    expect(await needs()).toEqual([-20500, 2]);
+
+    // To a month before, still without a category, it comes out of the next one's Waiting for a job.
+    await db.update(s.transactions).set({ date: "2026-11-20" }).where(eq(s.transactions.id, side!.id));
+    await db.update(s.transactionLines).set({ month: "2026-11" }).where(eq(s.transactionLines.transactionId, side!.id));
+    await db.batch((await rebuildStatements(db, planId, DECEMBER)) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    expect(await needs("2026-11")).toEqual([-20000, 1]);
+    expect((await stored(planId, DECEMBER)).waiting).toBe(280000);
+
+    const given = await updateTransfer(ctx, side!.id, {
+      amount: cents(30000),
+      date: "2026-12-02",
+      categoryId: groceries,
+    });
+    expect([await needs("2026-11"), await needs()]).toEqual([
+      [0, 0],
+      [-500, 1],
+    ]);
+    await undoActivity(ctx, given.activityId);
+    expect(await needs("2026-11")).toEqual([-20000, 1]);
+    const deleted = await deleteTransaction(ctx, side!.id);
+    expect(await needs("2026-11")).toEqual([0, 0]);
+    await undoActivity(ctx, deleted.activityId);
+    // Only its line changes here, not the transaction.
+    await bulkEdit(ctx, { transactionIds: [side!.id], change: { kind: "categorise", categoryId: groceries } });
+    expect(await needs("2026-11")).toEqual([0, 0]);
+    expect((await stored(planId, DECEMBER)).waiting).toBe(280000);
   });
 });
 
