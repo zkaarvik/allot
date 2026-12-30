@@ -67,6 +67,8 @@ import { MonthNav } from "./MonthNav";
 import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
+import { HideDialog } from "./HideDialog";
+import { hiddenMoney, type HideRequest, hidingMoney } from "./hiding";
 import { MoveFromRow, MoveMoney, type MoveRequest, type Pot, RowMove } from "./MoveMoney";
 import { categoryTotals, planTotals } from "./totals";
 import { countHidden, type NamedGroup, visibleGroups } from "./visibleGroups";
@@ -157,6 +159,9 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
 
   const [editing, setEditing] = useState<MonthCategory | null>(null);
   const [removing, setRemoving] = useState<RemoveRequest | null>(null);
+  /** What's being hidden while it still has money. Without any, it's hidden at once. */
+  const [hiding, setHiding] = useState<HideRequest | null>(null);
+  const writes = useCategoryWrites(planId);
   // Kept from month to month, so a category can be followed back through the year.
   const [openId, setOpenId] = useState<string | null>(null);
   /** The category whose row was right-clicked, and where. */
@@ -178,6 +183,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     onAssign: (category, amount) => assign({ categoryId: category.id, amount, delta: amount - category.assigned }),
     onEdit: setEditing,
     onRemove: (category, mode) => setRemoving({ category, mode }),
+    onHide,
     onDetails: setOpenId,
     onMenu: (category, point) => setMenu({ categoryId: category.id, point }),
     details: beside ? { openId: open?.id ?? null, onOpen: setOpenId, always: place === "side" } : null,
@@ -202,10 +208,21 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     return true;
   });
 
+  function onHide(request: HideRequest) {
+    const { groupId, categoryId } = request;
+    const group = view.data?.groups.find((g) => g.id === groupId);
+    if (group && hidingMoney(group, categoryId).length > 0) return setHiding(request);
+    const hide =
+      categoryId === null
+        ? writes.updateGroup.run({ groupId, hidden: true })
+        : writes.updateCategory.run({ categoryId, hidden: true });
+    void hide.catch(() => {});
+  }
+
   // A deleted category takes its menu with it, so the focus goes to the next one in its group, the one before the
   // last, or the group itself.
   const nearRemoved = useRef<string[]>([]);
-  function onRemoved({ category }: RemoveRequest) {
+  function onRemoved({ category }: Pick<RemoveRequest, "category">) {
     const group = view.data?.groups.find((g) => g.categories.some((c) => c.id === category.id));
     if (!group) return;
     const ids = group.categories.map((c) => c.id);
@@ -213,13 +230,22 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     const near = [...ids.slice(index + 1), ...ids.slice(0, index).reverse()];
     nearRemoved.current = [...near.map(nameId), groupHeading(group.id)];
   }
+  /** The same for what's hidden: a group's place goes to the next group, or the one before the last. */
+  function onHidden({ groupId, categoryId }: HideRequest) {
+    const groups = view.data?.groups ?? [];
+    const category = groups.flatMap((g) => g.categories).find((c) => c.id === categoryId);
+    if (category) return onRemoved({ category });
+    const ids = groups.map((g) => g.id);
+    const index = ids.indexOf(groupId);
+    nearRemoved.current = [...ids.slice(index + 1), ...ids.slice(0, index).reverse()].map(groupHeading);
+  }
   useEffect(() => {
-    if (removing) return;
+    if (removing || hiding) return;
     // Hidden ones aren't on the page.
     const near = nearRemoved.current.map((id) => document.getElementById(id)).find((element) => element !== null);
     nearRemoved.current = [];
     if (near && nothingFocused()) (near.matches("button") ? near : near.querySelector("button"))?.focus();
-  }, [removing]);
+  }, [removing, hiding]);
 
   function closeDetails() {
     // A sheet puts the focus back by itself.
@@ -260,6 +286,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
           category={open}
           group={openGroup}
           onEdit={() => actions.onEdit(open)}
+          onHide={() => onHide({ groupId: openGroup.id, categoryId: open.id })}
           onRemove={(mode) => actions.onRemove(open, mode)}
         />
       }
@@ -336,6 +363,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
             category={menuCategory}
             group={menuGroup}
             onEdit={() => actions.onEdit(menuCategory)}
+            onHide={() => onHide({ groupId: menuGroup.id, categoryId: menuCategory.id })}
             onRemove={(mode) => actions.onRemove(menuCategory, mode)}
             at={{ point: menu.point, onClose: () => setMenu(null) }}
           />
@@ -359,6 +387,17 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
           onRemoved={onRemoved}
           onClose={() => setRemoving(null)}
         />
+        {view.data && (
+          <HideDialog
+            planId={planId}
+            month={month}
+            request={hiding}
+            groups={view.data.groups}
+            canMove={limit === null}
+            onHidden={onHidden}
+            onClose={() => setHiding(null)}
+          />
+        )}
       </div>
     </Dims>
   );
@@ -407,6 +446,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
   const categories = visible.flatMap((g) => g.categories);
   const overspent = categories.filter((c) => c.available < 0);
   const hiddenCount = hasCategories ? countHidden(groups) : 0;
+  const leftOut = showHidden ? cents(0) : hiddenMoney(groups);
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
   const wide = useWide();
@@ -415,6 +455,7 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
   const hasColumns = view ? visible.length > 0 : names?.length !== 0;
   const { head, body } = useSideways(`${wide}/${hasColumns}/${view === undefined}`);
 
+  const formatMoney = useFormatMoney();
   const currency = useCurrency();
   const ems = columnEms(
     shown.flatMap((g) => g.categories),
@@ -489,6 +530,10 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
               <Button variant="quiet" size="small" onPress={() => setShowHidden((v) => !v)} className="text-slate">
                 {showHidden ? "Leave out hidden categories" : `Show hidden categories (${hiddenCount})`}
               </Button>
+            )}
+            {/* The totals count it, so it's said while its rows are left out. */}
+            {leftOut !== 0 && (
+              <p className="px-2.5 text-small text-slate">{formatMoney(leftOut)} available in hidden categories</p>
             )}
           </div>
         </>
@@ -584,6 +629,8 @@ interface RowActions {
   /** Opens a category's details, wherever they go. */
   onDetails: (categoryId: string) => void;
   onRemove: (category: MonthCategory, mode: RemoveRequest["mode"]) => void;
+  /** Hides a category or a group, asking first about the money it has. */
+  onHide: (request: HideRequest) => void;
   /** Opens the ways to change a category, where its row was right-clicked. */
   onMenu: (category: MonthCategory, at: MenuPoint) => void;
   /** Which category's details are open beside the plan, or null on a phone, where they're in a sheet over it. */
@@ -953,7 +1000,14 @@ function GroupPanel({ group, fullGroup, groups, moveProps, actions, onRenameGrou
             {group.system ? (
               group.name
             ) : (
-              <MenuGroup value={{ group: fullGroup, groups, onRename: onRenameGroup }}>
+              <MenuGroup
+                value={{
+                  group: fullGroup,
+                  groups,
+                  onRename: onRenameGroup,
+                  onHide: () => actions.onHide({ groupId: group.id, categoryId: null }),
+                }}
+              >
                 <GroupMenu planId={planId} name={group.name} />
               </MenuGroup>
             )}

@@ -1,4 +1,4 @@
-/** A small plan for tests of the plan screen: what's assigned, added, renamed and deleted is there when it's read again. */
+/** A small plan for tests of the plan screen: what's assigned, added, renamed and deleted is there when it's read again, and so is what's moved or hidden. */
 import { fundedShare } from "../../domain/budget";
 import { cents } from "../../domain/money";
 import type { MonthView } from "../lib/plan";
@@ -9,11 +9,12 @@ interface Planned {
   id: string;
   name: string;
   monthlyTarget?: number;
+  hidden?: boolean;
 }
 
 /** Plan p1, with $1,000.00 waiting for a job and one group, Everyday. */
 export function smallPlan(categories: Planned[]) {
-  const groups = [{ id: "everyday", name: "Everyday", categories: [...categories] }];
+  const groups = [{ id: "everyday", name: "Everyday", hidden: false, categories: [...categories] }];
   /** Every amount assigned, by month and category. */
   const assigned = new Map<string, number>();
   const assignedIn = (month: string, categoryId: string) => assigned.get(`${month} ${categoryId}`) ?? 0;
@@ -36,7 +37,7 @@ export function smallPlan(categories: Planned[]) {
         id: g.id,
         name: g.name,
         system: null,
-        hidden: false,
+        hidden: g.hidden,
         categories: g.categories.map((c) => {
           const figures = {
             assigned: cents(assignedIn(month, c.id)),
@@ -54,7 +55,7 @@ export function smallPlan(categories: Planned[]) {
             id: c.id,
             name: c.name,
             role: "spending" as const,
-            hidden: false,
+            hidden: c.hidden ?? false,
             monthlyTarget: c.monthlyTarget ?? null,
             ...figures,
             funded: fundedShare(figures),
@@ -77,13 +78,13 @@ export function smallPlan(categories: Planned[]) {
         id: g.id,
         name: g.name,
         system: null,
-        hidden: false,
+        hidden: g.hidden,
         categories: g.categories.map((c) => ({
           id: c.id,
           groupId: g.id,
           name: c.name,
           role: "spending",
-          hidden: false,
+          hidden: c.hidden ?? false,
           monthlyTarget: c.monthlyTarget ?? null,
         })),
       })) satisfies CategoryGroup[],
@@ -100,8 +101,27 @@ export function smallPlan(categories: Planned[]) {
       return changed("Assigned.");
     },
     "PATCH /api/plans/p1/groups/:groupId": ({ params, body }: Asked) => {
-      groups.find((g) => g.id === params["groupId"])!.name = (body as { name: string }).name;
-      return changed("Renamed.");
+      Object.assign(
+        groups.find((g) => g.id === params["groupId"])!,
+        body,
+      );
+      return changed("Changed the group.");
+    },
+    "PATCH /api/plans/p1/categories/:categoryId": ({ params, body }: Asked) => {
+      for (const g of groups)
+        g.categories = g.categories.map((c) => (c.id === params["categoryId"] ? { ...c, ...(body as object) } : c));
+      return changed("Changed the category.");
+    },
+    "POST /api/plans/p1/months/:month/moves": ({ params, body }: Asked) => {
+      const { fromCategoryId, toCategoryId, amount } = body as {
+        fromCategoryId: string;
+        toCategoryId: string;
+        amount: number;
+      };
+      const month = params["month"]!;
+      assign(month, fromCategoryId, assignedIn(month, fromCategoryId) - amount);
+      assign(month, toCategoryId, assignedIn(month, toCategoryId) + amount);
+      return changed("Moved.");
     },
     "POST /api/plans/p1/categories": ({ body }: Asked) => {
       const { groupId, name } = body as { groupId: string; name: string };
