@@ -167,8 +167,8 @@ This is the core of the product and must be precise.
 
 ### 4.3 Overspending
 - **Overspending** on any budget account (chequing, savings, cash or a credit card): the category shows red during the month. If it isn't covered by month end, **the shortfall comes out of next month's "Waiting for a job"** and the category starts the new month at $0. A card is no different from chequing here (D1).
-- **Spending that needs a category** works the same way (D19): it sits in a red "Needs a category" row, which shows what was spent and no Available, and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorizing it moves it to its category, in the month it happened.
-- **Money in that needs a category**, such as pay waiting to be approved, isn't in Spent or in any Available: until it has a category, it could be income or a refund. In a month with nothing else to categorize, there's no row, only the reminder under the banner (§5.1).
+- **Spending that needs a category** works the same way (D19): it sits in a "Needs a category" row, which shows what was spent and no Available, and doesn't change "Waiting for a job" during the month. Whatever is still there at month end comes out of next month's "Waiting for a job". Categorizing it moves it to its category, in the month it happened.
+- **Money in that needs a category**, such as pay waiting to be approved, isn't in Spent or in any Available: until it has a category, it could be income or a refund. It has the same row, in its month and those after, without an amount when there's no spending to categorize.
 
 ### 4.4 Credit cards
 A credit card is a budget account like chequing whose balance is usually negative (D1). There are **no payment categories**.
@@ -460,7 +460,7 @@ These are also logged in §12.
 
 1. **What a settlement from another app becomes.** An ordinary transaction, imported with the YNAB history. Tabs from other apps aren't imported.
 2. **Trial runs and the switch.** YNAB stays the main record while Allot follows it, for as long as you like (§5.9, D37).
-3. **Transactions without a category** still count. Spending sits in a red **"Needs a category"** row on the plan. In a month without any, there's a reminder under "Waiting for a job" instead. They don't change "Waiting for a job" during the month; what's still uncategorized at month end comes out of next month's (§4.3).
+3. **Transactions without a category** still count. They have a **"Needs a category"** row on the plan, whose name is the red tag they have in Accounts. The amount spent isn't red, which would read as overspending. In a month without the row, there's a reminder under "Waiting for a job" while another month has some. They don't change "Waiting for a job" during the month; what's still uncategorized at month end comes out of next month's (§4.3).
 4. **Editing the past.** Any month can be edited, and changes ripple forward. Reconciled transactions aren't locked: they're edited and deleted like any other, without asking first. Changing one's amount or account makes it cleared instead of reconciled (a new category, payee, date or memo doesn't, since the bank's balance is the same), and marking it not cleared takes the mark off, unless the screen still showed it as only cleared. The bank is the source of truth, so its updates change and remove reconciled transactions too, by the same rule for the mark. Imported history is treated like any other history.
 5. **Offline on the phone.** The PWA opens offline and shows the last-synced data read-only. Changes need a connection.
 6. **Household access.** Nothing is secret. Everyone in the household can open, read and edit every plan, through a **plan switcher**, with no need to sign in as someone else. Each person's own plan opens by default. A plan isn't tied to a login, so plans for other people can be added later (for example, a relative's plan). The activity log shows who changed what in which plan.
@@ -505,7 +505,7 @@ Missing numbers no longer apply.
 | D13 | Joint accounts? | A joint account goes in one person's plan. Showing one in both plans is a future feature. |
 | D14 | Flags? | None. A single **shared** tick replaces them. |
 | D16 | Mobile? | PWA with a focused feature set (§9). |
-| D19 | Uncategorized transactions? | A red "Needs a category" row with what was spent, or a reminder under the banner in a month without any. It doesn't change "Waiting for a job" during the month; what's left at month end is overspending, taken from next month (§4.3). |
+| D19 | Uncategorized transactions? | A "Needs a category" row, named with a red tag, with what was spent. In a month without the row, a reminder under the banner. It doesn't change "Waiting for a job" during the month; what's left at month end is overspending, taken from next month (§4.3). |
 | D20 | Editing the past? | Allowed, and changes ripple forward. Reconciled transactions too: they aren't locked, nothing asks first, and bank updates change them. |
 | D21 | Offline? | Read-only offline; changes need a connection. |
 | D22 | Undo? | Activity log with undo for big or destructive actions; small edits are a nice-to-have. |

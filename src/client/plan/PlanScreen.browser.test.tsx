@@ -193,13 +193,20 @@ test("spending without a category shows what was spent, and nothing as available
   expect(Math.abs(middle(amount) - middle(row.element()))).toBeLessThan(1);
 });
 
-test("a month with only money in to categorize has a reminder, and no row", async () => {
+test("a month with only money in to categorize has the row too, without an amount", async () => {
   const answers = withFigures({
     uncategorisedAvailable: 5000_00,
     needCategory: { count: 1, total: cents(5000_00) },
   });
   await showScreen(Screen, { at: `/${thisMonth}`, answers });
-  await expect.element(page.getByText(/1 transaction needs a category \(\$5,000\.00\)/)).toBeVisible();
+  await expect.element(region("Needs a category")).toMatchTextContent(/^Needs a categoryCategorize 1\stransaction$/);
+  await expect.element(page.getByText(/1 transaction needs a category/)).not.toBeInTheDocument();
+});
+
+test("a month whose only spending to categorize is in another month has a reminder, and no row", async () => {
+  const answers = withFigures({ needCategory: { count: 1, total: cents(-42_50) } });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(page.getByText(/1 transaction needs a category \(\$42\.50\)/)).toBeVisible();
   await expect.element(region("Needs a category")).not.toBeInTheDocument();
 });
 
