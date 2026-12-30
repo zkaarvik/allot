@@ -9,6 +9,7 @@ import type { RegisterPage, RegisterTransaction } from "../lib/register";
 import type { RegisterFilters } from "../lib/registerFilters";
 import type { ScheduledItem } from "../lib/scheduled";
 import type { meQuery } from "../lib/queries";
+import type { Sharing } from "../lib/sharing";
 import { smallPlan } from "../test/plan";
 import { account, type Answers, button, choose, press, showScreen, today, written } from "../test/screen";
 import { Toaster } from "../ui/Toaster";
@@ -194,6 +195,61 @@ test("More details of one to approve saves what was typed in its row, then appro
     "POST /api/plans/p1/approvals",
   ]);
   expect(sent[0]).toMatchObject({ lines: [{ categoryId: "groceries", amount: -12_50 }] });
+});
+
+test("a shared one can still be unticked with a tracking account chosen, before it moves there", async () => {
+  const shop = toApprove("Safeway", "groceries");
+  const shared = {
+    id: "item",
+    state: "to_share" as const,
+    tabId: null,
+    sharedAmount: 10_00,
+    payerShareBps: 5000,
+    sharedCategoryId: null,
+  };
+  shop.lines = shop.lines.map((l) => ({ ...l, shared }));
+  const { asked } = await open({
+    waiting: [shop],
+    answers: {
+      "GET /api/plans/p1/accounts": () => ({
+        accounts: [account("a1", "Chequing"), { ...account("a2", "House"), kind: "investment", onBudget: false }],
+      }),
+      "GET /api/sharing": () =>
+        ({
+          pairs: [
+            {
+              id: "pair",
+              householdId: "h1",
+              planAId: "p1",
+              planBId: "p2",
+              usualSplitPlanId: null,
+              usualSplitBps: 5000,
+              defaultTabId: "tab",
+              createdAt: 0,
+              updatedAt: 0,
+            },
+          ],
+          sharedCategories: [],
+          mappings: [],
+          settlementAccounts: {},
+        }) satisfies Sharing,
+      "POST /api/plans/p1/shared/remove": () => written("Marked as not shared.", ["register"], "shared.untick"),
+    },
+  });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }));
+  await userEvent.click(waiting.getByRole("button", { name: "More details" }));
+  const dialog = page.getByRole("dialog");
+  await userEvent.click(dialog.getByRole("button", { name: /Account/ }));
+  await userEvent.click(page.getByRole("option", { name: /House/ }));
+  asked.length = 0;
+  await userEvent.click(dialog.getByText(/^Shared with/));
+  await userEvent.click(dialog.getByRole("button", { name: "Save", exact: true }));
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([
+    "POST /api/plans/p1/shared/remove",
+    "PUT /api/plans/p1/transactions/Safeway",
+  ]);
 });
 
 test("More details of a split to approve asks for each line's category before saving", async () => {
