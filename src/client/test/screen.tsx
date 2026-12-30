@@ -148,6 +148,9 @@ export const button = (name: string | RegExp) => page.getByRole("button", { name
 
 /** Presses a button by keyboard, once it's on. */
 export async function press(target: Locator) {
+  // Looking for one that isn't there yet describes the whole page in its error. Doing that over and over on a long
+  // list holds up the page itself, and `waitFor` gives up after a second.
+  await expect.element(target).toBeInTheDocument();
   await vi.waitFor(() => {
     const element = target.element();
     if (!(element instanceof HTMLElement) || element.matches(":disabled")) throw new Error("It's still off.");
