@@ -8,6 +8,7 @@
  * and the Worker passes both on as text.
  */
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { todayIn } from "../../domain/months";
 import { householdTimeZone } from "./settings";
@@ -130,9 +131,11 @@ export const REPORT_LINES_LIMIT = 200;
 
 /**
  * The transactions behind a difference: a category's lines in a month, or for "Waiting for a job" the
- * month's income and lines with no category in budget accounts.
+ * month's income and lines that need a category: in budget accounts, and not transfers between two of them.
  */
 export async function reportTransactions(db: Db, planId: string, query: { month: string; categoryId?: string }) {
+  const otherSide = alias(s.transactions, "other_side");
+  const otherAccount = alias(s.accounts, "other_account");
   const where = query.categoryId
     ? and(
         eq(s.transactionLines.planId, planId),
@@ -143,7 +146,7 @@ export async function reportTransactions(db: Db, planId: string, query: { month:
         eq(s.transactionLines.planId, planId),
         eq(s.transactionLines.month, query.month),
         eq(s.accounts.onBudget, true),
-        sql`(${s.transactionLines.categoryId} IS NULL AND ${s.transactions.transferTransactionId} IS NULL OR ${s.categories.role} = 'income')`,
+        sql`(${s.transactionLines.categoryId} IS NULL AND coalesce(${otherAccount.onBudget}, 0) = 0 OR ${s.categories.role} = 'income')`,
       );
   const rows = await db
     .select({
@@ -160,6 +163,8 @@ export async function reportTransactions(db: Db, planId: string, query: { month:
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+    .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
+    .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
     .leftJoin(s.categories, eq(s.categories.id, s.transactionLines.categoryId))
     .where(and(where, isNull(s.transactions.deletedAt)))
