@@ -435,7 +435,7 @@ The Fake provider has to be good enough to build and test almost everything with
 | Plan switcher (any plan in the household) | Yes | Yes |
 | Settings | Full, except the YNAB import | Full |
 
-The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen). It isn't the desktop screen squeezed down.
+The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen, or the plan until setup is finished). It isn't the desktop screen squeezed down.
 
 ## 10. Further decisions
 These are also logged in §12.
