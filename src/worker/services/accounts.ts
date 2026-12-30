@@ -2,6 +2,7 @@
 import { and, eq, isNull, max, or, sum } from "drizzle-orm";
 import { type Cents, cents, formatMoney } from "../../domain/money";
 import { monthOf } from "../../domain/months";
+import { STARTING_BALANCE } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { created, type RowChange, updated } from "./changes";
@@ -66,7 +67,7 @@ export function createAccount(ctx: WriteContext, input: CreateAccountInput) {
         changes.push(...income.changes);
         categoryId = income.categoryId;
       }
-      const payee = await payeeNamed(db, plan.id, "Starting balance", now);
+      const payee = await payeeNamed(db, plan.id, STARTING_BALANCE, now);
       changes.push(...payee.changes);
       const transaction: s.Transaction = {
         id: newId(now),

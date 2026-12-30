@@ -17,6 +17,7 @@ import { addDays } from "../../domain/dates";
 import { FULL_BPS } from "../../domain/settlement";
 import { addMonths, monthOf, monthRange } from "../../domain/months";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
+import { STARTING_BALANCE } from "../../domain/words";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
@@ -32,15 +33,13 @@ export interface ReportFilter {
   throughDay?: string | undefined;
 }
 
-const STARTING_BALANCE = "starting balance";
-
 /**
  * Leaves out starting balances: the adjustment saved at the same moment as its account, and YNAB's, which only
  * have the payee's name to go by. Later adjustments are from reconciling. Needs the transaction and payee joined.
  */
 const notStartingBalance = and(
   sql`not (${s.transactions.source} = 'adjustment' and ${s.transactions.createdAt} = (select opened.created_at from accounts opened where opened.id = ${s.transactions.accountId}))`,
-  or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE}`),
+  or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE.toLowerCase()}`),
 );
 
 /**
