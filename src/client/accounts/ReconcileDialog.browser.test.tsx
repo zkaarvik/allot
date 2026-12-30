@@ -1,8 +1,9 @@
-/** Reconciling a card: which way round the bank's balance is read. */
+/** Reconciling: which way round a card's balance is read, and marking transactions cleared in the dialog. */
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ReconcileView } from "../lib/reconcile";
-import { account, showScreen } from "../test/screen";
+import type { RegisterPage, RegisterTransaction } from "../lib/register";
+import { account, press, showScreen, today, written } from "../test/screen";
 import { ReconcileDialog } from "./ReconcileDialog";
 
 const card = { ...account("a1", "Visa"), kind: "credit_card" as const };
@@ -54,4 +55,90 @@ test("an amount that doesn't match can change to owed to you, and back", async (
   await expect.element(adjustment("$170.00")).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Change to owed by you" }));
   await expect.element(adjustment("$70.00")).toBeVisible();
+});
+
+test("a transaction marked cleared stays in the list, ticked, and can be unticked", async () => {
+  const cleared = new Map([
+    ["Costco", false],
+    ["Earls", false],
+  ]);
+  const transaction = (payee: string): RegisterTransaction => ({
+    id: payee,
+    accountId: "a1",
+    date: today,
+    amount: -10_00,
+    payee,
+    memo: null,
+    status: "posted",
+    cleared: "uncleared",
+    needsReview: false,
+    source: "manual",
+    transferAccountId: null,
+    transferTransactionId: null,
+    transferLines: [],
+    lines: [
+      { id: `${payee}-line`, transactionId: payee, categoryId: "groceries", amount: -10_00, memo: null, shared: null },
+    ],
+  });
+  const count = () => [...cleared.values()].filter(Boolean).length;
+  const sent: unknown[] = [];
+  let refused = false;
+  const { client } = await showScreen(
+    () => <ReconcileDialog planId="p1" account={card} accounts={[card]} isOpen onClose={() => {}} />,
+    {
+      at: "/accounts/a1",
+      answers: {
+        "GET /api/plans/p1/accounts/a1/reconcile": () =>
+          ({
+            clearedBalance: count() * -10_00,
+            toReconcile: count(),
+            toApprove: 0,
+            lastReconciledAt: null,
+            lastReconciledBalance: null,
+            bank: null,
+          }) satisfies ReconcileView,
+        "GET /api/plans/p1/transactions": () =>
+          ({
+            transactions: ["Earls", "Costco"].filter((payee) => !cleared.get(payee)).map(transaction),
+            nextCursor: null,
+            total: null,
+          }) satisfies RegisterPage,
+        "PUT /api/plans/p1/transactions/:id/cleared": ({ params, body }) => {
+          if (refused) return Response.json({ error: { code: "conflict", message: "Try again." } }, { status: 409 });
+          sent.push(body);
+          cleared.set(params["id"]!, (body as { cleared: boolean }).cleared);
+          return written("Marked.", ["register", "reconcile"], "transaction.cleared");
+        },
+      },
+    },
+  );
+  const costco = page.getByRole("button", { name: /^Cleared: Costco/ });
+  const rows = page.getByRole("region", { name: "Not cleared" }).getByRole("listitem");
+  const busy = () => client.isFetching() + client.isMutating();
+
+  await press(costco);
+  await expect.element(page.getByRole("button", { name: "Reconcile 1 transaction" })).toBeVisible();
+  await expect.poll(busy).toBe(0);
+  await expect.element(costco).toHaveAttribute("aria-pressed", "true");
+  await expect.element(costco).toHaveFocus();
+  await expect.element(rows.nth(1)).toMatchTextContent("Costco");
+
+  // Refused, it goes back to ticked.
+  refused = true;
+  await press(costco);
+  await expect.poll(busy).toBe(0);
+  await expect.element(costco).toHaveAttribute("aria-pressed", "true");
+
+  refused = false;
+  await press(costco);
+  await expect.element(costco).toHaveAttribute("aria-pressed", "false");
+  await expect.element(page.getByRole("button", { name: "Reconcile", exact: true })).toBeVisible();
+  await expect.poll(busy).toBe(0);
+  await expect.element(costco).toHaveAttribute("aria-pressed", "false");
+  await expect.element(costco).toHaveFocus();
+  expect(rows.elements()).toHaveLength(2);
+  expect(sent).toEqual([
+    { cleared: true, shown: "uncleared" },
+    { cleared: false, shown: "cleared" },
+  ]);
 });
