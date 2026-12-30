@@ -101,11 +101,12 @@ describe("computeSettlement", () => {
   it("net is within half a cent of the exact value", async () => {
     await fc.assert(
       fc.property(fc.array(itemArb, { maxLength: 60 }), (items) => {
+        // In ten-thousandths of a cent, so the sum is whole numbers and an exact half stays one.
         const exact = items.reduce(
-          (t, i) => t + ((i.payer === "A" ? 1 : -1) * i.sharedAmount * (10_000 - i.payerShareBps)) / 10_000,
+          (t, i) => t + (i.payer === "A" ? 1 : -1) * i.sharedAmount * (10_000 - i.payerShareBps),
           0,
         );
-        expect(Math.abs(computeSettlement(items).netA - exact)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(computeSettlement(items).netA * 10_000 - exact)).toBeLessThanOrEqual(5_000);
       }),
     );
   });
