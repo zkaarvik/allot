@@ -31,7 +31,7 @@ export function targetsFrom(mappings: readonly Mapping[], sharedCategoryIds: rea
   return targets;
 }
 
-/** Marks an item with no shared category yet, counted in the payer's own category. */
+/** Marks an item with no shared category yet, followed by its category in the payer's plan, if it has one. */
 const OWN = "own:";
 
 /**
@@ -85,17 +85,26 @@ export const mappingsOf = (db: Db, planIds: SQL | string[]) =>
  * (negative): items on an open tab, and items still to share, which count with the default tab. Each tab is
  * worked out by itself, as settling does, so the cents match the Settle up screen. Categories that come out even
  * are left out. `unplaced` has the shared categories no category in the plan is chosen for.
+ *
+ * An item with no shared category yet counts in the payer's own category. In the other plan, or when the payer's
+ * category isn't `listed` in the plan (it's income, or not chosen yet), it's in `unplaced` with no shared category. Both plans add up the same lines,
+ * so what one is owed is exactly what the other owes.
  */
 export function owedByCategory(
   planId: string,
   rows: Awaited<ReturnType<typeof unsettledItems>>,
   mappings: readonly Mapping[],
+  listed: ReadonlySet<string>,
 ) {
   const tabs = new Map<string, { side: Side; items: SettlementItem[] }>();
+  /** Where each line with no shared category goes: a category in this plan, or nowhere yet. */
+  const ownTargets = new Map<string, string | null>();
   for (const row of rows) {
-    const own = row.payerPlanId === planId && row.ownCategoryId ? OWN + row.ownCategoryId : null;
-    const categoryId = row.sharedCategoryId ?? own;
-    if (!categoryId) continue;
+    const categoryId = row.sharedCategoryId ?? OWN + (row.ownCategoryId ?? "");
+    if (row.sharedCategoryId === null) {
+      const mine = row.payerPlanId === planId && row.ownCategoryId !== null && listed.has(row.ownCategoryId);
+      ownTargets.set(categoryId, mine ? row.ownCategoryId : null);
+    }
     const key = `${row.pairId}:${row.tabId === null || row.isDefault ? "default" : row.tabId}`;
     const tab = tabs.get(key) ?? { side: planId === row.planAId ? "A" : "B", items: [] };
     tab.items.push({
@@ -108,17 +117,17 @@ export function owedByCategory(
   }
 
   const lines = [...tabs.values()].flatMap((tab) => legLines(computeSettlement(tab.items), tab.side));
-  const sharedIds = [...new Set(lines.map((l) => l.categoryId).filter((id) => !id.startsWith(OWN)))];
+  const sharedIds = [...new Set(lines.map((l) => l.categoryId).filter((id) => !ownTargets.has(id)))];
   const targets = targetsFrom(mappings, sharedIds);
   const names = new Map(rows.map((r) => [r.sharedCategoryId, r.sharedCategoryName]));
   const owed = new Map<string, Cents>();
-  const unplaced = new Map<string, Cents>();
-  for (const line of lines) {
-    const target = line.categoryId.startsWith(OWN)
-      ? line.categoryId.slice(OWN.length)
-      : targets.get(line.categoryId)?.categoryId;
-    const [sums, id] = target ? [owed, target] : [unplaced, line.categoryId];
-    sums.set(id, cents((sums.get(id) ?? 0) + line.amount));
+  const unplaced = new Map<string | null, Cents>();
+  const add = <K>(sums: Map<K, Cents>, key: K, amount: Cents) => sums.set(key, cents((sums.get(key) ?? 0) + amount));
+  for (const { categoryId, amount } of lines) {
+    const own = ownTargets.has(categoryId);
+    const target = own ? ownTargets.get(categoryId) : targets.get(categoryId)?.categoryId;
+    if (target) add(owed, target, amount);
+    else add(unplaced, own ? null : categoryId, amount);
   }
   return {
     owed: new Map([...owed].filter(([, amount]) => amount !== 0)),

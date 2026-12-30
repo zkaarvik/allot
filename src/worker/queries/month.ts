@@ -204,7 +204,12 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
   };
 
   // What's owed is as of today and settling pays it into this month, so only this month shows it.
-  const { owed, unplaced } = owedByCategory(planId, month === thisMonth ? unsettled : [], mappings);
+  const { owed, unplaced } = owedByCategory(
+    planId,
+    month === thisMonth ? unsettled : [],
+    mappings,
+    new Set(categories.map((c) => c.id)),
+  );
 
   return {
     month,
@@ -224,7 +229,7 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     overspentIn: plan.overspentIn,
     /** Transactions in any month that still need a category, and their total. */
     needCategory: { count: Number(ever?.needCategory ?? 0), total: cents(Number(ever?.uncategorised ?? 0)) },
-    /** The same for shared categories that no category in the plan is chosen for. */
+    /** What's owed for shared categories no category in the plan is chosen for, and for items without one (null). */
     owedUnplaced: unplaced,
     notes: note?.notes ?? "",
     groups: groups.map((g) => ({
