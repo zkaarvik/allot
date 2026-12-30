@@ -81,7 +81,6 @@ migrations/          SQL migrations (drizzle-kit)
 scripts/
   ynab-export.ts     downloads a YNAB plan as JSON into private/
   deploy.ts          sets up and deploys Allot (§16)
-  totals.ts          works out stored totals after a deploy or a restore (§6.2)
   source.ts          whether a folder's packages are up to date and its changes committed (§18)
 e2e/                 end-to-end tests (Playwright)
 docs/
@@ -195,8 +194,7 @@ The changed rows and the triggering change are written in **one D1 batch**, whic
 Then:
 - **Tests:** property tests (fast-check) with random histories assert that incremental updates always equal a rebuild, before and after a change, and that one balance identity holds: the budget accounts' balances (cards negative) equal the categories' Available amounts, plus "Needs a category", plus "Waiting for a job" (overspending not yet taken from `waiting` is still in the negative Available amounts).
 - **Account totals** are part of the same rebuild and the same check in the services' tests.
-- **Repair:** `POST /api/plans/:planId/totals/rebuild`, from the browser console, works every stored total out again and writes only what differs. The transactions and assignments are the record, so it puts the totals right, but a long history can take more than the free plan's 10 ms and fail, changing nothing. So a release that changes how totals are worked out can't rely on it.
-- **After a deploy:** `npm run deploy` finds the plans whose stored "Needs a category" isn't what their lines add up to, and works their totals out again with the same code, on the computer it runs on (`scripts/totals.ts`). It claims the plan's next revision as any write does (§6.4), so a change made meanwhile is kept and the plan is worked out again. It comes after the new Worker is in place, because the one before would store the old totals again. The query only reads lines with no category.
+- **Repair:** `POST /api/plans/:planId/totals/rebuild`, from the browser console, works every stored total out again and writes only what differs. The transactions and assignments are the record, so it puts the totals right, but a long history can take more than the free plan's 10 ms and fail, changing nothing. After a release that changes how totals are worked out, run it once for each plan that's affected ([development.md](development.md), "Database changes").
 - **Nothing in the live app notices a wrong total.** A nightly check is planned (§20).
 
 **The rule: whatever writes transactions, lines or assignments keeps the stored totals right, in the same batch.** Why they're worth it: without them, D1 reads the whole history after every edit (the account list alone read 10,040 rows in a plan with 10,000 transactions, and reads 40 now), against a free limit of 5 million rows a day.

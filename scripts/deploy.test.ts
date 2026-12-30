@@ -134,8 +134,6 @@ function account(has: Has) {
       }
       if (is("d1 list")) return (has.databases ?? []).map((name, i) => ({ name, uuid: `db-${i}` }));
       if (is("d1 migrations list")) return (has.notApplied ?? []).map((name) => ({ name }));
-      // Stored totals that are all up to date.
-      if (is("d1 query") && args.includes("--body")) return [{ results: [] }];
       if (is("d1 query")) return [{ results: (has.tables ?? CURRENT).map((name) => ({ name })) }];
       if (is("d1 create --name allot")) {
         did.push("create database");

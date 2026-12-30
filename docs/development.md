@@ -172,5 +172,9 @@ A migration reaches production before the new Worker does, so it has to work wit
 - **Renamed columns:** `db:generate` asks about them, so run it in a terminal. If you write the SQL by hand instead, run `db:generate` again afterwards and check that it finds no changes.
 - **Rebuilding a table that other rows point at,** such as `categories`, fails when the migration commits, even with `defer_foreign_keys`. In the migration, first move the rows that point at it into plain copies without foreign keys, then put them back after the rebuild.
 - **Try a risky migration on a copy first.** Stop the dev server, copy the local database out of `.cloudflare/state/v3/d1/`, and run the SQL on the copy with `sqlite3`.
-- **Changing how totals are worked out** (in a migration or the budget engine) leaves the stored totals out of date. After every deploy, `npm run deploy` works out again the plans whose stored "Needs a category" isn't what their lines add up to (`scripts/totals.ts`), on the computer it runs on. A change to anything else has to add its own check to `OUT_OF_DATE` there, in the same release. Don't leave it to a request to the Worker: Cloudflare's free plan allows 10 ms of CPU time, too little to count on for a long history.
+- **Changing how totals are worked out** (in a migration or the budget engine) leaves the stored totals out of date. `npm run deploy` doesn't work them out again, so say in the pull request which plans are affected. After deploying, run this once for each of them, in the browser console on Allot:
+  ```js
+  await fetch("/api/plans/<plan id>/totals/rebuild", { method: "POST" }).then((r) => r.json())
+  ```
+  It answers with `rowsChanged`, which is 0 the second time. A long history can take more than the 10 ms of CPU time Cloudflare's free plan allows. Then it fails and changes nothing.
 - **Fixing local data:** `cf d1 query --local` doesn't work, so use a development route (`src/worker/routes/dev.ts`).
