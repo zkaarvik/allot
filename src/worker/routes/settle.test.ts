@@ -274,6 +274,9 @@ describe("what each category is owed, on the plan", () => {
     // With no shared category yet, an item counts in the category it was spent from.
     const unmapped = await sharedSpend(mine.id, 1200, mine.fun);
     expect(await owed(mine.id)).toEqual({ Food: 1000, Fun: 600 });
+    // The other plan has no category for it, and owes the same.
+    const other = await parseResponse(planApi.months[":month"].$get({ param: { planId: theirs.id, month } }));
+    expect(other.owedUnplaced).toEqual([{ sharedCategoryId: null, name: "", amount: -600 }]);
     await parseResponse(
       planApi.shared[":itemId"].$patch({
         param: { planId: mine.id, itemId: unmapped },
