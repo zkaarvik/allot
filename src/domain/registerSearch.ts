@@ -4,6 +4,7 @@
  * that's an amount also matches the transaction's amount, or one line of a split. Capitals and accents
  * make no difference.
  */
+import { plainNumber } from "./amountInput";
 import { type CurrencyCode, fromDecimal, minorUnits } from "./money";
 
 /** The longest search, and the most words looked for; more are passed over. */
@@ -63,11 +64,14 @@ export function accentsFor(word: string): (readonly [accented: string, plain: st
   return [...PLAIN_LETTERS].filter(([, plain]) => letters.has(plain));
 }
 
-/** "42.17" and "$42.17" are that amount; "42" is $42.00 to $42.99, for when only the dollars are remembered. */
+/**
+ * "42.17", "$42.17" and "42,17" are that amount, read as in an amount field but without the math; "42" is $42.00 to
+ * $42.99, for when only the dollars are remembered.
+ */
 function amountOf(text: string, currency: CurrencyCode): SearchWord["amount"] {
-  const digits = text.replace(/^[+\-−–]?\p{Sc}?/u, "");
-  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(digits)) return null;
-  const from = fromDecimal(Number(digits.replaceAll(",", "")), currency);
+  const number = plainNumber(text.replace(/^[+\-−–]?\p{Sc}?|\p{Sc}$/gu, ""), currency);
+  if (number === null) return null;
+  const from = fromDecimal(Number(number), currency);
   if (from === null) return null;
-  return { from, to: digits.includes(".") ? from : from + 10 ** minorUnits(currency) - 1 };
+  return { from, to: /\.\d/.test(number) ? from : from + 10 ** minorUnits(currency) - 1 };
 }

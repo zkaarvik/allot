@@ -8,7 +8,7 @@
  * "Waiting for a job". Credit cards are budget accounts like chequing (product plan D1, §4.4): spending
  * on a card is activity in its category, and paying a card is a transfer that doesn't touch the plan.
  *
- * Lines that need a category (not transfers) are the activity of a virtual "Needs a category" category
+ * Lines that need a category (not transfers between budget accounts) are the activity of a virtual "Needs a category" category
  * (D19): it carries a positive balance, and a negative balance at month end is overspending like any
  * other. During the month it doesn't change "Waiting for a job".
  *
@@ -48,13 +48,14 @@ export interface EngineLine {
   categoryId: string | null;
   month: Month;
   amount: Cents;
-  /** True for a line whose transaction is one side of a transfer. */
-  isTransfer: boolean;
+  /** True for a line of a transfer whose two accounts are both budget accounts: it needs no category. */
+  betweenBudgetAccounts: boolean;
 }
 
 /**
  * Many lines already added up, so a long history needn't be read line by line. It holds only lines that
- * affect the plan: in budget accounts, and without a category only when they need one (not transfers).
+ * affect the plan: in budget accounts, and without a category only when they need one (not transfers
+ * between budget accounts).
  */
 export interface EngineSum {
   /** Null for lines that need a category. */
@@ -124,8 +125,10 @@ const monthsOf = (data: PlanData): Month[] =>
   [...data.lines, ...(data.sums ?? []), ...data.assignments].map((x) => x.month);
 
 /** Whether a line changes the plan: not one in a tracking account, or a transfer between budget accounts. */
-export const countsInPlan = (line: Pick<EngineLine, "categoryId" | "isTransfer">, onBudget: boolean): boolean =>
-  onBudget && (line.categoryId !== null || !line.isTransfer);
+export const countsInPlan = (
+  line: Pick<EngineLine, "categoryId" | "betweenBudgetAccounts">,
+  onBudget: boolean,
+): boolean => onBudget && (line.categoryId !== null || !line.betweenBudgetAccounts);
 
 /** The last month the totals are kept for: `through`, or a later one with an assignment or a line that counts. */
 function lastMonthOf(data: PlanData, through: Month): Month {
@@ -262,12 +265,12 @@ function compute(
   for (const line of data.lines) {
     const account = accounts.get(line.accountId);
     if (!account) throw new Error(`Line in unknown account ${line.accountId}.`);
-    // Tracking accounts don't affect the plan; the budget side of a transfer carries the category.
+    // Tracking accounts don't affect the plan; the budget side of a transfer carries the category, or needs one.
     if (!account.onBudget) continue;
     const b = bucket(line.month);
     if (line.categoryId === null) {
       // A transfer between budget accounts (paying a card included) doesn't change the plan.
-      if (!line.isTransfer) {
+      if (!line.betweenBudgetAccounts) {
         b.uncategorised += line.amount;
         b.uncategorisedIn.add(line.transactionId);
       }

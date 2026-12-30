@@ -101,11 +101,20 @@ function tokenize(source: string, currency: CurrencyCode): Token[] | null {
   return tokens;
 }
 
-/** One number's digits, with its commas and points, or null when they aren't where a number has them. */
+/** One number, or null when its commas and points aren't where a number has them. */
 function readNumber(text: string, currency: CurrencyCode): number | null {
-  if (/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?$|^\.\d+$/.test(text)) return Number(text.replaceAll(",", ""));
+  const plain = plainNumber(text, currency);
+  return plain === null ? null : Number(plain);
+}
+
+/**
+ * One number's digits, with its commas and points, written plainly: "1,250.50" and "1.250,50" as "1250.50". Null when
+ * they aren't where a number has them. The register's search reads amounts with it too.
+ */
+export function plainNumber(text: string, currency: CurrencyCode): string | null {
+  if (/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?$|^\.\d+$/.test(text)) return text.replaceAll(",", "");
   // A decimal comma, for a currency with decimals: "12,5" yen is more likely a slip than 12.5.
   if (minorUnits(currency) > 0 && /^(\d+|[1-9]\d{0,2}(\.\d{3})+),\d{0,2}$|^,\d{1,2}$/.test(text))
-    return Number(text.replaceAll(".", "").replace(",", "."));
+    return text.replaceAll(".", "").replace(",", ".");
   return null;
 }
