@@ -1,5 +1,14 @@
 /** Form fields for the transaction dialog, on React Aria for keyboard and screen reader behaviour. */
-import { type ContextType, type ReactElement, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import {
+  type ContextType,
+  type ReactElement,
+  type Ref,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { amountText, cents } from "../../domain/money";
 import { useCurrency } from "../lib/planSettings";
 import {
@@ -379,6 +388,7 @@ export function AmountField({
   hideLabel,
   autoFocus,
   large = false,
+  ref,
 }: {
   label: string;
   value: string;
@@ -386,12 +396,14 @@ export function AmountField({
   hideLabel?: boolean;
   autoFocus?: boolean;
   /** What a form starts with, such as a purchase at the till. */ large?: boolean;
+  ref?: Ref<HTMLInputElement>;
 }) {
   const currency = useCurrency();
   return (
     <TextField value={value} onChange={onChange} className="flex min-w-0 flex-col gap-1">
       <Label className={hideLabel ? "sr-only" : labelClass}>{label}</Label>
       <Input
+        ref={ref}
         inputMode="decimal"
         autoComplete="off"
         autoFocus={autoFocus}
