@@ -93,7 +93,7 @@ async function open() {
   const click = (name: string) => screen.getByRole("button", { name, exact: true }).click();
   await expect.element(screen.getByRole("button", { name: "Approve 1" })).toBeVisible();
   expect(server.reads).toBe(1);
-  const settled = () => vi.waitFor(() => expect(client.isMutating() + client.isFetching()).toBe(0));
+  const settled = () => expect.poll(() => client.isMutating() + client.isFetching()).toBe(0);
   const shown = () => approvalsView(client.getQueryData<ApprovalsData>(ALL)!).transactions.map((t) => t.id);
   return { client, click, settled, shown };
 }
@@ -146,11 +146,11 @@ test("a read that an approval cut off is made after it", async () => {
   server.reading = new Promise((resolve) => (answer = resolve));
   // As after another change, such as a payee's new name.
   void client.invalidateQueries({ queryKey: ALL });
-  await vi.waitFor(() => expect(server.reads).toBe(2));
+  await expect.poll(() => server.reads).toBe(2);
   await click("Approve 3");
   server.reading = null;
   answer();
-  await vi.waitFor(() => expect(server.reads).toBe(3));
+  await expect.poll(() => server.reads).toBe(3);
   await settled();
   expect(shown()).toEqual(["1", "2", "4"]);
 });
@@ -160,7 +160,7 @@ test("a read answered from before the approval is made again", async () => {
   let answer = () => {};
   server.approving = new Promise((resolve) => (answer = resolve));
   await click("Approve 3");
-  await vi.waitFor(() => expect(shown()).toEqual(["1", "2", "4"]));
+  await expect.poll(() => shown()).toEqual(["1", "2", "4"]);
   await client.refetchQueries({ queryKey: ALL });
   expect(shown()).toContain("3");
   answer();

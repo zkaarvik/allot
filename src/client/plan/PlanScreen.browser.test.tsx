@@ -1,6 +1,6 @@
 /** The whole plan screen, over a small plan played by the test: where the focus goes, the arrow keys, and the months beside. */
 import { useLocation } from "@tanstack/react-router";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addMonths } from "../../domain/months";
 import { cents } from "../../domain/money";
@@ -51,7 +51,7 @@ test("the focus stays by a button that goes away once the money is assigned", as
   chosen.focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(coin().getByRole("button", { name: "Take back $100.00" })).not.toBeInTheDocument();
-  await vi.waitFor(() => expect(amounts.element().querySelectorAll("button:focus:enabled")).toHaveLength(1));
+  await expect.poll(() => amounts.element().querySelectorAll("button:focus:enabled")).toHaveLength(1);
 });
 
 test("the focus goes back to what opened a form, or what was renamed", async () => {
@@ -156,7 +156,7 @@ test("on a phone, a long amount fits, in columns as wide in every row", async ()
   await userEvent.click(field("Groceries"));
   await userEvent.keyboard("123456.78{Enter}");
   await expect.element(field("Groceries")).toHaveValue("$123,456.78");
-  await vi.waitFor(() => expect(box("Groceries").width).toBeGreaterThan(90));
+  await expect.poll(() => box("Groceries").width).toBeGreaterThan(90);
   expect(box("Dining out")).toMatchObject({ x: box("Groceries").x, width: box("Groceries").width });
   const { scrollWidth, clientWidth } = field("Groceries").element();
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);

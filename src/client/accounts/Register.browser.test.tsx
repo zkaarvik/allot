@@ -1,6 +1,6 @@
 /** The whole register, over a few transactions played by the test: where the focus goes, and what holds back a search. */
 import { useState } from "react";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { APPROVALS_PAGE } from "../../domain/approvals";
 import { addDays } from "../../domain/dates";
@@ -353,7 +353,7 @@ test("what waits loads as it's scrolled to, and one press approves what's loaded
   expect(approvals(asked, "GET")).toBe(3);
   await expect.element(page.getByText("Approved 400 transactions")).toBeVisible();
   await press(button("Undo"));
-  await vi.waitFor(() => expect(undone).toHaveLength(4));
+  await expect.poll(() => undone).toHaveLength(4);
   const number = (id: string) => Number(id.split("-")[1]);
   expect(undone.map(number)).toEqual(undone.map(number).sort((a, b) => b - a));
 });
