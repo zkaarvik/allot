@@ -433,7 +433,7 @@ The Fake provider has to be good enough to build and test almost everything with
 | Reports | All reports, with their dates and filters | All reports, and export to CSV |
 | Bank links | Full | Full |
 | Plan switcher (any plan in the household) | Yes | Yes |
-| Settings | Full, except the YNAB import | Full |
+| Settings | Full | Full |
 
 The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen). It isn't the desktop screen squeezed down.
 

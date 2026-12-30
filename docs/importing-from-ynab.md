@@ -8,7 +8,7 @@ Allot can bring in the full history of a [YNAB](https://www.ynab.com) plan, and 
 
 ## Import a plan
 
-1. In Allot, open the plan to import into, then **Settings → Import from YNAB**. Do this on a computer: on a phone, Settings leaves it out. The Allot plan must use the same currency as the YNAB plan.
+1. In Allot, open the plan to import into, then **Settings → Import from YNAB**. The Allot plan must use the same currency as the YNAB plan.
 2. Create a personal access token in YNAB, under Account settings → Developer settings, and paste it in. The browser reads your plans straight from YNAB; the token never reaches Allot's server, and this browser keeps it only if you tick "Remember the token on this device".
 3. Choose a plan and wait while Allot reads it. A long history can take YNAB a minute or two to prepare, and nothing changes in Allot yet.
 4. Check the account types Allot isn't sure about, and import.
