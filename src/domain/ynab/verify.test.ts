@@ -188,6 +188,7 @@ describe("allotFigures", () => {
       accounts: [
         { id: "chq", kind: "chequing", onBudget: true },
         { id: "visa", kind: "credit_card", onBudget: true },
+        { id: "tfsa", kind: "investment", onBudget: false },
       ],
       categories: [
         { id: "income", role: "income" },
@@ -199,6 +200,8 @@ describe("allotFigures", () => {
         { id: "t3", accountId: "visa", amount: -1500, cleared: "cleared", transferTransactionId: null },
         { id: "t4", accountId: "chq", amount: -3000, cleared: "cleared", transferTransactionId: "t5" },
         { id: "t5", accountId: "visa", amount: 3000, cleared: "cleared", transferTransactionId: "t4" },
+        { id: "t6", accountId: "visa", amount: -700, cleared: "cleared", transferTransactionId: "t7" },
+        { id: "t7", accountId: "tfsa", amount: 700, cleared: "cleared", transferTransactionId: "t6" },
       ],
       lines: [
         { id: "l1", transactionId: "t1", categoryId: "income", amount: 100000, month: "2026-10" },
@@ -206,6 +209,8 @@ describe("allotFigures", () => {
         { id: "l3", transactionId: "t3", categoryId: null, amount: -1500, month: "2026-10" },
         { id: "l4", transactionId: "t4", categoryId: null, amount: -3000, month: "2026-11" },
         { id: "l5", transactionId: "t5", categoryId: null, amount: 3000, month: "2026-11" },
+        { id: "l6", transactionId: "t6", categoryId: null, amount: -700, month: "2026-11" },
+        { id: "l7", transactionId: "t7", categoryId: null, amount: 700, month: "2026-11" },
       ],
       assignments: [{ month: "2026-10", categoryId: "groceries", amount: 5000 }],
       counts: { lastMonth: "2026-11" },
@@ -213,15 +218,16 @@ describe("allotFigures", () => {
     const f = allotFigures(plan);
     expect(f.accounts).toEqual([
       { accountId: "chq", balance: 97000, cleared: 97000 },
-      { accountId: "visa", balance: -2500, cleared: 1500 },
+      { accountId: "visa", balance: -3200, cleared: 800 },
+      { accountId: "tfsa", balance: 700, cleared: 700 },
     ]);
     expect(f.cardMonths).toEqual([
       { accountId: "visa", month: "2026-10", change: -5500, uncategorised: -1500 },
-      { accountId: "visa", month: "2026-11", change: 3000, uncategorised: 0 },
+      { accountId: "visa", month: "2026-11", change: 2300, uncategorised: -700 },
     ]);
     expect(f.planMonths.map((m) => [m.month, m.uncategorisedAvailable])).toEqual([
       ["2026-10", -1500],
-      ["2026-11", 0],
+      ["2026-11", -700],
     ]);
   });
 });

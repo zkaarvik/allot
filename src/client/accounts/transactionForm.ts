@@ -436,6 +436,19 @@ export interface LineLabel {
   amount: number;
 }
 
+interface Accounts {
+  accountId: string;
+  transferAccountId: string | null;
+}
+
+/** Whether a transaction's own lines need a category (`needsCategory` in `domain/approvals.ts`). */
+const takesCategory = (t: Accounts, onBudget: (id: string) => boolean) =>
+  onBudget(t.accountId) && !(t.transferAccountId && onBudget(t.transferAccountId));
+
+/** The same for a scheduled one. A transfer's category goes to its budget side, whichever account it's scheduled in. */
+export const scheduleTakesCategory = (t: Accounts, onBudget: (id: string) => boolean) =>
+  t.transferAccountId ? onBudget(t.accountId) !== onBudget(t.transferAccountId) : onBudget(t.accountId);
+
 export interface RowLabels {
   payee: string;
   category: CategoryLabel;
@@ -448,12 +461,13 @@ export function rowLabels(
   t: RegisterTransaction,
   accountName: (id: string) => string,
   categoryName: (id: string) => string,
-  onBudget: boolean,
+  onBudget: (id: string) => boolean,
 ): RowLabels {
   const other = t.transferAccountId && accountName(t.transferAccountId);
   const payee = other ? `Transfer ${t.amount < 0 ? "to" : "from"} ${other}` : (t.payee ?? "No payee");
+  const needs = takesCategory(t, onBudget);
   const category = (categoryId: string | null | undefined): CategoryLabel =>
-    categoryId ? { kind: "name", text: categoryName(categoryId) } : { kind: onBudget ? "needs" : "none" };
+    categoryId ? { kind: "name", text: categoryName(categoryId) } : { kind: needs ? "needs" : "none" };
   if (t.lines.length > 1) {
     return {
       payee,
@@ -462,5 +476,8 @@ export function rowLabels(
     };
   }
   const categoryId = t.lines[0]?.categoryId;
-  return { payee, category: other && !categoryId ? { kind: "name", text: "Transfer" } : category(categoryId) };
+  return {
+    payee,
+    category: other && !categoryId && !needs ? { kind: "name", text: "Transfer" } : category(categoryId),
+  };
 }

@@ -5,7 +5,7 @@
  * - **Spending** is every line in a spending category, as a positive cost (refunds take it down),
  *   settlement lines included, so a settled tab already shows each plan's true share. Spending still needing a
  *   category counts under `NEEDS_CATEGORY`, so a month adds up to the plan's Spent. Money in counts nowhere until
- *   it has a category, and other transfers have none.
+ *   it has a category, and a transfer between budget accounts has none.
  * - **My share only** takes off the other plan's part of shared items this plan paid that aren't
  *   settled yet (settled ones are already evened out by the settlement lines).
  * - **Income** is every line in an income category, except starting balances (`source = adjustment`
@@ -62,7 +62,11 @@ function lineFilters(planId: string, f: ReportFilter) {
  */
 export const uncategorizedSpending = and(
   isNull(s.transactionLines.categoryId),
-  isNull(s.transactions.transferTransactionId),
+  // Only a transfer with no category looks up its other side: one between budget accounts needs none.
+  or(
+    isNull(s.transactions.transferTransactionId),
+    sql`not exists (select 1 from transactions o cross join accounts oa on oa.id = o.account_id where o.id = ${s.transactions.transferTransactionId} and oa.on_budget = 1)`,
+  ),
   eq(s.accounts.onBudget, true),
   lt(s.transactionLines.amount, 0),
 );
@@ -134,19 +138,23 @@ async function spendingDetails(db: Db, planId: string, f: SpendingFilter) {
     .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .where(and(lineFilters(planId, f), inCategory, eq(s.categories.role, "spending")))
     .groupBy(s.transactionLines.month, s.transactionLines.categoryId);
-  // Asked for apart, so the index by category finds them. None is a transfer or a settlement.
+  // Asked for apart, so the index by category finds them. None is a settlement.
   const uncategorized = db
     .select({
       month: s.transactionLines.month,
       categoryId: sql<string>`${NEEDS_CATEGORY}`.as("needs_category"),
       amount: sql<number>`-sum(${s.transactionLines.amount})`.as("spent_amount"),
-      purchases: sql<number>`sum(${s.transactionLines.amount} < 0)`.as("spent_purchases"),
+      purchases: sql<number>`sum(${s.transactionLines.amount} < 0 and not coalesce(${toSavings}, 0))`.as(
+        "spent_purchases",
+      ),
       settled: sql<number>`0`.as("spent_settled"),
-      saved: sql<number>`0`.as("spent_saved"),
+      saved: sql<number>`-sum(case when ${toSavings} then ${s.transactionLines.amount} else 0 end)`.as("spent_saved"),
     })
     .from(s.transactionLines)
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
     .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+    .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
+    .leftJoin(otherAccount, eq(otherAccount.id, otherSide.accountId))
     .where(and(lineFilters(planId, f), uncategorizedSpending))
     .groupBy(s.transactionLines.month);
   const rows =

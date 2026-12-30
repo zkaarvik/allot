@@ -23,7 +23,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteColumn, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
   type BudgetState,
   countsInPlan,
@@ -103,7 +103,8 @@ export function earliestMonth(changes: readonly RowChange[]): Month | null {
 
 interface TransactionFacts {
   accountId: string;
-  isTransfer: boolean;
+  /** The other side's account, for a transfer. Null otherwise. */
+  otherAccountId: string | null;
   deleted: boolean;
 }
 
@@ -377,6 +378,7 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
   }
   const ids = [...transactionIds];
 
+  const otherSide = alias(s.transactions, "other_side");
   const storedLines =
     ids.length === 0
       ? []
@@ -388,11 +390,12 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
             amount: s.transactionLines.amount,
             month: s.transactionLines.month,
             accountId: s.transactions.accountId,
-            isTransfer: sql<number>`${s.transactions.transferTransactionId} IS NOT NULL`,
+            otherAccountId: otherSide.accountId,
             deleted: sql<number>`${s.transactions.deletedAt} IS NOT NULL`,
           })
           .from(s.transactionLines)
           .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+          .leftJoin(otherSide, eq(otherSide.id, s.transactions.transferTransactionId))
           .where(among(s.transactionLines.transactionId, ids));
 
   const accounts = new Map<string, EngineAccount>(plan.accounts.map((a) => [a.id, a]));
@@ -411,15 +414,20 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
   for (const l of storedLines)
     facts.set(l.transactionId, {
       accountId: l.accountId,
-      isTransfer: Boolean(l.isTransfer),
+      otherAccountId: l.otherAccountId,
       deleted: Boolean(l.deleted),
     });
+  // Whatever makes, moves or ends a transfer changes both its sides, so the other one is here or as stored.
+  const otherAccountOf = (row: s.Transaction) =>
+    row.transferTransactionId === null
+      ? null
+      : (transactionChanges.get(row.transferTransactionId)?.accountId ?? facts.get(row.id)?.otherAccountId ?? null);
   for (const [id, row] of transactionChanges) {
     facts.set(
       id,
       row && {
         accountId: row.accountId,
-        isTransfer: row.transferTransactionId !== null,
+        otherAccountId: otherAccountOf(row),
         deleted: row.deletedAt !== null,
       },
     );
@@ -440,7 +448,7 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
       categoryId: line.categoryId,
       month: line.month,
       amount: cents(line.amount),
-      isTransfer: transaction.isTransfer,
+      betweenBudgetAccounts: isBudgetTransfer(transaction, accounts),
     });
   }
 
@@ -466,6 +474,10 @@ async function loadChanged(db: Db, plan: PlanFacts, changes: readonly RowChange[
   }
   return { accounts, categories, transactionIds: ids, lines, assignments, touchedCategories };
 }
+
+/** Whether a transaction is one side of a transfer between two budget accounts, which needs no category. */
+const isBudgetTransfer = (t: TransactionFacts, accounts: Changed["accounts"]) =>
+  [t.accountId, t.otherAccountId].every((id) => id !== null && accounts.get(id)?.onBudget);
 
 const assignmentKey = (a: { month: string; categoryId: string }) => `${a.month}|${a.categoryId}`;
 
@@ -505,16 +517,20 @@ const incomeOf = (categories: Changed["categories"]) =>
   [...categories.values()].filter((c) => c.role === "income").map((c) => c.id);
 
 /** Which lines, joined with their transactions, affect the plan and aren't in a transaction the change touches. */
-const countedElsewhere = ({ accounts, transactionIds }: Changed) =>
-  and(
+const countedElsewhere = ({ accounts, transactionIds }: Changed) => {
+  const onBudget = [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id);
+  return and(
     not(among(s.transactionLines.transactionId, transactionIds)),
     isNull(s.transactions.deletedAt),
-    among(
-      s.transactions.accountId,
-      [...accounts.values()].filter((a) => a.onBudget).map((a) => a.id),
+    among(s.transactions.accountId, onBudget),
+    or(
+      isNotNull(s.transactionLines.categoryId),
+      isNull(s.transactions.transferTransactionId),
+      // The other side is looked up only for a transfer with no category.
+      sql`NOT EXISTS (SELECT 1 FROM transactions o WHERE o.id = ${s.transactions.transferTransactionId} AND ${among(sql`o.account_id`, onBudget)})`,
     ),
-    or(isNotNull(s.transactionLines.categoryId), isNull(s.transactions.transferTransactionId)),
   );
+};
 
 /**
  * Reads what the engine needs from a month on (or from the start), for these categories (or all), for `planData`.

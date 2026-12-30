@@ -18,7 +18,7 @@ import { Panel, rowRule } from "../ui/Panel";
 import { ArrowRight } from "../ui/icons";
 import type { OpenTransaction } from "./Register";
 import { focusRow, rowsOf } from "./rows";
-import { draftFromScheduled } from "./transactionForm";
+import { draftFromScheduled, scheduleTakesCategory } from "./transactionForm";
 
 interface UpcomingProps {
   planId: string;
@@ -66,11 +66,12 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
     const other = accountId === t.transferAccountId ? t.accountId : t.transferAccountId;
     return `Transfer ${amountHere(t) < 0 ? "to" : "from"} ${accountName(other)}`;
   };
+  const onBudget = (id: string) => accounts.find((a) => a.id === id)?.onBudget ?? false;
   const category = (t: ScheduledItem) => {
     if (t.lines.length > 1) return `Split, ${t.lines.length} categories`;
     const id = t.lines[0]?.categoryId;
     if (id) return categoryName(id);
-    return t.transferAccountId || !accounts.find((a) => a.id === t.accountId)?.onBudget ? null : "Needs a category";
+    return scheduleTakesCategory(t, onBudget) ? "Needs a category" : null;
   };
   const toggle = () => {
     setOpen(!open);

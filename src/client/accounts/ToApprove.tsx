@@ -361,7 +361,7 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           <ul>
             {items.map((t) => {
               const account = accountsById.get(t.accountId);
-              const labels = rowLabels(t, accountName, categoryName, account?.onBudget ?? true);
+              const labels = rowLabels(t, accountName, categoryName, (id) => accountsById.get(id)?.onBudget ?? true);
               const date = dayLabel(t.date, today);
               const partner = t.suggestedTransfer;
               const shared = canShare(t) ? (
