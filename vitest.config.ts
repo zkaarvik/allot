@@ -85,6 +85,8 @@ export default defineConfig({
         test: {
           name: "worker",
           include: ["src/worker/**/*.test.ts"],
+          // As long as the browser's tests have. The biggest take several of the usual 5 seconds on CI's slower machines.
+          testTimeout: 15_000,
           // The import of the real plans in private/ runs only with `npm run ynab:check`.
           exclude: [
             ...configDefaults.exclude,
