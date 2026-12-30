@@ -10,6 +10,7 @@ import { AppDialog } from "../ui/Dialog";
 import { byKeyboard } from "../ui/focus";
 import { ActionItem, ActionMenu, ActionSection, ActionSeparator, type MenuPoint, PointMenu } from "../ui/Menu";
 import { CategoryPicker } from "./fields";
+import { markNotCleared } from "./selection";
 
 type Change = BulkBody["change"];
 
@@ -54,7 +55,7 @@ export function BulkBar({ planId, selected, groups, sharing, menu, onClear, onLe
   const marks = (
     <>
       <ActionItem onAction={() => void run({ kind: "cleared", cleared: true })}>Cleared</ActionItem>
-      <ActionItem onAction={() => void run({ kind: "cleared", cleared: false })}>Not cleared</ActionItem>
+      <ActionItem onAction={() => void run(markNotCleared(selected))}>Not cleared</ActionItem>
       {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: true })}>Shared</ActionItem>}
       {sharing && <ActionItem onAction={() => void run({ kind: "share", shared: false })}>Not shared</ActionItem>}
     </>

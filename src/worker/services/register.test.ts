@@ -400,6 +400,36 @@ describe("bulk edits", () => {
     expect([(await row(a)).cleared, (await row(reconciled)).cleared]).toEqual(["uncleared", "uncleared"]);
   });
 
+  it("marks not cleared, but leaves one reconciled since it showed as only cleared", async () => {
+    const { at, planId, chequing, spend } = await setup();
+    const since = await spend(-5000, { cleared: "cleared", date: "2026-12-03" });
+    const known = await spend(-1000, { cleared: "cleared", date: "2026-12-04" });
+    const balance = { balance: cents(294_000), clearedBalance: cents(294_000) };
+    const done = await reconcile(at(), chequing, balance);
+    const reconciled = await row(since);
+
+    // Nothing to change, but the register that showed otherwise reads it again.
+    const left = await edit(at(), [since], { kind: "cleared", cleared: false, shownCleared: [since] });
+    expect(left.summary).toBe("Left 1 transaction as reconciled");
+    expect(left.value).toEqual({ changed: 0, left: 1 });
+    expect(left.register).toEqual({ dates: ["2026-12-03"], lineIds: [] });
+    expect(await row(since)).toEqual(reconciled);
+
+    const mixed = await edit(at(), [since, known], { kind: "cleared", cleared: false, shownCleared: [since] });
+    expect(mixed.summary).toBe("Marked 1 transaction as not cleared (1 left as it was)");
+    expect(mixed.register?.dates.sort()).toEqual(["2026-12-03", "2026-12-04"]);
+    expect(await row(since)).toEqual(reconciled);
+    expect((await row(known)).cleared).toBe("uncleared");
+    await expectConsistent(planId);
+
+    // Undoing both still leaves the reconciliation to undo.
+    await undoActivity(at(), mixed.activityId);
+    expect((await row(known)).cleared).toBe("reconciled");
+    await undoActivity(at(), done.activityId);
+    expect([(await row(since)).cleared, (await row(known)).cleared]).toEqual(["cleared", "cleared"]);
+    await expectConsistent(planId);
+  });
+
   it("marks shared and not shared, passing over transfers", async () => {
     const { at, user, householdId, planId, chequing, visa, spend } = await setup();
     const a = await spend(-1000);

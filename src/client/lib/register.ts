@@ -122,7 +122,8 @@ type Cleared = RegisterTransaction["cleared"];
 const readingAgain = ({ state }: Query) => state.fetchStatus !== "idle" && !state.fetchMeta?.fetchMore;
 
 /**
- * Shows transactions as cleared or not in every register, before the server answers. Returns what puts them back.
+ * Shows transactions as cleared or not in every register, before the server answers. A reconciled one is already
+ * cleared, so marking it cleared leaves it. Returns what puts them back.
  * A register that was out of date, or being read again, stays marked: showing this stops that read, and Query would
  * count what's shown as fresh. So `refreshPlan` reads all of its pages, not only the ones these transactions are on.
  */
@@ -135,7 +136,9 @@ export async function showCleared(
   const queryKey = ["plan", planId, "register"];
   const ids = new Set(transactionIds);
   const marked = (t: RegisterTransaction): RegisterTransaction =>
-    ids.has(t.id) ? { ...t, cleared: cleared ? "cleared" : "uncleared" } : t;
+    ids.has(t.id) && !(cleared && t.cleared === "reconciled")
+      ? { ...t, cleared: cleared ? "cleared" : "uncleared" }
+      : t;
   const registers = () => queryClient.getQueryCache().findAll({ queryKey });
   const due = new Set<Query>(registers().filter(readingAgain));
   await queryClient.cancelQueries({ queryKey });
