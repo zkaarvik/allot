@@ -7,10 +7,12 @@
  * 1. skip it if its bank account feeds no Allot account, or it's dated before the account's start (the
  *    later of where banks take over from YNAB and the day its source became active);
  * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
- * 3. pending → posted: update the pending transaction in place, keeping what the person set;
+ * 3. pending → posted: update the pending transaction in place, keeping what the person set. If its amount
+ *    changed to that of an unmatched one, it waits to be approved again, where that one is offered;
  * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
- *    same amount, date within 4 days, a similar payee first, then the closest date. One the person named
- *    something else isn't matched but offered while approving;
+ *    same amount, dated within 4 days of the purchase or its posting, a similar payee first, then the closest
+ *    date. One the person named something else isn't matched but offered while approving. One whose bank
+ *    transaction this page removes can match too, since a bank may not say which pending one it posted;
  * 5. match one from YNAB the same way, if the descriptions are alike. In the first 14 days
  *    after the start, when another bank fed the account before, match that one's as well. Ones that aren't alike are offered while approving (`sameTransactions`);
  * 6. otherwise insert it, waiting to be approved.
@@ -24,6 +26,11 @@ import { type BankTxn, DERIVED_ID_PREFIX } from "./types";
 
 /** How far apart a bank transaction and the one it matches may be dated (§9.2). */
 export const MATCH_DAYS = 4;
+/**
+ * How long before a bank transaction one it may be is dated and still offered while approving. Banks can take
+ * most of a week to post, and the purchase's own date isn't kept. Under a week, so last week's isn't offered.
+ */
+export const OFFER_DAYS_BEFORE = 6;
 /** How far before YNAB's last update banks start, since YNAB may not have had everything yet (§9.7). */
 export const LOOK_BACK_DAYS = 14;
 /** How long after a source starts the previous source's transactions are matched (§9.1). */
@@ -75,15 +82,16 @@ export interface ExistingTxn {
 
 export type SkipReason = "no_account" | "before_start" | "duplicate";
 
+/** `review`: its new amount is that of an unmatched transaction, so it's approved again, with that one offered. */
 export type PageAction =
   /** `sameAs`: a file's row left out because it's like this transaction from another day, which may be wrong. */
   | { kind: "skip"; reason: SkipReason; txn: IdentifiedTxn; sameAs?: string }
   | { kind: "insert"; feed: Feed; txn: IdentifiedTxn }
   /** Step 3: the pending transaction `existingId` has posted as `txn`. */
-  | { kind: "post_pending"; existingId: string; feed: Feed; txn: IdentifiedTxn }
+  | { kind: "post_pending"; existingId: string; feed: Feed; txn: IdentifiedTxn; review?: boolean }
   /** Steps 4 and 5: `existingId` is this bank transaction; the bank's data fills it in. */
   | { kind: "match"; existingId: string; feed: Feed; txn: IdentifiedTxn; previousSource: boolean }
-  | { kind: "modify"; existingId: string; txn: IdentifiedTxn }
+  | { kind: "modify"; existingId: string; txn: IdentifiedTxn; review?: boolean }
   /** The bank removed a transaction it created: soft-delete it. */
   | { kind: "remove"; existingId: string; wasPending: boolean }
   /** The bank removed a transaction it matched (or a transfer's side): keep it, unlinked, to review. */
@@ -100,48 +108,64 @@ export interface PageInput {
   removed?: readonly { providerTxnId: string }[];
   /**
    * Transactions in the fed accounts that any step could touch: this source's rows with the page's IDs
-   * (deleted ones too), and rows dated within `MATCH_DAYS` of the page's added transactions.
+   * (deleted ones too), and rows dated in the `matchWindow` of the page's added and modified transactions.
    */
   existing: readonly ExistingTxn[];
   /** The payee someone gave each added transaction's bank name, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
   givenPayees?: ReadonlyMap<string, string>;
 }
 
-/** Lowercase words of three or more letters or digits, without the ones every bank adds. */
-function words(text: string): Set<string> {
-  const noise = new Set([
-    "the",
-    "and",
-    "pos",
-    "purchase",
-    "payment",
-    "interac",
-    "debit",
-    "credit",
-    "card",
-    "www",
-    "com",
-    "inc",
-    "ltd",
-  ]);
-  return new Set(
-    text
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 3 && !noise.has(w) && !/^\d+$/.test(w)),
-  );
+/** Words every bank adds, which say nothing about the merchant. */
+const NOISE = new Set([
+  "the",
+  "and",
+  "pos",
+  "purchase",
+  "payment",
+  "interac",
+  "debit",
+  "credit",
+  "card",
+  "www",
+  "com",
+  "inc",
+  "ltd",
+]);
+
+/** The lowercase words of a name, without the ones every bank adds and reference numbers. */
+function nameParts(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !NOISE.has(w) && !/^\d{3,}$/.test(w));
+}
+
+/** The words long enough to compare by themselves. */
+const words = (parts: readonly string[]) => new Set(parts.filter((w) => w.length >= 3));
+
+/** Whether some of `parts` in a row spell `name`: "a", "w" and "aw" are both "aw". */
+function spells(parts: readonly string[], name: string): boolean {
+  return parts.some((_, start) => {
+    let joined = "";
+    for (let i = start; i < parts.length && joined.length < name.length; i++) joined += parts[i];
+    return joined === name;
+  });
 }
 
 /**
  * Whether a bank description and an earlier source's payee look like the same merchant: a shared word,
- * or one inside the other with spaces taken out ("TIMHORTONS" and "Tim Hortons"). Missing text on
- * either side counts as alike, since the amount and date already agree.
+ * or one inside the other with spaces taken out ("TIMHORTONS" and "Tim Hortons"). A name with only short
+ * words ("A&W") has to be in the other whole. Text that names nobody, on either side, counts as alike,
+ * since the amount and date already agree.
  */
 export function similarDescriptions(a: string | null, b: string | null): boolean {
-  if (!a?.trim() || !b?.trim()) return true;
-  const wa = words(a);
-  const wb = words(b);
-  if (wa.size === 0 || wb.size === 0) return true;
+  const pa = nameParts(a ?? "");
+  const pb = nameParts(b ?? "");
+  if (pa.length === 0 || pb.length === 0) return true;
+  const wa = words(pa);
+  const wb = words(pb);
+  if (wa.size === 0 || wb.size === 0)
+    return (wa.size === 0 && spells(pb, pa.join(""))) || (wb.size === 0 && spells(pa, pb.join("")));
   for (const w of wa) if (wb.has(w)) return true;
   const ca = [...wa].join("");
   const cb = [...wb].join("");
@@ -169,6 +193,29 @@ function mayRepeat(feed: Feed, txn: IdentifiedTxn, e: ExistingTxn): boolean {
   return (derived(txn.providerTxnId) || derived(e.externalId)) && e.date === txn.date;
 }
 
+/** The dates an entry can have and match or be offered for a bank transaction. */
+export function matchWindow(txn: Pick<BankTxn, "date" | "authorizedDate">): { from: string; to: string } {
+  const from = addDays(txn.date, -OFFER_DAYS_BEFORE);
+  const to = addDays(txn.date, MATCH_DAYS);
+  if (!txn.authorizedDate) return { from, to };
+  const bought = [addDays(txn.authorizedDate, -MATCH_DAYS), addDays(txn.authorizedDate, MATCH_DAYS)] as const;
+  return { from: bought[0] < from ? bought[0] : from, to: bought[1] > to ? bought[1] : to };
+}
+
+/**
+ * How many days an entry is from a bank transaction, or null if it's too far to match. People enter the day
+ * they bought something, and the bank may post it days later, so the purchase's date counts first.
+ */
+function enteredGap(date: string, txn: IdentifiedTxn): number | null {
+  const gaps = [txn.authorizedDate, txn.date].flatMap((d) => (d ? [Math.abs(daysBetween(date, d))] : []));
+  return gaps.some((gap) => gap <= MATCH_DAYS) ? gaps[0]! : null;
+}
+
+/** Whether an entry's date is close enough to a bank transaction's to offer it while approving. */
+function offerable(entryDate: string, bankDate: string): boolean {
+  return entryDate >= addDays(bankDate, -OFFER_DAYS_BEFORE) && entryDate <= addDays(bankDate, MATCH_DAYS);
+}
+
 /**
  * The transaction a person entered that each of the page's is (step 4), by the bank's transaction. The
  * whole page is matched at once, a similar payee first, then the closest dates: otherwise the first of two
@@ -191,8 +238,8 @@ function matchEntered(
   }
   const options = candidates.flatMap(({ txn, accountId }, order) =>
     (entered.get(key(accountId, txn.amount)) ?? []).flatMap((e) => {
-      const gap = Math.abs(daysBetween(e.date, txn.date));
-      if (gap > MATCH_DAYS) return [];
+      const gap = enteredGap(e.date, txn);
+      if (gap === null) return [];
       // An entry with no payee, or a transfer, says nothing either way.
       const named = !e.isTransfer && !!e.description?.trim();
       const like = alike(txn, e) || (!!e.payeeId && givenPayees?.get(txn.providerTxnId) === e.payeeId);
@@ -220,7 +267,7 @@ export interface SameCandidate {
 
 /**
  * For bank transactions waiting to be approved, the one already in the same account that each may be: the
- * same amount within `MATCH_DAYS`, whatever it's called. Each is offered once, the closest dates first.
+ * same amount around its date (`offerable`), whatever it's called. Each is offered once, the closest dates first.
  */
 export function sameTransactions(
   waiting: readonly SameCandidate[],
@@ -228,9 +275,8 @@ export function sameTransactions(
 ): Map<string, string> {
   const options = waiting.flatMap((w) =>
     unmatched
-      .filter((u) => u.accountId === w.accountId && u.amount === w.amount)
-      .map((u) => ({ w: w.id, u: u.id, gap: Math.abs(daysBetween(u.date, w.date)) }))
-      .filter((o) => o.gap <= MATCH_DAYS),
+      .filter((u) => u.accountId === w.accountId && u.amount === w.amount && offerable(u.date, w.date))
+      .map((u) => ({ w: w.id, u: u.id, gap: Math.abs(daysBetween(u.date, w.date)) })),
   );
   options.sort((a, b) => a.gap - b.gap || a.w.localeCompare(b.w) || a.u.localeCompare(b.u));
   const same = new Map<string, string>();
@@ -284,20 +330,60 @@ export function planPage(input: PageInput): PageAction[] {
       : undefined;
   };
 
-  // Only what steps 1 to 3 leave can be something a person entered.
+  // The bank removes what these were matched to. Unless it's a pending one posting by its ID, they're free
+  // to match what the page adds: the posted transaction doesn't always say which pending one it was.
+  const posting = new Set(
+    input.added.flatMap((txn) => {
+      const feed = feedsByProvider.get(txn.providerAccountId);
+      return (feed && pendingOf(txn, feed)?.id) ?? [];
+    }),
+  );
+  const removedIds = new Set((input.removed ?? []).map((r) => r.providerTxnId));
+  const existing = input.existing.map((e) =>
+    (e.source === "manual" || e.source === "settlement" || e.source === "ynab") &&
+    e.connectionAccountId !== null &&
+    sourceIds.has(e.connectionAccountId) &&
+    e.externalId !== null &&
+    removedIds.has(e.externalId) &&
+    !posting.has(e.id)
+      ? { ...e, connectionAccountId: null, externalId: null }
+      : e,
+  );
+
+  /**
+   * Whether a transaction the bank created takes a new amount that an unmatched one has, such as a meal
+   * entered with its tip. It was added, and maybe approved, while the amounts differed, so nothing offered them.
+   */
+  const nowLikeAnother = (own: ExistingTxn, txn: IdentifiedTxn) =>
+    (own.source === "bank" || own.source === "file") &&
+    !own.isTransfer &&
+    own.amount !== txn.amount &&
+    existing.some(
+      (e) =>
+        e.accountId === own.accountId &&
+        !e.deleted &&
+        !claimed.has(e.id) &&
+        e.connectionAccountId === null &&
+        (e.source === "manual" || e.source === "settlement" || e.source === "ynab") &&
+        e.amount === txn.amount &&
+        offerable(e.date, txn.date),
+    );
+
+  // Only what steps 1 to 3 leave, and the page doesn't take away again, can be something a person entered.
   const entered = matchEntered(
     input.added.flatMap((txn) => {
       const feed = feedsByProvider.get(txn.providerAccountId);
       if (
         !feed ||
         txn.date < feed.startDate ||
+        removedIds.has(txn.providerTxnId) ||
         bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ||
         pendingOf(txn, feed)
       )
         return [];
       return [{ txn, accountId: feed.accountId }];
     }),
-    input.existing,
+    existing,
     input.givenPayees,
   );
 
@@ -349,7 +435,7 @@ export function planPage(input: PageInput): PageAction[] {
       }
     }
 
-    const inAccount = input.existing.filter((e) => e.accountId === feed.accountId && !e.deleted);
+    const inAccount = existing.filter((e) => e.accountId === feed.accountId && !e.deleted);
 
     // 4. A transaction a person entered.
     const own = entered.get(txn);
@@ -362,7 +448,7 @@ export function planPage(input: PageInput): PageAction[] {
     // 5. YNAB's.
     const fromYnab = closest(
       txn,
-      input.existing.filter(
+      existing.filter(
         (e) =>
           e.accountId === feed.accountId &&
           !e.deleted &&
@@ -438,6 +524,13 @@ export function planPage(input: PageInput): PageAction[] {
     actions.push(insert);
   }
 
+  // Once the page's own matches are made, so one of those isn't offered as well.
+  for (const action of actions) {
+    if (action.kind !== "post_pending") continue;
+    const own = input.existing.find((e) => e.id === action.existingId)!;
+    if (nowLikeAnother(own, action.txn)) action.review = true;
+  }
+
   for (const txn of input.modified ?? []) {
     const feed = feedsByProvider.get(txn.providerAccountId);
     const key = feed ? `${feed.connectionAccountId}|${txn.providerTxnId}` : null;
@@ -446,11 +539,16 @@ export function planPage(input: PageInput): PageAction[] {
       planned.txn = txn;
       continue;
     }
-    const existing = key ? bySourceId.get(key) : undefined;
-    if (!existing || existing.deleted) {
+    const own = key ? bySourceId.get(key) : undefined;
+    if (!own || own.deleted) {
       actions.push({ kind: "ignore", providerTxnId: txn.providerTxnId });
     } else {
-      actions.push({ kind: "modify", existingId: existing.id, txn });
+      actions.push({
+        kind: "modify",
+        existingId: own.id,
+        txn,
+        ...(nowLikeAnother(own, txn) ? { review: true } : {}),
+      });
     }
   }
 
@@ -466,14 +564,14 @@ export function planPage(input: PageInput): PageAction[] {
         handled = true;
         break;
       }
-      const existing = bySourceId.get(key);
-      if (!existing || existing.deleted) continue;
+      const own = bySourceId.get(key);
+      if (!own || own.deleted) continue;
       handled = true;
-      // A pending transaction that posted in this page: banks also list the pending one as removed.
-      if (claimed.has(existing.id)) break;
-      if ((existing.source === "bank" || existing.source === "file") && !existing.isTransfer)
-        actions.push({ kind: "remove", existingId: existing.id, wasPending: existing.status === "pending" });
-      else actions.push({ kind: "unmatch", existingId: existing.id });
+      // A pending transaction that posted in this page, by its ID or by matching: banks also list the pending one as removed.
+      if (claimed.has(own.id)) break;
+      if ((own.source === "bank" || own.source === "file") && !own.isTransfer)
+        actions.push({ kind: "remove", existingId: own.id, wasPending: own.status === "pending" });
+      else actions.push({ kind: "unmatch", existingId: own.id });
       break;
     }
     if (!handled) actions.push({ kind: "ignore", providerTxnId });

@@ -17,7 +17,7 @@ import {
   TRANSFER_PAIR_DAYS,
   transferPairs,
 } from "../../domain/approvals";
-import { MATCH_DAYS, sameTransactions } from "../../domain/bank/apply";
+import { MATCH_DAYS, OFFER_DAYS_BEFORE, sameTransactions } from "../../domain/bank/apply";
 import { addDays } from "../../domain/dates";
 import * as s from "../../db/schema";
 import { lineShared, transferLines, withShared } from "./lists";
@@ -257,7 +257,7 @@ function sameRead(db: Db, planId: string, items: Item[]) {
         sql`${s.transactions.id} in (
           select near.id from ${s.transactions} w cross join ${s.transactions} near
             on near.account_id = w.account_id and near.amount = w.amount
-            and near.date between date(w.date, ${`-${MATCH_DAYS} days`}) and date(w.date, ${`+${MATCH_DAYS} days`})
+            and near.date between date(w.date, ${`-${OFFER_DAYS_BEFORE} days`}) and date(w.date, ${`+${MATCH_DAYS} days`})
           where ${sameAmounts(w as unknown as typeof s.transactions, planId, items)}
         )`,
         checked(s.transactions.planId, planId),

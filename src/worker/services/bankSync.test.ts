@@ -198,6 +198,49 @@ describe("applyBankPage", () => {
     await expectConsistent(planId);
   });
 
+  it("keeps an entry matched when its pending transaction posts days later without naming it", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    const entered = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-05",
+        payee: "Save-On",
+        lines: [{ categoryId: groceries, amount: cents(-4217) }],
+      })
+    ).value;
+    await applyBankPage(sync, { added: [txn("p", { date: "2026-12-05", pending: true })] });
+    const posted = txn("a", { date: "2026-12-10", authorizedDate: "2026-12-05" });
+    expect(await applyBankPage(sync, { added: [posted], removed: [{ providerTxnId: "p" }] })).toMatchObject({
+      matched: 1,
+      inserted: 0,
+      unmatched: 0,
+    });
+    expect((await rowsIn(chequing)).filter((r) => r.amount === -4217)).toEqual([
+      expect.objectContaining({
+        id: entered.id,
+        externalId: "a",
+        date: "2026-12-10",
+        status: "posted",
+        cleared: "cleared",
+        needsReview: false,
+      }),
+    ]);
+    await expectConsistent(planId);
+  });
+
+  it("matches by the purchase's date an entry too early for the posting's", async () => {
+    const { ctx, planId, chequing, groceries, sync } = await setup();
+    await createTransaction(ctx, {
+      accountId: chequing,
+      date: "2026-12-02",
+      payee: "Save-On",
+      lines: [{ categoryId: groceries, amount: cents(-4217) }],
+    });
+    const posted = txn("a", { date: "2026-12-14", authorizedDate: "2026-12-04" });
+    expect(await applyBankPage(sync, { added: [posted] })).toMatchObject({ matched: 1, inserted: 0 });
+    await expectConsistent(planId);
+  });
+
   it("removes what the bank created and keeps, unlinked, what it matched", async () => {
     const { ctx, planId, chequing, groceries, sync } = await setup();
     const entered = (

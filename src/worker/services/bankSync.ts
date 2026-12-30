@@ -14,14 +14,13 @@ import {
   type ExistingTxn,
   type Feed,
   type IdentifiedTxn,
-  MATCH_DAYS,
   type PageAction,
   coverageGaps,
   linesForAmount,
+  matchWindow,
   planPage,
 } from "../../domain/bank/apply";
 import { type BankTxn, withProviderTxnIds } from "../../domain/bank/types";
-import { addDays } from "../../domain/dates";
 import { bankNameKey, cleanName } from "../../domain/bankNames";
 import { monthOf, todayIn } from "../../domain/months";
 import { matchSchedules } from "../../domain/schedule";
@@ -214,16 +213,18 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
   const modified = withProviderTxnIds(page.modified ?? []);
   const removedIn = page.removed ?? [];
 
-  // Date windows per account: around the added transactions for matching, and the covered dates.
+  // Date windows per account: around the added and changed transactions for matching, and the covered dates.
   const windows = new Map<string, { from: string; to: string }>();
   const widen = (accountId: string, from: string, to: string) => {
     const w = windows.get(accountId);
     windows.set(accountId, { from: w && w.from < from ? w.from : from, to: w && w.to > to ? w.to : to });
   };
   const feedOf = new Map(feeds.map((f) => [f.providerAccountId, f]));
-  for (const t of added) {
+  for (const t of [...added, ...modified]) {
     const feed = feedOf.get(t.providerAccountId);
-    if (feed) widen(feed.accountId, addDays(t.date, -MATCH_DAYS), addDays(t.date, MATCH_DAYS));
+    if (!feed) continue;
+    const { from, to } = matchWindow(t);
+    widen(feed.accountId, from, to);
   }
   for (const c of page.coverage ?? []) {
     const feed = feedOf.get(c.providerAccountId);
@@ -449,6 +450,7 @@ async function buildChanges(
         if (row)
           fillIn(row, action.txn, action.feed.connectionAccountId, {
             pendingExternalId: action.txn.pendingProviderTxnId ?? null,
+            ...(action.review ? { needsReview: true } : {}),
           });
         break;
       case "match":
@@ -458,7 +460,7 @@ async function buildChanges(
           });
         break;
       case "modify":
-        if (row) fillIn(row, action.txn, null);
+        if (row) fillIn(row, action.txn, null, action.review ? { needsReview: true } : {});
         break;
       case "remove":
         if (row) {

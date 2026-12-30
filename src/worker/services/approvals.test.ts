@@ -410,6 +410,38 @@ describe("approving", () => {
     await expectConsistent(planId);
   });
 
+  it("asks again about an approved pending meal that posts with the tip its entry has", async () => {
+    const { ctx, planId, chequing, dining, sync } = await setup();
+    const entered = (
+      await createTransaction(ctx, {
+        accountId: chequing,
+        date: "2026-12-05",
+        payee: "Dinner",
+        lines: [{ categoryId: dining, amount: cents(-5000) }],
+      })
+    ).value.id;
+    const bistro = { description: "HARBOUR BISTRO", merchantName: "Harbour Bistro" };
+    await applyBankPage(sync, {
+      added: [txn("p", { ...bistro, date: "2026-12-05", amount: -4200, pending: true })],
+      nextCursor: "c1",
+    });
+    const [pending] = (await approvals(db, planId, { today: TODAY })).transactions;
+    expect(pending).toMatchObject({ amount: -4200, suggestedSame: null });
+    await approve(ctx, [{ transactionId: pending!.id, categoryId: dining }]);
+
+    await applyBankPage(sync, {
+      added: [txn("q", { ...bistro, date: "2026-12-10", amount: -5000, pendingProviderTxnId: "p" })],
+      removed: [{ providerTxnId: "p" }],
+      nextCursor: "c2",
+    });
+    expect((await approvals(db, planId, { today: TODAY })).transactions).toMatchObject([
+      { id: pending!.id, amount: -5000, suggestedSame: { id: entered, payee: "Dinner" } },
+    ]);
+    await joinSame(ctx, { transactionId: pending!.id, sameAsId: entered });
+    expect((await approvals(db, planId, { today: TODAY })).total).toBe(0);
+    await expectConsistent(planId);
+  });
+
   it("notes a pending transaction the bank removed until it's dismissed", async () => {
     const { ctx, planId, chequing, sync } = await setup();
     await applyBankPage(sync, {

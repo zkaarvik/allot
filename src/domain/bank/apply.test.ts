@@ -251,6 +251,65 @@ describe("planPage: added transactions", () => {
     });
   });
 
+  describe("what a person entered, when the bank's differs from it at first", () => {
+    const shop = { description: "Tim Hortons" };
+
+    it("matches by the day of the purchase when the bank posts later, the purchase's day first", () => {
+      const entered = row({ ...shop, date: "2026-12-05" });
+      const late = bank({ providerTxnId: "a", date: "2026-12-11", authorizedDate: "2026-12-05" });
+      expect(kinds(planPage({ feeds: [feed], added: [late], existing: [entered] }))).toEqual([`match ${entered.id}`]);
+      expect(
+        kinds(planPage({ feeds: [feed], added: [{ ...late, authorizedDate: undefined }], existing: [entered] })),
+      ).toEqual(["insert a"]);
+      const next = row({ ...shop, date: "2026-12-06" });
+      const second = bank({ date: "2026-12-11", authorizedDate: "2026-12-06" });
+      expect(kinds(planPage({ feeds: [feed], added: [second, late], existing: [entered, next] }))).toEqual([
+        `match ${next.id}`,
+        `match ${entered.id}`,
+      ]);
+    });
+
+    it("moves to the posted transaction when the page removes its pending one without naming it", () => {
+      const held = row({ ...shop, connectionAccountId: "ca-td", externalId: "p1", status: "pending" });
+      const removed = [{ providerTxnId: "p1" }];
+      const plan = (over: Partial<IdentifiedTxn>) =>
+        kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "q", ...over })], removed, existing: [held] }));
+      expect(plan({ date: "2026-12-12" })).toEqual([`match ${held.id}`]);
+      expect(plan({ amount: -1 })).toEqual(["insert q", `unmatch ${held.id}`]);
+      expect(plan({ pendingProviderTxnId: "p1" })).toEqual([`post_pending ${held.id}`]);
+    });
+
+    it("asks again about one from the bank whose new amount is that of an unmatched entry", () => {
+      const pending = fromBank("p1", { status: "pending", amount: -1000 });
+      const entered = row({ description: "Lunch", amount: -1250 });
+      const posted = bank({ providerTxnId: "q", pendingProviderTxnId: "p1" });
+      const review = (existing: ExistingTxn[], txn = posted) =>
+        planPage({ feeds: [feed], added: [txn], existing }).some((a) => a.kind === "post_pending" && a.review);
+      expect(review([pending, entered])).toBe(true);
+      expect(review([pending])).toBe(false);
+      expect(review([pending, { ...entered, amount: -1300 }])).toBe(false);
+      expect(review([pending, { ...entered, connectionAccountId: "ca-td", externalId: "z" }])).toBe(false);
+      expect(review([{ ...pending, isTransfer: true }, entered])).toBe(false);
+      // Its amount is the same, so the entry was already offered, or is for something still to come.
+      expect(review([{ ...pending, amount: -1250 }, entered])).toBe(false);
+      expect(
+        planPage({ feeds: [feed], added: [], modified: [bank({ providerTxnId: "p1" })], existing: [pending, entered] }),
+      ).toMatchObject([{ kind: "modify", existingId: pending.id, review: true }]);
+    });
+
+    it("doesn't ask when another of the page's transactions is the entry", () => {
+      const pending = fromBank("p1", { status: "pending", amount: -1000, description: "Shell" });
+      const entered = row(shop);
+      const actions = planPage({
+        feeds: [feed],
+        added: [bank({ pendingProviderTxnId: "p1", description: "SHELL" }), bank()],
+        existing: [pending, entered],
+      });
+      expect(kinds(actions)).toEqual([`post_pending ${pending.id}`, `match ${entered.id}`]);
+      expect(actions[0]).not.toHaveProperty("review");
+    });
+  });
+
   it("matches a reconciled transaction a person entered, and takes one as a file's duplicate", () => {
     const entered = row({ cleared: "reconciled" });
     expect(kinds(planPage({ feeds: [feed], added: [bank()], existing: [entered] }))).toEqual([`match ${entered.id}`]);
@@ -393,6 +452,11 @@ describe("sameTransactions", () => {
     );
     expect(Object.fromEntries(same)).toEqual({ b2: "y1", b1: "y2" });
   });
+
+  it("offers one from up to 6 days before, as banks can post late, but not last week's", () => {
+    const offered = (date: string) => sameTransactions([at("b", "2026-12-10")], [at("y", date)]).size === 1;
+    expect(["2026-12-03", "2026-12-04", "2026-12-14", "2026-12-15"].map(offered)).toEqual([false, true, true, false]);
+  });
 });
 
 describe("planPage: modified and removed", () => {
@@ -515,6 +579,14 @@ describe("similarDescriptions", () => {
     ["SUBWAY 123", "Tim Hortons", false],
     ["INTERAC PURCHASE 4021", "Tim Hortons", true],
     ["", "Tim Hortons", true],
+    ["SHELL C01234", "A&W", false],
+    ["A&W #0042 VANCOUVER", "A&W", true],
+    ["A & W RESTAURANT", "AW", true],
+    ["BP C0123", "BP", true],
+    ["SHELL C01234", "7-11", false],
+    ["7-11 STORE 33", "7-11", true],
+    ["H&M", "A&W", false],
+    ["POS PURCHASE 4021", "A&W", true],
   ])("%s and %s: %s", (a, b, alike) => {
     expect(similarDescriptions(a, b)).toBe(alike);
   });
