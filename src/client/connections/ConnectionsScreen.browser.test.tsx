@@ -20,7 +20,7 @@ const bank = {
 };
 
 /** Shows the screen for a plan without links, where linking the made-up bank works. */
-async function setUp() {
+async function setUp({ providers = ["fake"], used = 0 } = {}) {
   let linked = false;
   const link = {
     id: "c1",
@@ -35,9 +35,9 @@ async function setUp() {
     const { pathname } = new URL(input instanceof Request ? input.url : input, location.href);
     switch (`${init?.method ?? "GET"} ${pathname}`) {
       case "GET /api/plans/p1/connections":
-        return Response.json({ connections: linked ? [link] : [], plaidLinks: { used: 0, limit: 10 } });
+        return Response.json({ connections: linked ? [link] : [], plaidLinks: { used, limit: 10 } });
       case "GET /api/plans/p1/connections/providers":
-        return Response.json({ providers: ["fake"] });
+        return Response.json({ providers });
       case "POST /api/plans/p1/connections/link-session":
         return Response.json({ today: "2026-12-14", institutions: [{ id: "maple", name: "Maple Bank" }] });
       case "POST /api/plans/p1/connections":
@@ -68,4 +68,15 @@ test("a bank that's linked shows at once, even when its accounts are left for la
   await expect.element(page.getByRole("heading", { name: "Maple Bank" })).toBeVisible();
   await expect.element(page.getByText("1 account not used")).toBeVisible();
   await expect.element(page.getByText("No bank links yet")).not.toBeInTheDocument();
+});
+
+test("linking a bank through Plaid says first that it uses a link for good, and how many are used", async () => {
+  await setUp({ providers: ["plaid"], used: 6 });
+  await userEvent.click(page.getByRole("button", { name: "Link a bank" }));
+
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("button", { name: "Sign in to a bank" })).toBeVisible();
+  await expect
+    .element(dialog.getByText("This uses 1 Plaid link, and removing the bank later doesn't free it. 6 of 10 used."))
+    .toBeVisible();
 });

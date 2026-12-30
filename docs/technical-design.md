@@ -577,7 +577,7 @@ Off Plaid's Trial plan, Transactions is billed per Item per month while the Item
 
 Removal is never used to *fix* a connection: reconnecting is always update mode.
 
-**Item count:** the Connections screen counts Production Items created (from the `connections` table, including revoked ones) against the cap of 10. Removed Items still count, because Plaid doesn't free their slots.
+**Item count:** the Bank links screen and the dialog for linking a bank count Production Items created (from the `connections` table, including revoked ones) against the cap of 10. Removed Items still count, because Plaid doesn't free their slots.
 
 **Environments:** `PLAID_ENV` is `sandbox` in development and tests and `production` when deployed, set by the config from the build. Production credentials exist only as Worker secrets in production.
 

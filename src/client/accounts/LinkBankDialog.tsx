@@ -7,6 +7,7 @@ import {
   type LinkedBankAccount,
   completeFakeLink,
   completeLink,
+  connectionsQuery,
   createAccount,
   feedAccount,
   providersQuery,
@@ -136,6 +137,7 @@ function LinkFlow({
 
 /** Opens Plaid Link. An OAuth bank leaves for its own site and finishes on /plaid/oauth instead. */
 function PlaidStart({ planId, onLinked }: { planId: string; onLinked: (linked: Linked) => void }) {
+  const links = useQuery(connectionsQuery(planId)).data?.plaidLinks;
   const [step, setStep] = useState<"idle" | "opening" | "linking">("idle");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -165,6 +167,12 @@ function PlaidStart({ planId, onLinked }: { planId: string; onLinked: (linked: L
   return (
     <div className="flex flex-col gap-3">
       <p className="text-slate">You sign in through Plaid. Allot gets read-only access and never sees your password.</p>
+      {/* Plaid never gives a link back, so it's said before one is used (product plan §7.2). */}
+      {links && (
+        <p className="text-slate">
+          This uses 1 Plaid link, and removing the bank later doesn't free it. {links.used} of {links.limit} used.
+        </p>
+      )}
       <div>
         <Button variant="primary" isDisabled={step !== "idle"} onPress={() => void open()}>
           {step === "opening" ? "Opening Plaid…" : step === "linking" ? "Linking…" : "Sign in to a bank"}
