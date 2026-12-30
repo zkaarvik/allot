@@ -1,5 +1,6 @@
 /** A group's or the whole plan's month, added up for the plan's column totals. */
 import { type Cents, cents } from "../../domain/money";
+import type { Month } from "../../domain/months";
 import type { MonthCategory, MonthView } from "../lib/plan";
 
 export interface Totals {
@@ -32,4 +33,12 @@ export function planTotals(
     spent: cents(all.spent - view.uncategorised),
     available: all.available,
   };
+}
+
+/**
+ * Last month's overspending that lowered Waiting for a job, or null when there's nothing to say. The figure is
+ * today's whichever month is open, so only this month explains it: a later one's hasn't been taken yet.
+ */
+export function overspendingTaken(view: Pick<MonthView, "month" | "overspentIn">, thisMonth: Month): Cents | null {
+  return view.month === thisMonth && view.overspentIn > 0 ? cents(view.overspentIn) : null;
 }

@@ -21,7 +21,7 @@ import { useReadOnly } from "../lib/connection";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency, useFormatMoney } from "../lib/planSettings";
-import { type Month, monthName } from "../../domain/months";
+import { addMonths, type Month, monthName } from "../../domain/months";
 import { useAssignMany, useCategoryWrites } from "../lib/manage";
 import { useShortcuts } from "../lib/shortcuts";
 import { useThisMonth } from "../lib/thisMonth";
@@ -68,7 +68,7 @@ import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
 import { MoveFromRow, MoveMoney, type MoveRequest, type Pot, RowMove } from "./MoveMoney";
-import { categoryTotals, planTotals } from "./totals";
+import { categoryTotals, overspendingTaken, planTotals } from "./totals";
 import { countHidden, type NamedGroup, visibleGroups } from "./visibleGroups";
 
 /**
@@ -725,6 +725,19 @@ function WaitingCoin({ planId, view }: { planId: string; view: MonthView }) {
   return <Coin amount={cents(view.waiting)} empty={view.empty} size="bar" {...coinDrop} />;
 }
 
+/** Why the money waiting is lower than what came in: last month's overspending was taken from it (product plan §4.3). */
+function OverspendingTaken({ view }: { view: MonthView }) {
+  const formatMoney = useFormatMoney();
+  const today = useThisMonth();
+  const taken = overspendingTaken(view, today);
+  if (taken === null) return null;
+  return (
+    <p className="text-small text-slate">
+      {formatMoney(taken)} went to {monthName(addMonths(view.month, -1), today)}'s overspending
+    </p>
+  );
+}
+
 /**
  * Keeps an element's place as tall as it was while the month loads, so the plan doesn't move up while what can be
  * done about the money is left out, and down again when it's back.
@@ -784,6 +797,7 @@ function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit
         {reachTargets?.("quiet")}
         {view && limit && <p className="text-small text-slate">{limit}</p>}
       </div>
+      {view && <OverspendingTaken view={view} />}
       {categorise?.("secondary")}
     </section>
   );
@@ -834,6 +848,7 @@ function Waiting({ end, planId, month, view, overspent, targets, moveProps }: Wa
           )}
         </div>
       </div>
+      {view && <OverspendingTaken view={view} />}
       {showRest && rest.length > 0 && (
         <div id={restId} className="flex flex-col items-start gap-2">
           {rest.map((action) => action("secondary"))}

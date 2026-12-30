@@ -197,6 +197,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 ### 5.1 Plan screen (giving every dollar a job)
 - Month grid: category groups and categories, with **Assigned / Spent / Available** columns.
 - A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
+- **Last month's overspending** is said by the banner in the current month, when it lowered "Waiting for a job" (§4.3): "$50.00 went to November's overspending". Other months leave it out, since the banner shows today's figure in every month.
 - **A reminder under the banner** when transactions need a category and the month has no "Needs a category" row, with their count and total (for example, "3 transactions need a category ($64.20)"). It opens them (D19).
 - Edit amounts inline. Fields accept math (`+50`, `*2`), and a decimal comma (`12,50`, `1.250,50`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`).
 - **Cover overspending:** tap a red Available amount and pick a category with money to pull from. A hidden category shows while it's overspent, so it can be covered too.
