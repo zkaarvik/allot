@@ -34,7 +34,8 @@ export const BULK_LIMIT = 500;
 
 export type BulkChange =
   | { kind: "categorise"; categoryId: string }
-  | { kind: "cleared"; cleared: boolean }
+  /** `shownCleared` are the ones that showed as only cleared: "not cleared" leaves those reconciled meanwhile. */
+  | { kind: "cleared"; cleared: boolean; shownCleared?: string[] | undefined }
   | { kind: "share"; shared: boolean }
   | { kind: "delete" };
 
@@ -78,20 +79,29 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
         value: { changed, left },
         changes,
         action,
-        summary: `${what}${left > 0 ? ` (${left} left as ${left === 1 ? "it was" : "they were"})` : ""}`,
+        summary: `${what}${changed > 0 && left > 0 ? ` (${left} left as ${left === 1 ? "it was" : "they were"})` : ""}`,
       };
     };
 
     if (change.kind === "cleared") {
       // A reconciled one is already cleared.
-      const open = rows.filter((t) => (t.cleared !== "uncleared") !== change.cleared);
-      const changes = open.map((t) =>
-        updated("transactions", t, { ...t, cleared: change.cleared ? "cleared" : "uncleared", updatedAt: now }),
-      );
+      const different = rows.filter((t) => (t.cleared !== "uncleared") !== change.cleared);
+      const shownCleared = new Set(change.cleared ? [] : change.shownCleared);
+      const reconciledSince = different.filter((t) => t.cleared === "reconciled" && shownCleared.has(t.id));
+      const open = different.filter((t) => !reconciledSince.includes(t));
+      const changes = [
+        ...open.map((t) =>
+          updated("transactions", t, { ...t, cleared: change.cleared ? "cleared" : "uncleared", updatedAt: now }),
+        ),
+        // Listed as they are, so the register that showed them otherwise reads them again, as in `setCleared`.
+        ...reconciledSince.map((t) => updated("transactions", t, t)),
+      ];
       return result(
         changes,
         open.length,
-        `Marked ${counted(open.length)} as ${change.cleared ? "cleared" : "not cleared"}`,
+        open.length === 0
+          ? `Left ${counted(reconciledSince.length)} as reconciled`
+          : `Marked ${counted(open.length)} as ${change.cleared ? "cleared" : "not cleared"}`,
         "transaction.bulk_cleared",
       );
     }

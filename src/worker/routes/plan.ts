@@ -401,7 +401,11 @@ export const planRoutes = new Hono<AppEnv>()
         transactionIds: z.array(id).min(1).max(BULK_LIMIT),
         change: z.discriminatedUnion("kind", [
           z.object({ kind: z.literal("categorise"), categoryId: id }),
-          z.object({ kind: z.literal("cleared"), cleared: z.boolean() }),
+          z.object({
+            kind: z.literal("cleared"),
+            cleared: z.boolean(),
+            shownCleared: z.array(id).max(BULK_LIMIT).optional(),
+          }),
           z.object({ kind: z.literal("share"), shared: z.boolean() }),
           z.object({ kind: z.literal("delete") }),
         ]),
