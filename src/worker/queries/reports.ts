@@ -8,8 +8,8 @@
  *   it has a category, and other transfers have none.
  * - **My share only** takes off the other plan's part of shared items this plan paid that aren't
  *   settled yet (settled ones are already evened out by the settlement lines).
- * - **Income** is every line in an income category, except starting balances (`source = adjustment`
- *   and YNAB's "Starting Balance" payee).
+ * - **Income** is every line in an income category, except starting balances (`notStartingBalance`). An
+ *   adjustment made while reconciling counts, below zero too, as it does in the plan.
  * - **Net worth** is each account's balance at the end of each month, worked back from its stored balance.
  */
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
@@ -33,6 +33,15 @@ export interface ReportFilter {
 }
 
 const STARTING_BALANCE = "starting balance";
+
+/**
+ * Leaves out starting balances: the adjustment saved at the same moment as its account, and YNAB's, which only
+ * have the payee's name to go by. Later adjustments are from reconciling. Needs the transaction and payee joined.
+ */
+const notStartingBalance = and(
+  sql`not (${s.transactions.source} = 'adjustment' and ${s.transactions.createdAt} = (select opened.created_at from accounts opened where opened.id = ${s.transactions.accountId}))`,
+  or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE}`),
+);
 
 /**
  * Up to this many months, a report reads only the lines of its months (`lines_plan_month`). Over a longer range,
@@ -233,8 +242,7 @@ export async function incomeRows(db: Db, planId: string, f: ReportFilter) {
         eq(s.transactionLines.categoryId, s.categories.id),
         eq(s.transactions.id, s.transactionLines.transactionId),
         lineFilters(planId, f),
-        ne(s.transactions.source, "adjustment"),
-        or(isNull(s.payees.name), sql`lower(${s.payees.name}) <> ${STARTING_BALANCE}`),
+        notStartingBalance,
       ),
     )
     .groupBy(s.transactionLines.month, s.transactions.payeeId);
@@ -391,7 +399,7 @@ export async function reportLines(
         f.payeeId !== undefined
           ? and(
               eq(s.categories.role, "income"),
-              ne(s.transactions.source, "adjustment"),
+              notStartingBalance,
               f.payeeId === null ? isNull(s.transactions.payeeId) : eq(s.transactions.payeeId, f.payeeId),
             )
           : undefined,
