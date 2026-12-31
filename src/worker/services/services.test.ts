@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers";
-import { and, eq, sum } from "drizzle-orm";
+import { and, eq, sql, sum } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { ulid } from "ulid";
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
+import { monthRange } from "../../domain/months";
 import * as s from "../../db/schema";
+import { readsNoted } from "../test/rowsRead";
 import { createAccount, updateAccount } from "./accounts";
 import { assign, assignMany, moveMoney } from "./assign";
 import { bulkEdit } from "./bulk";
@@ -876,6 +878,52 @@ describe("managing categories", () => {
     await expect(deleteCategory(ctx, groceries, { merge: true })).rejects.toThrow(
       "Choose a category to merge Groceries into",
     );
+  });
+
+  it("reads only the two categories' assigned money when moving it, however many others there are", async () => {
+    const { ctx, planId, groceries, dining } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, dining) }))!;
+    const months = monthRange("2024-01", DECEMBER);
+    const others = Array.from({ length: 40 }, () => ulid());
+    const give = (categoryIds: string[], inMonths: string[]) =>
+      db.run(sql`
+        INSERT INTO assignments (plan_id, month, category_id, amount, created_at, updated_at)
+        SELECT ${planId}, m.value, c.value, 100, ${NOW}, ${NOW}
+        FROM json_each(${JSON.stringify(inMonths)}) m, json_each(${JSON.stringify(categoryIds)}) c`);
+    await db.run(sql`
+      INSERT INTO categories (id, plan_id, group_id, name, created_at, updated_at)
+      SELECT value, ${planId}, ${groupId}, value, ${NOW}, ${NOW} FROM json_each(${JSON.stringify(others)})`);
+    await give(others, months);
+    // The first and last months are among those moved, and only some are in both.
+    await give([dining], [months[0]!, "2025-06", "2025-07", DECEMBER]);
+    await give([groceries], ["2025-07", "2025-08"]);
+    await db.batch((await rebuildStatements(db, planId, DECEMBER)) as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+    const assigned = async (categoryId: string) =>
+      (
+        await db
+          .select()
+          .from(s.assignments)
+          .where(and(eq(s.assignments.planId, planId), eq(s.assignments.categoryId, categoryId)))
+      ).map((a) => [a.month, a.amount]);
+
+    const noted = readsNoted();
+    const { activityId } = await deleteCategory({ ...ctx, db: noted.db }, dining, { moveTo: groceries });
+    // Every assignment in the plan is 1,446.
+    expect(Math.max(...noted.of("assignments"))).toBeLessThan(200);
+    expect(await assigned(dining)).toEqual([]);
+    expect(await assigned(groceries)).toEqual([
+      [months[0], 100],
+      ["2025-06", 100],
+      ["2025-07", 200],
+      ["2025-08", 100],
+      [DECEMBER, 100],
+    ]);
+    await expectConsistent(planId);
+
+    await undoActivity(ctx, activityId);
+    expect(await assigned(dining)).toHaveLength(4);
+    expect(await assigned(groceries)).toHaveLength(2);
+    await expectConsistent(planId);
   });
 
   it("moves scheduled transactions when merging a category that has nothing else, and undoes", async () => {

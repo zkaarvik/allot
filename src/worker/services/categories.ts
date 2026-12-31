@@ -1,8 +1,10 @@
 /** Category groups and categories. Payment and income categories are managed by the app. */
-import { and, eq, inArray, isNull, max, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, max, min, type SQL } from "drizzle-orm";
 import { cents, formatMoney } from "../../domain/money";
+import { type Month, monthRange } from "../../domain/months";
 import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
+import { among } from "../chunks";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid } from "./errors";
@@ -284,6 +286,22 @@ function describe(
 export const MOVE_LINES_LIMIT = 2000;
 
 /**
+ * A category's assignments in these months. With each month named, SQLite goes straight to the category's rows:
+ * the key is by month, then category. Without them, it reads every category's.
+ */
+const assignmentsIn = (db: Db, planId: string, categoryId: string, months: readonly Month[]) =>
+  db
+    .select()
+    .from(s.assignments)
+    .where(
+      and(
+        eq(s.assignments.planId, planId),
+        among(s.assignments.month, months),
+        eq(s.assignments.categoryId, categoryId),
+      ),
+    );
+
+/**
  * Deletes a category (product plan §5.1). If it has any history (spending or money assigned), the
  * history moves to `moveTo` first: its lines change category and its assigned amounts are added to
  * that category's, month by month. Its scheduled transactions and shared category matches
@@ -300,14 +318,23 @@ export function deleteCategory(
     if (category.role !== "spending")
       throw invalid("system_category", `${category.name} is managed by Allot, so it can't be deleted.`);
 
-    const lines = await db
-      .select()
-      .from(s.transactionLines)
-      .where(and(eq(s.transactionLines.planId, plan.id), eq(s.transactionLines.categoryId, category.id)));
-    const assigned = await db
-      .select()
-      .from(s.assignments)
-      .where(and(eq(s.assignments.planId, plan.id), eq(s.assignments.categoryId, category.id)));
+    const [lines, [first], [last]] = await db.batch([
+      db
+        .select()
+        .from(s.transactionLines)
+        .where(and(eq(s.transactionLines.planId, plan.id), eq(s.transactionLines.categoryId, category.id))),
+      // The plan's first and last months with money assigned. Asked for apart, SQLite takes each from an end of the key.
+      db
+        .select({ month: min(s.assignments.month) })
+        .from(s.assignments)
+        .where(eq(s.assignments.planId, plan.id)),
+      db
+        .select({ month: max(s.assignments.month) })
+        .from(s.assignments)
+        .where(eq(s.assignments.planId, plan.id)),
+    ]);
+    const months = first?.month && last?.month ? monthRange(first.month, last.month) : [];
+    const assigned = await assignmentsIn(db, plan.id, category.id, months);
     const hasHistory = lines.length > 0 || assigned.length > 0;
 
     const changes: RowChange[] = [];
@@ -338,10 +365,12 @@ export function deleteCategory(
         changes.push(updated("transaction_lines", line, { ...line, categoryId: into.id, updatedAt: now }));
 
       // Assigned amounts add to the other category's in the same month.
-      const theirs = await db
-        .select()
-        .from(s.assignments)
-        .where(and(eq(s.assignments.planId, plan.id), eq(s.assignments.categoryId, into.id)));
+      const theirs = await assignmentsIn(
+        db,
+        plan.id,
+        into.id,
+        assigned.map((a) => a.month),
+      );
       const existing = new Map(theirs.map((a) => [a.month, a]));
       const added: RowChange[] = [];
       const summed: RowChange[] = [];
