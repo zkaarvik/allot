@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Feed } from "../../domain/bank/apply";
 import { csvMappingSchema, FILE_ACCOUNT } from "../../domain/bank/file";
 import { bankTxnSchema, MAX_PUSH_TRANSACTIONS } from "../../domain/bank/types";
+import { FILE_WAITS } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { bankStart } from "./bankStart";
@@ -101,7 +102,7 @@ async function fileConnection(
 export async function importFile(ctx: FileImportContext, input: FileImportInput): Promise<ApplyResult> {
   const { db, planId, now } = ctx;
   const plan = await db.query.plans.findFirst({ columns: { id: true, name: true }, where: eq(s.plans.id, planId) });
-  if (plan) await refuseWhileFollowing(db, plan, "its transactions come from there and not from a file");
+  if (plan) await refuseWhileFollowing(db, plan, FILE_WAITS);
   const account = await accountInPlan(db, planId, input.accountId);
   if (account.closed)
     throw invalid("account_closed", `${account.name} is closed. Open it again to import a file into it.`);
