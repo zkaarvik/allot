@@ -1,9 +1,11 @@
 /** The whole Reports screen: What changed, over months of spending played by the test, and what a first visit asks for. */
+import { onlineManager } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addMonths } from "../../domain/months";
+import { setConnection } from "../lib/connection";
 import type { planApi } from "../lib/plan";
 import type { ReportKind, ReportLookups, ReportSearch } from "../lib/reports";
 import type { SpentRow } from "../lib/whatChanged";
@@ -177,6 +179,23 @@ test("a filter on a category that no longer exists still opens on a first visit"
   answer();
   await expect.element(page.getByText("No spending in these dates.")).toBeVisible();
   await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
+});
+
+test("offline, with nothing saved, it keeps its title and says it isn't saved", async () => {
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    await open([spent(0, "Groceries", 10)]);
+    await expect.element(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+    await expect.element(page.getByText("Not saved on this device.")).toBeVisible();
+    // Back online, the report loads in its place.
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(report()).toBeVisible();
+    await expect.element(page.getByText("Not saved on this device.")).not.toBeInTheDocument();
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 test("on a tablet held upright, the screen's name stays on one line beside the reports", async () => {

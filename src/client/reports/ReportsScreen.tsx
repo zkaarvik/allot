@@ -62,6 +62,7 @@ import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { MultiPicker } from "../ui/MultiPicker";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { Problem } from "../ui/Problem";
@@ -151,7 +152,35 @@ export function ReportsScreen({
   const title = REPORTS.find((r) => r.id === search.report)!.name;
   usePageTitle(`Reports: ${title}`);
 
-  if (lookups.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
+  // A phone's header already says Reports, and its filters have the choice of report.
+  const header = (
+    <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
+      <h1 className={cx(headingClass, "flex-none")}>Reports</h1>
+      <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
+        {REPORTS.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-current={search.report === r.id ? "page" : undefined}
+            onClick={() => setSearch({ report: r.id })}
+            className={cx(
+              "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-focus",
+              search.report === r.id ? "bg-raised" : "hover:bg-raised/60",
+            )}
+          >
+            {r.name}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+  if (lookups.isPending)
+    return (
+      <main className="flex flex-col gap-[18px] sm:gap-3">
+        {header}
+        <LoadingPanel className="h-[420px]" />
+      </main>
+    );
   if (lookups.isError)
     return (
       <Panel>
@@ -197,27 +226,7 @@ export function ReportsScreen({
 
   return (
     <main className="flex flex-col gap-[18px] sm:gap-3">
-      {/* A phone's header already says Reports, and its filters have the choice of report. */}
-      <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
-        <h1 className={cx(headingClass, "flex-none")}>Reports</h1>
-        <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
-          {REPORTS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-current={search.report === r.id ? "page" : undefined}
-              onClick={() => setSearch({ report: r.id })}
-              className={cx(
-                "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-focus",
-                search.report === r.id ? "bg-raised" : "hover:bg-raised/60",
-              )}
-            >
-              {r.name}
-            </button>
-          ))}
-        </nav>
-      </div>
-
+      {header}
       <Filters ctx={ctx} dates={dates} sharing={sharing} wide={wide} />
 
       <Panel aria-label={title} className="flex flex-col gap-4">

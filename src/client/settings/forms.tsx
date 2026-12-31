@@ -9,6 +9,7 @@ import { OpenRow } from "../ui/OpenRow";
 import { RowForm } from "../ui/RowForm";
 import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { SECTION_TITLES, type SectionId } from "./sections";
 
@@ -69,8 +70,9 @@ export function Part({
 
 /** The panel a section's rows sit in. */
 export function Rows({ children, busy }: { children?: ReactNode; busy?: boolean }) {
+  if (busy) return <LoadingPanel className="min-h-[140px]" />;
   return (
-    <Panel aria-busy={busy || undefined} className={cx("pt-1 pb-1", busy && "min-h-[140px]")}>
+    <Panel className="pt-1 pb-1">
       <ul>{children}</ul>
     </Panel>
   );

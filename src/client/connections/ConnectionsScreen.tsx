@@ -30,6 +30,7 @@ import { SettingsHeader } from "../ui/SettingsHeader";
 import { cx } from "../ui/cx";
 import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { ArrowDown } from "../ui/icons";
 
@@ -81,7 +82,7 @@ export function ConnectionsScreen({ planId }: { planId: string }) {
       />
 
       {connections.isPending ? (
-        <Panel aria-busy="true" className="h-[240px]" />
+        <LoadingPanel className="h-[240px]" />
       ) : connections.isError ? (
         <Panel>
           <p className="text-negative">{connections.error.message}</p>

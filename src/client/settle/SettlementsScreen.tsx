@@ -13,6 +13,7 @@ import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { keepFocus } from "../ui/focus";
 import { ArrowLeft, ArrowRight } from "../ui/icons";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { headingClass } from "../ui/StickyHeader";
 import { SettlementList } from "./SettlementList";
@@ -47,7 +48,7 @@ function Settlements({ planId, asked }: { planId: string; asked: number }) {
       </Panel>
     );
   }
-  if (!all.data || !settle.data) return <Panel aria-busy="true" className="h-[240px]" />;
+  if (!all.data || !settle.data) return <LoadingPanel className="h-[240px]" />;
   const { settlements, page, pages } = all.data;
   if (settlements.length === 0) {
     return (
