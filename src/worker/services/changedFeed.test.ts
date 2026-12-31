@@ -1,4 +1,7 @@
-/** A bank account that starts feeding another account: what was pending in the old one is still updated there. */
+/**
+ * A bank account that starts feeding another account: what was pending in the old one is still updated there,
+ * and what had posted there isn't added to the new one.
+ */
 import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { cents } from "../../domain/money";
@@ -14,12 +17,28 @@ const pending = txn("p", { pending: true, amount: -3000, date: "2026-12-14" });
 const posted = txn("a", { pendingProviderTxnId: "p", amount: -3450, date: "2026-12-16" });
 const removed = [{ providerTxnId: "p" }];
 
-/** The plan from `setup` with $30.00 pending in chequing, whose bank account then feeds a new account from today. */
-async function changed() {
+/**
+ * The plan from `setup` with $30.00 pending in chequing (or `first`), whose bank account then feeds a new
+ * account from today, or one from YNAB from two weeks before its data ends.
+ */
+async function changed({ first = [pending], ynab = false }: { first?: BankPage["added"]; ynab?: boolean } = {}) {
   const base = await setup();
   const { ctx, planId, chequing, sync } = base;
-  await applyBankPage(sync, { added: [pending] });
+  await applyBankPage(sync, { added: first });
   const joint = (await createAccount(ctx, { name: "Joint", kind: "chequing", startingBalance: cents(0) })).value.id;
+  if (ynab) {
+    await db.update(s.accounts).set({ ynabId: "y-joint" }).where(eq(s.accounts.id, joint));
+    await db.insert(s.ynabImports).values({
+      planId,
+      ynabPlanName: "Y",
+      importedAt: NOW,
+      importedBy: ctx.user.id,
+      figures: "{}",
+      acceptedAt: NOW,
+      acceptedBy: ctx.user.id,
+      cutOverDate: "2026-12-14",
+    });
+  }
   const plan = (await db.query.plans.findFirst({ where: eq(s.plans.id, planId) }))!;
   const bank = (await db.query.connectionAccounts.findFirst({
     where: and(
@@ -100,6 +119,39 @@ describe("a pending transaction whose bank account now feeds another account", (
     await db.update(s.accounts).set({ closed: true }).where(eq(s.accounts.id, t.chequing));
     expect(await t.apply({ added: [posted], removed })).toMatchObject({ posted: 0, removed: 0, inserted: 1 });
     expect(await t.old()).toMatchObject([{ externalId: "p", status: "pending", amount: -3000 }]);
+    await expectConsistent(t.planId);
+  });
+});
+
+describe("a posted transaction whose bank account now feeds another account", () => {
+  const before = txn("before", { date: TODAY, amount: -2000 });
+  const page: BankPage = { added: [before, txn("after", { date: TODAY, amount: -700 })] };
+
+  it("isn't added to the new account when the bank sends it again, and stays as it was", async () => {
+    const t = await changed({ first: [before] });
+    const [row] = await t.old();
+    expect(await t.apply(page)).toMatchObject({ inserted: 1, duplicates: 1 });
+    expect(await t.apply({ added: [], modified: [{ ...before, amount: -2100 }] })).toMatchObject({ modified: 0 });
+    expect(await t.old()).toEqual([row]);
+    expect(await t.new()).toMatchObject([{ externalId: "after" }]);
+    await expectConsistent(t.planId);
+  });
+
+  it("isn't added either when the old account is closed, or when it was deleted there", async () => {
+    const closed = await changed({ first: [before] });
+    await db.update(s.accounts).set({ closed: true }).where(eq(s.accounts.id, closed.chequing));
+    expect(await closed.apply(page)).toMatchObject({ inserted: 1, duplicates: 1 });
+
+    const deleted = await changed({ first: [before] });
+    const id = (await deleted.old())[0]!.id;
+    await db.update(s.transactions).set({ deletedAt: NOW }).where(eq(s.transactions.id, id));
+    expect(await deleted.apply(page)).toMatchObject({ inserted: 1, duplicates: 1 });
+  });
+
+  it("is added to an account from YNAB getting its first bank, which reads everything again", async () => {
+    const t = await changed({ first: [before], ynab: true });
+    expect(await t.apply(page)).toMatchObject({ inserted: 2, duplicates: 0 });
+    expect(await t.old()).toHaveLength(1);
     await expectConsistent(t.planId);
   });
 });

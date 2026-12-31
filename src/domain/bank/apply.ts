@@ -6,7 +6,8 @@
  * For each added transaction, in order:
  * 1. skip it if its bank account feeds no Allot account, or it's dated before the account's start (the
  *    later of where banks take over from YNAB and the day its source became active), unless step 3 applies;
- * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
+ * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away), to this account
+ *    or to one its bank account fed before;
  * 3. pending → posted: update the pending transaction in place, keeping what the person set, whatever its date
  *    and even in the account its bank account fed before. If its amount changed to that of an unmatched one, it
  *    waits to be approved again, where that one is offered;
@@ -115,6 +116,8 @@ export interface PageInput {
    * Also what an account the bank fed before still follows (`loadExisting` in services/bankSync.ts).
    */
   existing: readonly ExistingTxn[];
+  /** What this source sent to an account it fed before, by `sourceKey`. It stays as it is there, and isn't added again. */
+  elsewhere?: ReadonlySet<string>;
   /** The payee someone gave each added transaction's bank name, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
   givenPayees?: ReadonlyMap<string, string>;
 }
@@ -302,6 +305,9 @@ export function sameTransactions(
   return same;
 }
 
+/** One of a source's transactions: its bank account and the bank's ID. */
+export const sourceKey = (connectionAccountId: string, externalId: string) => `${connectionAccountId}|${externalId}`;
+
 export function planPage(input: PageInput): PageAction[] {
   const feedsByProvider = new Map(input.feeds.map((f) => [f.providerAccountId, f]));
   const sourceIds = new Set(input.feeds.map((f) => f.connectionAccountId));
@@ -309,9 +315,14 @@ export function planPage(input: PageInput): PageAction[] {
   const bySourceId = new Map<string, ExistingTxn>();
   for (const e of input.existing) {
     if (e.connectionAccountId && e.externalId && sourceIds.has(e.connectionAccountId)) {
-      bySourceId.set(`${e.connectionAccountId}|${e.externalId}`, e);
+      bySourceId.set(sourceKey(e.connectionAccountId, e.externalId), e);
     }
   }
+  /** Whether this source already sent it, to the account it feeds now or one it fed before (step 2). */
+  const isHere = (feed: Feed, txn: IdentifiedTxn) => {
+    const key = sourceKey(feed.connectionAccountId, txn.providerTxnId);
+    return bySourceId.has(key) || (input.elsewhere?.has(key) ?? false);
+  };
   const claimed = new Set<string>();
   // A file's rows that are already here by ID can't also be another row's duplicate.
   for (const txn of input.added) {
@@ -354,7 +365,7 @@ export function planPage(input: PageInput): PageAction[] {
   };
   const fresh = input.added.flatMap((txn) => {
     const feed = feedsByProvider.get(txn.providerAccountId);
-    return feed && !bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ? [{ txn, feed }] : [];
+    return feed && !isHere(feed, txn) ? [{ txn, feed }] : [];
   });
   for (const { txn, feed } of fresh) post(txn, pendingOf(txn, feed));
   // One left in an account the bank fed before can't match by step 4, which looks in the account it feeds now.
@@ -415,7 +426,7 @@ export function planPage(input: PageInput): PageAction[] {
         !feed ||
         txn.date < feed.startDate ||
         removedIds.has(txn.providerTxnId) ||
-        bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ||
+        isHere(feed, txn) ||
         posts.has(txn)
       )
         return [];
@@ -456,7 +467,7 @@ export function planPage(input: PageInput): PageAction[] {
       continue;
     }
     const key = `${feed.connectionAccountId}|${txn.providerTxnId}`;
-    if (bySourceId.has(key) || inserts.has(key)) {
+    if (isHere(feed, txn) || inserts.has(key)) {
       actions.push({ kind: "skip", reason: "duplicate", txn });
       continue;
     }

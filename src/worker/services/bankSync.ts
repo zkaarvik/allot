@@ -19,6 +19,7 @@ import {
   linesForAmount,
   matchWindow,
   planPage,
+  sourceKey,
 } from "../../domain/bank/apply";
 import { type BankTxn, withProviderTxnIds } from "../../domain/bank/types";
 import { bankNameKey, cleanName } from "../../domain/bankNames";
@@ -92,11 +93,15 @@ function payeeName(txn: BankTxn): string | null {
   return name ? name.slice(0, 200) : null;
 }
 
-/** An open account that a bank account fed before the one it feeds now (`feed`), which it has fed since `since`. */
+/** An account that a bank account fed before the one it feeds now (`feed`), which it has fed since `since`. */
 interface EarlierAccount {
   accountId: string;
+  /** Nothing in a closed account changes, but what posted there still counts as here. */
+  closed: boolean;
   feed: Feed;
   since: number;
+  /** `feed` is the first bank of an account from YNAB, which takes everything from its start, whoever had it (§9.7). */
+  takesAll: boolean;
 }
 
 /**
@@ -164,8 +169,10 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<{ feeds: Fee
   const earlier = new Map<string, EarlierAccount>();
   for (const { accountId, connectionAccountId, closed } of earlierSources) {
     const at = rows.findIndex((r) => r.connectionAccountId === connectionAccountId);
-    if (at < 0 || closed || fed.has(accountId)) continue;
-    earlier.set(`${accountId}|${connectionAccountId}`, { accountId, feed: feeds[at]!, since: rows[at]!.since });
+    if (at < 0 || fed.has(accountId)) continue;
+    const { since, accountYnabId, accountId: fedNow } = rows[at]!;
+    const takesAll = ynabEnds !== null && accountYnabId !== null && !switched.has(fedNow);
+    earlier.set(`${accountId}|${connectionAccountId}`, { accountId, closed, feed: feeds[at]!, since, takesAll });
   }
   return { feeds, earlier: [...earlier.values()] };
 }
@@ -195,7 +202,8 @@ function toExisting(row: LoadedRow): ExistingTxn {
 /**
  * Everything in the fed accounts that the page could touch (see `PageInput.existing`), and what the accounts
  * the bank fed before still follow: transactions pending there, and ones changed there since, such as by posting.
- * A bank can send a page again, and those mustn't be added to the account it feeds now.
+ * A bank can send a page again, and those mustn't be added to the account it feeds now. Nor must what had posted
+ * there before, which stays as it is: that's in `elsewhere` (see `PageInput.elsewhere`).
  */
 async function loadExisting(
   db: Db,
@@ -203,10 +211,11 @@ async function loadExisting(
   earlier: readonly EarlierAccount[],
   ids: readonly string[],
   windows: Map<string, { from: string; to: string }>,
-): Promise<Map<string, LoadedRow>> {
+): Promise<{ rows: Map<string, LoadedRow>; elsewhere: Set<string> }> {
   const accountIds = [...new Set([...feeds, ...earlier].map((f) => f.accountId))];
   const fed = new Set(feeds.map((f) => f.accountId));
   const rows = new Map<string, LoadedRow>();
+  const elsewhere = new Set<string>();
   const around = new Map(windows);
   const select = () =>
     db
@@ -230,7 +239,11 @@ async function loadExisting(
           (e) => e.accountId === t.accountId && e.feed.connectionAccountId === t.connectionAccountId,
         );
         const pending = t.status === "pending" && t.deletedAt === null;
-        if (!from || (!pending && t.updatedAt <= from.since)) continue;
+        if (!from) continue;
+        if (from.closed || (!pending && t.updatedAt <= from.since)) {
+          if (!pending && !from.takesAll) elsewhere.add(sourceKey(from.feed.connectionAccountId, t.externalId!));
+          continue;
+        }
         // What its new amount may be the same as (`nowLikeAnother`).
         const window = windows.get(from.feed.accountId);
         if (window) around.set(t.accountId, window);
@@ -251,7 +264,7 @@ async function loadExisting(
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
   }
-  return rows;
+  return { rows, elsewhere };
 }
 
 export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<ApplyResult> {
@@ -293,8 +306,10 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const now = ctx.now ?? Date.now();
-    const loaded =
-      feeds.length > 0 ? await loadExisting(db, feeds, earlier, ids, windows) : new Map<string, LoadedRow>();
+    const { rows: loaded, elsewhere } =
+      feeds.length > 0
+        ? await loadExisting(db, feeds, earlier, ids, windows)
+        : { rows: new Map<string, LoadedRow>(), elsewhere: new Set<string>() };
     const existing = [...loaded.values()].map(toExisting);
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     // The payees people gave the bank's names (product plan §5.4).
@@ -315,6 +330,7 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
       modified,
       removed: [...removedIn, ...gaps.removed],
       existing,
+      elsewhere,
       givenPayees,
     });
     for (const id of gaps.flagged) actions.push({ kind: "flag", existingId: id });
