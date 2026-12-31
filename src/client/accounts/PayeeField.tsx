@@ -128,6 +128,8 @@ function TypedInput({
     <Input
       ref={input}
       autoComplete="off"
+      // React Aria turns autocorrect off, and an iPhone's keyboard then starts in lower case unless told otherwise.
+      autoCapitalize="sentences"
       autoFocus={autoFocus}
       placeholder={placeholder}
       className={className}
