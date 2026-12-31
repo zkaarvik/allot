@@ -1,15 +1,15 @@
 /** The whole plan screen, over a small plan played by the test: where the focus goes, the arrow keys, and the months beside. */
 import { onlineManager } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { addMonths, type Month, monthLabel, monthName } from "../../domain/months";
+import { addMonths, type Month, monthLabel } from "../../domain/months";
 import { cents } from "../../domain/money";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { setConnection } from "../lib/connection";
 import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
-import { type Answers, type Asked, button, choose, press, showScreen, thisMonth, written } from "../test/screen";
+import { type Answers, type Asked, button, choose, press, showScreen, thisMonth } from "../test/screen";
 import { PlanScreen } from "./PlanScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -189,7 +189,7 @@ test("offline, a month that isn't saved says so, and loads once back online", as
     await expect.element(unsaved).not.toBeInTheDocument();
     await userEvent.click(next(later));
     await expect.element(unsaved).toBeVisible();
-    // Nothing looks like it's still loading: not the categories, the open one's details or the notes.
+    // Nothing looks like it's still loading: not the categories or the open one's details.
     expect(document.querySelector("[aria-busy=true]")).toBeNull();
     await expect.element(page.getByText("Groceries", { exact: true })).not.toBeInTheDocument();
     await expect.element(next(addMonths(thisMonth, 1))).toBeVisible();
@@ -426,39 +426,4 @@ test("a hidden group's money can all go to a category in another group first", a
   await expect.element(field("Gifts")).toHaveValue("$300.00");
   await expect.element(inHidden).not.toBeInTheDocument();
   await expect.element(button("Later")).toHaveFocus();
-});
-
-test("a month's note still being typed is saved on leaving the page or the month", async () => {
-  const notes: unknown[] = [];
-  const answers = {
-    ...smallPlan([groceries]).answers,
-    "PUT /api/plans/p1/months/:month/notes": ({ params, body }: Asked) => {
-      notes.push([params["month"], body]);
-      return written("Changed the notes.", []);
-    },
-  };
-  await showScreen(Screen, { at: `/${thisMonth}`, answers });
-  const answered = window.fetch;
-  const keptAlive: unknown[] = [];
-  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === "PUT") keptAlive.push(init.keepalive);
-    return answered(input, init);
-  });
-  const note = (month: Month) => page.getByRole("textbox", { name: `Notes for ${monthName(month, thisMonth)}` });
-
-  await userEvent.click(note(thisMonth));
-  await userEvent.keyboard("Snow tires");
-  expect(notes).toEqual([]);
-  window.dispatchEvent(new PageTransitionEvent("pagehide"));
-  await expect.poll(() => notes).toEqual([[thisMonth, { notes: "Snow tires" }]]);
-  // Or the browser would drop it along with the page.
-  expect(keptAlive).toEqual([true]);
-
-  const next = addMonths(thisMonth, 1);
-  await userEvent.click(coin().getByRole("link").nth(1));
-  await userEvent.click(note(next));
-  await userEvent.keyboard("Passports");
-  // As the browser's Back does, this leaves the focus where it is.
-  (coin().getByRole("link").nth(0).element() as HTMLElement).click();
-  await expect.poll(() => notes.slice(1)).toEqual([[next, { notes: "Passports" }]]);
 });

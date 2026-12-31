@@ -66,7 +66,6 @@ import { CategoryDetails, CategoryDetailsLoading } from "./CategoryDetails";
 import { CategoryMenu, GroupMenu, MenuGroup, nameButton } from "./CategoryMenu";
 import { GettingStarted } from "./GettingStarted";
 import { MonthNav } from "./MonthNav";
-import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
 import { HideDialog } from "./HideDialog";
@@ -195,7 +194,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   };
   const isOpen = open !== undefined || loadingOpen !== undefined;
   const over = place === "over" && isOpen;
-  /** Whether the details and notes have a column of their own. Otherwise the notes are under the plan, and a phone has none. */
+  /** Whether the details have a column of their own. */
   const inColumns = place === "side" || (place === "open" && isOpen);
 
   // However a category was opened, the arrows go on from it to the next one's Assigned field, which has its own keys from there.
@@ -329,7 +328,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
         </main>
         {beside && (
           <aside
-            aria-label="Details, notes and accounts"
+            aria-label="Details and accounts"
             // Beside a long plan it stays in view under the money waiting, and scrolls on its own when it's taller than the screen.
             // It can use the room below the page (112px, less 10), so the end of the page doesn't push it up over the money.
             className={cx(
@@ -358,8 +357,6 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
                 />
               )}
             </div>
-            {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
-            {loading && <MonthNotesLoading month={month} />}
             <AccountList planId={planId} />
           </aside>
         )}
@@ -425,7 +422,7 @@ interface PlanMonthProps {
   openId: string | undefined;
   /** Whether a category's details are over the plan's right side. Its table then ends where they start. */
   covered: boolean;
-  /** Whether the details and notes are in a column beside the plan. What's at the top then goes over both. */
+  /** Whether the details are in a column beside the plan. What's at the top then goes over both. */
   inColumns: boolean;
   onMove: (from: Pot, to: Pot, amount: Cents) => void;
   actions: RowActions;
@@ -577,10 +574,10 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
 /** Leaves the room that the details take over the plan, from the window's edge: their 290px, less the page's margin. */
 const besideDetails = "mr-[276px]";
 
-/** Reaches over the column of details and notes too: its 290px, and the gap before it. */
+/** Reaches over the column of details too: its 290px, and the gap before it. */
 const overColumn = "w-[calc(100%+306px)]";
 
-/** Gives the height of the bar with the money waiting as --waiting-bar, for the details and notes to stay under it. */
+/** Gives the height of the bar with the money waiting as --waiting-bar, for the details to stay under it. */
 function useWaitingBarHeight(wide: boolean) {
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

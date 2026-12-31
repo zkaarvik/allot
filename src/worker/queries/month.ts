@@ -113,7 +113,6 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     todayRows,
     [todayPlan],
     history,
-    [note],
     [ever],
     [uncategorized],
     unsettled,
@@ -151,10 +150,6 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
       })
       .from(s.categoryMonths)
       .where(and(eq(s.categoryMonths.planId, planId), inArray(s.categoryMonths.month, earlier))),
-    db
-      .select({ notes: s.monthNotes.notes })
-      .from(s.monthNotes)
-      .where(and(eq(s.monthNotes.planId, planId), eq(s.monthNotes.month, month))),
     // From the months' stored totals, a row a month. Everything ever assigned: every month with an assignment is
     // stored, in the same batch as the assignment. And every transaction that still needs a category, in any month:
     // the reminder under the banner (D19).
@@ -246,7 +241,8 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     needCategory: { count: Number(ever?.needCategory ?? 0), total: cents(Number(ever?.uncategorised ?? 0)) },
     /** What's owed for shared categories no category in the plan is chosen for, and for items without one (null). */
     owedUnplaced: unplaced,
-    notes: note?.notes ?? "",
+    /** Always empty: Allot no longer shows a month's note, but a page still on a version that does fails without it. */
+    notes: "",
     groups: groups.map((g) => ({
       id: g.id,
       name: g.name,

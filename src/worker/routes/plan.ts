@@ -4,7 +4,7 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
-import { NAME_MAX, NOTES_MAX } from "../../domain/limits";
+import { NAME_MAX } from "../../domain/limits";
 import { accountKinds } from "../../db/schema";
 import { cents as toCents } from "../../domain/money";
 import { monthOf, todayIn } from "../../domain/months";
@@ -34,7 +34,6 @@ import {
   updateCategory,
   updateGroup,
 } from "../services/categories";
-import { setMonthNotes } from "../services/notes";
 import { reconcile, reconcileView } from "../services/reconcile";
 import { shareLines, unshareLines, updateSharedItem } from "../services/sharedItems";
 import {
@@ -309,17 +308,6 @@ export const planRoutes = new Hono<AppEnv>()
           moveTo: c.req.valid("query").moveTo,
           merge: c.req.valid("query").merge === "true",
         }),
-      ),
-  )
-
-  // Months
-  .put(
-    "/:planId/months/:month/notes",
-    valid("param", z.object({ planId: id, month })),
-    valid("json", z.object({ notes: z.string().max(NOTES_MAX) })),
-    async (c) =>
-      c.json(
-        await setMonthNotes(writeContext(c), { month: c.req.valid("param").month, notes: c.req.valid("json").notes }),
       ),
   )
 
