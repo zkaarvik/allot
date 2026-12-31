@@ -40,6 +40,7 @@ import {
   checkSplit,
   draftProblem,
   filledLines,
+  hasChanged,
   hasTyped,
   isScheduled,
   type SplitCheck,
@@ -69,24 +70,23 @@ interface TransactionDialogProps {
   onApprove?: ((categoryId: string | null, saved: boolean) => void) | undefined;
 }
 
+/** A new transaction or transfer, or the changes to a saved one. */
+type Losing = TransactionDraft["kind"] | "changes";
+
 /**
- * Adds or changes a transaction, a split or a transfer (product plan §5.3). On a phone, where a stray tap outside the
- * sheet closes it, a new one with something typed in it asks first.
+ * Adds or changes a transaction, a split or a transfer (product plan §5.3). A stray press outside it closes it, so
+ * that asks first when something typed or changed would be lost. Cancel doesn't ask.
  */
 export function TransactionDialog({ draft, onClose, ...props }: TransactionDialogProps) {
-  const wide = useWide();
-  /** What closing would lose, if anything: a new transaction or transfer. */
-  const [losing, setLosing] = useState<TransactionDraft["kind"] | null>(null);
+  /** What closing would lose, if anything. */
+  const [losing, setLosing] = useState<Losing | null>(null);
   const [asking, setAsking] = useState(false);
   const close = () => {
     setAsking(false);
     onClose();
   };
   return (
-    <Surface
-      open={{ is: draft !== null, onClose: () => (losing && !wide ? setAsking(true) : close()) }}
-      width="max-w-[600px]"
-    >
+    <Surface open={{ is: draft !== null, onClose: () => (losing ? setAsking(true) : close()) }} width="max-w-[600px]">
       {draft && <TransactionForm {...props} initial={draft} onClose={close} onLosing={setLosing} />}
       <AppDialog isOpen={asking} onClose={() => setAsking(false)} title={`Discard the ${losing ?? "transaction"}?`}>
         <div className="flex flex-wrap justify-end gap-2">
@@ -114,7 +114,7 @@ function TransactionForm({
 }: Omit<TransactionDialogProps, "draft"> & {
   initial: TransactionDraft;
   /** Says what closing now would lose, or null for nothing. */
-  onLosing: (losing: TransactionDraft["kind"] | null) => void;
+  onLosing: (losing: Losing | null) => void;
 }) {
   const currency = useCurrency();
   const [draft, setDraft] = useState(initial);
@@ -128,12 +128,6 @@ function TransactionForm({
   const scheduled = draft.scheduledId !== null;
   const editing = draft.id !== null || scheduled;
   const toSchedule = isScheduled(draft, today);
-  // One being saved isn't lost by closing.
-  const losing = !editing && !saving.pending && hasTyped(draft) ? draft.kind : null;
-  useEffect(() => {
-    onLosing(losing);
-    return () => onLosing(null);
-  }, [losing, onLosing]);
   const transfer = draft.kind === "transfer";
   // Closed accounts can't take new transactions, but the one being changed stays in the list.
   const choices = accounts.filter((a) => !a.closed || a.id === initial.accountId || a.id === initial.toAccountId);
@@ -149,6 +143,13 @@ function TransactionForm({
   const shareLines = useShareLines(planId).save;
   const [savedShared, setSavedShared] = useState(() => transactionSharedState(transaction?.lines ?? []));
   const [shared, setShared] = useState(savedShared);
+  const unsaved = editing ? changed || hasChanged(draft, initial) || shared !== savedShared : hasTyped(draft);
+  // One being saved isn't lost by closing.
+  const losing = !unsaved || saving.pending ? null : editing ? "changes" : draft.kind;
+  useEffect(() => {
+    onLosing(losing);
+    return () => onLosing(null);
+  }, [losing, onLosing]);
   /** Whether a new one can be shared as it's added. A scheduled one can't be until it's entered. */
   const sharesNew = pair !== null && !editing && !transfer && !toSchedule && categorised;
   const otherPlanId = pair && (pair.planAId === planId ? pair.planBId : pair.planAId);

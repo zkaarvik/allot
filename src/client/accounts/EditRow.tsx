@@ -31,6 +31,7 @@ import {
   newDraft,
   signedAmountText,
   signedLineText,
+  splitAlike,
   startSplit,
   stopSplit,
   type TransactionDraft,
@@ -110,14 +111,6 @@ export function AddRow({ draft, onAdded, ...props }: AddRowProps) {
 export function EditRow(props: EditRowProps) {
   return <RowForm {...props} />;
 }
-
-/** What a split's lines hold, to tell whether they changed. Lines with nothing on them don't count. */
-const linesHeld = (draft: TransactionDraft) =>
-  JSON.stringify(draft.split ? filledLines(draft).map((l) => [l.lineId, l.categoryId, l.amount, l.memo]) : null);
-
-/** Whether two drafts are split alike. Starting a split with nothing typed yet isn't a change. */
-const splitAlike = (a: TransactionDraft, b: TransactionDraft) =>
-  linesHeld(a) === linesHeld(b) || (a.split !== b.split && filledLines(a.split ? a : b).length === 0);
 
 type RowFormProps = Omit<EditRowProps, "t"> & {
   t: RegisterTransaction | null;

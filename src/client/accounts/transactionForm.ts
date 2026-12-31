@@ -245,6 +245,31 @@ export const hasTyped = (draft: TransactionDraft) =>
   draft.categoryId !== null ||
   (draft.split && filledLines(draft).length > 0);
 
+/** What a split's lines hold, to tell whether they changed. Lines with nothing on them don't count. */
+const linesHeld = (draft: TransactionDraft) =>
+  JSON.stringify(draft.split ? filledLines(draft).map((l) => [l.lineId, l.categoryId, l.amount, l.memo]) : null);
+
+/** Whether two drafts are split alike. Starting a split with nothing typed yet isn't a change. */
+export const splitAlike = (a: TransactionDraft, b: TransactionDraft) =>
+  linesHeld(a) === linesHeld(b) || (a.split !== b.split && filledLines(a.split ? a : b).length === 0);
+
+/** Whether a saved or scheduled one has changes since it was opened. */
+export const hasChanged = (draft: TransactionDraft, opened: TransactionDraft) =>
+  (
+    [
+      "accountId",
+      "toAccountId",
+      "date",
+      "payee",
+      "direction",
+      "amount",
+      "categoryId",
+      "memo",
+      "cleared",
+      "repeat",
+    ] as const
+  ).some((field) => draft[field] !== opened[field]) || !splitAlike(draft, opened);
+
 /** An example amount for messages: "12.50" for CAD, "1250" for JPY. */
 const example = (amount: number, currency: CurrencyCode) => moneyText(cents(amount), currency);
 const unreadable = (text: string, currency: CurrencyCode) =>
