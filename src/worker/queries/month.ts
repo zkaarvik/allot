@@ -3,7 +3,7 @@
  * A month after the last stored one is worked out in memory from the stored month before it, so the
  * plan can be opened for any future month without writing anything.
  */
-import { and, asc, count, eq, inArray, isNull, lte, max, ne, or, sum } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, lte, max, min, ne, or, sum } from "drizzle-orm";
 import {
   type CategoryMonth,
   type EngineAccount,
@@ -164,6 +164,7 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
         uncategorised: sum(s.planMonths.uncategorised).as("uncategorised_ever"),
         needCategory: sum(s.planMonths.uncategorisedCount),
         months: count(),
+        first: min(s.planMonths.month),
       })
       .from(s.planMonths)
       .where(eq(s.planMonths.planId, planId)),
@@ -188,7 +189,9 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
   const { rows, plan } = monthFigures(month, storedRows, storedPlan, accounts, allCategories);
   const today = monthFigures(thisMonth, todayRows, todayPlan, accounts, allCategories).plan;
 
-  // Quick-assign (product plan §5.1): last month's assigned and spent, and spending over the last three months.
+  // Quick-assign (product plan §5.1): last month's assigned and spent, and the average spent over the last three
+  // months. Months before the plan's first aren't counted, or a new plan's average would be too low.
+  const averaged = earlier.filter((m) => ever?.first != null && m >= ever.first);
   const quick = (categoryId: string) => {
     const rows = history.filter((h) => h.categoryId === categoryId);
     const last = rows.find((h) => h.month === earlier[0]);
@@ -197,9 +200,18 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     return {
       lastAssigned: cents(last?.assigned ?? 0),
       lastSpent: cents(spent(last)),
-      averageSpent: cents(
-        Math.round(earlier.reduce((total, m) => total + spent(rows.find((h) => h.month === m)), 0) / earlier.length),
-      ),
+      /** Null with fewer than two months to average: one month's is what was spent last month. */
+      averageSpent:
+        averaged.length < 2
+          ? null
+          : {
+              months: averaged.length,
+              amount: cents(
+                Math.round(
+                  averaged.reduce((total, m) => total + spent(rows.find((h) => h.month === m)), 0) / averaged.length,
+                ),
+              ),
+            },
     };
   };
 

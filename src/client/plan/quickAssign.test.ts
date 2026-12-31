@@ -17,7 +17,7 @@ const category = (fields: Partial<MonthCategory>): MonthCategory =>
     funded: 0,
     lastAssigned: cents(0),
     lastSpent: cents(0),
-    averageSpent: cents(0),
+    averageSpent: null,
     ...fields,
   }) as MonthCategory;
 
@@ -27,7 +27,7 @@ describe("quick-assign", () => {
       category({
         lastAssigned: cents(60000),
         lastSpent: cents(58212),
-        averageSpent: cents(61003),
+        averageSpent: { months: 3, amount: cents(61003) },
         monthlyTarget: 65000,
       }),
     );
@@ -37,6 +37,13 @@ describe("quick-assign", () => {
       ["average-spent", 61003],
       ["target", 65000],
     ]);
+  });
+
+  it("names the average by the months it covers, and leaves it out when there's none", () => {
+    const average = (averageSpent: MonthCategory["averageSpent"]) =>
+      quickAssignOptions(category({ averageSpent })).find((o) => o.id === "average-spent");
+    expect(average({ months: 2, amount: cents(45000) })).toMatchObject({ label: "2-month average", amount: 45000 });
+    expect(average(null)).toBeUndefined();
   });
 
   it("brings an overspent category to $0.00 by assigning more", () => {
