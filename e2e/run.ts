@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Whoever listens on this port has the turn. The system frees it however the run ends, so no turn is left behind.
-const TURN_PORT = 5183;
+// Nothing else may use it: a server on it, such as `npm run dev:fresh`'s on 5183, would look like another run.
+const TURN_PORT = 5186;
 const WAIT_MINUTES = 15;
 
 const takeTurn = () =>
