@@ -1,8 +1,10 @@
 /** Someone new: Cloudflare Access let them in, but Allot has never seen their email. */
-import { expect, test } from "playwright/test";
 import { APP_URL } from "./addresses";
+import { expect, test } from "./fixtures";
 
-test("someone new sets up their plan, then adds an account and categories", async ({ page }) => {
+test("someone new sets up their plan, then adds an account and categories", async ({ page, allot }) => {
+  // Nobody's own plan, so it's waiting for someone, as plans from other tests may be.
+  const waiting = await allot.newPlan("Casey");
   const email = `jamie-${Math.random().toString(36).slice(2, 8)}@allot.test`;
   await page.request.post("/api/dev/arrive", { data: { email }, headers: { Origin: APP_URL } });
 
@@ -14,9 +16,12 @@ test("someone new sets up their plan, then adds an account and categories", asyn
   await expect(page.getByRole("button", { name: /Time zone/ })).toHaveCount(0);
 
   await expect(page.getByText("You can import from YNAB on the next screen.")).toBeVisible();
-  await page.getByRole("button", { name: "Make plan" }).click();
+  await page.getByRole("button", { name: "Set up plan" }).click();
   await expect(page.getByRole("alert")).toHaveText("Enter your name.");
   await page.getByRole("textbox", { name: "Your name" }).fill("Jamie");
+  await page.getByRole("button", { name: /Your plan/ }).click();
+  await expect(page.getByRole("option", { name: waiting.name })).toBeVisible();
+  await page.getByRole("option", { name: "Make a new plan" }).click();
   await expect(page.getByRole("textbox", { name: "Plan name" })).toHaveValue("Jamie's plan");
   await page.getByRole("button", { name: "Make plan" }).click();
 
