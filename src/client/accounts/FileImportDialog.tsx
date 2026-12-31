@@ -169,7 +169,7 @@ function FileImport({
           onClose={onClose}
         />
       )}
-      {!chosen && (
+      {(!chosen || chosen.kind === "unreadable") && (
         <div className="flex justify-end">
           <Button onPress={onClose}>Close</Button>
         </div>
