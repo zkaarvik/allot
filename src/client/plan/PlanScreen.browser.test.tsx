@@ -179,6 +179,25 @@ test("on a phone, a long amount fits, in columns as wide in every row", async ()
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 });
 
+test("on a small phone, a category's name never breaks inside a word, and one that's too long is cut off", async () => {
+  await page.viewport(320, 700);
+  await open([groceries, { id: "car", name: "Car maintenance" }, { id: "long", name: "Telecommunications" }]);
+  const name = (text: string) => page.getByText(text, { exact: true }).element();
+  /** How many lines a word is on. */
+  const lines = (text: string, word: string) => {
+    const range = document.createRange();
+    const node = name(text).firstChild!;
+    range.setStart(node, text.indexOf(word));
+    range.setEnd(node, text.indexOf(word) + word.length);
+    return new Set([...range.getClientRects()].map((r) => r.top)).size;
+  };
+  const cutOff = (text: string) => name(text).scrollWidth > name(text).clientWidth;
+  expect(lines("Groceries", "Groceries")).toBe(1);
+  expect(lines("Car maintenance", "maintenance")).toBe(1);
+  expect(lines("Telecommunications", "Telecommunications")).toBe(1);
+  expect([cutOff("Groceries"), cutOff("Car maintenance"), cutOff("Telecommunications")]).toEqual([false, false, true]);
+});
+
 test("a category's transactions have each date on one line, with the payees lined up", async () => {
   const line = (payee: string, day: string) => ({
     lineId: payee,
