@@ -92,7 +92,7 @@ export function owesText(result: SettlementResult, a: PlanRow, b: PlanRow, curre
   return `${from.personName} owes ${to.personName} ${formatMoney(result.transfer.amount, currency)}`;
 }
 
-/** The items on one of the pair's tabs. The index is by pair, then tab: with the tab alone, every shared item is read. */
+/** The items on one of the pair's tabs. */
 export const onTab = (pair: s.SharingPair, tabId: string) =>
   and(eq(s.sharedItems.sharingPairId, pair.id), eq(s.sharedItems.tabId, tabId));
 

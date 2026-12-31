@@ -589,11 +589,20 @@ describe("settling a tab", () => {
     const entry = await db.query.activityLog.findFirst({ where: eq(s.activityLog.id, settled.activityId) });
     expect(entry!.undoneBy).toBe(undone.activityId);
 
-    // Checking that a tab is empty, before removing it.
+    // Removing a tab: checking that it's empty, then deleting its row, when SQLite checks that no item is on it.
     const empty = (await createTab(sam.ctx, "Cabin")).value;
     const removing = readsNoted();
     await updateTab({ ...sam.ctx, db: removing.db }, empty.id, { remove: true });
     expect(removing.of("shared_items")).toHaveLength(1);
     expect(Math.max(...removing.of("shared_items"))).toBeLessThan(10);
+    expect(removing.deleting("tabs")).toHaveLength(1);
+    expect(Math.max(...removing.deleting("tabs"))).toBeLessThan(10);
+
+    // Undoing a new tab deletes its row too.
+    const unwanted = await createTab(sam.ctx, "Boat");
+    const undoing = readsNoted();
+    await undoActivity({ ...sam.ctx, db: undoing.db }, unwanted.activityId);
+    expect(undoing.deleting("tabs")).toHaveLength(1);
+    expect(Math.max(...undoing.deleting("tabs"))).toBeLessThan(10);
   });
 });

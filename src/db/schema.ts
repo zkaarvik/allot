@@ -814,7 +814,11 @@ export const sharedItems = sqliteTable(
     tabId: text("tab_id").references(() => tabs.id),
     ...timestamps,
   },
-  (t) => [uniqueIndex("shared_items_line").on(t.lineId), index("shared_items_pair_tab").on(t.sharingPairId, t.tabId)],
+  (t) => [
+    uniqueIndex("shared_items_line").on(t.lineId),
+    // By tab first, so SQLite can also use it to check that no item is on a tab whose row is deleted.
+    index("shared_items_tab_pair").on(t.tabId, t.sharingPairId),
+  ],
 );
 
 export const settlementStatuses = ["done", "undone"] as const;
