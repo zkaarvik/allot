@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadHome, loadPlace } from "./firstOpen";
-import { homePlan, rememberHomePlan, rememberPlace } from "./lastPlace";
+import { homePlan, type LastPlaces, rememberHomePlan, rememberPlace } from "./lastPlace";
 import { meQuery } from "./queries";
 
 const asked: string[] = [];
@@ -57,6 +57,31 @@ it("asks for the accounts and categories on a phone, not the month", async () =>
   await vi.waitFor(() =>
     expect(asked.toSorted()).toEqual(["/api/me", "/api/plans/p1/accounts", "/api/plans/p1/categories"]),
   );
+});
+
+it("asks for the register last open on a phone, with what waits to be approved above it", () => {
+  rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
+  /** The approvals and register asked for when the accounts were last open here. */
+  const lists = (accounts: LastPlaces["accounts"]) => {
+    rememberPlace("p1", { accounts });
+    load(false);
+    const keys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey.slice(2));
+    queryClient.clear();
+    return keys.filter(([list]) => list === "approvals" || list === "register");
+  };
+  expect(lists({ accountId: "a1" })).toEqual([
+    ["approvals", "a1"],
+    ["register", "a1", "any"],
+  ]);
+  expect(lists({ view: "all" })).toEqual([
+    ["approvals", "all"],
+    ["register", "all", "any"],
+  ]);
+  // Only the list of accounts.
+  expect(lists({})).toEqual([]);
 });
 
 it("asks only who it is when no plan has opened here, and survives code that doesn't load", async () => {
