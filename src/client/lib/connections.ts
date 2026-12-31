@@ -112,7 +112,9 @@ export const unfeedAccount = (planId: string, connectionAccountId: string, activ
 export const createAccount = (
   planId: string,
   json: { name: string; kind: AccountKind; onBudget: boolean; startingBalance: number; date: string },
-) => call(planApi.accounts.$post({ param: { planId }, json }, keyHeader(crypto.randomUUID())));
+  /** The same for each try at adding one account, so a try whose answer was lost doesn't add it twice. */
+  key: string = crypto.randomUUID(),
+) => call(planApi.accounts.$post({ param: { planId }, json }, keyHeader(key)));
 
 /** The account kind a bank account most likely is, from the bank's type and subtype. */
 export function suggestedKind(type: string | null, subtype: string | null): AccountKind {
