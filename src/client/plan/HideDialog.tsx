@@ -8,6 +8,7 @@ import { useThisMonth } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { AppDialog } from "../ui/Dialog";
+import type { RestoreFocus } from "../ui/Surface";
 import { type HideRequest, hidingMoney, sumAvailable } from "./hiding";
 import { visibleGroups } from "./visibleGroups";
 
@@ -21,17 +22,24 @@ interface HideDialogProps {
   canMove: boolean;
   /** Called once it's hidden, before the dialog closes. */
   onHidden: (request: HideRequest) => void;
+  /** Where the focus goes once it closes, since what opened it may be gone. */
+  restoreFocus: RestoreFocus;
   onClose: () => void;
 }
 
 const WAITING = "waiting";
 
 /** Hides a category or group that has money: says how much, and offers to move it first (product plan §5.1). */
-export function HideDialog({ request, ...props }: HideDialogProps) {
+export function HideDialog({ request, restoreFocus, ...props }: HideDialogProps) {
   const group = props.groups.find((g) => g.id === request?.groupId);
   const name = request?.categoryId ? group?.categories.find((c) => c.id === request.categoryId)?.name : group?.name;
   return (
-    <AppDialog isOpen={request !== null} onClose={props.onClose} title={name && `Hide ${name}`}>
+    <AppDialog
+      isOpen={request !== null}
+      onClose={props.onClose}
+      title={name && `Hide ${name}`}
+      restoreFocus={restoreFocus}
+    >
       {request && group && name && <HideForm {...props} request={request} group={group} name={name} />}
     </AppDialog>
   );
@@ -47,7 +55,7 @@ function HideForm({
   canMove,
   onHidden,
   onClose,
-}: HideDialogProps & { request: HideRequest; group: MonthView["groups"][number]; name: string }) {
+}: Omit<HideDialogProps, "restoreFocus"> & { request: HideRequest; group: MonthView["groups"][number]; name: string }) {
   const formatMoney = useFormatMoney();
   const today = useThisMonth();
   const { groupId, categoryId } = request;

@@ -240,18 +240,14 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
     const index = ids.indexOf(groupId);
     nearRemoved.current = [...ids.slice(index + 1), ...ids.slice(0, index).reverse()].map(groupHeading);
   }
-  useEffect(() => {
-    if (removing || hiding) return;
+  /** Where the focus goes when either dialog closes. When nothing was removed, it's what opened the dialog. */
+  function nearestLeft() {
     const ids = nearRemoved.current;
     nearRemoved.current = [];
-    if (ids.length === 0) return;
-    // The dialog can have the focus until it's off the page, which is by the next frame.
-    requestAnimationFrame(() => {
-      // Hidden ones aren't on the page.
-      const near = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
-      if (near && nothingFocused()) (near.matches("button") ? near : near.querySelector("button"))?.focus();
-    });
-  }, [removing, hiding]);
+    // Hidden ones aren't on the page.
+    const near = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
+    return (near?.matches("button") ? near : near?.querySelector("button")) ?? null;
+  }
 
   function closeDetails() {
     // A sheet puts the focus back by itself.
@@ -391,6 +387,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
           planId={planId}
           request={removing}
           onRemoved={onRemoved}
+          restoreFocus={nearestLeft}
           onClose={() => setRemoving(null)}
         />
         {view.data && (
@@ -401,6 +398,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
             groups={view.data.groups}
             canMove={limit === null}
             onHidden={onHidden}
+            restoreFocus={nearestLeft}
             onClose={() => setHiding(null)}
           />
         )}

@@ -15,6 +15,7 @@ import { Button } from "../ui/Button";
 import { Problem } from "../ui/Problem";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { AppDialog } from "../ui/Dialog";
+import type { RestoreFocus } from "../ui/Surface";
 import { Field } from "../ui/Field";
 
 type Group = MonthView["groups"][number];
@@ -114,12 +115,15 @@ export function RemoveCategoryDialog({
   planId,
   request,
   onRemoved,
+  restoreFocus,
   onClose,
 }: {
   planId: string;
   request: RemoveRequest | null;
   /** Called once it's gone, before the dialog closes. */
   onRemoved: (request: RemoveRequest) => void;
+  /** Where the focus goes once it closes, since what opened it may be gone. */
+  restoreFocus: RestoreFocus;
   onClose: () => void;
 }) {
   const title = request
@@ -128,7 +132,7 @@ export function RemoveCategoryDialog({
       : `Delete ${request.category.name}`
     : undefined;
   return (
-    <AppDialog isOpen={request !== null} onClose={onClose} title={title}>
+    <AppDialog isOpen={request !== null} onClose={onClose} title={title} restoreFocus={restoreFocus}>
       {request && <RemoveCategoryForm planId={planId} request={request} onRemoved={onRemoved} onClose={onClose} />}
     </AppDialog>
   );

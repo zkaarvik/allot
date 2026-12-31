@@ -1,7 +1,17 @@
 import type { ReactNode } from "react";
-import { Button as AriaButton, Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Dialog,
+  Heading,
+  Modal,
+  ModalOverlay,
+  type ModalOverlayProps,
+} from "react-aria-components";
 import { cx } from "./cx";
 import { Cross } from "./icons";
+
+/** Picks what gets the focus when a dialog closes, or `null` for what opened it. */
+export type RestoreFocus = NonNullable<ModalOverlayProps["restoreFocus"]>;
 
 interface SurfaceProps {
   /** Left out inside a DialogTrigger, which opens and closes it. */
@@ -10,6 +20,8 @@ interface SurfaceProps {
   width?: string;
   /** On a phone, as tall as the screen allows whatever is in it, so a list being searched doesn't change its height. */
   tall?: boolean;
+  /** For a dialog that can remove what opened it. Otherwise that gets the focus back. */
+  restoreFocus?: RestoreFocus;
   "aria-label"?: string;
   children: ReactNode | ((close: () => void) => ReactNode);
 }
@@ -20,10 +32,18 @@ interface SurfaceProps {
  * keyboard: its content scrolls, and its `sheetFooter` stays in view. The sheet's colour carries on behind the
  * keyboard, because an iPhone's is see-through with space around it, and the page would show there.
  */
-export function Surface({ open, width = "max-w-[440px]", tall = false, children, ...props }: SurfaceProps) {
+export function Surface({
+  open,
+  width = "max-w-[440px]",
+  tall = false,
+  restoreFocus,
+  children,
+  ...props
+}: SurfaceProps) {
   return (
     <ModalOverlay
       {...(open && { isOpen: open.is, onOpenChange: (is: boolean) => !is && open.onClose() })}
+      {...(restoreFocus && { restoreFocus })}
       isDismissable
       // `app-dialog` has no style of its own: the toast moves out of the way when there is one (Toaster).
       className={cx(
