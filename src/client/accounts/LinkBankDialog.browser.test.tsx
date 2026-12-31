@@ -17,6 +17,8 @@ const bankAccount = (connectionAccountId: string, name: string, subtype: string)
   otherCurrency: null,
 });
 
+let banks = 0;
+
 const failed = () => Response.json({ error: { code: "internal", message: "Allot didn't answer." } }, { status: 500 });
 
 /**
@@ -30,6 +32,8 @@ async function setUp({
   accounts?: AccountSummary[];
   fails?: Record<string, "before" | "after">;
 }) {
+  // What was tried is kept by bank account, so each test has its own.
+  const test = ++banks;
   const plan = [...accounts];
   const feeds: Record<string, { accountId: string; activeFrom: string }> = {};
   const byKey = new Map<string, unknown>();
@@ -48,7 +52,7 @@ async function setUp({
         linked={{
           connectionId: "c1",
           institutionName: "Maple Bank",
-          accounts: [bankAccount("b1", "Daily", "chequing"), bankAccount("b2", "Rainy day", "savings")],
+          accounts: [bankAccount(`b1-${test}`, "Daily", "chequing"), bankAccount(`b2-${test}`, "Rainy day", "savings")],
         }}
         bankToday="2026-12-14"
         onClose={() => {}}
@@ -69,15 +73,17 @@ async function setUp({
             return byKey.get(key!);
           });
         },
-        "PUT /api/plans/p1/connections/accounts/:bank/feeds": ({ params, body }) =>
-          step(`feed ${params["bank"]}`, () => {
+        "PUT /api/plans/p1/connections/accounts/:bank/feeds": ({ params, body }) => {
+          const bank = params["bank"]!.split("-")[0]!;
+          return step(`feed ${bank}`, () => {
             const feed = body as { accountId: string; activeFrom: string };
-            feeds[params["bank"]!] = feed;
+            feeds[bank] = feed;
             // An account from YNAB that has a bank has no date to take over from.
             const fed = plan.findIndex((a) => a.id === feed.accountId);
             plan[fed] = { ...plan[fed]!, bankFrom: null };
             return { accountSourceId: "s1", activeFrom: feed.activeFrom };
-          }),
+          });
+        },
         "POST /api/plans/p1/connections/c1/sync": () => step("sync", () => ({ background: true, status: "ok" })),
       },
     },

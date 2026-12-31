@@ -4,13 +4,12 @@
  * resume and remove; syncing every link; and changing what a bank account feeds.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addDays, dayLabel } from "../../domain/dates";
+import { dayLabel } from "../../domain/dates";
 import {
   type BankAccount,
   type Connection,
   type SyncRequest,
   canSync,
-  createAccount,
   feedAccount,
   finishUpdateLink,
   pauseLink,
@@ -25,14 +24,13 @@ import {
   syncSummary,
   unfeedAccount,
 } from "../lib/connections";
-import { kept, useKept } from "../lib/kept";
-import { type AccountSummary, accountsQuery, planKeys } from "../lib/plan";
+import { accountsQuery, planKeys } from "../lib/plan";
 import { forgetLinkSession, openPlaidLink, rememberLinkSession } from "../lib/plaidLink";
 import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
 import { bankAccountName } from "./bankAccountName";
-import { accountKindOptions } from "./KindSelect";
 import type { Feed } from "./LinkBankDialog";
+import { type Added, addedAccount, addNewAccount, forgetNewAccount } from "./newAccounts";
 
 export function useLinkActions(planId: string, link: Connection) {
   const queryClient = useQueryClient();
@@ -125,81 +123,36 @@ export function useSyncAll(planId: string, links: Connection[]) {
   return { sync, count: ready.length };
 }
 
-/** A new account being added for a bank account, until the bank account feeds it. */
-interface NewAccount {
-  /** The same for each try, so one whose answer was lost doesn't add the account twice. */
-  key: string;
-  /** The day it starts and the bank's balance then, which stay the same however late it's tried again. */
-  date: string;
-  startingBalance: number;
-  /** Null until Allot has answered that it's added. */
-  addedId: string | null;
-}
-
-const noNewAccounts: Record<string, NewAccount> = {};
-/** By `connectionAccountId`. Kept when the screen closes, since the account stays in the plan. */
-const newAccountsKey = (planId: string) => `new-accounts ${planId}`;
-
-/** The account that an earlier try added for a bank account and that it doesn't feed yet, if it's still open. */
-export function useAddedAccount(planId: string, connectionAccountId: string, accounts: readonly AccountSummary[]) {
-  const [all] = useKept(newAccountsKey(planId), noNewAccounts);
-  return accounts.find((a) => a.id === all[connectionAccountId]?.addedId && !a.closed);
-}
-
 /** Changes what a bank account feeds: an account, a new one, or nothing. */
 export function useFeed(planId: string) {
   const queryClient = useQueryClient();
   const today = useToday();
-  const [, setNewAccounts] = useKept(newAccountsKey(planId), noNewAccounts);
 
   /** Adds the bank account's new account, or gives the one an earlier try added. */
-  async function newAccount(bank: BankAccount): Promise<{ id: string; date: string }> {
-    const id = bank.connectionAccountId;
+  async function newAccount(bank: BankAccount): Promise<Added> {
     const { accounts } = await queryClient.fetchQuery(accountsQuery(planId));
-    const before = kept(newAccountsKey(planId), noNewAccounts)[id];
-    if (before?.addedId && accounts.some((a) => a.id === before.addedId && !a.closed))
-      return { id: before.addedId, date: before.date };
+    const before = addedAccount(planId, bank.connectionAccountId);
     // One that was added and then removed or closed is left alone, and another is added.
-    const adding: NewAccount =
-      before && !before.addedId
-        ? before
-        : { key: crypto.randomUUID(), date: today, startingBalance: bank.balanceCurrent ?? 0, addedId: null };
-    setNewAccounts((all) => ({ ...all, [id]: adding }));
-    const kind = suggestedKind(bank.type, null);
-    const { value } = await createAccount(
-      planId,
-      {
-        name: bankAccountName(
-          bank,
-          accounts.map((a) => a.name),
-        ),
-        kind,
-        onBudget: accountKindOptions.find((k) => k.id === kind)?.budget ?? false,
-        startingBalance: adding.startingBalance,
-        date: adding.date,
-      },
-      adding.key,
-    );
-    setNewAccounts((all) => ({ ...all, [id]: { ...adding, addedId: value.id } }));
-    return { id: value.id, date: adding.date };
+    if (before && accounts.some((a) => a.id === before.id && !a.closed)) return before;
+    const names = accounts.map((a) => a.name);
+    return addNewAccount(planId, bank, {
+      name: bankAccountName(bank, names),
+      kind: suggestedKind(bank.type, null),
+      today,
+    });
   }
 
   return useMutation({
     mutationFn: async ({ bank, feed }: { bank: BankAccount; feed: Feed; accountName: string | undefined }) => {
       const id = bank.connectionAccountId;
-      const before = kept(newAccountsKey(planId), noNewAccounts)[id];
-      const added =
-        feed === "new" ? await newAccount(bank) : before?.addedId === feed ? { id: feed, date: before.date } : null;
+      const before = addedAccount(planId, id);
+      const added = feed === "new" ? await newAccount(bank) : before?.id === feed ? before : null;
       const accountId = added?.id ?? feed;
       const result =
         feed === "skip"
           ? await unfeedAccount(planId, id, today)
-          : // As when linking: the bank's balance starts a new account, so its transactions come from the day after.
-            await feedAccount(planId, id, accountId, added ? addDays(added.date, 1) : today);
-      // From here the new account is like any other, whichever bank account feeds it.
-      setNewAccounts((all) =>
-        Object.fromEntries(Object.entries(all).filter(([bankId, a]) => bankId !== id && a.addedId !== accountId)),
-      );
+          : await feedAccount(planId, id, accountId, added?.from ?? today);
+      forgetNewAccount(planId, id, accountId);
       return result;
     },
     onSuccess: (result, { bank, feed, accountName }) => {
