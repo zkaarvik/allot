@@ -1,10 +1,12 @@
 /** The whole plan screen, over a small plan played by the test: where the focus goes, the arrow keys, and the months beside. */
+import { onlineManager } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { addMonths, type Month, monthName } from "../../domain/months";
+import { addMonths, type Month, monthLabel, monthName } from "../../domain/months";
 import { cents } from "../../domain/money";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
+import { setConnection } from "../lib/connection";
 import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
 import { type Answers, type Asked, button, choose, press, showScreen, thisMonth, written } from "../test/screen";
@@ -168,6 +170,37 @@ test("the months beside the open one load in the background, and after a change 
   await userEvent.click(coin().getByRole("link").nth(1));
   await expect.element(page.getByRole("button", { name: /^Groceries: \$300\.00 available/ })).toBeVisible();
   expect(months()).toContain(read(next));
+});
+
+test("offline, a month that isn't saved says so, and loads once back online", async () => {
+  const { asked } = await open();
+  await press(button("Groceries"));
+  await expect.element(region("Groceries")).toBeVisible();
+  const later = addMonths(thisMonth, 2);
+  const next = (month: Month) => page.getByRole("link", { name: monthLabel(month), exact: true });
+  const unsaved = page.getByText("Not saved on this device.");
+  await expect.poll(() => asked).toContain(`GET /api/plans/p1/months/${addMonths(thisMonth, 1)}`);
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    // The month beside was loaded ahead, so only the one after it is missing.
+    await userEvent.click(next(addMonths(thisMonth, 1)));
+    await expect.element(field("Groceries")).toBeVisible();
+    await expect.element(unsaved).not.toBeInTheDocument();
+    await userEvent.click(next(later));
+    await expect.element(unsaved).toBeVisible();
+    // Nothing looks like it's still loading: not the categories, the open one's details or the notes.
+    expect(document.querySelector("[aria-busy=true]")).toBeNull();
+    await expect.element(page.getByText("Groceries", { exact: true })).not.toBeInTheDocument();
+    await expect.element(next(addMonths(thisMonth, 1))).toBeVisible();
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(field("Groceries")).toBeVisible();
+    await expect.element(region("Groceries")).toBeVisible();
+    await expect.element(unsaved).not.toBeInTheDocument();
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 test("on a phone, a long amount fits, in columns as wide in every row", async () => {
