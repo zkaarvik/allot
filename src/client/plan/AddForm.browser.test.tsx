@@ -2,6 +2,7 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { NAME_MAX } from "../../domain/limits";
 import "../styles.css";
 import { AddForm } from "./AddForm";
 
@@ -39,4 +40,14 @@ test("a name that couldn't be added comes back, unless the next one is being typ
   saves[1]!.reject(new Error("No connection"));
   await userEvent.keyboard(" and music");
   await expect.element(field()).toHaveValue("Books and music");
+});
+
+test("a name stops at the limit and says so, until it's added", async () => {
+  const { onAdd } = await renderForm();
+  await field().fill("a".repeat(NAME_MAX + 20));
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Maximum 100 characters");
+  await expect.element(field()).toHaveAccessibleDescription("Maximum 100 characters");
+  await userEvent.keyboard("{Enter}");
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith("a".repeat(NAME_MAX));
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
