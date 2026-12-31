@@ -46,6 +46,11 @@ async function type(text: string, loaded = true) {
 }
 
 describe("payee field", () => {
+  test("asks a phone's keyboard to start with a capital", async () => {
+    await render(<Harness />);
+    await expect.element(field()).toHaveAttribute("autocapitalize", "sentences");
+  });
+
   test("offers payees used before, and a click chooses one", async () => {
     await type("cos");
     await expect.element(option("Costco Gas")).toBeVisible();
