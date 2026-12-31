@@ -95,6 +95,41 @@ describe("shared categories and mappings", () => {
     expect(archived.sharedCategory.archived).toBe(true);
   });
 
+  it("clears both plans' matches with one that's archived, and brings it back when it's added again", async () => {
+    const made = await parseResponse(sharing.categories.$post({ json: { names: ["Hobbys"] } }));
+    const sharedCategoryId = made.sharedCategories[0]!.id;
+    const matched = async () => (await setup()).mappings.filter((m) => m.sharedCategoryId === sharedCategoryId);
+    const own: Record<string, string> = {};
+    for (const plan of [samPlan, rileyPlan]) {
+      const categoryId = (own[plan.id] = await spendingCategory(plan.id, "Hobbies"));
+      await parseResponse(
+        mappings.$put({
+          param: { planId: plan.id },
+          json: { import: [{ categoryId, sharedCategoryId }], settlement: [{ categoryId, sharedCategoryId }] },
+        }),
+      );
+    }
+    expect(await matched()).toHaveLength(4);
+    await parseResponse(sharedCategory.$patch({ param: { sharedCategoryId }, json: { archived: true } }));
+    expect(await matched()).toEqual([]);
+
+    // Another plan's page may still show it.
+    const late = await mappings.$put({
+      param: { planId: rileyPlan.id },
+      json: { import: [{ categoryId: own[rileyPlan.id]!, sharedCategoryId }] },
+    });
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ error: { code: "shared_category_archived" } });
+
+    const again = await parseResponse(sharing.categories.$post({ json: { names: ["hobbys", "Pets"] } }));
+    expect(again.sharedCategories[0]).toMatchObject({ id: sharedCategoryId, name: "hobbys", archived: false });
+    const now = (await setup()).sharedCategories;
+    expect(now.filter((c) => /^hobbys$/i.test(c.name))).toEqual([
+      expect.objectContaining({ id: sharedCategoryId, name: "hobbys", archived: false }),
+    ]);
+    expect(now.find((c) => c.name === "Pets")).toMatchObject({ archived: false });
+  });
+
   it("maps a plan's categories both ways, replacing and clearing", async () => {
     const shared = (await setup()).sharedCategories;
     const groceries = shared.find((c) => c.name === "Groceries")!.id;

@@ -429,6 +429,8 @@ export function updateSharedItem(
         ),
       });
       if (!category) throw notFound("shared_category_not_found", "This shared category doesn't exist.");
+      if (category.archived && category.id !== item.sharedCategoryId)
+        throw conflict("shared_category_archived", `The shared category ${category.name} was removed.`);
     }
     if (input.sharedCategoryId === null && item.tabId)
       throw invalid("shared_category_required", "An item on a tab needs a shared category.");

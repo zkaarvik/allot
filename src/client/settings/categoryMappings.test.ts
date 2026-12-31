@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { changes, type Mappings, savedMappings, settleTarget, suggest } from "./categoryMappings";
+import {
+  changes,
+  type Mappings,
+  matchStarting,
+  savedMappings,
+  settleTarget,
+  startingCategories,
+  suggest,
+} from "./categoryMappings";
 
 const own = [
   { id: "gro", name: "🛒 Groceries" },
@@ -45,5 +53,22 @@ describe("a plan's shared category mappings", () => {
     expect(suggest(none, own, shared).counts).toEqual({ gro: "S-gro", rent: "S-rent" });
     const chosen: Mappings = { counts: { gro: "S-rent" }, settles: {} };
     expect(suggest(chosen, own, shared).counts.gro).toBe("S-rent");
+  });
+
+  it("starts from the plan's likely ones, each matched to where it came from", () => {
+    const plan = [...own, { id: "rent2", name: "🏠 RENT" }, { id: "net", name: "Internet" }];
+    const starting = startingCategories([...own, { id: "net", name: "Internet" }]);
+    expect(starting).toEqual([
+      { name: "Groceries", from: ["gro"] },
+      { name: "Rent", from: ["rent"] },
+      { name: "Internet", from: ["net"] },
+    ]);
+    // Two that could be the rent aren't guessed between.
+    expect(startingCategories(plan).map((c) => c.name)).toEqual(["Groceries", "Internet"]);
+    expect(matchStarting(starting, [...shared, { id: "S-net", name: "internet" }])).toEqual([
+      { categoryId: "gro", sharedCategoryId: "S-gro" },
+      { categoryId: "rent", sharedCategoryId: "S-rent" },
+      { categoryId: "net", sharedCategoryId: "S-net" },
+    ]);
   });
 });
