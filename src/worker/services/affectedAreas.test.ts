@@ -175,7 +175,7 @@ beforeAll(async () => {
 });
 
 describe("a change's answer names what it affects", () => {
-  it("when money is assigned or moved, or a month's notes change: only the month", async () => {
+  it("when money is assigned or moved: only the month", async () => {
     const assigned = await check(() =>
       parseResponse(
         planApi.months[":month"].assigned[":categoryId"].$put({
@@ -201,10 +201,6 @@ describe("a change's answer names what it affects", () => {
         }),
       ),
     );
-    const notes = await check(() =>
-      parseResponse(planApi.months[":month"].notes.$put({ param: { planId, month }, json: { notes: "Save more" } })),
-    );
-    expect(notes.affects).toEqual(["month"]);
   });
 
   it("when a transaction is marked cleared: its account's figures and the registers", async () => {

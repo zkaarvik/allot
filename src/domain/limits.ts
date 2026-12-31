@@ -6,7 +6,7 @@
 /** A name typed in Allot. Those from YNAB can be longer. */
 export const NAME_MAX = 100;
 
-/** A month's note. */
+/** A month's note from YNAB. */
 export const NOTES_MAX = 2000;
 
 /** The largest amount typed or from a bank, either way, in minor units: $999,999,999.99. Totals can be larger. */

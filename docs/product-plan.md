@@ -218,7 +218,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - Rename, reorder, hide or merge categories. Deleting a category asks where its history goes.
 - **Names are different from each other,** so lists to choose from can tell them apart: categories in a group, and groups and accounts in a plan, hidden and closed ones included. Capitals don't make a name different. A second one is refused, and the message names the one that's there. Names that came from YNAB stay as they are. A new account for a bank account whose name is taken gets the bank account's last digits after its name.
 - **Hiding a category or group that has money** says how much it has, and offers to move it to Waiting for a job or another category first. The totals count hidden categories, so while they're left out, the plan says what they have available beside "Show hidden categories".
-- Month navigation, and a notes field per month, which a phone leaves out.
+- Month navigation.
 - **Plan switcher:** open any plan in the household at any time, with no new sign-in, and edit it like your own (§10.6). The plan's name is always visible in the header, so it's clear whose plan is open.
 
 ### 5.2 Approving transactions (in each account)
@@ -440,7 +440,7 @@ The Fake provider has to be good enough to build and test almost everything with
 |---|---|---|
 | Approving (review, categorize, mark shared) | Full | Full |
 | Add a transaction | Full | Full |
-| Plan | Full, except the month's notes and the Spent column | Full |
+| Plan | Full, except the Spent column | Full |
 | Accounts and registers | View, search, edit one transaction | Full, including bulk edit and reconcile |
 | Settle up | View tabs, edit items, settle | Full |
 | Reports | All reports, with their dates and filters | All reports, and export to CSV |
