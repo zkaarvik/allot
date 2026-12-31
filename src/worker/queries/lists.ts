@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sq
 import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { accentsFor, caseVariants, NEEDS_CATEGORY, type SearchWord, withoutAccents } from "../../domain/registerSearch";
-import { among, checked, notReconciled } from "../chunks";
+import { among, checked, isPending, notReconciled } from "../chunks";
 import type { Db } from "../env";
 import { takesOverFrom } from "../services/bankStart";
 import { together } from "../together";
@@ -268,12 +268,14 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
       categories.includes(NEEDS_CATEGORY) ? or(named, stillNeedsCategory(planId, otherAccount.onBudget)) : named,
     );
   }
-  if (accounts && accounts.length > 0) found.push(among(t.accountId, accounts));
+  // Pending ones are found by an index of their own, across accounts, so the account is only checked (`+`).
+  if (accounts && accounts.length > 0)
+    found.push(among(status === "pending" ? sql`+${t.accountId}` : t.accountId, accounts));
   if (from) found.push(gte(t.date, from));
   if (to) found.push(lte(t.date, to));
   if (min !== undefined) found.push(sql`abs(${t.amount}) >= ${min}`);
   if (max !== undefined) found.push(sql`abs(${t.amount}) <= ${max}`);
-  if (status === "pending") found.push(eq(t.status, "pending"));
+  if (status === "pending") found.push(isPending);
   // Reconciled transactions are cleared too, as in an account's cleared balance.
   else if (status === "cleared") found.push(ne(t.cleared, "uncleared"));
   // Those few are found by an index of their own, rather than by reading the account.
@@ -319,18 +321,24 @@ export async function register(
   // An account's own transactions are read rather than the whole plan's by date until the page is full: a
   // quiet account would never fill it.
   const byAccount = options.accountId !== undefined || (options.accounts?.length ?? 0) > 0;
+  // The few pending are in an index by plan, whichever accounts are asked for.
+  const byPending = options.status === "pending" && !few;
   // The few not cleared are in an index by account, so across every account they're looked up through the plan's.
   const byEveryAccount = options.status === "uncleared" && !few && !byAccount;
   const counting = filters.length > 0 && !options.cursor;
   const matching: (SQL | undefined)[] = [
-    few || byAccount || byEveryAccount ? checked(s.transactions.planId, planId) : eq(s.transactions.planId, planId),
+    !byPending && (few || byAccount || byEveryAccount)
+      ? checked(s.transactions.planId, planId)
+      : eq(s.transactions.planId, planId),
     isNull(s.transactions.deletedAt),
     eq(s.transactions.needsReview, false),
     ...filters,
   ];
   if (options.accountId)
     matching.push(
-      few ? checked(s.transactions.accountId, options.accountId) : eq(s.transactions.accountId, options.accountId),
+      few || byPending
+        ? checked(s.transactions.accountId, options.accountId)
+        : eq(s.transactions.accountId, options.accountId),
     );
   if (byEveryAccount)
     matching.push(

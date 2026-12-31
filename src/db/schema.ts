@@ -271,6 +271,10 @@ export const transactions = sqliteTable(
     index("transactions_to_approve")
       .on(t.planId, t.date, t.id)
       .where(sql`${t.needsReview} = 1 AND ${t.deletedAt} IS NULL`),
+    /** What the bank hasn't posted yet, newest first. */
+    index("transactions_pending")
+      .on(t.planId, t.date, t.id)
+      .where(sql`${t.status} = 'pending' AND ${t.deletedAt} IS NULL`),
     /** What an account's next reconciliation looks at: a few transactions, however long its history. */
     index("transactions_not_reconciled")
       .on(t.accountId, t.cleared, t.date, t.id)

@@ -365,6 +365,58 @@ describe("filtering every account by not cleared", () => {
   });
 });
 
+describe("filtering by pending", () => {
+  it("finds each plan's own from an index, whether cleared or not, in every account or some", async () => {
+    const [mine, theirs] = [ulid(), ulid()];
+    const householdId = DEV_SEED.household.id;
+    await db.insert(s.plans).values([
+      { id: mine, householdId, name: "Mine", personName: "Sam" },
+      { id: theirs, householdId, name: "Theirs", personName: "Riley" },
+    ]);
+    // Each plan has 300 in 3 accounts, one a day. Pending are the last of each account, one of them cleared, and an
+    // early one that's reconciled.
+    for (const plan of [mine, theirs]) {
+      await db.insert(s.accounts).values(
+        [0, 1, 2].map((n) => ({
+          id: `${plan}-a${n}`,
+          planId: plan,
+          name: `Account ${n}`,
+          kind: "chequing" as const,
+          onBudget: true,
+        })),
+      );
+      await env.DB.prepare(
+        `insert into transactions (id, plan_id, account_id, date, amount, status, cleared, created_at, updated_at)
+        with recursive n(i) as (select 1 union all select i + 1 from n where i < 300)
+        select ?1 || '-t' || i, ?1, ?1 || '-a' || (i % 3), date('2026-01-01', '+' || i || ' days'), -100,
+          case when i > 297 or i = 5 then 'pending' else 'posted' end,
+          case when i > 298 then 'uncleared' when i = 298 then 'cleared' else 'reconciled' end, 0, 0 from n`,
+      )
+        .bind(plan)
+        .run();
+    }
+
+    for (const plan of [mine, theirs]) {
+      const noted = readsNoted();
+      const found = async (options: Partial<Parameters<typeof register>[2]>) => {
+        const { transactions, ...rest } = await register(noted.db, plan, { status: "pending", limit: 3, ...options });
+        return { ...rest, days: transactions.map((t) => Number(t.id.split("-t")[1])) };
+      };
+      const first = await found({});
+      expect(first).toMatchObject({ days: [300, 299, 298], total: 4 });
+      expect((await found({ cursor: first.nextCursor! })).days).toEqual([5]);
+      expect(await found({ accountId: `${plan}-a2` })).toMatchObject({ days: [299, 5], total: 2 });
+      expect(await found({ accounts: [`${plan}-a0`, `${plan}-a1`] })).toMatchObject({ days: [300, 298], total: 2 });
+      const reads = noted.of("transactions");
+      expect(reads).toHaveLength(4);
+      for (const read of reads) {
+        expect(read).toBeGreaterThan(0);
+        expect(read).toBeLessThan(50);
+      }
+    }
+  });
+});
+
 describe("reading one page again", () => {
   it("stops at the last transaction the page reached, and takes in what was added between", async () => {
     const first = await page({ limit: "3" });

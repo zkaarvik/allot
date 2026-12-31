@@ -22,6 +22,12 @@ export const waitsForApproval: SQL = sql`${s.transactions.needsReview} = 1`;
  */
 export const notReconciled: SQL = sql`${s.transactions.cleared} <> 'reconciled'`;
 
+/**
+ * Whether the bank hasn't posted a transaction yet, written into the query for the same reason: the index for these
+ * (`transactions_pending`) is only used beside it.
+ */
+export const isPending: SQL = sql`${s.transactions.status} = 'pending'`;
+
 /** Whether a column is one of these, however many there are: they go as one bound value. */
 export const among = (column: SQLiteColumn | SQL, values: readonly string[]): SQL =>
   sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;

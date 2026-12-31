@@ -1,0 +1,1 @@
+CREATE INDEX `transactions_pending` ON `transactions` (`plan_id`,`date`,`id`) WHERE "transactions"."status" = 'pending' AND "transactions"."deleted_at" IS NULL;

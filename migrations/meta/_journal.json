@@ -57,6 +57,13 @@
       "when": 1798737282546,
       "tag": "0007_ynab_server_knowledge",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798758209480,
+      "tag": "0008_pending_index",
+      "breakpoints": true
     }
   ]
 }
