@@ -20,6 +20,7 @@ import {
   type SettlementResult,
   type Side,
 } from "../../domain/settlement";
+import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import { waitsForApproval } from "../chunks";
 import type { Db } from "../env";
@@ -549,6 +550,10 @@ function undoReads(db: Db, planId: string, settlementId: string) {
         ),
       ),
     newer: db.select().from(s.tabs).where(newerTab).limit(1),
+    open: db
+      .select({ id: s.tabs.id, name: s.tabs.name })
+      .from(s.tabs)
+      .where(and(eq(s.tabs.sharingPairId, pairOfTab(tabId)), eq(s.tabs.status, "open"))),
     onNewer: db
       .select()
       .from(s.sharedItems)
@@ -576,6 +581,15 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
     if (!settlement || tab?.sharingPairId !== pair.id)
       throw notFound("settlement_not_found", "This settlement isn't shared with this plan.");
     if (settlement.status !== "done") throw conflict("already_undone", "This settlement has already been undone.");
+
+    // A new default tab goes when the one before it reopens, so its name is free.
+    const newer = tab.isDefault ? found.newer[0] : undefined;
+    const taken = found.open.find((t) => t.id !== newer?.id && sameName(t.name, tab.name));
+    if (taken)
+      throw conflict(
+        "tab_exists",
+        `Another open tab is called ${taken.name}. Rename that tab, then undo the settlement.`,
+      );
 
     const other = otherPlanFrom(found);
     const matched = found.transactions.filter((t) => t.externalId !== null);
@@ -606,8 +620,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
     const unmatched = matched.length;
     mine.push(updated("settlements", settlement, { ...settlement, status: "undone", updatedAt: now }));
     mine.push(updated("tabs", tab, { ...tab, status: "open", closedAt: null, closedBy: null, updatedAt: now }));
-    const [newer] = found.newer;
-    if (tab.isDefault && newer) {
+    if (newer) {
       for (const item of found.onNewer)
         mine.push(updated("shared_items", item, { ...item, tabId: tab.id, updatedAt: now }));
       mine.push(deleted("tabs", newer));
