@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { connectionsQuery, sourcesByAccount, statusMessage } from "../lib/connections";
+import { type Connection, connectionsQuery, notesWithoutRow, sourcesByAccount } from "../lib/connections";
 import { accountsQuery } from "../lib/plan";
 import { Button } from "../ui/Button";
 import { CountBadge } from "../ui/CountBadge";
@@ -173,22 +173,9 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
   );
 }
 
-/** What no account's row can say: problems with links that feed none, bank accounts Allot hasn't been given, and ones that feed nothing. */
-function LeftOver({ planId, links }: { planId: string; links: Parameters<typeof sourcesByAccount>[0] }) {
-  const unfed = links.flatMap((l) => l.accounts).filter((a) => a.accountId === null).length;
-  const notes = links.flatMap((link) => {
-    const problem = link.accounts.some((a) => a.accountId) ? null : statusMessage(link.institutionName, link.status);
-    if (problem) return [{ key: link.id, text: problem, problem: true }];
-    return link.newAccountsAt !== null
-      ? [{ key: link.id, text: `${link.institutionName} has new accounts.`, problem: false }]
-      : [];
-  });
-  if (unfed > 0)
-    notes.push({
-      key: "unfed",
-      text: unfed === 1 ? "1 bank account isn't being used." : `${unfed} bank accounts aren't being used.`,
-      problem: false,
-    });
+/** What no account's row can say about the links. */
+function LeftOver({ planId, links }: { planId: string; links: Connection[] }) {
+  const notes = notesWithoutRow(links);
   if (notes.length === 0) return null;
   return (
     <div className="px-(--panel-x) text-small">
