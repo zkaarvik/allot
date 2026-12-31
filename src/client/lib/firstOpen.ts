@@ -33,8 +33,11 @@ export function loadHome(queryClient: QueryClient, wide: boolean, loadCode: () =
   if (wide) {
     const open = month && isMonth(month) ? month : monthOf(todayIn(timeZone, Date.now()));
     void queryClient.prefetchQuery(monthQuery(planId, open));
-  } else if (accounts?.accountId || accounts?.view === "all") {
-    void queryClient.prefetchInfiniteQuery(registerQuery(planId, accounts.accountId));
+  } else {
+    // Whether the plan has any decides if its accounts open, or the month, where Getting started is.
+    void queryClient.prefetchQuery(categoriesQuery(planId));
+    if (accounts?.accountId || accounts?.view === "all")
+      void queryClient.prefetchInfiniteQuery(registerQuery(planId, accounts.accountId));
   }
 }
 
