@@ -15,6 +15,7 @@ import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
 import { itemsFrom, itemsOnTransactionsRead, refuseSharedMove } from "./sharedItems";
 import { undoSettlement } from "./settlements";
+import { namesLeft, refuseTakenNames, takenNameReads } from "./takenNames";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
@@ -134,6 +135,10 @@ function refuseSharedMoves(
     );
 }
 
+/** What undoing these changes does, in reverse order: rows are removed before those they depend on, and restored after. */
+const inverseOf = (changes: readonly RowChange[]) =>
+  [...changes].reverse().map((c) => ({ table: c.table, before: c.after, after: c.before }) as RowChange);
+
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
 const sameRow = (current: object | null, expected: object | null) =>
   current === null || expected === null
@@ -172,6 +177,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     );
   const closing = accountClosed(recipe.changes, "after", "before");
   const moved = movedTransactions(recipe.changes, "after", "before");
+  const names = namesLeft(inverseOf(recipe.changes));
   const undoing = runWrite(
     {
       db: ctx.db,
@@ -184,15 +190,15 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     async ({ db, plan, now, activityId: undoId, found }) => {
       const inverse: RowChange[] = [];
       const stored = storedRowsIn(recipe.changes, found);
-      // Reverse order, so rows are removed before the rows they depend on, and restored after them.
-      for (const change of [...recipe.changes].reverse()) {
+      for (const change of inverseOf(recipe.changes)) {
         const current = stored(change);
-        if (!sameRow(current, change.after)) {
+        if (!sameRow(current, change.before)) {
           throw refused();
         }
         // As it was, when it was last changed included: the change before this one can then be undone too.
-        inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
+        inverse.push({ ...change, before: current } as RowChange);
       }
+      refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
       refuseSharedMoves(moved, found.movedItems, found.planAccounts, inverse);
@@ -216,6 +222,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       ...storedRowReads(ctx.db, recipe.changes),
       planAccounts: accountsRead(ctx.db, entry.planId),
       movedItems: movedItemsRead(ctx.db, moved),
+      ...takenNameReads(ctx.db, entry.planId, names),
       ...closingReads(ctx.db, entry.planId, closing?.id),
     },
   );
@@ -247,6 +254,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
   const { changes } = entry.undo as UndoRecipe;
   const closing = accountClosed(changes, "before", "after");
   const moved = movedTransactions(changes, "before", "after");
+  const names = namesLeft(changes);
   const refused = () =>
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
   try {
@@ -269,6 +277,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           seen.add(key);
         }
         if (found.deletedCategory.length > 0) throw refused();
+        refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
         refuseSharedMoves(moved, found.movedItems, found.planAccounts, changes);
@@ -293,6 +302,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         deletedCategory: deletedCategoryRead(ctx.db, changes),
         planAccounts: accountsRead(ctx.db, entry.planId),
         movedItems: movedItemsRead(ctx.db, moved),
+        ...takenNameReads(ctx.db, entry.planId, names),
         ...closingReads(ctx.db, entry.planId, closing?.id),
       },
     );
