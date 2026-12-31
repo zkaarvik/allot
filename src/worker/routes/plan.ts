@@ -4,7 +4,7 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
-import { NOTES_MAX } from "../../domain/limits";
+import { NAME_MAX, NOTES_MAX } from "../../domain/limits";
 import { accountKinds } from "../../db/schema";
 import { cents as toCents } from "../../domain/money";
 import { monthOf, todayIn } from "../../domain/months";
@@ -57,7 +57,7 @@ import { importFileRoutes } from "./importFile";
 import { importYnabRoutes } from "./importYnab";
 import { cents, currency, date, id, month, valid, writeContext } from "./shared";
 
-const name = z.string().trim().min(1).max(100);
+const name = z.string().trim().min(1).max(NAME_MAX);
 const sort = z.number().int().min(-1_000_000).max(1_000_000);
 const memo = z.string().max(500).nullish();
 

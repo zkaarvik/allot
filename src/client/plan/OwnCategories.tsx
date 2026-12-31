@@ -2,6 +2,7 @@
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton } from "react-aria-components";
+import { NAME_MAX } from "../../domain/limits";
 import { plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCategoryWrites } from "../lib/manage";
@@ -9,6 +10,7 @@ import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { inputClass } from "../ui/fieldStyles";
 import { Cross } from "../ui/icons";
+import { LimitReached } from "../ui/LimitReached";
 import { Problem } from "../ui/Problem";
 import { sheetFooter } from "../ui/Surface";
 import { MAX_GROUPS, namedGroups, NEW_GROUP, type OwnGroup, repeatedName, withBlank } from "./ownGroups";
@@ -32,6 +34,7 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
   /** The field to fix before adding, and what's wrong with it. */
   const [wrong, setWrong] = useState<{ place: string; message: string } | null>(null);
   const wrongId = useId();
+  const limitId = useId();
   const count = namedGroups(groups).reduce((n, g) => n + g.categories.length, 0);
 
   const focus = (to: string) => form.current?.querySelector<HTMLElement>(`[data-place="${to}"]`)?.focus();
@@ -90,12 +93,16 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
     }
   }
 
-  const field = (here: string) => ({
+  const limitAt = (here: string) => `${limitId}-${here}`;
+  const field = (here: string, value: string) => ({
     "data-place": here,
     "data-invalid": wrong?.place === here || undefined,
     "aria-invalid": wrong?.place === here || undefined,
-    "aria-describedby": wrong?.place === here ? wrongId : undefined,
-    maxLength: 100,
+    "aria-describedby":
+      [wrong?.place === here && wrongId, value.length >= NAME_MAX && limitAt(here)].filter(Boolean).join(" ") ||
+      undefined,
+    value,
+    maxLength: NAME_MAX,
     autoComplete: "off",
   });
   const problemAt = (here: string) =>
@@ -117,12 +124,11 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
                 <legend className="sr-only">{group.name.trim() || `Group ${at + 1}`}</legend>
                 <div className="flex items-center gap-1">
                   <input
-                    {...field(place(at))}
+                    {...field(place(at), group.name)}
                     // The first thing to type: the name, or a category for a group that has one.
                     autoFocus={at === 0 && !group.name}
                     aria-label={`Name for group ${at + 1}`}
                     placeholder="Group name"
-                    value={group.name}
                     onChange={(event) => change(withGroup(at, { name: event.target.value }))}
                     onKeyDown={(event) => onEnter(event, place(at, 0))}
                     className={cx(inputClass, "font-bold")}
@@ -139,6 +145,7 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
                     />
                   )}
                 </div>
+                <LimitReached value={group.name} id={limitAt(place(at))} />
                 {problemAt(place(at))}
                 <ul
                   aria-label={`Categories in ${called}`}
@@ -150,11 +157,10 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
                       <li key={index} className="flex flex-col gap-1">
                         <div className="flex items-center gap-1">
                           <input
-                            {...field(place(at, index))}
+                            {...field(place(at, index), category)}
                             autoFocus={at === 0 && index === 0 && group.name !== ""}
                             aria-label={`Category ${index + 1} in ${called}`}
                             placeholder={index === 0 ? "Category name" : last ? "Another category" : "Category name"}
-                            value={category}
                             onChange={(event) =>
                               change(
                                 withGroup(at, {
@@ -182,6 +188,7 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
                             />
                           )}
                         </div>
+                        <LimitReached value={category} id={limitAt(place(at, index))} />
                         {problemAt(place(at, index))}
                       </li>
                     );

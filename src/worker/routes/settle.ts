@@ -5,6 +5,7 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
+import { NAME_MAX } from "../../domain/limits";
 import type { AppEnv } from "../env";
 import { apiError } from "../errors";
 import { settlementsPage, settleView, toShareCount } from "../queries/settle";
@@ -13,7 +14,7 @@ import { settlementDetails, settlementPreview, settleTab, undoSettlement } from 
 import { pairOfPlan, requirePair } from "../services/sharedItems";
 import { id, valid, writeContext } from "./shared";
 
-const name = z.string().trim().min(1).max(100);
+const name = z.string().trim().min(1).max(NAME_MAX);
 
 export const settleRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {

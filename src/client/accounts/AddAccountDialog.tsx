@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { Input, Label, TextField } from "react-aria-components";
 import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
@@ -11,7 +10,7 @@ import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { AppDialog } from "../ui/Dialog";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Field } from "../ui/Field";
 import { Problem } from "../ui/Problem";
 import { AmountField, DateField } from "./fields";
 import { accountKindOptions, KindSelect } from "./KindSelect";
@@ -83,10 +82,7 @@ function AccountForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
-        <Label className={labelClass}>Account name</Label>
-        <Input autoComplete="off" maxLength={100} placeholder="Vancity chequing" className={inputClass} />
-      </TextField>
+      <Field label="Account name" value={name} onChange={setName} placeholder="Vancity chequing" autoFocus />
       <KindSelect label="Type" value={kindId} onChange={setKindId} />
       {kind.budget && kindId !== "credit_card" && (
         <Checkbox
