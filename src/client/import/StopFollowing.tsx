@@ -74,6 +74,11 @@ export function StopFollowing({
               <p>Updating one last time.</p>
             ) : update === "asking" ? (
               <p>Choose the type of each new account above first.</p>
+            ) : update === "older" ? (
+              <p>
+                Allot last updated {last} Choose above whether to update from the older file, or stop now and leave out
+                anything newer in YNAB.
+              </p>
             ) : update === "done" ? (
               <p>
                 {differ === 0

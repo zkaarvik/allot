@@ -222,6 +222,14 @@ export function useSetCleared(planId: string) {
     onSettled: (result) => changeSettled(queryClient, planId, result),
     retry: retryWrite,
   });
-  return (t: Pick<RegisterTransaction, "id" | "cleared">, cleared: boolean, backIn?: BackIn) =>
-    mutation.mutate(withKey({ transactionId: t.id, cleared, shown: t.cleared, backIn }));
+  /** `onSaved` gets the change's activity ID once the registers are read again. */
+  return (
+    t: Pick<RegisterTransaction, "id" | "cleared">,
+    cleared: boolean,
+    { backIn, onSaved }: { backIn?: BackIn | undefined; onSaved?: (activityId: string) => void } = {},
+  ) =>
+    void mutation.mutateAsync(withKey({ transactionId: t.id, cleared, shown: t.cleared, backIn })).then(
+      ({ activityId }) => onSaved?.(activityId),
+      () => undefined, // `onError` has said it.
+    );
 }

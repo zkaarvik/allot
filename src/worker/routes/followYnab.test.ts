@@ -31,7 +31,7 @@ function mapped(ynab: YnabPlan, kinds = {}): MappedPlan {
   return result.plan;
 }
 
-async function importPlan(ynab: YnabPlan) {
+async function importPlan(ynab: YnabPlan, serverKnowledge = 1) {
   const plan = mapped(ynab);
   const requests = uploadRequests(plan, currentMonth);
   const uploadId = ulid();
@@ -48,7 +48,7 @@ async function importPlan(ynab: YnabPlan) {
     ynabImport.finish.$post({
       param,
       query: { upload: uploadId, position: String(requests.length + 1) },
-      json: finishBody(plan),
+      json: finishBody(plan, serverKnowledge),
     }),
   );
   // So a change made next has a time of its own.
@@ -63,7 +63,11 @@ async function state(): Promise<FollowState> {
   return read;
 }
 
-async function update(ynab: YnabPlan, take: string[] = []): Promise<PlanUpdate & { summary: string | null }> {
+async function update(
+  ynab: YnabPlan,
+  take: string[] = [],
+  serverKnowledge?: number,
+): Promise<PlanUpdate & { summary: string | null }> {
   await new Promise((r) => setTimeout(r, 3));
   const now = await state();
   const plan = mapped(
@@ -76,7 +80,13 @@ async function update(ynab: YnabPlan, take: string[] = []): Promise<PlanUpdate &
   for (const [i, step] of found.steps.entries()) {
     const finish =
       i === found.steps.length - 1
-        ? { ynabPlanId: ynab.id, ynabPlanName: ynab.name, figures: packFigures(plan.ynab), counts: found.counts }
+        ? {
+            ynabPlanId: ynab.id,
+            ynabPlanName: ynab.name,
+            figures: packFigures(plan.ynab),
+            ...(serverKnowledge !== undefined && { serverKnowledge }),
+            counts: found.counts,
+          }
         : null;
     ({ revision, summary } = await parseResponse(
       ynabImport.update.$post({ param: { planId }, json: { revision, ...step, finish } }),
@@ -153,6 +163,16 @@ describe("a plan that follows YNAB", () => {
     const status = (await parseResponse(ynabImport.$get({ param: { planId } }))).import!;
     expect(status).toMatchObject({ ynabPlanId: "plan", acceptedAt: null });
     expect(status.updatedAt).toBeGreaterThan(status.importedAt);
+  });
+
+  it("keeps how far YNAB's plan was at the import and each update, so an older file is known", async () => {
+    await importPlan(ynabTestPlan(), 5);
+    expect((await state()).serverKnowledge).toBe(5);
+    await update(ynabTestPlan(), [], 8);
+    expect((await state()).serverKnowledge).toBe(8);
+    // An app from before Allot kept it: what it brought in could be newer than the 8.
+    await update(ynabTestPlan());
+    expect((await state()).serverKnowledge).toBeNull();
   });
 
   it("checks the whole plan's totals only when an update changes something", async () => {

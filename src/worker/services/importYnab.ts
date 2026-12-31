@@ -183,6 +183,8 @@ export const importFinishInput = z.object({
   expected: z.object(countsShape),
   /** YNAB's own figures, packed by `packFigures` and kept as they are for the report. D1's largest row is 2 MB. */
   figures: importFigures,
+  /** YNAB's count of the changes to its plan. An app from before Allot kept it doesn't send it. */
+  serverKnowledge: z.number().int().optional(),
 });
 
 /** The shapes an update sends too (`followYnab.ts`). */
@@ -804,6 +806,7 @@ export async function finishImport(
     figures: input.figures,
     ynabPlanId: upload.ynabPlanId,
     lastUpdateAt: null,
+    serverKnowledge: input.serverKnowledge ?? null,
     stamps: JSON.stringify([upload.startedAt]),
     acceptedAt: null,
     acceptedBy: null,

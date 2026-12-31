@@ -15,6 +15,7 @@ type ScheduledFrequency = ImportScheduled["frequency"];
 
 export interface FollowText {
   revision: number;
+  serverKnowledge: number | null;
   figures: PackedFigures;
   accounts: [string, string | null, string, AllotAccountKind, Flag, Flag, number, Flag][];
   groups: [string, string, number, Flag, "income" | null, Flag, Flag][];
@@ -122,6 +123,8 @@ export interface AllotScheduled extends Omit<ImportScheduled, "ynabId"> {
 
 export interface FollowState {
   revision: number;
+  /** YNAB's count of the changes to its plan at the last update. Null when Allot didn't keep it yet. */
+  serverKnowledge: number | null;
   accounts: Map<string, AllotAccount>;
   groups: Map<string, AllotGroup>;
   categories: Map<string, AllotCategory>;
@@ -232,6 +235,7 @@ export function readFollowState(plan: string, transactions: string, lines: strin
   }
   return {
     revision: p.revision,
+    serverKnowledge: p.serverKnowledge,
     accounts: byId(
       p.accounts.map(([id, ynabId, name, kind, onBudget, closed, sort, edited]) => ({
         id,

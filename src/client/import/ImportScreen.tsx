@@ -265,7 +265,7 @@ export function ImportScreen({ planId }: { planId: string }) {
             <Review
               planId={planId}
               planName={planName}
-              ynab={source.state.plan}
+              read={source.state.read}
               allowance={status.data.allowance}
               last={last}
               choices={source.state.choices}

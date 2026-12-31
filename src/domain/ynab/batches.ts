@@ -72,6 +72,8 @@ export interface ExpectedCounts {
 export interface FinishBody {
   expected: ExpectedCounts;
   figures: string;
+  /** Missing in an upload a browser kept from before Allot sent it. */
+  serverKnowledge?: number;
 }
 
 function chunks<T>(rows: readonly T[], size: number): T[][] {
@@ -172,8 +174,8 @@ export function expectedCounts(plan: MappedPlan): ExpectedCounts {
   };
 }
 
-export function finishBody(plan: MappedPlan): FinishBody {
-  return { expected: expectedCounts(plan), figures: packFigures(plan.ynab) };
+export function finishBody(plan: MappedPlan, serverKnowledge: number): FinishBody {
+  return { expected: expectedCounts(plan), figures: packFigures(plan.ynab), serverKnowledge };
 }
 
 /** How many days (in UTC, today included) it takes to write `writes` rows, with `used` of today's already written. */

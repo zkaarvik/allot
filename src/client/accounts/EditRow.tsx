@@ -16,7 +16,7 @@ import { compactInputClass } from "../ui/fieldStyles";
 import { AccountSelect, CategoryPicker } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useProblem } from "../lib/useProblem";
-import { type Added, useSaveDraft } from "./useSaveDraft";
+import { type Saved, useSaveDraft } from "./useSaveDraft";
 import { SplitFields, SplitNote } from "./SplitRows";
 import {
   blankLine,
@@ -75,6 +75,8 @@ interface EditRowProps {
    * approves it, and otherwise approving gives it the category, such as a suggested one.
    */
   onApprove?: (categoryId: string | null, saved: boolean) => void;
+  /** It was added or changed, and the registers have been read again. */
+  onSaved?: (saved: Saved) => void;
 }
 
 /** The id of the row that adds a transaction, for the row being changed (`useRowEditing`). */
@@ -82,11 +84,21 @@ export const NEW_ROW = "new";
 
 type AddRowProps = Pick<
   EditRowProps,
-  "planId" | "grid" | "showAccount" | "accounts" | "groups" | "onDone" | "onDirty" | "nudge" | "onHeld" | "onMore"
+  | "planId"
+  | "grid"
+  | "showAccount"
+  | "accounts"
+  | "groups"
+  | "onDone"
+  | "onDirty"
+  | "nudge"
+  | "onHeld"
+  | "onMore"
+  | "onSaved"
 > & {
   draft: TransactionDraft;
   /** It was added; the next one starts from its date and account. */
-  onAdded: (draft: TransactionDraft, added: Added | null) => void;
+  onAdded: (draft: TransactionDraft) => void;
 };
 
 /** An empty row for adding a transaction (desktop), first in the register under the names of its columns. Enter adds it and leaves a fresh row for the next. */
@@ -135,6 +147,7 @@ function RowForm({
   onMore,
   start,
   onApprove,
+  onSaved,
   onAdded,
 }: RowFormProps) {
   const currency = useCurrency();
@@ -271,9 +284,10 @@ function RowForm({
     }
     setProblem(null);
     try {
-      const added = await saving.save(next, built);
+      const saved = await saving.save(next, built);
+      if (saved) onSaved?.(saved);
       if (onAdded) {
-        onAdded(next, added);
+        onAdded(next);
         return;
       }
       if (approve && onApprove) onApprove(built.kind === "transfer" || next.split ? null : next.categoryId, true);
