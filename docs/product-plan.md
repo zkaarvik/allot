@@ -146,6 +146,16 @@ All text in the app (labels, buttons, messages, errors, empty states, emails, do
 - emoji;
 - vague hedges: *"You might want to consider…"*. Say what to do.
 
+**Before and after.** The first versions broke no banned-word rule, and were still wrong:
+
+| Before | After | Why |
+|---|---|---|
+| "The settlement comes out of both plans, and the tab opens again. To put the settlement back, you'd have to settle the tab again." | "This removes the settlement from both plans and reopens the tab." | The second sentence follows from the first. |
+| "An e-Transfer already matched to the settlement stays, to be approved." | "Any matched e-Transfer will need approval." | Says what the person has to do, in the order they'd say it. |
+| "There's no month at this address. A month in the address looks like 2026-12." | "Page not found" | Nobody types addresses. Explaining how the app works doesn't help. |
+| "There's no page at that address, so the plan opened instead." | "Page not found", with a "Go home" button | Shows a familiar page, not an account of what the app did. |
+| "Open the plan", as the way out of that page | "Go home" | The words people already use there. |
+
 **Checking:** a test scans the app's text for the banned words and patterns, and every new screen gets a copy review against these rules before it ships.
 
 ## 4. How the money works
@@ -155,6 +165,7 @@ This is the core of the product and must be precise.
 ### 4.1 Accounts
 - **Budget accounts:** chequing, savings, cash and credit cards. Their balances feed the plan.
 - **Tracking accounts:** investments (RRSP, TFSA, FHSA, non-registered), mortgage, loans and other assets. They count toward net worth only.
+- **Adding a card or loan by hand** asks for the amount owed, with or without a minus. If a minus is typed, the form says that it's ignored and offers a button that changes the amount to one owed to you, as for an overpaid card.
 - **Several accounts from one bank login** are linked through a single connection. One Wealthsimple login might include chequing (budget), a TFSA and an RRSP (both tracking).
 
 ### 4.2 Categories and months

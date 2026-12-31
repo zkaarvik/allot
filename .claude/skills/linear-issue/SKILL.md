@@ -38,11 +38,14 @@ If its pull request was closed without merging, start over from `main`.
 
 ## 2. Decide what it needs
 
+A **Suggestion** in an issue is one idea, often written by Claude, and not a decision. It's agreed only when a comment from a person says so. Comments from earlier runs are posted under the owner's name too, so one that reports on work isn't agreement. Before building a suggestion, ask whether the problem is worth solving, and whether something simpler would do: changing what's already there, removing something, or leaving it as it is.
+
 - **Small and clear:** fix it (step 3).
 - **Big, or open to several designs:** write no code. Comment with a proposal short enough to read on a phone: the problem as you understand it, two or three approaches and the one you'd choose, what it touches and roughly how big it is, and the questions only a person can answer. Move it to **Needs you** and stop.
+- **Small, but adds something people have to deal with,** such as a dialog, a line that stays on a screen, a setting or another step: propose it in the same way, with the exact words it would show and the simplest alternative, unless the issue's own words or a person's comment already ask for it.
 - **Can't be reproduced, or a decision is missing:** comment with what you tried and one specific question. Move it to **Needs you** and stop.
 
-"Just do it" or "plan first" in the issue settles which.
+"Just do it", "plan first" or asking to see screenshots, in the issue or a person's comment, settles which. Asking for screenshots means build it.
 
 ## 3. Get set up
 
@@ -58,7 +61,7 @@ The tests look for Chrome in its usual place. If `/opt/google/chrome/chrome` is 
 mkdir -p /opt/google/chrome && ln -s "$(readlink -f "$CHROME_PATH")" /opt/google/chrome/chrome
 ```
 
-Read `docs/development.md` before changing code, and the parts of `docs/product-plan.md` and `docs/technical-design.md` about what you're changing. For anything people read, follow product plan §3.2.
+Read `docs/development.md` before changing code, and the parts of `docs/product-plan.md` and `docs/technical-design.md` about what you're changing. For anything people see, read product plan §3.1 and §3.2 in full. Then open the existing screen or dialog closest to what you're making, in the code and in the app, and build it the same way from the same parts in `src/client/ui`.
 
 Start from the latest `main`. If the session came with a branch of its own, use that. Otherwise name one `claude/alt-12-few-words`, with the issue's own number.
 
@@ -79,6 +82,10 @@ If the change can't be seen, skip the screenshots and say what shows that it wor
 - Fix what the issue asks and nothing else. If you notice another problem, file it (step 7).
 - Update tests and docs that describe what you changed. Add a unit test unless it can't catch the problem: "Which test to add" in `docs/development.md` has the order, and when an end-to-end test is worth it.
 - Take the "after" the same way as the "before", and look at it. For a layout change, check both a phone and a desktop.
+- Review the copy once it works. List every piece of text you added or changed, including labels, messages and what screen readers say. For each one:
+  1. Try the screen without it. If nothing is lost, remove it.
+  2. Say it as you would to a friend looking at the same screen. If that's shorter or plainer, use that.
+  3. Check it against §3.2 and its examples. The copy test catches only banned words and patterns, so passing it doesn't mean the text is good.
 - Before committing, run what "When to run what" in `docs/development.md` says. If a check fails for a reason that isn't yours, confirm that it fails on `main` too, and say so in the pull request. Never skip or loosen a check to get past it.
 - Write commit messages like the ones in `git log`: a plain sentence saying what's true now. Leave out attribution, co-author and session lines.
 
@@ -109,7 +116,7 @@ Never merge it, turn on auto-merge or push to `main`.
 
 1. For each screenshot, prepare a file upload with the Linear tools, then send the file with `curl -X PUT --data-binary @<file>` to the address it gives, with every header it gives. The address lasts five minutes.
 2. File each other problem you noticed as its own issue, unless one already covers it: search first, closed ones too. Put it in **Backlog**, never **Todo**, which would start work on it. Relate it to this issue, and say what happens, how to see it, what you expected, and whether you saw it or only suspect it from the code. Leave out matters of taste.
-3. Add one comment: a sentence on what changed, the pull request's link, the "before" and "after" images, using the Markdown each upload gave, and links to any issues you filed. In a second round, also answer any comments that weren't on a line of the diff.
+3. Add one comment: a sentence on what changed, the pull request's link, the "before" and "after" images, using the Markdown each upload gave, the exact wording of any text you added or changed in the app, and links to any issues you filed. Don't call a suggestion the owner's unless they made it or agreed to it. In a second round, also answer any comments that weren't on a line of the diff.
 4. Move the issue to **In Review**, and check that it's there.
 
 If something stops you after step 1, don't leave the issue in **In Progress**: comment with how far you got and what's in the way, push any work worth keeping, and move it to **Needs you**.
