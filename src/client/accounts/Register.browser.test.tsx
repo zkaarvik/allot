@@ -340,6 +340,44 @@ test("searching is held back while a row has changes that aren't saved", async (
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
 });
 
+test("one added while searching is said on the screen when it doesn't match, and not when it does", async () => {
+  let added = transaction("");
+  const { asked } = await open({
+    answers: {
+      "GET /api/plans/p1/transactions": ({ query }) => {
+        const all = [added, transaction("Costco")].filter((t) => t.payee);
+        const transactions = all.filter((t) => t.payee!.toLowerCase().includes(query.get("search") ?? ""));
+        return { transactions, nextCursor: null, total: transactions.length } satisfies RegisterPage;
+      },
+      "POST /api/plans/p1/transactions": ({ body }) => {
+        added = transaction((body as { payee: string }).payee);
+        return { ...written(`Added ${added.payee}.`, ["register"], "transaction.create"), value: added };
+      },
+    },
+  });
+  await userEvent.fill(page.getByRole("searchbox"), "costco");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("1 transaction matches.")).toBeVisible();
+  await press(button("Add a transaction"));
+  const row = page.getByRole("form", { name: "Add a transaction" });
+  const add = async (payee: string) => {
+    asked.length = 0;
+    await userEvent.fill(row.getByRole("combobox", { name: "Payee" }), payee);
+    await userEvent.fill(row.getByRole("textbox", { name: "Amount" }), "-10");
+    await userEvent.keyboard("{Enter}");
+    // Once it's saved, a fresh row is there for the next one.
+    await expect.element(row.getByRole("combobox", { name: "Payee" })).toHaveValue("");
+    expect(asked).toContain("POST /api/plans/p1/transactions");
+  };
+
+  await add("Costco Gas");
+  await expect.element(page.getByText("Added Costco Gas.")).toBeInTheDocument();
+  await expect.element(button("Undo")).not.toBeInTheDocument();
+  await add("Telus");
+  await expect.element(page.getByText("Added Telus.")).toBeVisible();
+  await expect.element(button("Undo")).toBeVisible();
+});
+
 test("filtered to what needs a category, those to approve that need one are there too, and counted", async () => {
   const waiting = [toApprove("Earls", null), toApprove("Fido", null)];
   const mystery = transaction("Mystery", null);

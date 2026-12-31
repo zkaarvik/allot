@@ -11,6 +11,8 @@ export interface Toast {
   undo?: () => void;
   /** Only for screen readers: the change can be seen on the screen. */
   quiet?: boolean;
+  /** The change it's about, by its activity ID. */
+  change?: string;
 }
 
 let current: Toast | null = null;
@@ -25,11 +27,20 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-export function showToast(toast: { message: string; tone?: Toast["tone"]; undo?: () => void; quiet?: boolean }) {
-  current = { id: nextId++, tone: "info", ...toast };
+function put(toast: Toast) {
+  current = toast;
   clearTimeout(timer);
   timer = setTimeout(dismissToast, VISIBLE_MS);
   emit();
+}
+
+export function showToast(toast: Omit<Toast, "id" | "tone"> & { tone?: Toast["tone"] }) {
+  put({ id: nextId++, tone: "info", ...toast });
+}
+
+/** Shows everyone a change's quiet toast, once it turns out the change can't be seen. A newer toast is left alone. */
+export function revealToast(change: string) {
+  if (current?.quiet && current.change === change) put({ ...current, quiet: false });
 }
 
 export function dismissToast() {

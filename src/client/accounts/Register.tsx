@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -27,11 +27,13 @@ import { usePageTitle } from "../lib/pageTitle";
 import { usePayeesAhead } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
+import { revealToast } from "../lib/toast";
 import { undoKeys } from "../lib/undoKey";
 import { useNarrow } from "../lib/useBeside";
 import {
   type CategoryGroup,
   categoriesQuery,
+  isListed,
   type RegisterTransaction,
   registerQuery,
   useSetCleared,
@@ -71,6 +73,7 @@ import { Upcoming } from "./Upcoming";
 import { TransactionDialog } from "./TransactionDialog";
 import { TransactionMenu } from "./TransactionMenu";
 import { SplitRows } from "./SplitRows";
+import type { Added } from "./useSaveDraft";
 import { AddRow, EditRow, type Field, NEW_ROW } from "./EditRow";
 import { columns, focusedIn, focusRow, moveOf, type RowEditing, rowsOf, useRowEditing, useWide } from "./rows";
 import { draftFrom, newDraft, type RowLabels, rowLabels, type TransactionDraft } from "./transactionForm";
@@ -93,6 +96,7 @@ interface RegisterProps {
 
 /** One account's transactions, or every account's, newest first (product plan §5.3). */
 export function Register({ planId, accountId, filters, setFilters }: RegisterProps) {
+  const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery(planId));
   const categories = useQuery(categoriesQuery(planId));
   const payeesAhead = usePayeesAhead(planId);
@@ -154,6 +158,15 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
     }
   };
 
+  /** One added that this register doesn't show, such as one that doesn't match the search, is said on the screen. */
+  const sayUnlessListed = ({ activityId, transactionIds }: Added) => {
+    // Scheduled ones are listed in Upcoming, which a search hides.
+    const listed = transactionIds
+      ? isListed(queryClient.getQueryData(registerQuery(planId, accountId, query).queryKey), transactionIds)
+      : !query;
+    if (!listed) revealToast(activityId);
+  };
+
   const addRow = addingNow && (
     <AddRow
       key={adding.key}
@@ -167,9 +180,10 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
       onDirty={editor.setDirty}
       nudge={editor.nudge}
       onHeld={editor.hold}
-      onAdded={(added) => {
+      onAdded={(draft, added) => {
+        if (added) sayUnlessListed(added);
         editor.setDirty(false);
-        setAdding((a) => ({ key: a.key + 1, draft: newDraft(added.accountId, added.date) }));
+        setAdding((a) => ({ key: a.key + 1, draft: newDraft(draft.accountId, draft.date) }));
       }}
       onMore={(draft) => {
         editor.done();
@@ -276,6 +290,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         accounts={list}
         groups={categories.data?.groups ?? []}
         onClose={() => setOpen(null)}
+        onAdded={sayUnlessListed}
       />
     </>
   );

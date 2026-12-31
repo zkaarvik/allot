@@ -31,7 +31,7 @@ import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields"
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
 import { removeLine, SplitNote } from "./SplitRows";
-import { useSaveDraft } from "./useSaveDraft";
+import { type Added, useSaveDraft } from "./useSaveDraft";
 import {
   blankLine,
   buildDraft,
@@ -53,6 +53,8 @@ interface TransactionDialogProps {
   accounts: AccountSummary[];
   groups: CategoryGroup[];
   onClose: () => void;
+  /** A new one was added. */
+  onAdded?: (added: Added) => void;
   /** The saved transaction the draft came from, so it can be ticked as shared. */
   transaction?: RegisterTransaction | undefined;
   /**
@@ -79,6 +81,7 @@ function TransactionForm({
   accounts,
   groups,
   onClose,
+  onAdded,
   transaction,
   onApprove,
 }: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
@@ -173,7 +176,8 @@ function TransactionForm({
     void run(async () => {
       // First, while the lines are still the ones that were ticked.
       await saveShared();
-      await saving.save(draft, built, sharesNew && shared !== null);
+      const added = await saving.save(draft, built, sharesNew && shared !== null);
+      if (added) onAdded?.(added);
       if (approving) onApprove?.(category, true);
     });
   }
