@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Month } from "../../domain/months";
 import { monthName } from "../../domain/months";
 import { useMonthNotes } from "../lib/manage";
 import { useThisMonth } from "../lib/thisMonth";
 import { Panel } from "../ui/Panel";
 
-/** A note for the month (product plan §5.1), saved when the field loses focus. A phone's plan leaves it out. Keyed by month by its parent. */
+/** A note for the month (product plan §5.1), saved when the field loses focus or the page is left. A phone's plan leaves it out. Keyed by month by its parent. */
 export function MonthNotes({ planId, month, notes }: { planId: string; month: Month; notes: string }) {
   const today = useThisMonth();
   const [text, setText] = useState(notes);
@@ -24,6 +24,20 @@ export function MonthNotes({ planId, month, notes }: { planId: string; month: Mo
     setSaved(text.trim());
     write.run(text).catch(() => setSaved(saved));
   }
+
+  // Reloading, closing the tab or going back while typing doesn't take the focus from the field first.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => {
+    const leave = () => saveRef.current();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
 
   return (
     <Panel className="py-4">
