@@ -265,7 +265,7 @@ describe("filtering the register", () => {
   });
 });
 
-describe("filtering by shared items to add to a tab", () => {
+describe("filtering by shared items to add to a tab, or on one", () => {
   it("finds each plan's own from an index, not every item the two ever shared", async () => {
     const [mine, theirs, pairId, open, closed] = [ulid(), ulid(), ulid(), ulid(), ulid()];
     const householdId = DEV_SEED.household.id;
@@ -302,14 +302,18 @@ describe("filtering by shared items to add to a tab", () => {
     }
 
     for (const plan of [mine, theirs]) {
-      const noted = readsNoted();
-      const found = await register(noted.db, plan, { shared: "to_share", limit: 50 });
-      expect(found.transactions.map((t) => t.id)).toEqual([`${plan}-t300`, `${plan}-t299`]);
-      expect(found.total).toBe(2);
-      const [read] = noted.of("transactions");
-      expect(read).toBeGreaterThan(0);
-      expect(read).toBeLessThan(50);
-      expect((await register(db, plan, { shared: "on_tab", limit: 50 })).total).toBe(3);
+      for (const [shared, expected] of [
+        ["to_share", [300, 299]],
+        ["on_tab", [298, 297, 296]],
+      ] as const) {
+        const noted = readsNoted();
+        const found = await register(noted.db, plan, { shared, limit: 50 });
+        expect(found.transactions.map((t) => t.id)).toEqual(expected.map((i) => `${plan}-t${i}`));
+        expect(found.total).toBe(expected.length);
+        const [read] = noted.of("transactions");
+        expect(read).toBeGreaterThan(0);
+        expect(read).toBeLessThan(50);
+      }
       expect((await register(db, plan, { shared: "settled", limit: 50 })).total).toBe(295);
     }
   });
