@@ -1,4 +1,4 @@
-/** Adding a card or loan: which way round its starting balance is saved. */
+/** Adding an account: which way round a card or loan's starting balance is saved, and being asked to fix a field. */
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { showScreen, written } from "../test/screen";
@@ -56,4 +56,27 @@ test("an amount changed to owed to you can be changed back", async () => {
   await expect.element(owed).toHaveFocus();
   await add();
   await expect.poll(() => saved).toEqual([-50_00]);
+});
+
+test("being asked to fix a field ends once it's fixed, and the next one waits for Add", async () => {
+  await showScreen(() => <AddAccountDialog planId="p1" isOpen onClose={() => {}} />, { at: "/accounts", answers: {} });
+  const name = page.getByRole("textbox", { name: "Account name" });
+  const balance = page.getByRole("textbox", { name: "Balance", exact: true });
+  const problem = page.getByRole("alert");
+  await userEvent.fill(balance, "abc");
+  await add();
+  await expect.element(problem).toHaveTextContent("Give the account a name, such as Vancity chequing.");
+  // Changing another field doesn't fix it.
+  await userEvent.fill(balance, "abcd");
+  await expect.element(problem).toBeVisible();
+  await userEvent.fill(name, "Savings");
+  await expect.element(problem).not.toBeInTheDocument();
+
+  await add();
+  await expect.element(problem).toHaveTextContent('"abcd" isn\'t an amount. Type one such as 1250.00.');
+  // Another field with something wrong doesn't hide this one.
+  await userEvent.fill(name, "");
+  await expect.element(problem).toBeVisible();
+  await userEvent.fill(balance, "20");
+  await expect.element(problem).not.toBeInTheDocument();
 });
