@@ -46,6 +46,15 @@ test("with room above a short sheet, the toast stays at the top, off the sheet",
   expect(toast().bottom).toBeLessThan(box(document.querySelector(".app-dialog")!.firstElementChild!).top);
 });
 
+test("while a sheet is open, nothing of the toast's is at the very top, where Safari would take a colour from", async () => {
+  const screen = await render(sheet(false, true));
+  const top = () => box(screen.container.querySelector("[data-react-aria-top-layer]")!).top;
+  await expect.poll(top).toBe(16);
+  showToast({ message: "Added −$8.25 in Chequing" });
+  await expect.poll(() => toast().top).toBe(16);
+  expect(top()).toBe(16);
+});
+
 test("Undo works while a sheet is open, and leaves it open", async () => {
   const undo = vi.fn();
   showToast({ message: "Approved −$8.25 at Costco", undo });

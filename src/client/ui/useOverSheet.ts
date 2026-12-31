@@ -31,7 +31,7 @@ export function useOverSheet(toaster: RefObject<HTMLElement | null>, showing: bo
 
       if (!screen || !(sheet instanceof HTMLElement) || !(toast instanceof HTMLElement)) return setBottom(null);
       // Offsets, as they're where the sheet will be once it has slid in.
-      const space = parseFloat(getComputedStyle(toaster.current!).paddingTop);
+      const space = parseFloat(getComputedStyle(toaster.current!).marginTop);
       if (space + toast.offsetHeight <= sheet.offsetTop) return setBottom(null);
       const under = screen.clientHeight - sheet.offsetTop - sheet.offsetHeight;
       setBottom(under + (footer?.offsetHeight ?? parseFloat(getComputedStyle(sheet).paddingBottom)));

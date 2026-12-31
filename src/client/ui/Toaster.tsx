@@ -30,7 +30,9 @@ export function Toaster() {
         "pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:pb-[calc(5.25rem+env(safe-area-inset-bottom))]",
         // Above the register's bar for selected transactions.
         "sm:[body:has(.bulk-bar)_&]:pb-24",
-        "max-sm:[body:has(.app-dialog)_&]:top-0 max-sm:[body:has(.app-dialog)_&]:bottom-auto max-sm:[body:has(.app-dialog)_&]:pt-[max(1rem,env(safe-area-inset-top))]",
+        // A margin, not padding: Safari colours the strip behind an iPhone's clock from what's fixed at the very top. With
+        // this there, a toast shown as a sheet closes would leave the strip as dark as the sheet's backdrop.
+        "max-sm:[body:has(.app-dialog)_&]:top-0 max-sm:[body:has(.app-dialog)_&]:bottom-auto max-sm:[body:has(.app-dialog)_&]:mt-[max(1rem,env(safe-area-inset-top))] max-sm:[body:has(.app-dialog)_&]:pt-0",
         "max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:top-auto max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:bottom-(--over-sheet) max-sm:[body:has(.app-dialog)_&[data-over-sheet]]:pb-3",
       )}
     >
