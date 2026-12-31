@@ -1,10 +1,11 @@
 /** The stored account balances and "Needs a category" counts, which every write keeps right (technical design §6.2). */
+import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { ulid } from "ulid";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { isEmptyMonth, rebuild } from "../../domain/budget";
 import { addDays } from "../../domain/dates";
@@ -493,6 +494,12 @@ describe("months ahead", () => {
 });
 
 describe("rows read", () => {
+  // Some reads go through every plan's categories, so plans left by the tests before would count too.
+  beforeEach(async () => {
+    await reset();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  });
+
   /** D1, adding up the rows every query reads, and a plan with 300 transactions in 2020 besides. */
   async function measured() {
     const plan = await setup();
