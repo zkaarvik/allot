@@ -239,7 +239,23 @@ function RowForm({
     setLineFocus({ key: line.key, field: "category" });
   }
 
+  /** Whether approving waits for a category, or one of a split's lines does. If so, says it and goes to the first missing. */
+  function needsCategory(): boolean {
+    if (!(account?.onBudget ?? true)) return false;
+    const missing = draft.split
+      ? draft.lines.findIndex((l) => !l.categoryId && filledLines(draft).includes(l))
+      : pickCategory && !draft.categoryId
+        ? 0
+        : -1;
+    if (missing < 0) return false;
+    setProblem(draft.split ? "Choose a category for each line first." : "Choose a category first.");
+    form.current?.querySelectorAll<HTMLInputElement>("[data-picker=category]")[missing]?.focus();
+    return true;
+  }
+
   async function save(approve = onApprove !== undefined) {
+    // Before anything is saved, so the row stays open with its changes.
+    if (approve && onApprove && needsCategory()) return;
     if (approve && onApprove && !dirty) {
       onApprove(draft.split ? null : draft.categoryId, false);
       onDone();
@@ -249,10 +265,6 @@ function RowForm({
     const built = buildDraft(next, accounts, currency);
     if (!built.ok) {
       setProblem(built.problem);
-      return;
-    }
-    if (approve && onApprove && next.split && account?.onBudget && filledLines(next).some((l) => !l.categoryId)) {
-      setProblem("Choose a category for each line first.");
       return;
     }
     setProblem(null);
