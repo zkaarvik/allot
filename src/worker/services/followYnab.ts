@@ -313,13 +313,14 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
     ),
     ...(transactionIds.length + removedTransactions.length > 0
       ? [
-          // A shared line that's gone, or can't be shared now, stops being shared. Ones on a tab were refused above.
+          // A shared line that's gone, or is now in a transfer or a tracking account, stops being shared. Ones on a tab
+          // were refused above.
           // The `+` is what `checked` does: without it, this reads every line of the plan.
           db.delete(s.sharedItems).where(sql`${s.sharedItems.lineId} IN (
-            SELECT l.id FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+            SELECT l.id FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id JOIN accounts a ON a.id = t.account_id
             WHERE +l.plan_id = ${planId} AND (l.transaction_id IN (SELECT value FROM json_each(${JSON.stringify(removedTransactions)}))
               OR l.transaction_id IN (SELECT value FROM json_each(${JSON.stringify(transactionIds)}))
-                AND (l.id NOT IN (SELECT value FROM json_each(${JSON.stringify(ids(lines))})) OR t.transfer_transaction_id IS NOT NULL)))`),
+                AND (l.id NOT IN (SELECT value FROM json_each(${JSON.stringify(ids(lines))})) OR t.transfer_transaction_id IS NOT NULL OR a.on_budget = 0)))`),
           db.delete(s.transactionLines).where(oldLines),
         ]
       : []),
