@@ -1,4 +1,4 @@
-/** Which amounts and months a report's chart names along its sides. */
+/** Which amounts and months a report's chart names along its sides, and how tall its stacks are. */
 import type { Month } from "../../domain/months";
 
 /** The most gaps between amounts. Any more, and steps of 250 would reach 1,250, which an axis rounds to "$1.3K". */
@@ -22,19 +22,21 @@ export function amountTicks(low: number, high: number, unit: number): number[] {
   }
 }
 
-/** The lowest and highest a stack reaches when its values are added in order, as when a refund is taken off the rest. */
-export function stackReach(stacks: number[][]): { low: number; high: number } {
-  let low = 0;
-  let high = 0;
-  for (const values of stacks) {
-    let sum = 0;
-    for (const value of values) {
-      sum += value;
-      low = Math.min(low, sum);
-      high = Math.max(high, sum);
-    }
+/**
+ * What to draw of each value in a stack, so that it ends at the values' total. A category with more refunds than
+ * spending has nothing to draw, and its refunds come off the top of the others. When refunds are the larger part, the
+ * stack goes below zero, and the spending comes off them in the same way.
+ */
+export function stackToTotal(values: number[]): number[] {
+  const side = Math.sign(values.reduce((sum, value) => sum + value, 0));
+  const drawn = values.map((value) => (Math.sign(value) === side ? value : 0));
+  let excess = values.reduce((sum, value) => sum + (Math.sign(value) === -side ? Math.abs(value) : 0), 0);
+  for (let i = drawn.length - 1; i >= 0 && excess > 0; i--) {
+    const taken = Math.min(excess, Math.abs(drawn[i]!));
+    drawn[i]! -= side * taken;
+    excess -= taken;
   }
-  return { low, high };
+  return drawn;
 }
 
 /** Every month, or steps that come around to the same months each year, then whole years. */

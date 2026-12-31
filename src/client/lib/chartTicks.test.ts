@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { monthRange } from "../../domain/months";
-import { amountTicks, monthTicks, stackReach } from "./chartTicks";
+import { amountTicks, monthTicks, stackToTotal } from "./chartTicks";
 
 const dollars = (low: number, high: number) => amountTicks(low * 100, high * 100, 100).map((t) => t / 100);
 
@@ -22,9 +22,24 @@ describe("the amounts beside a chart", () => {
     expect(dollars(0, 9)).toEqual([0, 5, 10]);
     expect(amountTicks(0, 3, 1)).toEqual([0, 1, 2, 3]);
   });
+});
 
-  it("cover a stack with a refund in it", () => {
-    expect(stackReach([[500, -200], [-100, 300], []])).toEqual({ low: -100, high: 500 });
+describe("a month's stack", () => {
+  it("is every value as it is, without refunds", () => {
+    expect(stackToTotal([300, 0, 200])).toEqual([300, 0, 200]);
+    expect(stackToTotal([])).toEqual([]);
+  });
+
+  it("ends at the total when a category has more refunds than spending", () => {
+    expect(stackToTotal([400, 300, -50])).toEqual([400, 250, 0]);
+    expect(stackToTotal([-50, 400, 300])).toEqual([0, 400, 250]);
+    // More than the top one has, so the next one down gives the rest.
+    expect(stackToTotal([400, 30, -50])).toEqual([380, 0, 0]);
+  });
+
+  it("goes below zero when there's more refunded than spent", () => {
+    expect(stackToTotal([20, -100, -50])).toEqual([0, -100, -30]);
+    expect(stackToTotal([50, -50])).toEqual([0, 0]);
   });
 });
 
