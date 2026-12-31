@@ -55,13 +55,18 @@ import { scheduledRoutes } from "./scheduled";
 import { settleRoutes } from "./settle";
 import { importFileRoutes } from "./importFile";
 import { importYnabRoutes } from "./importYnab";
-import { cents, currency, date, id, month, valid, writeContext } from "./shared";
+import { amount, cents, currency, date, id, month, valid, writeContext } from "./shared";
 
 const name = z.string().trim().min(1).max(NAME_MAX);
 const sort = z.number().int().min(-1_000_000).max(1_000_000);
 const memo = z.string().max(500).nullish();
 
-const line = z.object({ id: id.optional(), categoryId: id.nullable(), amount: cents, memo });
+const line = z.object({ id: id.optional(), categoryId: id.nullable(), amount, memo });
+/** A line as it was, whose amount can be from before there was a limit. */
+const openedLines = z
+  .array(line.extend({ amount: cents }))
+  .min(1)
+  .max(50);
 const transaction = z.object({
   accountId: id,
   date,
@@ -73,9 +78,9 @@ const transaction = z.object({
 });
 const newTransaction = transaction.extend({ shared: z.boolean().optional() });
 /** What the form held when it was opened, so what someone else changed since is kept (technical design §6.4). */
-const changedTransaction = transaction.extend({ opened: transaction.optional() });
+const changedTransaction = transaction.extend({ opened: transaction.extend({ lines: openedLines }).optional() });
 const transfer = z.object({
-  amount: cents.refine((n) => n > 0, "must be above 0"),
+  amount: amount.refine((n) => n > 0, "must be above 0"),
   date,
   memo,
   categoryId: id.nullish(),
@@ -89,7 +94,9 @@ const transferCents = <T extends z.infer<typeof transfer>>(input: T) => ({
   lines: input.lines?.map((l) => ({ ...l, amount: toCents(l.amount) })),
 });
 
-const changedTransfer = transfer.extend({ opened: transfer.extend({ amount: cents }).optional() });
+const changedTransfer = transfer.extend({
+  opened: transfer.extend({ amount: cents, lines: openedLines.optional() }).optional(),
+});
 
 /** Lines with their amounts as `Cents`. */
 const withCents = <T extends { lines: z.infer<typeof line>[] }>(input: T) => ({
@@ -204,7 +211,7 @@ export const planRoutes = new Hono<AppEnv>()
         name,
         kind: z.enum(accountKinds),
         onBudget: z.boolean().optional(),
-        startingBalance: cents,
+        startingBalance: amount,
         date: date.optional(),
       }),
     ),
@@ -228,7 +235,7 @@ export const planRoutes = new Hono<AppEnv>()
   )
   .post(
     "/:planId/accounts/:accountId/reconcile",
-    valid("json", z.object({ balance: cents, clearedBalance: cents, adjust: z.boolean().optional() })),
+    valid("json", z.object({ balance: amount, clearedBalance: cents, adjust: z.boolean().optional() })),
     async (c) => {
       const input = c.req.valid("json");
       return c.json(
@@ -280,7 +287,7 @@ export const planRoutes = new Hono<AppEnv>()
         groupId: id.optional(),
         sort: sort.optional(),
         hidden: z.boolean().optional(),
-        monthlyTarget: cents.min(0).nullable().optional(),
+        monthlyTarget: amount.min(0).nullable().optional(),
       }),
     ),
     async (c) => c.json(await updateCategory(writeContext(c), c.req.param("categoryId"), c.req.valid("json"))),
@@ -344,7 +351,7 @@ export const planRoutes = new Hono<AppEnv>()
   .put(
     "/:planId/months/:month/assigned/:categoryId",
     valid("param", z.object({ planId: id, month, categoryId: id })),
-    valid("json", z.object({ amount: cents })),
+    valid("json", z.object({ amount })),
     async (c) => {
       const { month: m, categoryId } = c.req.valid("param");
       return c.json(
@@ -355,7 +362,7 @@ export const planRoutes = new Hono<AppEnv>()
   .post(
     "/:planId/months/:month/moves",
     valid("param", z.object({ planId: id, month })),
-    valid("json", z.object({ fromCategoryId: id, toCategoryId: id, amount: cents })),
+    valid("json", z.object({ fromCategoryId: id, toCategoryId: id, amount })),
     async (c) => {
       const input = c.req.valid("json");
       return c.json(

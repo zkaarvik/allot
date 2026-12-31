@@ -5,6 +5,7 @@ import type { Context, ValidationTargets } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { households, plans, users } from "../../db/schema";
+import { AMOUNT_MAX } from "../../domain/limits";
 import type { AppEnv } from "../env";
 import { apiError } from "../errors";
 import { unknownUser } from "../middleware";
@@ -60,8 +61,9 @@ export function writeContext(c: Context<AppEnv>): WriteContext {
   return { db, user, planId: plan.id, scope: { plan, timeZone: household.timeZone }, idempotencyKey: key };
 }
 
-/** Reusable input schemas. Every amount is whole minor units of the plan's currency (technical design §6.5). */
+/** Reusable input schemas. `amount` is one someone enters, and `cents` any other, such as a total. Every amount is whole minor units of the plan's currency (technical design §6.5). */
 export const cents = z.number().int().refine(Number.isSafeInteger, "must be a whole number of cents");
+export const amount = cents.min(-AMOUNT_MAX, "is too large").max(AMOUNT_MAX, "is too large");
 export const date = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "must look like 2026-12-13");
 export const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "must look like 2026-12");
 export const currency = z.string().regex(/^[A-Z]{3}$/, "must be an ISO 4217 code, such as CAD");

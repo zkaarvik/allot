@@ -3,6 +3,8 @@ import { parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
+import { AMOUNT_MAX } from "../../domain/limits";
+import { cents } from "../../domain/money";
 import { addMonths, DEFAULT_TIME_ZONE, todayIn, monthOf } from "../../domain/months";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { categoryList } from "../queries/lists";
@@ -295,6 +297,38 @@ describe("errors", () => {
     expect(await res.json()).toMatchObject({
       error: { code: "invalid_input", message: expect.stringContaining("startingBalance") },
     });
+  });
+
+  it("refuses an amount past the limit, and one that was past it can be brought down", async () => {
+    const { chequing } = await basics();
+    const body = (amount: number, lineId?: string) => ({
+      accountId: chequing,
+      date: `${THIS_MONTH}-01`,
+      lines: [{ id: lineId, categoryId: null, amount }],
+    });
+    const res = await planApi.transactions.$post({ param: { planId }, json: body(-AMOUNT_MAX - 1) });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      error: { code: "invalid_input", message: "lines.0.amount: is too large" },
+    });
+
+    const { value } = await parseResponse(planApi.transactions.$post({ param: { planId }, json: body(-AMOUNT_MAX) }));
+    // As one saved before there was a limit.
+    const before = -5 * AMOUNT_MAX;
+    await db
+      .update(s.transactionLines)
+      .set({ amount: cents(before) })
+      .where(eq(s.transactionLines.transactionId, value.id));
+    await db
+      .update(s.transactions)
+      .set({ amount: cents(before) })
+      .where(eq(s.transactions.id, value.id));
+    const [line] = await db.select().from(s.transactionLines).where(eq(s.transactionLines.transactionId, value.id));
+    const changed = await planApi.transactions[":transactionId"].$put({
+      param: { planId, transactionId: value.id },
+      json: { ...body(-500, line!.id), opened: body(before, line!.id) },
+    });
+    expect(changed.status).toBe(200);
   });
 
   it("passes a service's own error through with its status", async () => {

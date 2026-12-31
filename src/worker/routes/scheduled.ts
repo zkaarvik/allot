@@ -14,7 +14,7 @@ import {
   skipScheduled,
   updateScheduled,
 } from "../services/scheduled";
-import { cents, date, id, valid, writeContext } from "./shared";
+import { amount, date, id, valid, writeContext } from "./shared";
 
 const memo = z.string().max(500).nullish();
 const schedule = z
@@ -26,7 +26,7 @@ const schedule = z
     payee: z.string().max(200).nullish(),
     memo,
     lines: z
-      .array(z.object({ categoryId: id.nullable(), amount: cents, memo }))
+      .array(z.object({ categoryId: id.nullable(), amount, memo }))
       .min(1)
       .max(50),
   })
