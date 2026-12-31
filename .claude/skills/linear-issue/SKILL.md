@@ -116,6 +116,13 @@ Never merge it, turn on auto-merge or push to `main`.
 
 1. For each screenshot, prepare a file upload with the Linear tools, then send the file with `curl -X PUT --data-binary @<file>` to the address it gives, with every header it gives. The address lasts five minutes.
 2. File each other problem you noticed as its own issue, unless one already covers it: search first, closed ones too. Put it in **Backlog**, never **Todo**, which would start work on it. Relate it to this issue, and say what happens, how to see it, what you expected, and whether you saw it or only suspect it from the code. Leave out matters of taste.
+
+   Give it a priority, judged by what it does to people and how often, not by how easy it is to fix. Compare it with similar issues, closed ones too:
+   - **High:** money is wrong, or something important fails, in ordinary use.
+   - **Medium:** money is wrong only in a rare case, or something is hard to use with no easy way around it.
+   - **Low:** everything else, such as looks, wording, speed, flaky tests and small annoyances.
+
+   Leave **Urgent** to the owner. If a problem is that bad, say so in the comment on this issue.
 3. Add one comment: a sentence on what changed, the pull request's link, the "before" and "after" images, using the Markdown each upload gave, the exact wording of any text you added or changed in the app, and links to any issues you filed. Don't call a suggestion the owner's unless they made it or agreed to it. In a second round, also answer any comments that weren't on a line of the diff.
 4. Move the issue to **In Review**, and check that it's there.
 
