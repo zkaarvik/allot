@@ -1,9 +1,8 @@
 import { type FormEvent, useState } from "react";
-import { Input, Label, TextField } from "react-aria-components";
 import { errorMessage } from "../lib/errorMessage";
 import { Button } from "./Button";
 import { AppDialog } from "./Dialog";
-import { inputClass, labelClass } from "./fieldStyles";
+import { Field } from "./Field";
 import { Problem } from "./Problem";
 
 interface NameDialogProps {
@@ -58,10 +57,7 @@ function NameForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
-        <Label className={labelClass}>{label}</Label>
-        <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />
-      </TextField>
+      <Field label={label} value={name} onChange={setName} autoFocus />
       <Problem message={problem} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button onPress={onClose}>Cancel</Button>

@@ -3,6 +3,9 @@
  * while it's looked over: by the time the Worker sees the rows, the plan has been cleared.
  */
 
+/** A name typed in Allot. Those from YNAB can be longer. */
+export const NAME_MAX = 100;
+
 /** A month's note. */
 export const NOTES_MAX = 2000;
 

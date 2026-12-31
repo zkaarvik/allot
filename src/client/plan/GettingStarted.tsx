@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AddAccountDialog } from "../accounts/AddAccountDialog";
 import { LinkBankDialog } from "../accounts/LinkBankDialog";
+import { NAME_MAX } from "../../domain/limits";
 import { providersQuery } from "../lib/connections";
 import { errorMessage } from "../lib/errorMessage";
 import { useCategoryWrites } from "../lib/manage";
@@ -11,6 +12,7 @@ import { accountsQuery, type MonthView } from "../lib/plan";
 import { planStarted } from "../lib/planStarted";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
+import { LimitReached } from "../ui/LimitReached";
 import { Problem } from "../ui/Problem";
 import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
@@ -216,6 +218,7 @@ function StarterCategories({
   const [unnamed, setUnnamed] = useState<{ at: number; index: number } | null>(null);
   const unnamedRow = useRef<HTMLLIElement>(null);
   const unnamedId = useId();
+  const limitId = useId();
   const chosen = chosenGroups(groups, inPlan);
   const count = chosen.reduce((n, g) => n + g.categories.length, 0);
 
@@ -273,16 +276,23 @@ function StarterCategories({
                       <input
                         aria-label={`Name for ${STARTER_GROUPS[at]?.categories[index]?.name}`}
                         aria-invalid={needsName || undefined}
-                        aria-describedby={needsName ? unnamedId : undefined}
+                        aria-describedby={
+                          needsName
+                            ? unnamedId
+                            : category.name.length >= NAME_MAX
+                              ? `${limitId}-${at}-${index}`
+                              : undefined
+                        }
                         data-invalid={needsName || undefined}
                         value={category.name}
-                        maxLength={100}
+                        maxLength={NAME_MAX}
                         autoComplete="off"
                         // Changing a name means wanting the category.
                         onChange={(event) => change(at, index, { name: event.target.value, ticked: true })}
                         className={cx(inputClass, !category.ticked && "text-slate")}
                       />
                     </div>
+                    <LimitReached value={category.name} id={`${limitId}-${at}-${index}`} />
                     {needsName && (
                       <div id={unnamedId} className="py-1">
                         <Problem message="Give every ticked category a name, or untick it." />

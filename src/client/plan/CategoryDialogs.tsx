@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Input, Label, TextField } from "react-aria-components";
 import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { amountText, cents, formatMoney } from "../../domain/money";
 import { errorMessage } from "../lib/errorMessage";
@@ -16,7 +15,7 @@ import { Button } from "../ui/Button";
 import { Problem } from "../ui/Problem";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { AppDialog } from "../ui/Dialog";
-import { inputClass, labelClass } from "../ui/fieldStyles";
+import { Field } from "../ui/Field";
 
 type Group = MonthView["groups"][number];
 
@@ -88,10 +87,7 @@ function EditCategoryForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      <TextField value={name} onChange={setName} autoFocus className="flex flex-col gap-1">
-        <Label className={labelClass}>Category name</Label>
-        <Input autoComplete="off" maxLength={100} onFocus={(e) => e.currentTarget.select()} className={inputClass} />
-      </TextField>
+      <Field label="Category name" value={name} onChange={setName} autoFocus />
       {ownGroups.length > 1 && <ChoiceSelect label="Group" value={group} onChange={setGroup} options={ownGroups} />}
       <div className="flex flex-col gap-1">
         <AmountField label="Monthly target" value={target} onChange={setTarget} />

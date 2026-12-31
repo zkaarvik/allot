@@ -67,6 +67,23 @@ test("your own groups and categories are typed with Enter, and stay typed when t
   await expect.element(screen.getByRole("textbox", { name: "Category 1 in Bills" })).toHaveValue("Phone");
 });
 
+test("a name cut at the limit says so under its field, in either list", async () => {
+  const screen = await start();
+  await screen.getByRole("button", { name: "Choose categories" }).click();
+  const rent = screen.getByRole("textbox", { name: "Name for Rent" });
+  await rent.fill("Rent ".repeat(30));
+  await expect.element(rent).toHaveValue("Rent ".repeat(20));
+  await expect.element(rent).toHaveAccessibleDescription("Maximum 100 characters");
+  await userEvent.keyboard("{Escape}");
+
+  await screen.getByRole("button", { name: "Add your own" }).click();
+  const group = screen.getByRole("textbox", { name: "Name for group 1" });
+  await group.fill("Bills ".repeat(20));
+  await expect.element(group).toHaveAccessibleDescription("Maximum 100 characters");
+  await group.fill("Bills");
+  await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+});
+
 test("a group that's in the plan with nothing in it is there to fill", async () => {
   const screen = await start([{ id: "cottage", name: "Cottage", system: null, hidden: false, categories: [] }]);
   await screen.getByRole("button", { name: "Add your own" }).click();
