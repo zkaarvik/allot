@@ -27,7 +27,7 @@ import { matchSchedules } from "../../domain/schedule";
 import { plural } from "../../domain/words";
 import { householdTimeZone } from "./settings";
 import * as s from "../../db/schema";
-import { chunks } from "../chunks";
+import { among, chunks } from "../chunks";
 import type { Db } from "../env";
 import { bankStart } from "./bankStart";
 import { type RowChange, created, statementsFor, updated } from "./changes";
@@ -177,13 +177,14 @@ async function loadExisting(
       .from(s.transactions)
       .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId));
 
-  // By ID, through the (account, source, external ID) index.
-  for (const part of chunks(ids)) {
+  // By ID, through the (account, source, external ID) index. A page's IDs and the fed accounts can be more
+  // than D1's 100 bound values together, so each list goes as one.
+  if (ids.length > 0) {
     const found = await select().where(
       and(
-        inArray(s.transactions.accountId, accountIds),
+        among(s.transactions.accountId, accountIds),
         inArray(s.transactions.source, [...s.transactionSources]),
-        inArray(s.transactions.externalId, part),
+        among(s.transactions.externalId, ids),
       ),
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
