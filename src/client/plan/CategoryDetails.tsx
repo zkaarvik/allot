@@ -24,7 +24,7 @@ import { Panel } from "../ui/Panel";
 import { Check, Cross } from "../ui/icons";
 import { MoveMoney, type Pot } from "./MoveMoney";
 import { OwedLink } from "./OwedLink";
-import { quickAssignOptions } from "./quickAssign";
+import { averageLabel, quickAssignOptions } from "./quickAssign";
 
 /** How many months of spending are shown, up to the open one. */
 const MONTHS = 6;
@@ -183,7 +183,7 @@ export function CategoryDetailsLoading({ id, planId, month, category, groupName,
       </dl>
       {category.role === "spending" && (
         <>
-          <SpentByMonth planId={planId} month={month} category={{ id: category.id, averageSpent: null }} />
+          <SpentByMonth planId={planId} month={month} category={{ id: category.id }} />
           <Section title="Set Assigned to">
             <ul aria-hidden="true" className="mt-1.5 flex flex-col gap-1">
               {Array.from({ length: USUAL_OPTIONS }, (_, i) => (
@@ -255,7 +255,7 @@ function Figure({ label, amount, signed = false }: { label: string; amount: Cent
 }
 
 /**
- * The open month against the ones before it, with a line at the average of the last 3. Grey, as a longer bar here is
+ * The open month against the ones before it, with a line at their average (`averageSpent`). Grey, as a longer bar here is
  * more spent, where a slot's green is more left. It asks for this category only, and keeps its space while that loads.
  */
 function SpentByMonth({
@@ -265,7 +265,8 @@ function SpentByMonth({
 }: {
   planId: string;
   month: Month;
-  category: { id: string; averageSpent: number | null };
+  /** Without `averageSpent` while the month loads. */
+  category: Pick<MonthCategory, "id"> & Partial<Pick<MonthCategory, "averageSpent">>;
 }) {
   const first = addMonths(month, 1 - MONTHS);
   const spending = useQuery(
@@ -277,7 +278,7 @@ function SpentByMonth({
     month: m,
     amount: cents(rows?.find((r) => r.month === m)?.amount ?? 0),
   }));
-  const average = cents(category.averageSpent ?? 0);
+  const average = cents(category.averageSpent?.amount ?? 0);
   const most = Math.max(1, average, ...months.map((m) => m.amount));
   const share = (amount: number) => `${(Math.max(0, amount) / most) * 100}%`;
   return (
@@ -314,16 +315,16 @@ function SpentByMonth({
               </li>
             ))}
           </ul>
-          {category.averageSpent === null && (
+          {category.averageSpent === undefined && (
             <p className="mt-1 text-small">
               <Blank className="w-36" />
             </p>
           )}
-          {average > 0 && (
+          {category.averageSpent && average > 0 && (
             <p className="mt-1 flex items-center gap-2 text-small text-slate">
               <span aria-hidden="true" className="h-3.5 w-px flex-none bg-ink" />
               <span>
-                3-month average <Money amount={average} />
+                {averageLabel(category.averageSpent.months)} <Money amount={average} />
               </span>
             </p>
           )}

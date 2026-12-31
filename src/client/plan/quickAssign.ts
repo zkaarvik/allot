@@ -8,13 +8,19 @@ export interface QuickAssign {
   amount: Cents;
 }
 
+/** What the average is called, by how many months it covers: a new plan has fewer than three. */
+export const averageLabel = (months: number) => `${months}-month average`;
+
 /** What a category's assigned amount could be set to. The details show which one it is already. */
 export function quickAssignOptions(category: MonthCategory): QuickAssign[] {
   const options: QuickAssign[] = [
     { id: "last-assigned", label: "Assigned last month", amount: cents(category.lastAssigned) },
     { id: "last-spent", label: "Spent last month", amount: cents(category.lastSpent) },
-    { id: "average-spent", label: "3-month average", amount: cents(category.averageSpent) },
   ];
+  if (category.averageSpent) {
+    const { months, amount } = category.averageSpent;
+    options.push({ id: "average-spent", label: averageLabel(months), amount: cents(amount) });
+  }
   if (category.monthlyTarget !== null)
     options.push({ id: "target", label: "Monthly target", amount: cents(category.monthlyTarget) });
   // Enough to bring Available to $0.00: more for an overspent category, less for one with money left.

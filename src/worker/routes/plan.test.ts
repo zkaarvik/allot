@@ -430,6 +430,61 @@ describe("an empty plan", () => {
   });
 });
 
+describe("the average spent", () => {
+  /** What a plan gives this month after these amounts spent on groceries, one for each month it has had. */
+  const averageAfter = async (spent: number[]) => {
+    const account = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param: { planId },
+          json: {
+            name: "Chequing",
+            kind: "chequing",
+            startingBalance: 500000,
+            date: `${addMonths(THIS_MONTH, -spent.length)}-01`,
+          },
+        }),
+      )
+    ).value.id;
+    const groupId = (await parseResponse(planApi.groups.$post({ param: { planId }, json: { name: "Everyday" } }))).value
+      .id;
+    const categoryId = (
+      await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId, name: "Groceries" } }))
+    ).value.id;
+    for (const [i, amount] of spent.entries())
+      if (amount > 0)
+        await parseResponse(
+          planApi.transactions.$post({
+            param: { planId },
+            json: {
+              accountId: account,
+              date: `${addMonths(THIS_MONTH, i - spent.length)}-01`,
+              payee: "Corner Market",
+              lines: [{ categoryId, amount: -amount }],
+            },
+          }),
+        );
+    const month = await monthOfPlan();
+    return month.groups.flatMap((g) => g.categories).find((c) => c.id === categoryId)!.averageSpent;
+  };
+
+  it("counts only the months the plan has", async () => {
+    expect(await averageAfter([42000, 48000])).toEqual({ months: 2, amount: 45000 });
+  });
+
+  it("counts a month the plan has with nothing spent", async () => {
+    expect(await averageAfter([0, 48000])).toEqual({ months: 2, amount: 24000 });
+  });
+
+  it("covers the last three months of a longer plan", async () => {
+    expect(await averageAfter([90000, 30000, 0, 60000])).toEqual({ months: 3, amount: 30000 });
+  });
+
+  it("isn't given for one month, which is what was spent last month", async () => {
+    expect(await averageAfter([48000])).toBeNull();
+  });
+});
+
 describe("the plan screen's trips to the database", () => {
   it("reads a month in one batch", async () => {
     const { counted, trips } = tripsCounted();

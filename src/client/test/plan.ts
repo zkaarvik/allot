@@ -62,7 +62,7 @@ export function smallPlan(categories: Planned[]) {
             owed: cents(0),
             lastAssigned: cents(0),
             lastSpent: cents(0),
-            averageSpent: cents(0),
+            averageSpent: null,
           };
         }),
       })),
