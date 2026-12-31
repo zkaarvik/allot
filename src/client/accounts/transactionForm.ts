@@ -5,6 +5,7 @@
 import { notAnAmount, parseAmount } from "../../domain/amountInput";
 import { type Cents, type CurrencyCode, amountText as moneyText, cents, formatMoney } from "../../domain/money";
 import type { ScheduleFrequency } from "../../domain/schedule";
+import { isStartingBalance, STARTING_BALANCE } from "../../domain/words";
 import type { AccountSummary } from "../lib/plan";
 import type { RegisterTransaction, TransactionBody, TransferBody, TransferChange } from "../lib/register";
 import type { ScheduleBody, ScheduledItem } from "../lib/scheduled";
@@ -456,12 +457,16 @@ export interface RowLabels {
   lines?: LineLabel[];
 }
 
-/** What a register row shows in its payee and category columns. */
+/**
+ * What a register row shows in its payee and category columns. A starting balance that's owed, such as a card's,
+ * is negative income in the plan, so its category is called something else here.
+ */
 export function rowLabels(
   t: RegisterTransaction,
   accountName: (id: string) => string,
   categoryName: (id: string) => string,
   onBudget: (id: string) => boolean,
+  isIncome: (categoryId: string) => boolean,
 ): RowLabels {
   const other = t.transferAccountId && accountName(t.transferAccountId);
   const payee = other ? `Transfer ${t.amount < 0 ? "to" : "from"} ${other}` : (t.payee ?? "No payee");
@@ -476,6 +481,8 @@ export function rowLabels(
     };
   }
   const categoryId = t.lines[0]?.categoryId;
+  if (t.amount < 0 && categoryId && isIncome(categoryId) && isStartingBalance(t.payee))
+    return { payee, category: { kind: "name", text: STARTING_BALANCE } };
   return {
     payee,
     category: other && !categoryId && !needs ? { kind: "name", text: "Transfer" } : category(categoryId),

@@ -3,7 +3,7 @@
  * them: one row for each shared category, with the plan's own categories in it and the one settling up
  * goes to. Pure.
  */
-import { bestMatch, guessTarget } from "../../domain/categoryMatch";
+import { bestMatch, guessTarget, likelyShared, plainCategoryName } from "../../domain/categoryMatch";
 
 interface Named {
   id: string;
@@ -79,4 +79,29 @@ export function suggest(m: Mappings, own: Named[], shared: Named[]): Mappings {
     if (match) settles[category.id] = match.id;
   }
   return { counts, settles };
+}
+
+/** The shared categories to start with, from the ones in the plan that couples usually split: each one's name, and the own categories it came from. */
+export function startingCategories(own: readonly Named[]): { name: string; from: string[] }[] {
+  const likely = likelyShared([...own]);
+  const starting: { name: string; from: string[] }[] = [];
+  for (const category of own) {
+    const name = plainCategoryName(category.name);
+    if (!likely.has(category.id) || !name) continue;
+    // Names that differ only in case are one shared category, as the Worker has it.
+    const same = starting.find((c) => sameName(c.name, name));
+    if (same) same.from.push(category.id);
+    else starting.push({ name, from: [category.id] });
+  }
+  return starting;
+}
+
+const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
+
+/** Matches the categories a start came from to the shared ones made from them. */
+export function matchStarting(starting: ReturnType<typeof startingCategories>, made: readonly Named[]) {
+  return starting.flatMap(({ name, from }) => {
+    const shared = made.find((c) => sameName(c.name, name));
+    return shared ? from.map((categoryId) => ({ categoryId, sharedCategoryId: shared.id })) : [];
+  });
 }

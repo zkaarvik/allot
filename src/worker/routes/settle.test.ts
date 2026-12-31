@@ -205,6 +205,38 @@ describe("the Settle up screen", () => {
     expect(JSON.stringify(await view())).not.toContain(settled);
   });
 
+  it("keeps a shared category while something in it isn't settled, and lets nothing in once it's archived", async () => {
+    const { sharedCategories } = await parseResponse(api.sharing.categories.$post({ json: { names: ["Trips"] } }));
+    const param = { sharedCategoryId: sharedCategories[0]!.id };
+    const category = api.sharing.categories[":sharedCategoryId"];
+    const itemId = await sharedSpend(samPlan.id, 1200);
+    const putIn = (sharedCategoryId: string) =>
+      planApi.shared[":itemId"].$patch({ param: { planId: samPlan.id, itemId }, json: { sharedCategoryId } });
+    const refused = async () => {
+      const res = await category.$patch({ param, json: { archived: true } });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "shared_category_in_use" } });
+    };
+    await parseResponse(putIn(param.sharedCategoryId));
+    await refused();
+    const tabId = (await view()).tabs.find((t) => t.isDefault)!.id;
+    await parseResponse(
+      planApi.settle.move.$post({ param: { planId: samPlan.id }, json: { itemIds: [itemId], tabId } }),
+    );
+    await refused();
+    // Settled: a closed tab doesn't hold it.
+    await db.update(s.tabs).set({ status: "closed" }).where(eq(s.tabs.id, tabId));
+    await parseResponse(category.$patch({ param, json: { archived: true } }));
+    await db.update(s.tabs).set({ status: "open" }).where(eq(s.tabs.id, tabId));
+
+    // One already in it can still change otherwise, but once it's moved out it can't go back.
+    await parseResponse(putIn(param.sharedCategoryId));
+    await parseResponse(putIn(sharedGroceries));
+    const back = await putIn(param.sharedCategoryId);
+    expect(back.status).toBe(409);
+    expect(await back.json()).toMatchObject({ error: { code: "shared_category_archived" } });
+  });
+
   it("answers 404 for a plan that doesn't share", async () => {
     const alone = await parseResponse(api.plans.$post({ json: { name: "Solo", personName: "Sam", currency: "CAD" } }));
     expect(await (await planApi.settle.$get({ param: { planId: alone.plan.id } })).json()).toMatchObject({

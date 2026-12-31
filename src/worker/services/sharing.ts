@@ -4,10 +4,11 @@
  * categories map to them. None of it moves money, so these writes are logged but not undoable, like
  * the plan's other settings.
  */
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { ulid } from "ulid";
 import { FULL_BPS, validateShareBps } from "../../domain/settlement";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
+import { plural } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
@@ -220,16 +221,14 @@ export async function setSettlementAccount(
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
 
-async function checkNameFree(db: Db, householdId: string, name: string, exceptId?: string) {
-  const others = await db
-    .select({ id: s.sharedCategories.id, name: s.sharedCategories.name })
-    .from(s.sharedCategories)
-    .where(eq(s.sharedCategories.householdId, householdId));
-  const taken = others.find((c) => c.id !== exceptId && sameName(c.name, name));
-  if (taken) throw conflict("shared_category_exists", `There's already a shared category called ${taken.name}.`);
-}
+/** All of the household's shared categories, archived ones too: they keep their names. */
+const allCategories = (db: Db, householdId: string) =>
+  db.select().from(s.sharedCategories).where(eq(s.sharedCategories.householdId, householdId));
 
-/** Adds shared categories by name, skipping none: each name must be free. */
+const nameTaken = (name: string) =>
+  conflict("shared_category_exists", `There's already a shared category called ${name}.`);
+
+/** Adds shared categories by name, skipping none: each name must be free. One that was archived comes back. */
 export async function createSharedCategories(
   db: Db,
   user: s.User,
@@ -237,18 +236,28 @@ export async function createSharedCategories(
   now = Date.now(),
 ): Promise<s.SharedCategory[]> {
   const unique = names.filter((name, i) => names.findIndex((other) => sameName(other, name)) === i);
-  for (const name of unique) await checkNameFree(db, user.householdId, name);
-  const rows: s.SharedCategory[] = unique.map((name, i) => ({
-    id: ulid(now + i),
-    householdId: user.householdId,
-    name,
-    archived: false,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const existing = await allCategories(db, user.householdId);
+  const rows = unique.map((name, i): s.SharedCategory => {
+    const same = existing.find((c) => sameName(c.name, name));
+    if (same && !same.archived) throw nameTaken(same.name);
+    return {
+      id: same?.id ?? ulid(now + i),
+      householdId: user.householdId,
+      name,
+      archived: false,
+      createdAt: same?.createdAt ?? now,
+      updatedAt: now,
+    };
+  });
   if (rows.length === 0) return [];
   await db.batch([
-    db.insert(s.sharedCategories).values(rows),
+    db
+      .insert(s.sharedCategories)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: s.sharedCategories.id,
+        set: { name: sql`excluded.name`, archived: false, updatedAt: now },
+      }),
     db
       .insert(s.activityLog)
       .values(
@@ -263,7 +272,10 @@ export async function createSharedCategories(
   return rows;
 }
 
-/** Renames or archives a shared category. Archived ones stay on items already shared in them. */
+/**
+ * Renames or archives a shared category. An archived one stays on what's settled in it, and no plan's categories
+ * count in it any more. It's refused while something in it isn't settled, which would have no place to settle into.
+ */
 export async function updateSharedCategory(
   db: Db,
   user: s.User,
@@ -275,8 +287,29 @@ export async function updateSharedCategory(
     where: and(eq(s.sharedCategories.id, id), eq(s.sharedCategories.householdId, user.householdId)),
   });
   if (!category) throw notFound("shared_category_not_found", "This shared category doesn't exist.");
-  if (input.name !== undefined && input.name !== category.name)
-    await checkNameFree(db, user.householdId, input.name, id);
+  if (input.name !== undefined && input.name !== category.name) {
+    const name = input.name;
+    const same = (await allCategories(db, user.householdId)).find((c) => c.id !== id && sameName(c.name, name));
+    if (same?.archived)
+      throw conflict(
+        "shared_category_exists",
+        `A removed shared category was called ${same.name}. Choose another name, or add ${same.name} again.`,
+      );
+    if (same) throw nameTaken(same.name);
+  }
+  const archiving = input.archived === true && !category.archived;
+  if (archiving) {
+    const [unsettled] = await db
+      .select({ n: count() })
+      .from(s.sharedItems)
+      .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
+      .where(and(eq(s.sharedItems.sharedCategoryId, id), or(isNull(s.sharedItems.tabId), eq(s.tabs.status, "open"))));
+    if (unsettled!.n > 0)
+      throw conflict(
+        "shared_category_in_use",
+        `${category.name} has ${plural(unsettled!.n, "shared transaction that isn't", "shared transactions that aren't")} settled. In Settle up, settle or choose another shared category for ${unsettled!.n === 1 ? "it" : "them"} first.`,
+      );
+  }
   const after = {
     ...category,
     name: input.name ?? category.name,
@@ -285,7 +318,7 @@ export async function updateSharedCategory(
   };
   const summary =
     after.archived !== category.archived
-      ? `${after.archived ? "Archived" : "Restored"} the shared category ${after.name}`
+      ? `${after.archived ? "Removed" : "Restored"} the shared category ${after.name}`
       : `Renamed the shared category ${category.name} to ${after.name}`;
   await db.batch([
     db
@@ -293,6 +326,9 @@ export async function updateSharedCategory(
       .set({ name: after.name, archived: after.archived, updatedAt: now })
       .where(eq(s.sharedCategories.id, id)),
     db.insert(s.activityLog).values(logEntry(user, now, "sharing.category_update", summary)),
+    ...(archiving
+      ? [db.delete(s.sharedCategoryMappings).where(eq(s.sharedCategoryMappings.sharedCategoryId, id))]
+      : []),
   ]);
   return after;
 }
@@ -340,7 +376,7 @@ export async function setMappings(
     sharedIds.length === 0
       ? []
       : db
-          .select({ id: s.sharedCategories.id })
+          .select({ id: s.sharedCategories.id, name: s.sharedCategories.name, archived: s.sharedCategories.archived })
           .from(s.sharedCategories)
           .where(and(inArray(s.sharedCategories.id, sharedIds), eq(s.sharedCategories.householdId, user.householdId))),
   ]);
@@ -350,6 +386,9 @@ export async function setMappings(
       throw invalid("category_not_mappable", "Only the plan's own spending categories can be matched to shared ones.");
   if (shared.length !== sharedIds.length)
     throw notFound("shared_category_not_found", "One of the shared categories doesn't exist.");
+  // Settling something shared before it was removed can still need a place for the money, so only counting in it is refused.
+  const removed = shared.find((c) => c.archived && imports.some((m) => m.sharedCategoryId === c.id));
+  if (removed) throw conflict("shared_category_archived", `The shared category ${removed.name} was removed.`);
 
   const m = s.sharedCategoryMappings;
   const statements = [
@@ -386,8 +425,8 @@ export async function setMappings(
         : []),
     ]),
   ];
-  const count = imports.length + settles.length;
-  if (count === 0) return 0;
+  const changed = imports.length + settles.length;
+  if (changed === 0) return 0;
   await db.batch([
     db
       .insert(s.activityLog)
@@ -396,11 +435,11 @@ export async function setMappings(
           user,
           now,
           "sharing.mappings",
-          `Changed ${count} shared category ${count === 1 ? "match" : "matches"} in ${plan.name}`,
+          `Changed ${changed} shared category ${changed === 1 ? "match" : "matches"} in ${plan.name}`,
           plan.id,
         ),
       ),
     ...statements,
   ]);
-  return count;
+  return changed;
 }

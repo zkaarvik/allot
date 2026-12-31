@@ -185,7 +185,7 @@ The changed rows and the triggering change are written in **one D1 batch**, whic
 
 **Rows that are all zero aren't stored.** A missing `category_months` row means nothing happened and nothing is left, which keeps a new category from adding a row for every past month.
 
-**A starting balance** on any budget account, a card's debt included, is income (negative for a debt), so a card's starting debt shows as "Waiting for a job" below $0 until it's covered (product plan §4.4).
+**A starting balance** on any budget account, a card's debt included, is income (negative for a debt), so a card's starting debt shows as "Waiting for a job" below $0 until it's covered (product plan §4.4). In a register, the category of one that's owed is called "Starting balance" instead of "Income" (`rowLabels` in `accounts/transactionForm.ts`).
 
 **Safety net.** `domain/budget.ts` has two entry points over the same rules:
 - `recalculateFrom(category, month, …)`: the incremental update above.
@@ -413,7 +413,7 @@ A transaction is the money movement in one account. Its **lines** carry categori
 - **The YNAB import**, under `import/ynab/` (§10.2): `GET` (the last import, an unfinished one, and the day's allowance), `GET own-data`, `POST start`, `clear`, `accounts`, `categories`, `payees`, `transactions`, `scheduled`, `assignments`, `totals` and `finish`. Each answers `{ position, rowsWritten }`, `position` being the request to send next. The report: `GET report`, `GET report/figures` (text), `GET report/transactions?month&categoryId`, `POST stop`. Following YNAB (§10.6): `GET follow/:part`, `POST update`.
 - **Reports:** `plans/:planId/reports/…` (§13).
 - **Sharing:**
-  - `/api/sharing`: the household's pairs, usual split, shared categories, and each plan's mappings and settlement account (`/sharing/plans/:planId/…`). A shared category can be renamed or archived (`PATCH /sharing/categories/:id`), which no screen offers yet.
+  - `/api/sharing`: the household's pairs, usual split, shared categories, and each plan's mappings and settlement account (`/sharing/plans/:planId/…`). `PATCH /sharing/categories/:id` renames or archives a shared category, which Settings calls removing. An archived one stays on what's settled in it, loses both plans' mappings, and comes back when its name is added again. It's refused while something in it isn't settled (409 `shared_category_in_use`), and nothing new can go in it (409 `shared_category_archived`).
   - `/api/plans/:planId/shared`: tick lines as shared, untick, change an item. `POST …/transactions` with `shared` ticks a new transaction's lines in the same write.
   - `/api/plans/:planId/settle`: the Settle up read and count, moving items, Add all, tabs. Settling: `GET …/settle/tabs/:tabId/preview`, `POST …/settle/tabs/:tabId/settle`, `POST …/settle/settlements/:id/undo`. The Settle up read has the 5 latest settlements and whether there are more (`moreSettled`). `GET …/settle/settlements` has them all, 25 to a page (`?page=2`; past the end, the last page), asked for only by their own screen, and `GET …/settle/settlements/:id` is a receipt.
 - **Development only:** `dev/…`, for test users, made-up budgets, the Fake bank's controls (§9.5) and Plaid's Sandbox (§9.4).
@@ -956,7 +956,6 @@ What other sections or the product plan describe, but Allot doesn't have:
 
 - **A nightly check of the stored totals** (§6.2). It would compare each plan's totals with a rebuild, fix any difference and log it, within the 10 ms of CPU time. It would read about 50,000 rows a plan.
 - **A "Rebuild totals" button** in Settings. For now it's an API request from the browser console (§6.2).
-- **Renaming or archiving a shared category** on a screen. The API has it (§8).
 - **Exporting everything at once** (product plan §5.8). Reports can be exported as CSV.
 - **Settled costs in the month they were spent,** in reports. A settlement's lines count in the month of the settling, so settling last month's rent takes it off this month's spending, which can even go below zero. That also throws off comparisons between months, so it's worth doing before any report that adds more of them. What was planned:
   - Reports leave out a settlement's lines and split it over its items' purchase months, by category, adding up to the settlement to the cent (`domain/settlement.ts`). Working from the items also covers costs that cancelled out and left no line. A category's transactions show the split amounts too, so they add up to its total.
