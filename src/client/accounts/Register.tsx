@@ -28,7 +28,7 @@ import { usePageTitle } from "../lib/pageTitle";
 import { usePayeesAhead } from "../lib/payees";
 import { useShortcuts } from "../lib/shortcuts";
 import { useToday } from "../lib/thisMonth";
-import { revealToast } from "../lib/toast";
+import { revealToast, showToast } from "../lib/toast";
 import { undoKeys } from "../lib/undoKey";
 import { useNarrow } from "../lib/useBeside";
 import {
@@ -69,7 +69,15 @@ import { BulkBar } from "./BulkBar";
 import { FilterBar } from "./FilterBar";
 import { PhoneRowText } from "./PhoneRowText";
 import { ReconcileDialog } from "./ReconcileDialog";
-import { NOTHING, type Selection, SELECT_LIMIT, sharedLineIds, toggled } from "./selection";
+import {
+  NOTHING,
+  nothingToShare,
+  type Selection,
+  SELECT_LIMIT,
+  sharedLineIds,
+  shareRefusal,
+  toggled,
+} from "./selection";
 import { ToApprove } from "./ToApprove";
 import { Upcoming } from "./Upcoming";
 import { TransactionDialog } from "./TransactionDialog";
@@ -616,16 +624,14 @@ function TransactionList({
     if (wide && closed !== null && document.activeElement === document.body) focusRow(rowElement(closed));
   }, [editing, wide]);
 
+  const isOnBudget = (t: RegisterTransaction) => accountsById.get(t.accountId)?.onBudget ?? false;
+
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */
-  const canShare = (t: RegisterTransaction) =>
-    pair !== null &&
-    !t.transferAccountId &&
-    (accountsById.get(t.accountId)?.onBudget ?? false) &&
-    t.lines.some((l) => l.amount !== 0);
+  const canShare = (t: RegisterTransaction) => pair !== null && nothingToShare(t, isOnBudget(t)) === null;
 
   /** Whether a row has a category to change: a budget account's own does, and a transfer between a budget and a tracking account. */
   const hasCategory = (t: RegisterTransaction) => {
-    const onBudget = accountsById.get(t.accountId)?.onBudget ?? false;
+    const onBudget = isOnBudget(t);
     return t.transferAccountId ? onBudget !== (accountsById.get(t.transferAccountId)?.onBudget ?? false) : onBudget;
   };
 
@@ -653,11 +659,11 @@ function TransactionList({
       const t = rows.find((r) => r.id === focused);
       if (!t || readOnly || event.repeat) return false;
       if (key === "c" && hasCategory(t)) editRow(t, "category");
-      else if (key === "s" && canShare(t)) {
-        const state = transactionSharedState(t.lines);
-        // Once it's on a tab, it's changed in Settle up.
-        if (state !== null && state !== "to_share") return false;
-        shareLines(sharedLineIds(t, state === null), state === null);
+      else if (key === "s" && pair !== null) {
+        const refusal = shareRefusal(t, isOnBudget(t));
+        const share = transactionSharedState(t.lines) === null;
+        if (refusal !== null) showToast({ message: refusal });
+        else shareLines(sharedLineIds(t, share), share);
       } else if (key === "l" && t.cleared !== "reconciled") {
         // One key shouldn't take off a reconciled mark: pressed again, it would only be cleared.
         setCleared(t, t.cleared === "uncleared");

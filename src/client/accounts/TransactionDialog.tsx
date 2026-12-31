@@ -34,6 +34,7 @@ import { useWide } from "./rows";
 import { removeLine, SplitNote } from "./SplitRows";
 import { useProblem } from "./useProblem";
 import { type Added, useSaveDraft } from "./useSaveDraft";
+import { SHARED_LOCKED } from "./selection";
 import {
   blankLine,
   buildDraft,
@@ -605,13 +606,7 @@ function SharedField({
       <TickBox isSelected={state !== null} isDisabled={locked} onChange={onChange}>
         Shared with {person}
       </TickBox>
-      {locked && (
-        <p className="text-small text-slate">
-          {state === "on_tab"
-            ? "On a tab. To unshare it, take it off the tab on the Settle up screen first."
-            : "Settled. To change it, undo the settlement first."}
-        </p>
-      )}
+      {locked && <p className="text-small text-slate">{SHARED_LOCKED[state]}</p>}
     </div>
   );
 }

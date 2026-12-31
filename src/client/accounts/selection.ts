@@ -1,6 +1,6 @@
-/** Which register rows are selected for a bulk edit (product plan §5.3), and which of a row's lines sharing it changes. */
+/** Which register rows are selected for a bulk edit (product plan §5.3), which of a row's lines sharing it changes, and why it can't be. */
 import type { RegisterTransaction } from "../lib/register";
-import type { SharedState } from "../lib/sharing";
+import { type SharedState, transactionSharedState } from "../lib/sharing";
 
 /** The most one bulk edit takes: the server's `BULK_LIMIT`. */
 export const SELECT_LIMIT = 500;
@@ -49,4 +49,27 @@ export function sharedLineIds(
   return t.lines
     .filter((l) => (on ? l.shared === null && l.amount !== 0 : l.shared?.state === "to_share"))
     .map((l) => l.id);
+}
+
+/** What to do first to change whether a transaction is shared, once it's on a tab or settled. */
+export const SHARED_LOCKED: Record<Exclude<SharedState, "to_share">, string> = {
+  on_tab: "On a tab. To unshare it, take it off the tab on the Settle up screen first.",
+  settled: "Settled. To change it, undo the settlement first.",
+};
+
+type Shareable = Pick<RegisterTransaction, "transferAccountId"> & {
+  lines: readonly { amount: number; shared: { state: SharedState } | null }[];
+};
+
+/** Why a transaction has nothing to share, or null when it does: only a budget account's own spending or income can be shared. */
+export function nothingToShare(t: Shareable, onBudget: boolean): string | null {
+  if (t.transferAccountId) return "Transfers can't be shared.";
+  if (!onBudget) return "Transactions in tracking accounts can't be shared.";
+  return t.lines.some((l) => l.amount !== 0) ? null : "There's no amount to share.";
+}
+
+/** Why S can't share a transaction or unshare it, or null when it can. */
+export function shareRefusal(t: Shareable, onBudget: boolean): string | null {
+  const state = transactionSharedState(t.lines);
+  return state === "on_tab" || state === "settled" ? SHARED_LOCKED[state] : nothingToShare(t, onBudget);
 }

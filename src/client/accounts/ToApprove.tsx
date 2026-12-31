@@ -35,7 +35,7 @@ import { SharedMarker } from "../ui/SharedMarker";
 import { transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
 import { useReadOnly } from "../lib/connection";
 import type { OpenTransaction } from "./Register";
-import { sharedLineIds } from "./selection";
+import { nothingToShare, sharedLineIds, shareRefusal } from "./selection";
 import { TransactionMenu } from "./TransactionMenu";
 import { type MenuPoint, onRightClick } from "../ui/Menu";
 import { Key } from "../ui/Key";
@@ -177,12 +177,10 @@ export function ToApprove({
     }
   };
 
+  const isOnBudget = (t: ApprovalItem) => accountsById.get(t.accountId)?.onBudget ?? false;
+
   /** Whether a row has something to share: a budget account's own spending or income, while the plan shares with another. */
-  const canShare = (t: ApprovalItem) =>
-    pair !== null &&
-    !t.transferAccountId &&
-    (accountsById.get(t.accountId)?.onBudget ?? false) &&
-    t.lines.some((l) => l.amount !== 0);
+  const canShare = (t: ApprovalItem) => pair !== null && nothingToShare(t, isOnBudget(t)) === null;
 
   const editRow = (t: ApprovalItem, focus: Field, lineId?: string) => {
     if (editing && editor.dirty) editor.hold();
@@ -232,10 +230,11 @@ export function ToApprove({
       approveOne(t);
     } else if (key === "a" || (key === "c" && !t.transferAccountId)) {
       editRow(t, "category");
-    } else if (key === "s" && canShare(t)) {
-      const state = transactionSharedState(t.lines);
-      if (state !== null && state !== "to_share") return false;
-      shareLines(sharedLineIds(t, state === null), state === null);
+    } else if (key === "s" && pair !== null) {
+      const refusal = shareRefusal(t, isOnBudget(t));
+      const share = transactionSharedState(t.lines) === null;
+      if (refusal !== null) showToast({ message: refusal });
+      else shareLines(sharedLineIds(t, share), share);
     } else if (key === "t" && t.suggestedTransfer) {
       leave();
       writes.pair({ transactionId: t.id, otherTransactionId: t.suggestedTransfer.id, categoryId: categoryFor(t) });
