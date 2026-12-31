@@ -15,7 +15,7 @@ import { Field } from "../ui/Field";
 import { Logo } from "../ui/Logo";
 import { Panel } from "../ui/Panel";
 import { Problem } from "../ui/Problem";
-import { browserTimeZone, countryOf, currencyIn } from "./defaults";
+import { browserTimeZone, countryOf, currencyIn, missingFrom, NEW_PLAN, startingPlan } from "./defaults";
 
 /** `onMade` gets the plan to open, before the home page finds the person in Allot. */
 export function SetupScreen({ onMade }: { onMade: (planId: string) => void }) {
@@ -40,14 +40,13 @@ export function SetupScreen({ onMade }: { onMade: (planId: string) => void }) {
   );
 }
 
-const NEW_PLAN = "new";
-
 const list = (names: string[]) => new Intl.ListFormat("en-CA").format(names);
 
 function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; onMade: (planId: string) => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
-  const [planId, setPlanId] = useState(NEW_PLAN);
+  const waitingPlans = joining?.plans ?? [];
+  const [planId, setPlanId] = useState(() => startingPlan(waitingPlans));
   // Until they're changed, the plan's name follows the person's, and its currency the country.
   const [chosenPlanName, setPlanName] = useState<string | null>(null);
   const [chosenCurrency, setCurrency] = useState<string | null>(null);
@@ -58,13 +57,12 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
 
   const planName = chosenPlanName ?? (name.trim() ? `${name.trim()}'s plan` : "");
   const currency = chosenCurrency ?? joining?.currency ?? currencyIn(bankCountry);
-  const waitingPlans = joining?.plans ?? [];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setProblem("Enter your name.");
-    if (planId === NEW_PLAN && !planName.trim()) return setProblem("Give your plan a name.");
-    setProblem(null);
+    const missing = missingFrom({ name, planId, planName });
+    setProblem(missing);
+    if (missing !== null || planId === null) return;
     setSaving(true);
     try {
       const made = await call(
@@ -102,15 +100,26 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
         <p>You can import from YNAB on the next screen.</p>
         <Field label="Your name" value={name} onChange={setName} />
         {waitingPlans.length > 0 && (
-          <ChoiceSelect
-            label="Your plan"
-            value={planId}
-            onChange={setPlanId}
-            options={[
-              { id: NEW_PLAN, name: "Make a new plan" },
-              ...waitingPlans.map((p) => ({ id: p.id, name: p.name })),
-            ]}
-          />
+          <>
+            <p className="rounded-control bg-approve px-3 py-2.5 break-words">
+              {waitingPlans.length === 1
+                ? `${waitingPlans[0]!.name} is waiting for someone. If ${waitingPlans[0]!.name} is yours, choose it.`
+                : `${list(waitingPlans.map((p) => p.name))} are waiting for someone. If one of them is yours, choose it.`}
+            </p>
+            <ChoiceSelect
+              label="Your plan"
+              value={planId ?? ""}
+              onChange={(id) => {
+                setPlanId(id);
+                setProblem(null);
+              }}
+              placeholder="Choose a plan"
+              options={[
+                ...waitingPlans.map((p) => ({ id: p.id, name: p.name })),
+                { id: NEW_PLAN, name: "Make a new plan" },
+              ]}
+            />
+          </>
         )}
         {planId === NEW_PLAN && (
           <>
@@ -142,7 +151,7 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
         )}
         <Problem message={problem} />
         <Button saves type="submit" variant="primary" isDisabled={saving} className="self-end">
-          {planId === NEW_PLAN ? "Make plan" : "Open plan"}
+          {planId === null ? "Set up plan" : planId === NEW_PLAN ? "Make plan" : "Open plan"}
         </Button>
       </form>
     </Panel>
