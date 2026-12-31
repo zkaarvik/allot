@@ -200,6 +200,26 @@ test("one to approve with no category stays open at its category, with nothing s
   expect(sent).toMatchObject([{ lines: [{ categoryId: "dining", amount: -12_50 }] }]);
 });
 
+for (const where of ["row", "dialog"] as const) {
+  test(`in a new transaction's ${where}, being asked for the amount ends once it's typed`, async () => {
+    await open();
+    await press(button("Add a transaction"));
+    if (where === "dialog") await press(button("More details"));
+    const form = page.getByRole(where === "row" ? "form" : "dialog", { name: "Add a transaction" });
+    await press(form.getByRole("button", { name: "Add", exact: true }));
+    await expect.element(form.getByRole("alert")).toHaveTextContent("Type the amount, such as 12.50.");
+    // Changing another field doesn't fix it.
+    await form.getByRole("combobox", { name: "Payee" }).fill("Safeway");
+    await expect.element(form.getByRole("alert")).toBeVisible();
+    const amount = form.getByRole("textbox", { name: "Amount" });
+    await amount.fill("8.25");
+    await expect.element(form.getByRole("alert")).not.toBeInTheDocument();
+    // Emptying it isn't a try at saving.
+    await amount.fill("");
+    await expect.element(form.getByRole("alert")).not.toBeInTheDocument();
+  });
+}
+
 test("a split to approve stays open at its first line with no category", async () => {
   const split = toApprove("Safeway", null);
   const [line] = split.lines;

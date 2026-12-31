@@ -15,6 +15,7 @@ import { ClearedToggle } from "../ui/ClearedToggle";
 import { compactInputClass } from "../ui/fieldStyles";
 import { AccountSelect, CategoryPicker } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
+import { useProblem } from "./useProblem";
 import { useSaveDraft } from "./useSaveDraft";
 import { SplitFields, SplitNote } from "./SplitRows";
 import {
@@ -22,6 +23,7 @@ import {
   buildDraft,
   checkSplit,
   draftFrom,
+  draftProblem,
   filledLines,
   isScheduled,
   lineAmountFrom,
@@ -153,7 +155,6 @@ function RowForm({
   });
   const [draft, setDraft] = useState(initial);
   const [amountText, setAmountText] = useState(() => signedAmountText(initial));
-  const [problem, setProblem] = useState<string | null>(null);
   /** Where the cursor goes in a split: the line's cell that was clicked, or the line just added. */
   const [lineFocus, setLineFocus] = useState<{ key: string; field: Field } | null>(() => {
     const line =
@@ -239,16 +240,24 @@ function RowForm({
     setLineFocus({ key: line.key, field: "category" });
   }
 
-  /** Whether approving waits for a category, or one of a split's lines does. If so, says it and goes to the first missing. */
+  /** Which category approving waits for: the first missing from a split's lines, or 0 for the transaction's own. -1 when none is missing. */
+  function missingCategory(): number {
+    if (!(account?.onBudget ?? true)) return -1;
+    if (draft.split) return draft.lines.findIndex((l) => !l.categoryId && filledLines(draft).includes(l));
+    return pickCategory && !draft.categoryId ? 0 : -1;
+  }
+  const chooseCategory = draft.split ? "Choose a category for each line first." : "Choose a category first.";
+
+  const { problem, setProblem, askToFix } = useProblem(() => [
+    missingCategory() < 0 ? null : chooseCategory,
+    draftProblem(current(), accounts, currency),
+  ]);
+
+  /** Whether approving waits for a category. If so, says it and goes to the first missing. */
   function needsCategory(): boolean {
-    if (!(account?.onBudget ?? true)) return false;
-    const missing = draft.split
-      ? draft.lines.findIndex((l) => !l.categoryId && filledLines(draft).includes(l))
-      : pickCategory && !draft.categoryId
-        ? 0
-        : -1;
+    const missing = missingCategory();
     if (missing < 0) return false;
-    setProblem(draft.split ? "Choose a category for each line first." : "Choose a category first.");
+    askToFix(chooseCategory);
     form.current?.querySelectorAll<HTMLInputElement>("[data-picker=category]")[missing]?.focus();
     return true;
   }
@@ -264,7 +273,7 @@ function RowForm({
     const next = current();
     const built = buildDraft(next, accounts, currency);
     if (!built.ok) {
-      setProblem(built.problem);
+      askToFix(built.problem);
       return;
     }
     setProblem(null);

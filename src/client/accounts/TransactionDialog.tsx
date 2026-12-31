@@ -31,11 +31,13 @@ import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields"
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
 import { removeLine, SplitNote } from "./SplitRows";
+import { useProblem } from "./useProblem";
 import { useSaveDraft } from "./useSaveDraft";
 import {
   blankLine,
   buildDraft,
   checkSplit,
+  draftProblem,
   filledLines,
   isScheduled,
   type SplitCheck,
@@ -84,7 +86,6 @@ function TransactionForm({
 }: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
   const currency = useCurrency();
   const [draft, setDraft] = useState(initial);
-  const [problem, setProblem] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const today = useToday();
   const saving = useSaveDraft(planId, today);
@@ -119,6 +120,11 @@ function TransactionForm({
     .filter((l) => l.amount !== 0 && (l.shared === null || l.shared.state === "to_share"))
     .map((l) => l.id);
 
+  const { problem, setProblem, askToFix } = useProblem(() => [
+    categoryProblem(),
+    draftProblem(draft, accounts, currency),
+  ]);
+
   async function run(write: () => Promise<unknown>) {
     setProblem(null);
     try {
@@ -137,17 +143,22 @@ function TransactionForm({
     setSavedShared(shared);
   }
 
+  /** What approving waits for: a category, or one for each of a split's lines. */
+  function categoryProblem(): string | null {
+    if (split) {
+      const missing = categorised && !transfer && filledLines(draft).some((l) => !l.categoryId);
+      return missing ? "Choose a category for each line first." : null;
+    }
+    return (transfer ? crossesBudget : categorised) && !draft.categoryId ? "Choose a category first." : null;
+  }
+
   function save(approving = onApprove !== undefined) {
     const category = transfer || draft.split ? null : draft.categoryId;
     const unchanged = !changed && JSON.stringify(draft) === JSON.stringify(initial);
     if (onApprove && approving) {
-      const needed = !split && (crossesBudget || (!transfer && categorised));
-      if (needed && !draft.categoryId) {
-        setProblem("Choose a category first.");
-        return;
-      }
-      if (split && categorised && !transfer && filledLines(draft).some((l) => !l.categoryId)) {
-        setProblem("Choose a category for each line first.");
+      const missing = categoryProblem();
+      if (missing) {
+        askToFix(missing);
         return;
       }
       if (unchanged) {
@@ -167,7 +178,7 @@ function TransactionForm({
     }
     const built = buildDraft(draft, accounts, currency);
     if (!built.ok) {
-      setProblem(built.problem);
+      askToFix(built.problem);
       return;
     }
     void run(async () => {
