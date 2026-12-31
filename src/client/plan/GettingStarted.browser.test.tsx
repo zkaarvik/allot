@@ -67,6 +67,21 @@ test("your own groups and categories are typed with Enter, and stay typed when t
   await expect.element(screen.getByRole("textbox", { name: "Category 1 in Bills" })).toHaveValue("Phone");
 });
 
+test("names and ticks changed in the list stay changed when the dialog closes", async () => {
+  const screen = await start();
+  const open = screen.getByRole("button", { name: "Choose categories" });
+  await open.click();
+  await screen.getByRole("textbox", { name: "Name for Rent" }).fill("Strata fees");
+  await screen.getByRole("checkbox", { name: "Add Phone" }).click({ force: true });
+  await expect.element(screen.getByRole("checkbox", { name: "Add Phone" })).not.toBeChecked();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+
+  await open.click();
+  await expect.element(screen.getByRole("textbox", { name: "Name for Rent" })).toHaveValue("Strata fees");
+  await expect.element(screen.getByRole("checkbox", { name: "Add Phone" })).not.toBeChecked();
+});
+
 test("a name cut at the limit says so under its field, in either list", async () => {
   const screen = await start();
   await screen.getByRole("button", { name: "Choose categories" }).click();

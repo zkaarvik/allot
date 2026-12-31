@@ -510,7 +510,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
           <Sideways table={body} covered={covered}>
             <NeedsCategory planId={planId} view={view} />
             <OwedUnplaced planId={planId} view={view} />
-            <GettingStarted planId={planId} groups={groups} />
+            {/* Keyed, so what's typed for one plan isn't shown in another. */}
+            <GettingStarted key={planId} planId={planId} groups={groups} />
             {shown.map((group) => (
               <GroupPanel
                 key={group.id}
