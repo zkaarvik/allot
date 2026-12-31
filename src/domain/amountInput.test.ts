@@ -71,11 +71,21 @@ describe("parseAmount", () => {
 
   it("reads amounts in the plan's currency: whole yen, thousandths of a dinar", () => {
     expect(parseAmount("¥1,200", cents(0), "JPY")).toBe(1200);
-    expect(parseAmount("1200.4", cents(0), "JPY")).toBe(1200);
     expect(parseAmount("+50", cents(1200), "JPY")).toBe(1250);
     expect(parseAmount("/3", cents(1000), "JPY")).toBe(333);
     expect(parseAmount("€12.50", cents(0), "EUR")).toBe(1250);
     expect(parseAmount("1.2345", cents(0), "BHD")).toBe(1235);
+  });
+
+  it("refuses a number with decimals in a currency that has none, and says so", () => {
+    for (const text of ["1500.50", "¥1,500.5", "-1500.50", "+1500.5", "0.4"]) {
+      expect(parseAmount(text, cents(0), "JPY"), text).toBeNull();
+      expect(notAnAmount(text, cents(0), "JPY"), text).toBe(`"${text}" isn't an amount: Japanese yen has no decimals.`);
+    }
+    expect(parseAmount("+0.5", cents(1200), "JPY")).toBeNull();
+    expect(parseAmount("1,500.00", cents(0), "JPY")).toBe(1500);
+    expect(parseAmount("1000 * 1.1", cents(0), "JPY")).toBe(1100);
+    expect(parseAmount("1000 / 3", cents(0), "JPY")).toBe(333);
   });
 
   it("refuses text that isn't an amount", () => {
@@ -105,7 +115,6 @@ describe("parseAmount", () => {
       expect(notAnAmount(text, cents(0), "CAD"), text).toBe(`"${text}" is too small.`);
     }
     expect(at("+0.001", 25000)).toBeNull();
-    expect(parseAmount("0.4", cents(0), "JPY")).toBeNull();
     expect(parseAmount("0.001", cents(0), "BHD")).toBe(1);
     for (const text of ["0", "0.00", "0.000", "0.1 + 0.2 - 0.3"]) expect(at(text), text).toBe(0);
   });
