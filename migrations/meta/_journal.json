@@ -50,6 +50,13 @@
       "when": 1798730285469,
       "tag": "0006_shared_items_by_tab",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798737282546,
+      "tag": "0007_ynab_server_knowledge",
+      "breakpoints": true
     }
   ]
 }

@@ -4,9 +4,8 @@
  */
 import { useCallback } from "react";
 import type { AccountKind } from "../../db/schema";
-import type { YnabPlan } from "../../domain/ynab/schema";
 import { useKept } from "../lib/kept";
-import { type PlanFrom, readPlanFrom } from "./readPlan";
+import { type PlanFrom, type ReadPlan, readPlanFrom } from "./readPlan";
 import type { YnabToken } from "./useYnabToken";
 import { startWork, stopWork, tellNews } from "./work";
 import { type ReadProgress, YnabError, type YnabPlanSummary, ynabPlans } from "./ynabApi";
@@ -23,7 +22,7 @@ export type SourceState =
   /** `problem`: why the reading stopped, or null while it's going. */
   | { at: "read"; from: PlanFrom; progress: ReadProgress; since: number; problem: unknown }
   /** The choices are kept here, so they're still there when an import couldn't start and the review comes back. */
-  | { at: "review"; plan: YnabPlan; choices: Choices };
+  | { at: "review"; read: ReadPlan; choices: Choices };
 
 const CONNECT: SourceState = { at: "connect", finding: false, problem: null };
 
@@ -49,8 +48,8 @@ export function useSource(planId: string, ynab: YnabToken) {
       const first: ReadProgress = { stage: from instanceof File ? "checking" : "waiting" };
       show(first);
       try {
-        const plan = await readPlanFrom(from, token, signal, show);
-        setState({ at: "review", plan, choices: { kinds: {}, replace: false } });
+        const done = await readPlanFrom(from, token, signal, show);
+        setState({ at: "review", read: done, choices: { kinds: {}, replace: false } });
         tellNews(planId);
       } catch (error) {
         if (signal.aborted) return;

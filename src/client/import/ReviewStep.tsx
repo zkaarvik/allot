@@ -5,7 +5,6 @@ import type { AccountKind } from "../../db/schema";
 import { monthLabel, monthOf } from "../../domain/months";
 import { daysToWrite, finishBody, uploadRequests } from "../../domain/ynab/batches";
 import { kindIsUnsure, mapYnabPlan, type MappedPlan, suggestedKind } from "../../domain/ynab/map";
-import type { YnabPlan } from "../../domain/ynab/schema";
 import { call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { planApi, planKeys } from "../lib/plan";
@@ -19,6 +18,7 @@ import { Problem } from "../ui/Problem";
 import { CurrencyFix } from "./CurrencyFix";
 import { IMPORT_LIMIT_ABOUT, IMPORT_LIMIT_LABEL, useImportLimit } from "./importLimit";
 import { Issues, Kinds, StepTitle } from "./parts";
+import type { ReadPlan } from "./readPlan";
 import type { SavedUpload } from "./savedUpload";
 import type { Choices } from "./useSource";
 import { count, list, number } from "./words";
@@ -32,7 +32,7 @@ const ownDataQuery = (planId: string) => ({
 export function Review({
   planId,
   planName,
-  ynab,
+  read: { plan: ynab, serverKnowledge },
   allowance,
   last,
   choices: { kinds, replace },
@@ -43,7 +43,7 @@ export function Review({
 }: {
   planId: string;
   planName: string;
-  ynab: YnabPlan;
+  read: ReadPlan;
   /** Rows written today, and the day's limit: null when it's turned off. */
   allowance: { used: number; limit: number | null };
   /** The import this one would replace, with everything done in Allot since. */
@@ -193,7 +193,13 @@ export function Review({
             isDisabled={ownData.isPending || (asks && !replace)}
             onPress={() =>
               onImport(
-                { uploadId: ulid(), ynabPlanName: ynab.name, ynabPlanId: ynab.id, requests, finish: finishBody(plan) },
+                {
+                  uploadId: ulid(),
+                  ynabPlanName: ynab.name,
+                  ynabPlanId: ynab.id,
+                  requests,
+                  finish: finishBody(plan, serverKnowledge),
+                },
                 currency,
                 replace,
               )

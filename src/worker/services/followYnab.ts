@@ -90,7 +90,7 @@ export const followParts = ["plan", "transactions", "lines"] as const;
 
 /** The plan's rows, for `readFollowState` (`domain/ynab/followState.ts`), which has each list's columns. */
 export async function followState(db: Db, planId: string, part: (typeof followParts)[number]): Promise<string> {
-  const { stamps, figures } = await following(db, planId);
+  const { stamps, figures, serverKnowledge } = await following(db, planId);
   const revision = await planRevision(db, planId);
   const read = async (query: SQL) => list(await db.all<{ rows: string }>(query));
   const edited = (column = "updated_at") => sql`(${sql.raw(column)} NOT IN (SELECT value FROM json_each(${stamps})))`;
@@ -122,7 +122,7 @@ export async function followState(db: Db, planId: string, part: (typeof followPa
   };
   const texts: string[] = [];
   for (const [name, query] of Object.entries(lists)) texts.push(`"${name}":${await read(query)}`);
-  return `{"revision":${revision},"figures":${figures},${texts.join(",")}}`;
+  return `{"revision":${revision},"serverKnowledge":${serverKnowledge},"figures":${figures},${texts.join(",")}}`;
 }
 
 // ——— Storing an update ———
@@ -173,6 +173,8 @@ export const updateInput = z.object({
       ynabPlanId: id,
       ynabPlanName: z.string().trim().min(1).max(200),
       figures: shape.figures,
+      /** YNAB's count of the changes to its plan. An app from before Allot kept it doesn't send it. */
+      serverKnowledge: z.number().int().optional(),
       counts: z.object({
         added: z.number().int().min(0),
         changed: z.number().int().min(0),
@@ -465,6 +467,7 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
               ynabPlanName: input.finish.ynabPlanName,
               ynabPlanId: input.finish.ynabPlanId,
               lastUpdateAt: now,
+              serverKnowledge: input.finish.serverKnowledge ?? null,
             }
           : {}),
       })

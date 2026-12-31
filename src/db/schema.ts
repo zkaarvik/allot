@@ -499,6 +499,11 @@ export const ynabImports = sqliteTable("ynab_imports", {
   /** When the plan last caught up with YNAB. Null when it hasn't since the import. */
   lastUpdateAt: integer("last_update_at"),
   /**
+   * YNAB's count of the changes to its plan (`server_knowledge`), as of the import or the last update. A file with
+   * a lower one is older. Null when that was before Allot kept it.
+   */
+  serverKnowledge: integer("server_knowledge"),
+  /**
    * The `updated_at` the import and each update gave the rows they wrote, as a JSON array. A row with any
    * other was changed in Allot since, and an update leaves it alone.
    */

@@ -311,7 +311,7 @@ Expected differences are shown as explained, not as errors: in a past month when
 
 Anything that doesn't match is listed with the transactions involved. Every number should match, apart from what was changed in Allot since.
 
-**Following YNAB:** after the import you can keep budgeting in YNAB and try Allot alongside it. **Update from YNAB** brings in what changed since last time, lists what changed besides transactions, checks every figure again, and says what to do next. You can use Allot normally: what you change there is kept, listed, and one press puts back YNAB's version. Meanwhile bank links, bank files and settling up are off, because YNAB brings the transactions.
+**Following YNAB:** after the import you can keep budgeting in YNAB and try Allot alongside it. **Update from YNAB** brings in what changed since last time, lists what changed besides transactions, checks every figure again, and says what to do next. You can use Allot normally: what you change there is kept, listed, and one press puts back YNAB's version. A saved file older than the last update says what it would undo, and asks first. Meanwhile bank links, bank files and settling up are off, because YNAB brings the transactions.
 
 **Leaving YNAB:** when you're satisfied, **Stop following YNAB** updates one last time, says how many figures still differ, and stops following. From then on, linked banks supply new transactions (§5.5).
 

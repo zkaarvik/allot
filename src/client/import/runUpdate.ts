@@ -12,6 +12,7 @@ import { packFigures } from "../../domain/ynab/packFigures";
 import type { YnabPlan } from "../../domain/ynab/schema";
 import { ApiError, call } from "../lib/api";
 import { planApi } from "../lib/plan";
+import type { ReadPlan } from "./readPlan";
 
 const ynab = planApi.import.ynab;
 
@@ -19,6 +20,8 @@ export type UpdateResult =
   | { status: "done"; counts: UpdateCounts; changes: PlanChange[]; kept: Kept[] }
   /** YNAB has new accounts and doesn't say exactly what they are. */
   | { status: "asking"; accounts: YnabPlan["accounts"]; suggested: Record<string, AccountKind> }
+  /** The file is from before the last update, so it would undo changes that came from YNAB since. */
+  | { status: "older"; counts: UpdateCounts }
   /** Something in YNAB's plan that Allot can't bring in. */
   | { status: "blocked"; errors: ImportIssue[] };
 
@@ -32,6 +35,8 @@ export interface UpdateOptions {
   kinds?: Record<string, AccountKind>;
   /** What to change to YNAB's version although it was changed in Allot (`Kept.key`). */
   take?: readonly string[];
+  /** Asks before an older plan than the last update's changes anything. */
+  asksIfOlder?: boolean;
   onProgress?: (progress: UpdateProgress) => void;
   /** Aborted when the person cancels, which is only looked at until the first change is stored. */
   signal?: AbortSignal;
@@ -49,7 +54,11 @@ async function readPlan(planId: string) {
   throw new Error("The plan keeps changing while Allot reads it. Try again in a moment.");
 }
 
-export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateOptions): Promise<UpdateResult> {
+export async function runUpdate(
+  planId: string,
+  { plan, serverKnowledge }: ReadPlan,
+  options: UpdateOptions,
+): Promise<UpdateResult> {
   for (let attempt = 1; ; attempt++) {
     options.onProgress?.({ stage: "comparing" });
     const state = await readPlan(planId);
@@ -70,12 +79,20 @@ export async function runUpdate(planId: string, plan: YnabPlan, options: UpdateO
       currentMonth: options.currentMonth,
       take: new Set(options.take),
     });
+    const older = state.serverKnowledge !== null && serverKnowledge < state.serverKnowledge;
+    if (options.asksIfOlder && older && Object.values(counts).some((n) => n > 0)) return { status: "older", counts };
     let revision = state.revision;
     try {
       for (const [i, step] of steps.entries()) {
         const finish =
           i === steps.length - 1
-            ? { ynabPlanId: plan.id, ynabPlanName: plan.name, figures: packFigures(mapped.plan.ynab), counts }
+            ? {
+                ynabPlanId: plan.id,
+                ynabPlanName: plan.name,
+                figures: packFigures(mapped.plan.ynab),
+                serverKnowledge,
+                counts,
+              }
             : null;
         options.onProgress?.({ stage: "saving", done: i, total: steps.length });
         ({ revision } = await call(ynab.update.$post({ param: { planId }, json: { revision, ...step, finish } })));

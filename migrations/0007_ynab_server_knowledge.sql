@@ -1,0 +1,1 @@
+ALTER TABLE `ynab_imports` ADD `server_knowledge` integer;

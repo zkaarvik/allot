@@ -4,14 +4,13 @@ import { useEffect, useRef } from "react";
 import type { AccountKind } from "../../db/schema";
 import { monthOf } from "../../domain/months";
 import type { UpdateCounts } from "../../domain/ynab/follow";
-import type { YnabPlan } from "../../domain/ynab/schema";
 import { keep, kept, useKept } from "../lib/kept";
 import { planKeys } from "../lib/plan";
 import { useCurrency } from "../lib/planSettings";
 import { meQuery } from "../lib/queries";
 import { useToday } from "../lib/thisMonth";
 import { showToast } from "../lib/toast";
-import { readPlanFrom } from "./readPlan";
+import { type ReadPlan, readPlanFrom } from "./readPlan";
 import { runUpdate, type UpdateProgress, type UpdateResult } from "./runUpdate";
 import type { YnabToken } from "./useYnabToken";
 import { isWatching, newsKey, startWork, stopWork, tellNews } from "./work";
@@ -25,19 +24,22 @@ export interface Followed {
 }
 
 interface From {
+  /** Kept with what was read from it, so a file is still known to be one. */
   file?: File;
   /** YNAB's plan as last read, for choices made after an update. */
-  plan?: YnabPlan;
+  read?: ReadPlan;
   /** What to change to YNAB's version (`Kept.key`). */
   take?: string[];
   kinds?: Record<string, AccountKind>;
+  /** The person agreed to update from a file older than the last update. */
+  older?: true;
 }
 
 export type UpdateState =
   | { status: "idle" }
   | { status: "running"; from: From; progress: ReadProgress | UpdateProgress; since: number }
   | { status: "failed"; error: unknown }
-  | { status: "ended"; result: UpdateResult; plan: YnabPlan };
+  | { status: "ended"; result: UpdateResult; from: From & { read: ReadPlan } };
 
 const IDLE: UpdateState = { status: "idle" };
 const keyOf = (planId: string) => `${planId}/ynab-update`;
@@ -60,7 +62,7 @@ export function useUpdate(planId: string, followed: Followed, ynab: YnabToken) {
     return () => {
       leaving.current = setTimeout(() => {
         const now = kept<UpdateState>(key, IDLE);
-        const asks = now.status === "ended" && now.result.status === "asking";
+        const asks = now.status === "ended" && ["asking", "older"].includes(now.result.status);
         // It ended as the page was being left, so nobody has seen it yet.
         const unseen = kept(newsKey(planId), false);
         if (now.status !== "running" && !asks && !unseen) keep<UpdateState>(key, IDLE, IDLE);
@@ -74,27 +76,28 @@ export function useUpdate(planId: string, followed: Followed, ynab: YnabToken) {
     const show = (progress: ReadProgress | UpdateProgress) => {
       if (!signal.aborted) setState({ status: "running", from, progress, since });
     };
-    show({ stage: from.plan ? "comparing" : from.file ? "checking" : "waiting" });
+    show({ stage: from.read ? "comparing" : from.file ? "checking" : "waiting" });
     let ended: UpdateState;
     try {
-      let { plan } = from;
-      if (!plan) {
+      let { read } = from;
+      if (!read) {
         const source = from.file ?? { id: followed.ynabPlanId, name: followed.ynabPlanName };
-        plan = await readPlanFrom(source, ynab.token, signal, show);
+        read = await readPlanFrom(source, ynab.token, signal, show);
         if (!from.file) ynab.accepted();
       }
-      if (plan.id !== followed.ynabPlanId)
-        throw new Error(`That's the YNAB plan ${plan.name}. This plan follows ${followed.ynabPlanName}.`);
+      if (read.plan.id !== followed.ynabPlanId)
+        throw new Error(`That's the YNAB plan ${read.plan.name}. This plan follows ${followed.ynabPlanName}.`);
       const { kinds, take } = from;
-      const result = await runUpdate(planId, plan, {
+      const result = await runUpdate(planId, read, {
         currency,
         currentMonth,
         ...(kinds && { kinds }),
         ...(take && { take }),
+        asksIfOlder: from.file !== undefined && !from.older,
         onProgress: show,
         signal,
       });
-      ended = { status: "ended", result, plan };
+      ended = { status: "ended", result, from: { ...from, read } };
     } catch (error) {
       if (signal.aborted) return;
       ynab.failed(error);
@@ -119,12 +122,25 @@ export function useUpdate(planId: string, followed: Followed, ynab: YnabToken) {
 }
 
 export function changesText(c: UpdateCounts): string {
+  const { transactions, other } = changesIn(c);
+  if (!transactions) return other ? `Updated: ${other}.` : "Up to date: nothing new in YNAB.";
+  return `Updated. Transactions: ${transactions}.${other ? ` Also ${other}.` : ""}`;
+}
+
+/** What updating from a file older than the last update would do. */
+export function olderText(c: UpdateCounts): string {
+  const { transactions, other } = changesIn(c);
+  const undoes = "Updating from this file undoes newer changes from YNAB";
+  if (!transactions) return `${undoes}: ${other}.`;
+  return `${undoes}. Transactions: ${transactions}.${other ? ` Also ${other}.` : ""}`;
+}
+
+function changesIn(c: UpdateCounts) {
   const parts = [
     c.added > 0 && `${number(c.added)} added`,
     c.changed > 0 && `${number(c.changed)} changed`,
     c.removed > 0 && `${number(c.removed)} removed`,
   ].filter((x): x is string => Boolean(x));
   const other = c.other > 0 ? `${count(c.other, "other change")} to the plan` : null;
-  if (parts.length === 0) return other ? `Updated: ${other}.` : "Up to date: nothing new in YNAB.";
-  return `Updated. Transactions: ${list(parts)}.${other ? ` Also ${other}.` : ""}`;
+  return { transactions: parts.length > 0 ? list(parts) : null, other };
 }
