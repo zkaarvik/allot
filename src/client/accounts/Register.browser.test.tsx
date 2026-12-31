@@ -601,3 +601,33 @@ test("in a narrow window, an account's name and a new row's fields have room bes
     expect(width, field).toBeGreaterThan(200);
   }
 });
+
+test("with no accounts, All accounts offers to add one, then opens it", async () => {
+  let accounts: ReturnType<typeof account>[] = [];
+  const { address } = await showScreen(
+    () => (
+      <main>
+        <Register planId="p1" filters={{}} setFilters={() => {}} />
+      </main>
+    ),
+    {
+      at: "/accounts",
+      answers: {
+        ...smallPlan([]).answers,
+        "GET /api/plans/p1/accounts": () => ({ accounts }),
+        "GET /api/plans/p1/transactions": () =>
+          ({ transactions: [], nextCursor: null, total: null }) satisfies RegisterPage,
+        "POST /api/plans/p1/accounts": () => {
+          accounts = [account("a1", "Chequing")];
+          return { ...written("Added Chequing.", ["accounts"], "account.create"), value: { id: "a1" } };
+        },
+      },
+    },
+  );
+  await press(button("Add an account"));
+  const dialog = page.getByRole("dialog", { name: "Add an account" });
+  await userEvent.fill(dialog.getByRole("textbox", { name: "Account name" }), "Chequing");
+  await press(dialog.getByRole("button", { name: "Add", exact: true }));
+  await expect.poll(address).toBe("/plans/p1/accounts/a1");
+  await expect.element(dialog).not.toBeInTheDocument();
+});

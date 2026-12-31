@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
+import { useNavigate } from "@tanstack/react-router";
 import { defaultRangeExtractor, type Range, useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
   type ReactNode,
@@ -62,6 +63,7 @@ import { Panel } from "../ui/Panel";
 import { SwipeRow } from "../ui/SwipeRow";
 import { HEADER_HEIGHT, headingClass, StickyHeader, titleRowClass, underHeader } from "../ui/StickyHeader";
 import { AccountMenu } from "./AccountMenu";
+import { AddAccountDialog } from "./AddAccountDialog";
 import { BankLine } from "./BankLine";
 import { BulkBar } from "./BulkBar";
 import { FilterBar } from "./FilterBar";
@@ -97,6 +99,7 @@ interface RegisterProps {
 /** One account's transactions, or every account's, newest first (product plan §5.3). */
 export function Register({ planId, accountId, filters, setFilters }: RegisterProps) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const accounts = useQuery(accountsQuery(planId));
   const categories = useQuery(categoriesQuery(planId));
   const payeesAhead = usePayeesAhead(planId);
@@ -117,6 +120,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
     draft: newDraft("", today),
   });
   const [reconciling, setReconciling] = useState(false);
+  const [addingAccount, setAddingAccount] = useState(false);
   // Another account's register starts without the row: it would add to the account it was opened in.
   const { editing, done } = editor;
   const [addingIn, setAddingIn] = useState(accountId);
@@ -267,6 +271,8 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         editor={editor}
         canAdd={canAdd}
         onAdd={add}
+        noAccounts={accounts.data?.accounts.length === 0}
+        onAddAccount={() => setAddingAccount(true)}
         addRow={addRow}
         onOpen={setOpen}
         query={query}
@@ -279,6 +285,16 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
           accounts={list}
           isOpen={reconciling}
           onClose={() => setReconciling(false)}
+        />
+      )}
+      {!accountId && (
+        <AddAccountDialog
+          planId={planId}
+          isOpen={addingAccount}
+          onClose={() => setAddingAccount(false)}
+          onAdded={(added) =>
+            void navigate({ to: "/plans/$planId/accounts/$accountId", params: { planId, accountId: added } })
+          }
         />
       )}
       <TransactionDialog
@@ -453,6 +469,9 @@ interface TransactionListProps {
   editor: RowEditing;
   canAdd: boolean;
   onAdd: () => void;
+  /** Whether the plan has no accounts, not even closed ones. A transaction needs one first. */
+  noAccounts: boolean;
+  onAddAccount: () => void;
   /** The row for adding, when it's open: first in the list, whatever else the list has to show. */
   addRow: ReactNode;
   /** Opens the dialog for a transaction. */
@@ -471,6 +490,8 @@ function TransactionList({
   editor,
   canAdd,
   onAdd,
+  noAccounts,
+  onAddAccount,
   addRow,
   onOpen,
   query,
@@ -683,6 +704,16 @@ function TransactionList({
   if (!addRow && empty) {
     // Transactions to approve are above; once approved, they move down here.
     if ((waiting.data?.transactions.length ?? 0) > 0) return null;
+    if (noAccounts)
+      return (
+        <Panel>
+          <h2 className="font-display text-subtitle font-bold">No accounts yet</h2>
+          <p className="mt-1 text-slate">Transactions go in an account, so add one first.</p>
+          <Button saves variant="primary" className="mt-3" onPress={onAddAccount}>
+            Add an account
+          </Button>
+        </Panel>
+      );
     return (
       <Panel>
         <h2 className="font-display text-subtitle font-bold">No transactions yet</h2>
