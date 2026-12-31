@@ -101,6 +101,11 @@ describe("a plan's own address", () => {
     expect(figures("/plans/p1/2026-10")).toEqual([["month", "2026-10"]]);
     expect(figures("/plans/p1/accounts")).toEqual([...beside("all"), ["register", "all", "any"]]);
     expect(figures("/plans/p1/accounts/a1")).toEqual([...beside("a1"), ["register", "a1", "any"]]);
+    expect(figures("/plans/p1/accounts", { search: { view: "all", categories: ["none"] } })).toEqual([
+      ...beside("all"),
+      ["approvals", "all", "needs-category"],
+      ["register", "all", { categories: "none" }],
+    ]);
     expect(figures("/plans/p1/reports")).toEqual([["reports", "lookups"]]);
     expect(figures("/plans/p1/settle")).toEqual([["settle"]]);
     expect(figures("/plans/p1/settle/all", { search: { page: 2 } })).toEqual([

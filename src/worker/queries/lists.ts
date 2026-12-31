@@ -1,6 +1,6 @@
 /** Reads for accounts, categories, the register and the activity list. */
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as s from "../../db/schema";
 import { accentsFor, caseVariants, NEEDS_CATEGORY, type SearchWord, withoutAccents } from "../../domain/registerSearch";
 import { among, checked, notReconciled } from "../chunks";
@@ -184,6 +184,16 @@ const otherAccount = alias(s.accounts, "other_account");
 const linesWith = (planId: string, line: SQL) =>
   sql`${s.transactions.id} in (select tl.transaction_id from transaction_lines tl where tl.plan_id = ${planId} and (${line}))`;
 
+/**
+ * That a transaction needs a category, by the same rule as `needsCategory`: a transfer needs one only between a budget
+ * and a tracking account. `otherOnBudget` is whether its other side's account is a budget one, null when it has none.
+ */
+export const stillNeedsCategory = (planId: string, otherOnBudget: SQL | SQLiteColumn) => sql`(
+  exists (select 1 from accounts a where a.id = ${s.transactions.accountId} and a.on_budget = 1)
+  and coalesce(${otherOnBudget}, 0) = 0
+  and ${linesWith(planId, sql`tl.category_id is null`)}
+)`;
+
 /** How many letters `foldedText` replaces at each step: more would nest deeper than D1 allows, 100 in all. */
 const LETTERS_AT_ONCE = 16;
 
@@ -254,13 +264,9 @@ function filterConditions(planId: string, filters: RegisterFilters): SQL[] {
   }
   if (categories && categories.length > 0) {
     const named = linesWith(planId, among(sql`tl.category_id`, categories));
-    // The same rule as `needsCategory`: a transfer needs one only between a budget and a tracking account.
-    const needs = sql`(
-      exists (select 1 from accounts a where a.id = ${t.accountId} and a.on_budget = 1)
-      and coalesce(${otherAccount.onBudget}, 0) = 0
-      and ${linesWith(planId, sql`tl.category_id is null`)}
-    )`;
-    found.push(categories.includes(NEEDS_CATEGORY) ? or(named, needs) : named);
+    found.push(
+      categories.includes(NEEDS_CATEGORY) ? or(named, stillNeedsCategory(planId, otherAccount.onBudget)) : named,
+    );
   }
   if (accounts && accounts.length > 0) found.push(among(t.accountId, accounts));
   if (from) found.push(gte(t.date, from));

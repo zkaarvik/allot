@@ -20,7 +20,7 @@ import {
 import { MATCH_DAYS, OFFER_DAYS_BEFORE, sameTransactions } from "../../domain/bank/apply";
 import { addDays } from "../../domain/dates";
 import * as s from "../../db/schema";
-import { lineShared, transferLines, withShared } from "./lists";
+import { lineShared, stillNeedsCategory, transferLines, withShared } from "./lists";
 import { among, checked, waitsForApproval } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
@@ -29,15 +29,32 @@ import { together } from "../together";
 export const PAIR_RECENT_DAYS = 60;
 const VANISHED_LIMIT = 50;
 
-/** The cursor is "date|id" of the last transaction on the page before, as in the register. */
+/**
+ * The cursor is "date|id" of the last transaction on the page before, as in the register. With `needsCategory`, only
+ * those that still need one, for a register filtered to them.
+ */
 export async function approvals(
   db: Db,
   planId: string,
-  options: { accountId?: string | undefined; cursor?: string | undefined; today: string },
+  options: {
+    accountId?: string | undefined;
+    needsCategory?: boolean | undefined;
+    cursor?: string | undefined;
+    today: string;
+  },
 ) {
   const other = alias(s.transactions, "other");
   const conditions = [eq(s.transactions.planId, planId), waitsForApproval, isNull(s.transactions.deletedAt)];
   if (options.accountId) conditions.push(eq(s.transactions.accountId, options.accountId));
+  if (options.needsCategory)
+    conditions.push(
+      // Looked up rather than joined, since the count and the lines are read without the other side.
+      stillNeedsCategory(
+        planId,
+        sql`(select oa.on_budget from transactions ot join accounts oa on oa.id = ot.account_id
+          where ot.id = ${s.transactions.transferTransactionId})`,
+      ),
+    );
 
   // Only the first page says how many wait, and what the bank removed.
   const first = !options.cursor;
@@ -110,7 +127,7 @@ export async function approvals(
       .select({ id: s.accounts.id, onBudget: s.accounts.onBudget, closed: s.accounts.closed })
       .from(s.accounts)
       .where(eq(s.accounts.planId, planId)),
-    vanished: first ? vanishedRead(db, planId, options.accountId) : null,
+    vanished: first && !options.needsCategory ? vanishedRead(db, planId, options.accountId) : null,
   });
   const rows = found.slice(0, APPROVALS_PAGE);
   const last = found.length > rows.length ? rows.at(-1) : undefined;

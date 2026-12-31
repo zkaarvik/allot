@@ -3,7 +3,7 @@
  * register can be shared as a link, and the back button returns to it.
  */
 import { z } from "zod";
-import { SEARCH_MAX } from "../../domain/registerSearch";
+import { NEEDS_CATEGORY, SEARCH_MAX } from "../../domain/registerSearch";
 import { type RangePreset, rangeDates } from "./reports";
 
 const ids = z.array(z.string()).optional().catch(undefined);
@@ -98,6 +98,15 @@ export function filterQuery(filters: RegisterFilters, today: string, accountId?:
   if (filters.status) query.status = filters.status;
   if (filters.shared) query.shared = filters.shared;
   return Object.keys(query).length > 0 ? query : null;
+}
+
+/**
+ * Which of the transactions to approve show above a register. Searches and filters cover only the list below them,
+ * except "Needs a category" by itself: the plan's count of those, which opens it, includes what waits to be approved.
+ */
+export function approvalsShown(query: FilterQuery | null): "all" | "needs-category" | "none" {
+  if (!query) return "all";
+  return Object.keys(query).length === 1 && query.categories === NEEDS_CATEGORY ? "needs-category" : "none";
 }
 
 /** How many filters are on behind the Filters button: all but the search and Shared, which always show. */

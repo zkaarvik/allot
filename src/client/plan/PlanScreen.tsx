@@ -22,6 +22,7 @@ import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency, useFormatMoney } from "../lib/planSettings";
 import { type Month, monthName } from "../../domain/months";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { useAssignMany, useCategoryWrites } from "../lib/manage";
 import { useShortcuts } from "../lib/shortcuts";
 import { useThisMonth } from "../lib/thisMonth";
@@ -753,7 +754,7 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
             <Link
               to="/plans/$planId/accounts"
               params={{ planId }}
-              search={{ view: "all" }}
+              search={toCategorize}
               className="font-semibold text-ink underline outline-none focus-visible:outline-2 focus-visible:outline-focus max-sm:inline-block max-sm:py-2"
             >
               Categorize
@@ -1271,6 +1272,9 @@ function AvailableAmount() {
   );
 }
 
+/** All accounts with only what needs a category, in any month, as the count beside the link has them. */
+const toCategorize = { view: "all" as const, categories: [NEEDS_CATEGORY] };
+
 /** Whether this month has spending without a category, or money in from this month or before. They get a row of their own. */
 const needsCategoryShown = (view: MonthView) => view.uncategorised !== 0 || view.uncategorisedAvailable > 0;
 
@@ -1300,7 +1304,7 @@ function NeedsCategory({ planId, view }: { planId: string; view: MonthView }) {
             <Link
               to="/plans/$planId/accounts"
               params={{ planId }}
-              search={{ view: "all" }}
+              search={toCategorize}
               // Without room beside the name this has a line of its own: it's something to do, not a note.
               className={cx(
                 "col-span-2 col-start-1 row-start-2 -mt-2 min-h-8 sm:mt-0 sm:min-h-6 @min-[820px]/plan:col-span-1 @min-[820px]/plan:col-start-2 @min-[820px]/plan:row-start-1",

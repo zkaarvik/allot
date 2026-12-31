@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { filterQuery, NO_FILTERS, panelFilterCount, registerFiltersSchema } from "./registerFilters";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
+import {
+  approvalsShown,
+  filterQuery,
+  NO_FILTERS,
+  panelFilterCount,
+  type RegisterFilters,
+  registerFiltersSchema,
+} from "./registerFilters";
 
 const today = "2026-12-18";
 
@@ -44,6 +52,18 @@ describe("filterQuery", () => {
   it("passes over the accounts filter in one account's register", () => {
     expect(filterQuery({ accounts: ["b", "a"] }, today)).toEqual({ accounts: "a,b" });
     expect(filterQuery({ accounts: ["b", "a"] }, today, "c")).toBeNull();
+  });
+});
+
+describe("approvalsShown", () => {
+  const shown = (filters: RegisterFilters) => approvalsShown(filterQuery(filters, today));
+
+  it("is everything without filters, and what needs a category when that's the only one", () => {
+    expect(shown({})).toBe("all");
+    expect(shown({ categories: [NEEDS_CATEGORY] })).toBe("needs-category");
+    expect(shown({ categories: [NEEDS_CATEGORY, "groceries"] })).toBe("none");
+    expect(shown({ categories: [NEEDS_CATEGORY], q: "costco" })).toBe("none");
+    expect(shown({ status: "pending" })).toBe("none");
   });
 });
 
