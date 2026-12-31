@@ -254,7 +254,7 @@ function NotCleared({
   if (rows.length === 0) return null;
   function mark(t: RegisterTransaction, cleared: boolean) {
     if (cleared) setMarked((before) => [...before.filter((m) => m.id !== t.id), t]);
-    setCleared(t, cleared, cleared ? undefined : { queryKey: query.queryKey, transaction: t });
+    setCleared(t, cleared, cleared ? {} : { backIn: { queryKey: query.queryKey, transaction: t } });
   }
   const name = (t: RegisterTransaction) =>
     t.transferAccountId
