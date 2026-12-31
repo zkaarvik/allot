@@ -866,7 +866,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
   - User-facing strings live next to their components, but every string passes a **copy lint** in CI: a test that scans `src/client` for the banned words and patterns (a list in `copy-rules.ts`) and for vague button labels ("OK", "Submit", "Confirm").
   - Plural-aware formatting helpers (`1 transaction`, `6 transactions`) and date helpers (`Dec 13`) keep wording consistent.
   - Each new screen gets a copy review against the rules before it ships.
-- **Accessibility:** keyboard navigation for the plan grid and register on desktop, a visible focus (`styles.css` lets `focus-visible:outline-2` show beside `outline-none`; in a list that scrolls, `-outline-offset-2` keeps it from being cut off), and contrast checked in both themes. When a button that has the focus goes away or turns off, the focus stays close by: `ui/focus.ts` has `keepFocus` for what surrounds such buttons, and `useOpener` for the button that opens a form in place.
+- **Accessibility:** keyboard navigation for the plan grid and register on desktop, "Skip to content" as the first stop when there's a sidebar (`SkipLink.tsx`), a visible focus (`styles.css` lets `focus-visible:outline-2` show beside `outline-none`; in a list that scrolls, `-outline-offset-2` keeps it from being cut off), and contrast checked in both themes. When a button that has the focus goes away or turns off, the focus stays close by: `ui/focus.ts` has `keepFocus` for what surrounds such buttons, and `useOpener` for the button that opens a form in place.
 
 ## 15. Security
 - **Access:**

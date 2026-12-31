@@ -24,6 +24,7 @@ import { meQuery } from "../lib/queries";
 import { UndoSettlement } from "../settle/UndoSettlement";
 import { useWide } from "../accounts/rows";
 import { Sidebar } from "../Sidebar";
+import { CONTENT_ID, SkipLink } from "../SkipLink";
 import { cx } from "../ui/cx";
 
 export const Route = createFileRoute("/plans/$planId")({
@@ -108,10 +109,16 @@ function PlanLayout() {
     // Every screen, and the accounts in the sidebar, show amounts in the plan's currency and dates in the household's time zone.
     <PlanSettingsFor planId={planId} fallback={noPlan}>
       <div className="sm:flex sm:items-start">
-        {wide && <Sidebar sections={sections} plans={plans} accountId={accountId} importing={importing} />}
+        {wide && (
+          <>
+            <SkipLink />
+            <Sidebar sections={sections} plans={plans} accountId={accountId} importing={importing} />
+          </>
+        )}
         <div
+          id={CONTENT_ID}
           className={cx(
-            "min-w-0 flex-1 px-4 pb-28 sm:px-5 sm:pt-2.5 lg:max-w-[1440px]",
+            "min-w-0 flex-1 px-4 pb-28 outline-none sm:px-5 sm:pt-2.5 lg:max-w-[1440px]",
             readOnly ? "pt-4" : "pt-[max(1rem,env(safe-area-inset-top))]",
           )}
         >
