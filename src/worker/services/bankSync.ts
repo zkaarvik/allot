@@ -7,7 +7,7 @@
  * entry and the connection's new cursor. A page that fails leaves the cursor where it was, so it's sent
  * again; a page sent again adds nothing, because this source's IDs are already there.
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ulid } from "ulid";
 import {
@@ -169,9 +169,11 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<{ feeds: Fee
   const earlier = new Map<string, EarlierAccount>();
   for (const { accountId, connectionAccountId, closed } of earlierSources) {
     const at = rows.findIndex((r) => r.connectionAccountId === connectionAccountId);
-    if (at < 0 || fed.has(accountId)) continue;
+    if (at < 0) continue;
     const { since, accountYnabId, accountId: fedNow } = rows[at]!;
     const takesAll = ynabEnds !== null && accountYnabId !== null && !switched.has(fedNow);
+    // In an account another of the banks feeds now, everything counts as here, unless the new one takes it all.
+    if (fed.has(accountId) && !takesAll) continue;
     earlier.set(`${accountId}|${connectionAccountId}`, { accountId, closed, feed: feeds[at]!, since, takesAll });
   }
   return { feeds, earlier: [...earlier.values()] };
@@ -179,7 +181,7 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<{ feeds: Fee
 
 type LoadedRow = s.Transaction & { payeeName: string | null };
 
-function toExisting(row: LoadedRow): ExistingTxn {
+function toExisting(row: LoadedRow, leftBehind: ReadonlySet<string>): ExistingTxn {
   return {
     id: row.id,
     accountId: row.accountId,
@@ -196,7 +198,34 @@ function toExisting(row: LoadedRow): ExistingTxn {
     scheduled: row.scheduledId !== null,
     isTransfer: row.transferTransactionId !== null,
     deleted: row.deletedAt !== null,
+    leftBehind: leftBehind.has(row.id),
   };
+}
+
+/**
+ * When each of these, by `sourceKey`, last went from pending to posted after `since`. Only the activity log says:
+ * a transaction's `updatedAt` changes when a person edits it too.
+ */
+async function postedSince(db: Db, planId: string, since: number, keys: readonly string[]) {
+  const change = (path: string) => sql`(c.value ->> ${sql.raw(`'$.${path}'`)})`;
+  const key = sql<string>`${change("after.connectionAccountId")} || '|' || ${change("after.externalId")}`;
+  const found = await db
+    .select({ key, at: sql<number>`max(${s.activityLog.at})` })
+    .from(s.activityLog)
+    .innerJoin(sql`json_each(${s.activityLog.undo}, '$.changes') c`, sql`true`)
+    .where(
+      and(
+        eq(s.activityLog.planId, planId),
+        gt(s.activityLog.at, since),
+        eq(s.activityLog.action, "bank.sync"),
+        sql`${change("table")} = 'transactions'`,
+        sql`${change("before.status")} = 'pending'`,
+        sql`${change("after.status")} = 'posted'`,
+        among(key, keys),
+      ),
+    )
+    .groupBy(key);
+  return new Map(found.map((f) => [f.key, f.at]));
 }
 
 /**
@@ -204,18 +233,24 @@ function toExisting(row: LoadedRow): ExistingTxn {
  * the bank fed before still follow: transactions pending there, and ones changed there since, such as by posting.
  * A bank can send a page again, and those mustn't be added to the account it feeds now. Nor must what had posted
  * there before, which stays as it is: that's in `elsewhere` (see `PageInput.elsewhere`).
+ *
+ * An account that takes everything from its start (`takesAll`) gets what had posted there before as well, even if
+ * a person changed it since, but not what posted there since. If another bank account feeds the old account now,
+ * its rows are read anyway, and the ones that are sent again are in `leftBehind` (see `ExistingTxn.leftBehind`).
  */
 async function loadExisting(
   db: Db,
+  planId: string,
   feeds: readonly Feed[],
   earlier: readonly EarlierAccount[],
   ids: readonly string[],
   windows: Map<string, { from: string; to: string }>,
-): Promise<{ rows: Map<string, LoadedRow>; elsewhere: Set<string> }> {
+): Promise<{ rows: Map<string, LoadedRow>; elsewhere: Set<string>; leftBehind: Set<string> }> {
   const accountIds = [...new Set([...feeds, ...earlier].map((f) => f.accountId))];
   const fed = new Set(feeds.map((f) => f.accountId));
   const rows = new Map<string, LoadedRow>();
   const elsewhere = new Set<string>();
+  const leftBehind = new Set<string>();
   const around = new Map(windows);
   const select = () =>
     db
@@ -233,20 +268,43 @@ async function loadExisting(
         among(s.transactions.externalId, ids),
       ),
     );
+    const earlierOf = (t: s.Transaction) =>
+      earlier.find((e) => e.accountId === t.accountId && e.feed.connectionAccountId === t.connectionAccountId);
+    const keyOf = (t: s.Transaction) => sourceKey(t.connectionAccountId!, t.externalId!);
+    // Rare: only when an account that takes everything is sent something changed in the old one since.
+    const changed = found.flatMap(({ transaction: t }) => {
+      const from = earlierOf(t);
+      return from?.takesAll && t.status === "posted" && t.updatedAt > from.since
+        ? [{ key: keyOf(t), since: from.since }]
+        : [];
+    });
+    const posted =
+      changed.length > 0
+        ? await postedSince(
+            db,
+            planId,
+            Math.min(...changed.map((c) => c.since)),
+            changed.map((c) => c.key),
+          )
+        : new Map<string, number>();
     for (const { transaction: t, payeeName } of found) {
-      if (!fed.has(t.accountId)) {
-        const from = earlier.find(
-          (e) => e.accountId === t.accountId && e.feed.connectionAccountId === t.connectionAccountId,
-        );
+      const from = earlierOf(t);
+      if (!from && !fed.has(t.accountId)) continue;
+      if (from) {
         const pending = t.status === "pending" && t.deletedAt === null;
-        if (!from) continue;
-        if (from.closed || (!pending && t.updatedAt <= from.since)) {
-          if (!pending && !from.takesAll) elsewhere.add(sourceKey(from.feed.connectionAccountId, t.externalId!));
-          continue;
+        // Whether the old account still follows it, rather than having had it posted before the change.
+        const followed =
+          pending ||
+          (t.updatedAt > from.since &&
+            (!from.takesAll || t.status === "pending" || (posted.get(keyOf(t)) ?? 0) > from.since));
+        if (from.closed || !followed) {
+          if (!pending && (followed || !from.takesAll)) elsewhere.add(keyOf(t));
+          if (!fed.has(t.accountId)) continue;
+          leftBehind.add(t.id);
         }
         // What its new amount may be the same as (`nowLikeAnother`).
         const window = windows.get(from.feed.accountId);
-        if (window) around.set(t.accountId, window);
+        if (window && !fed.has(t.accountId)) around.set(t.accountId, window);
       }
       rows.set(t.id, { ...t, payeeName });
     }
@@ -264,7 +322,7 @@ async function loadExisting(
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
   }
-  return { rows, elsewhere };
+  return { rows, elsewhere, leftBehind };
 }
 
 export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<ApplyResult> {
@@ -306,11 +364,14 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const now = ctx.now ?? Date.now();
-    const { rows: loaded, elsewhere } =
-      feeds.length > 0
-        ? await loadExisting(db, feeds, earlier, ids, windows)
-        : { rows: new Map<string, LoadedRow>(), elsewhere: new Set<string>() };
-    const existing = [...loaded.values()].map(toExisting);
+    const {
+      rows: loaded,
+      elsewhere,
+      leftBehind,
+    } = feeds.length > 0
+      ? await loadExisting(db, plan.id, feeds, earlier, ids, windows)
+      : { rows: new Map<string, LoadedRow>(), elsewhere: new Set<string>(), leftBehind: new Set<string>() };
+    const existing = [...loaded.values()].map((row) => toExisting(row, leftBehind));
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     // The payees people gave the bank's names (product plan §5.4).
     const names = await rememberedPayees(
