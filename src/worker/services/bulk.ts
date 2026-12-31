@@ -34,8 +34,17 @@ export const BULK_LIMIT = 500;
 
 export type BulkChange =
   | { kind: "categorise"; categoryId: string }
-  /** `shownCleared` are the ones that showed as only cleared: "not cleared" leaves those reconciled meanwhile. */
-  | { kind: "cleared"; cleared: boolean; shownCleared?: string[] | undefined }
+  /**
+   * What the screen showed, for the ones changed elsewhere meanwhile. `shownCleared` showed as only cleared: "not
+   * cleared" leaves those reconciled since. `shownUncleared` showed as not cleared: "cleared" has those that already
+   * are read again.
+   */
+  | {
+      kind: "cleared";
+      cleared: boolean;
+      shownCleared?: string[] | undefined;
+      shownUncleared?: string[] | undefined;
+    }
   | { kind: "share"; shared: boolean }
   | { kind: "delete" };
 
@@ -89,19 +98,23 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
       const shownCleared = new Set(change.cleared ? [] : change.shownCleared);
       const reconciledSince = different.filter((t) => t.cleared === "reconciled" && shownCleared.has(t.id));
       const open = different.filter((t) => !reconciledSince.includes(t));
+      const shownUncleared = new Set(change.cleared ? change.shownUncleared : []);
+      const clearedSince = rows.filter((t) => t.cleared !== "uncleared" && shownUncleared.has(t.id));
+      // Whoever asked saw the ones cleared since change too, so they count.
+      const marked = open.length + clearedSince.length;
       const changes = [
         ...open.map((t) =>
           updated("transactions", t, { ...t, cleared: change.cleared ? "cleared" : "uncleared", updatedAt: now }),
         ),
         // Listed as they are, so the register that showed them otherwise reads them again, as in `setCleared`.
-        ...reconciledSince.map((t) => updated("transactions", t, t)),
+        ...[...reconciledSince, ...clearedSince].map((t) => updated("transactions", t, t)),
       ];
       return result(
         changes,
-        open.length,
-        open.length === 0
+        marked,
+        marked === 0
           ? `Left ${counted(reconciledSince.length)} as reconciled`
-          : `Marked ${counted(open.length)} as ${change.cleared ? "cleared" : "not cleared"}`,
+          : `Marked ${counted(marked)} as ${change.cleared ? "cleared" : "not cleared"}`,
         "transaction.bulk_cleared",
       );
     }

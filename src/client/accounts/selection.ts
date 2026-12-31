@@ -32,6 +32,15 @@ export function toggled(
   return { ids, anchor: id };
 }
 
+/** Marks the selected rows cleared, saying which showed as not cleared: one that already is gets read again. */
+export function markCleared(selected: readonly Pick<RegisterTransaction, "id" | "cleared">[]) {
+  return {
+    kind: "cleared" as const,
+    cleared: true,
+    shownUncleared: selected.filter((t) => t.cleared === "uncleared").map((t) => t.id),
+  };
+}
+
 /** Marks the selected rows not cleared, saying which showed as only cleared: one reconciled since then stays reconciled. */
 export function markNotCleared(selected: readonly Pick<RegisterTransaction, "id" | "cleared">[]) {
   return {
