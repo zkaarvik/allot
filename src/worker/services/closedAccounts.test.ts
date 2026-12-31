@@ -9,7 +9,7 @@ import { approve, joinSame } from "./approvals";
 import { applyBankPage } from "./bankSync";
 import { bulkEdit } from "./bulk";
 import { listConnections } from "./connections";
-import { createScheduled, deleteScheduled } from "./scheduled";
+import { createScheduled, deleteScheduled, updateScheduled } from "./scheduled";
 import { createTransaction, createTransfer, deleteTransaction, setCleared } from "./transactions";
 import { redoActivity, undoActivity } from "./undo";
 import type { WriteContext } from "./write";
@@ -242,5 +242,59 @@ describe("closing an account again by redo or undo", () => {
     const reopening = await updateAccount(ctx, old, reopen);
     await schedule();
     await expect(undoActivity(ctx, reopening.activityId)).rejects.toMatchObject({ code: "has_scheduled" });
+  });
+});
+
+describe("a closed account's scheduled transactions", () => {
+  const schedule = (accountId: string, transferAccountId: string | null = null) => ({
+    accountId,
+    transferAccountId,
+    frequency: "monthly" as const,
+    date: "2026-12-20",
+    lines: [{ categoryId: null, amount: cents(-900) }],
+  });
+  const isScheduled = async (id: string) =>
+    (await db.query.scheduledTransactions.findFirst({ where: eq(s.scheduledTransactions.id, id) }))?.deletedAt === null;
+
+  it("refuses to undo deleting one until it's reopened, from its other side too", async () => {
+    const { ctx, chequing, old } = await withOldAccount();
+    for (const input of [schedule(old), schedule(chequing, old)]) {
+      const { id } = (await createScheduled(ctx, input)).value;
+      const deleted = await deleteScheduled(ctx, id);
+      await updateAccount(ctx, old, close);
+      await expect(undoActivity(ctx, deleted.activityId)).rejects.toMatchObject(closedError);
+      expect(await isScheduled(id)).toBe(false);
+
+      await updateAccount(ctx, old, reopen);
+      await undoActivity(ctx, deleted.activityId);
+      expect(await isScheduled(id)).toBe(true);
+      await deleteScheduled(ctx, id);
+    }
+  });
+
+  it("refuses to redo scheduling one", async () => {
+    const { ctx, old } = await withOldAccount();
+    const scheduled = await createScheduled(ctx, schedule(old));
+    await undoActivity(ctx, scheduled.activityId);
+    await updateAccount(ctx, old, close);
+    await expect(redoActivity(ctx, scheduled.activityId)).rejects.toMatchObject(closedError);
+    expect(await isScheduled(scheduled.value.id)).toBe(false);
+  });
+
+  it("refuses to undo moving one out of it, but not to redo that", async () => {
+    const { ctx, chequing, old } = await withOldAccount();
+    const { id } = (await createScheduled(ctx, schedule(old))).value;
+    const moved = await updateScheduled(ctx, id, schedule(chequing));
+    await updateAccount(ctx, old, close);
+    await expect(undoActivity(ctx, moved.activityId)).rejects.toMatchObject(closedError);
+
+    await updateAccount(ctx, old, reopen);
+    await undoActivity(ctx, moved.activityId);
+    // Closed with one still in it, as an account closed before this was refused can be.
+    await db.update(s.accounts).set({ closed: true }).where(eq(s.accounts.id, old));
+    await redoActivity(ctx, moved.activityId);
+    expect(await db.query.scheduledTransactions.findFirst({ where: eq(s.scheduledTransactions.id, id) })).toMatchObject(
+      { accountId: chequing, deletedAt: null },
+    );
   });
 });

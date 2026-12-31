@@ -27,6 +27,7 @@ import {
   type LineInput,
   lineRows,
   newTransaction,
+  refuseClosed,
   requireDate,
   transferSides,
   usable,
@@ -50,6 +51,24 @@ const enterable = (planId: string) =>
     sql`not exists (select 1 from ynab_imports y where y.plan_id = ${planId} and y.accepted_at is null)`,
     sql`not exists (select 1 from ynab_uploads y where y.plan_id = ${planId})`,
   );
+
+/** The accounts a schedule uses: none once it's deleted. */
+const accountsUsed = (row: s.ScheduledTransaction | null) =>
+  row && row.deletedAt === null ? [row.accountId, row.transferAccountId] : [];
+
+/** Refuses changes that would put a schedule in a closed account, where it would never be entered. */
+export function refuseClosedSchedules(
+  accounts: readonly Pick<s.Account, "id" | "name" | "closed">[],
+  changes: readonly RowChange[],
+) {
+  const added = new Set<string | null>();
+  for (const change of changes) {
+    if (change.table !== "scheduled_transactions") continue;
+    const before = accountsUsed(change.before);
+    for (const id of accountsUsed(change.after)) if (!before.includes(id)) added.add(id);
+  }
+  refuseClosed(accounts.filter((a) => added.has(a.id)));
+}
 
 /** Some schedules' lines, in the order they were typed. */
 const linesRead = (db: Db, scheduledIds: string[]) =>
