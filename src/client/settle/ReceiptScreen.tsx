@@ -9,6 +9,7 @@ import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency, usePlanSettings } from "../lib/planSettings";
 import { settlementQuery, settleQuery } from "../lib/settle";
 import { useToday } from "../lib/thisMonth";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { headingClass } from "../ui/StickyHeader";
 import { BackLink } from "../ui/BackLink";
@@ -65,7 +66,7 @@ function Settlement({ planId, settlementId }: { planId: string; settlementId: st
       </Panel>
     );
   }
-  if (!settlement.data || !settle.data) return <Panel aria-busy="true" className="h-[420px]" />;
+  if (!settlement.data || !settle.data) return <LoadingPanel className="h-[420px]" />;
 
   const v = settle.data;
   const { tabName, settledAt, legs } = settlement.data;

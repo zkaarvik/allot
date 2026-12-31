@@ -14,6 +14,7 @@ import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Initial } from "../ui/Initial";
 import { Key } from "../ui/Key";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel, rowRule } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { activityDays, type ActivityRow } from "./rows";
@@ -49,7 +50,7 @@ export function ActivityScreen({ planId }: { planId: string }) {
         )}
       </div>
       {activity.isPending ? (
-        <Panel aria-busy="true" className="h-[240px]" />
+        <LoadingPanel className="h-[240px]" />
       ) : activity.isError ? (
         <Panel>
           <p className="text-negative">{activity.error.message}</p>

@@ -59,6 +59,7 @@ import { useOpener } from "../ui/focus";
 import { Key } from "../ui/Key";
 import { MenuArea, type MenuPoint, onRightClick } from "../ui/Menu";
 import { Money } from "../ui/Money";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { SwipeRow } from "../ui/SwipeRow";
 import { HEADER_HEIGHT, headingClass, StickyHeader, titleRowClass, underHeader } from "../ui/StickyHeader";
@@ -707,7 +708,7 @@ function TransactionList({
     </>
   );
   // The row for adding stays put, with what's typed in it, while the list under it loads, fails or is empty.
-  if (!addRow && register.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
+  if (!addRow && register.isPending) return <LoadingPanel className="h-[420px]" />;
   if (!addRow && failed) return <Panel>{failed}</Panel>;
   const listed = isPlaceholderData ? null : (register.data?.pages[0]?.total ?? null);
   const results = filtered && register.data && (
@@ -718,8 +719,7 @@ function TransactionList({
     />
   );
   // While the next search loads, the last one's empty result isn't an answer yet.
-  if (!addRow && empty && (filtered || isPlaceholderData))
-    return results || <Panel aria-busy="true" className="h-[420px]" />;
+  if (!addRow && empty && (filtered || isPlaceholderData)) return results || <LoadingPanel className="h-[420px]" />;
   if (!addRow && empty) {
     // Transactions to approve are above; once approved, they move down here.
     if ((waiting.data?.transactions.length ?? 0) > 0) return null;
