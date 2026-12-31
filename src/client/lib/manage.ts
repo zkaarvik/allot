@@ -129,7 +129,13 @@ export function useMonthNotes(planId: string, month: Month) {
   return usePlanWrite(
     planId,
     (notes: string, key) =>
-      call(planApi.months[":month"].notes.$put({ param: { planId, month }, json: { notes } }, keyHeader(key))),
+      call(
+        planApi.months[":month"].notes.$put(
+          { param: { planId, month }, json: { notes } },
+          // Sent even if the page is being left.
+          { ...keyHeader(key), init: { keepalive: true } },
+        ),
+      ),
     fromMenu,
   );
 }
