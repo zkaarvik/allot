@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { type Connection, canSync, linkNote, sourcesByAccount, syncAllSummary, type SyncRequest } from "./connections";
+import {
+  type Connection,
+  canSync,
+  linkNote,
+  notesWithoutRow,
+  sourcesByAccount,
+  syncAllSummary,
+  type SyncRequest,
+} from "./connections";
 
 const synced = (inserted: number, error: string | null = null) =>
   ({
@@ -88,5 +96,34 @@ describe("a link in the account list", () => {
     const sources = sourcesByAccount([scotia]);
     expect([...sources.keys()]).toEqual(["a1"]);
     expect(sources.get("a1")?.bank.name).toBe("Chequing");
+  });
+});
+
+describe("notes under the account list", () => {
+  const link = (over: object, accountId: string | null = null) =>
+    ({
+      id: "c1",
+      institutionName: "Maple Bank",
+      status: "ok",
+      newAccountsAt: null,
+      accounts: [{ accountId }, { accountId: null }],
+      ...over,
+    }) as unknown as Connection;
+
+  test("bank accounts that feed nothing aren't mentioned", () => {
+    expect(notesWithoutRow([link({}), link({ id: "c2" }, "a1")])).toEqual([]);
+  });
+
+  test("a link's problem is there only when no account's row can show it", () => {
+    expect(notesWithoutRow([link({ status: "login_required" })])).toEqual([
+      { key: "c1", text: "Maple Bank needs you to sign in again before it can sync.", problem: true },
+    ]);
+    expect(notesWithoutRow([link({ status: "login_required" }, "a1")])).toEqual([]);
+  });
+
+  test("a bank's new accounts are there whether or not the link feeds an account", () => {
+    const note = { key: "c1", text: "Maple Bank has new accounts.", problem: false };
+    expect(notesWithoutRow([link({ newAccountsAt: 1 })])).toEqual([note]);
+    expect(notesWithoutRow([link({ newAccountsAt: 1 }, "a1")])).toEqual([note]);
   });
 });

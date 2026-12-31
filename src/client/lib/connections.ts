@@ -192,6 +192,19 @@ export function linkNote({ status }: Pick<Connection, "status">): { text: string
   }
 }
 
+/**
+ * What the account list says under the accounts: problems with links that feed none, and banks with accounts
+ * Allot hasn't been given. Bank accounts that feed nothing are left out, because that's often on purpose.
+ */
+export const notesWithoutRow = (links: Connection[]) =>
+  links.flatMap((link): { key: string; text: string; problem: boolean }[] => {
+    const problem = link.accounts.some((a) => a.accountId) ? null : statusMessage(link.institutionName, link.status);
+    if (problem) return [{ key: link.id, text: problem, problem: true }];
+    return link.newAccountsAt !== null
+      ? [{ key: link.id, text: `${link.institutionName} has new accounts.`, problem: false }]
+      : [];
+  });
+
 /** A bank account with the link it comes through. */
 export interface BankSource {
   link: Connection;
