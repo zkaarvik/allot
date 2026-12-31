@@ -12,7 +12,7 @@ import { useState } from "react";
 import { bankAccountName } from "../accounts/bankAccountName";
 import { BankBalance, type Feed, FeedSelect, LinkBankDialog, OtherCurrencyNote } from "../accounts/LinkBankDialog";
 import { RemoveLinkDialog } from "../accounts/RemoveLinkDialog";
-import { useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
+import { useAddedAccount, useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
 import {
   type BankAccount,
   canSync,
@@ -197,10 +197,13 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
   const open = (accounts.data?.accounts ?? []).filter(
     (a) => !a.closed && (a.id === bank.accountId || !fedElsewhere.has(a.id)),
   );
-  const newName = bankAccountName(
-    bank,
-    (accounts.data?.accounts ?? []).map((a) => a.name),
-  );
+  const added = useAddedAccount(planId, bank.connectionAccountId, open);
+  const newName =
+    added?.name ??
+    bankAccountName(
+      bank,
+      (accounts.data?.accounts ?? []).map((a) => a.name),
+    );
   const current: Feed = bank.accountId ?? "skip";
 
   const change = useFeed(planId);
