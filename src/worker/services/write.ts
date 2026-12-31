@@ -65,6 +65,8 @@ export interface Planned<T> {
 export interface ReconciledTransactions {
   accountId: string;
   at: number;
+  /** The earliest date among them, so Undo needn't look before it. Recipes saved before this was added have none. */
+  from?: string;
 }
 
 export interface OtherPlan extends ReadOtherPlan {

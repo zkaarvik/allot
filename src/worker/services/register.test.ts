@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as s from "../../db/schema";
 import { cents } from "../../domain/money";
 import { lastCategory, payeeList, register } from "../queries/lists";
+import { readsNoted } from "../test/rowsRead";
 import { createAccount, updateAccount } from "./accounts";
 import { applyBankPage } from "./bankSync";
 import { type BulkChange, bulkEdit } from "./bulk";
@@ -27,7 +28,7 @@ import { createPair } from "./sharing";
 import { accountTotalsStatement, rebuildStatements } from "./totals";
 import { createTransaction, createTransfer, deleteTransaction, setCleared, updateTransaction } from "./transactions";
 import { redoActivity, undoActivity } from "./undo";
-import type { WriteContext } from "./write";
+import type { UndoRecipe, WriteContext } from "./write";
 
 const db = drizzle(env.DB, { schema: s });
 /** 1 p.m. on Dec 18, 2026 in Vancouver. */
@@ -178,6 +179,51 @@ describe("reconciling", () => {
     expect(read).toBeLessThan(50);
     // Production D1 plans a query before it knows its bound values, so the index's condition has to be written in.
     expect(queries.filter((q) => q.text.includes(`"cleared" <> 'reconciled'`))).toHaveLength(2);
+  });
+
+  it("undoes a reconciliation without reading the account's history before what it marked", async () => {
+    const { at, planId, chequing, spend } = await setup();
+    await reconcile(at(), chequing, { balance: cents(300_000), clearedBalance: cents(300_000) });
+    const rows = Array.from({ length: 300 }, () => ({
+      id: ulid(),
+      planId,
+      accountId: chequing,
+      date: "2026-11-20",
+      amount: 0,
+      cleared: "reconciled" as const,
+    }));
+    for (let i = 0; i < rows.length; i += 6) await db.insert(s.transactions).values(rows.slice(i, i + 6));
+    // Waiting to be approved, so it isn't marked, however early its date.
+    const waiting = await spend(-300, { cleared: "cleared", date: "2026-11-05" });
+    await db.update(s.transactions).set({ needsReview: true }).where(eq(s.transactions.id, waiting));
+    const later = await spend(-2000, { cleared: "cleared", date: "2026-12-12" });
+    const earliest = await spend(-1000, { cleared: "cleared", date: "2026-12-02" });
+    const done = await reconcile(at(), chequing, { balance: cents(296_700), clearedBalance: cents(296_700) });
+    expect(done.value.reconciled).toBe(2);
+
+    const noted = readsNoted();
+    await undoActivity({ ...at(), db: noted.db }, done.activityId);
+    expect([(await row(earliest)).cleared, (await row(later)).cleared]).toEqual(["cleared", "cleared"]);
+    const reads = noted.updating("transactions");
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toBeGreaterThan(0);
+    expect(reads[0]).toBeLessThan(20);
+  });
+
+  it("undoes a reconciliation saved before its earliest date was", async () => {
+    const { at, chequing, spend } = await setup();
+    const id = await spend(-5000, { cleared: "cleared" });
+    const done = await reconcile(at(), chequing, { balance: cents(295_000), clearedBalance: cents(295_000) });
+    const saved = eq(s.activityLog.id, done.activityId);
+    const entry = (await db.query.activityLog.findFirst({ where: saved }))!;
+    const { changes, locked } = entry.undo as UndoRecipe;
+    const { accountId, at: marked } = locked!;
+    await db
+      .update(s.activityLog)
+      .set({ undo: { changes, locked: { accountId, at: marked } } })
+      .where(saved);
+    await undoActivity(at(), done.activityId);
+    expect((await row(id)).cleared).toBe("cleared");
   });
 
   it("only undoes its own marks", async () => {

@@ -42,5 +42,7 @@ export function readsNoted() {
     db: drizzle(d1, { schema: s }),
     /** The rows read by each query that reads this table. */
     of: (table: string) => reads.filter((r) => new RegExp(` (from|join) "${table}"`).test(r.query)).map((r) => r.rows),
+    /** The rows read by each update of this table, to find what to change. */
+    updating: (table: string) => reads.filter((r) => r.query.startsWith(`update "${table}"`)).map((r) => r.rows),
   };
 }
