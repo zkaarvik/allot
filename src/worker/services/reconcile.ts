@@ -5,9 +5,10 @@
  *
  * The first reconciliation after years of history marks thousands of transactions, so that's one
  * statement rather than a change per row. Each one takes the write's time as its `updated_at`, which is
- * how Undo finds them again: anything changed since is left alone.
+ * how Undo finds them again: anything changed since is left alone. No index has that time, so Undo looks from the
+ * earliest date marked, not through the account's whole history.
  */
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { type Cents, cents, formatMoney } from "../../domain/money";
 import * as s from "../../db/schema";
 import { notReconciled } from "../chunks";
@@ -28,8 +29,8 @@ const clearedIn = (accountId: string) =>
   );
 
 /**
- * The account's cleared balance, what a reconciliation would mark, and what it leaves until it's approved. The
- * balance is the stored one, so what was reconciled before isn't read.
+ * The account's cleared balance, what a reconciliation would mark and the earliest date in it, and what it leaves
+ * until it's approved. The balance is the stored one, so what was reconciled before isn't read.
  */
 async function clearedFigures(db: Db, accountId: string) {
   const t = s.transactions;
@@ -37,11 +38,12 @@ async function clearedFigures(db: Db, accountId: string) {
     .select({
       clearedBalance: sql<number>`coalesce((select ${s.accountTotals.clearedBalance} from ${s.accountTotals} where ${s.accountTotals.accountId} = ${accountId}), 0)`,
       toReconcile: sql<number>`coalesce(sum(${t.needsReview} = 0), 0)`,
+      earliest: sql<string | null>`min(CASE WHEN ${t.needsReview} = 0 THEN ${t.date} END)`,
       toApprove: sql<number>`coalesce(sum(${t.needsReview} = 1), 0)`,
     })
     .from(t)
     .where(clearedIn(accountId));
-  return row ?? { clearedBalance: 0, toReconcile: 0, toApprove: 0 };
+  return row ?? { clearedBalance: 0, toReconcile: 0, earliest: null, toApprove: 0 };
 }
 
 /** What the Reconcile dialog starts from, with the bank's own balance when the account is linked. */
@@ -65,8 +67,11 @@ export async function reconcileView(db: Db, planId: string, accountId: string) {
     )
     .orderBy(desc(s.connectionAccounts.balanceAt))
     .limit(1);
+  const { clearedBalance, toReconcile, toApprove } = await clearedFigures(db, account.id);
   return {
-    ...(await clearedFigures(db, account.id)),
+    clearedBalance,
+    toReconcile,
+    toApprove,
     lastReconciledAt: account.lastReconciledAt,
     lastReconciledBalance: account.lastReconciledBalance,
     bank: bank && bank.balance !== null ? { balance: bank.balance, at: bank.at, name: bank.name } : null,
@@ -142,7 +147,7 @@ export function reconcile(ctx: WriteContext, accountId: string, input: Reconcile
       value: { reconciled: figures.toReconcile, adjustment: difference },
       changes,
       extra: [mark],
-      locked: { accountId: account.id, at: now },
+      locked: { accountId: account.id, at: now, from: figures.earliest ?? today },
       registerUnknown: true,
       action: "account.reconcile",
       summary: `Reconciled ${account.name} at ${formatMoney(input.balance, plan.currency)}${adjusted}`,
@@ -156,5 +161,12 @@ export function unreconcileStatement(db: Db, marked: ReconciledTransactions, now
   return db
     .update(t)
     .set({ cleared: "cleared", updatedAt: now })
-    .where(and(eq(t.accountId, marked.accountId), eq(t.cleared, "reconciled"), eq(t.updatedAt, marked.at)));
+    .where(
+      and(
+        eq(t.accountId, marked.accountId),
+        marked.from ? gte(t.date, marked.from) : undefined,
+        eq(t.cleared, "reconciled"),
+        eq(t.updatedAt, marked.at),
+      ),
+    );
 }
