@@ -1,4 +1,4 @@
-/** Closing a new transaction, on a phone and on a wider screen. */
+/** A new transaction's amount on a small phone, and closing one on a phone and on a wider screen. */
 import { useState } from "react";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -76,4 +76,15 @@ test("on a wider screen, Cancel closes a new transaction at once", async () => {
   await userEvent.fill(amount, "12.50");
   await press(button("Cancel"));
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test.each([
+  [320, "12345.67"],
+  [360, "1234.56"],
+  [375, "12345.67"],
+])("on a phone %i px wide, the whole of %s shows", async (width, typed) => {
+  await open(width);
+  await userEvent.fill(amount, typed);
+  const { scrollWidth, clientWidth } = amount.element();
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 });

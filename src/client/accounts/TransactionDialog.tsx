@@ -434,10 +434,11 @@ function TransactionForm({
 
   if (!wide) {
     const amountAndDirection = (
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+      // On a small phone, one above the other: side by side, there's no room for the whole amount.
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 max-[22.5rem]:grid-cols-1">
         {amountField}
-        {/* Its own box, so it lines up with the bottom of the amount. */}
-        <div>{direction}</div>
+        {/* Its own box, so it lines up with the bottom of the amount, and is only as wide as its buttons under it. */}
+        <div className="flex">{direction}</div>
       </div>
     );
     const accountAndDate = (
@@ -641,7 +642,8 @@ function Segmented<T extends string>({
         <ToggleButton
           key={id}
           id={id}
-          className="min-h-9 cursor-default rounded-tab px-3.5 font-semibold text-ink outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-selected:bg-raised"
+          // Closer together on a narrow phone, to leave the amount beside them its room.
+          className="min-h-9 cursor-default rounded-tab px-3.5 max-[24rem]:px-2.5 font-semibold text-ink outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-selected:bg-raised"
         >
           {text}
         </ToggleButton>
