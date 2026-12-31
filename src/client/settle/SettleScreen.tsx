@@ -9,6 +9,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
+import { sameName } from "../../domain/words";
 import { useWide } from "../accounts/rows";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency } from "../lib/planSettings";
@@ -143,7 +144,10 @@ function OpenTab({
         menu={
           <TabMenu
             tab={tab}
-            onNew={() => setNaming({ tabId: null, name: DEFAULT_TAB_NAME })}
+            onNew={() => {
+              const taken = v.tabs.some((t) => sameName(t.name, DEFAULT_TAB_NAME));
+              setNaming({ tabId: null, name: taken ? "" : DEFAULT_TAB_NAME });
+            }}
             onRename={() => tab && setNaming({ tabId: tab.id, name: tab.name })}
             onRemove={() => tab && void writes.updateTab.run({ tabId: tab.id, remove: true }).catch(() => {})}
           />

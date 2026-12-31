@@ -172,6 +172,25 @@ describe("the Settle up screen", () => {
     expect((await view()).tabs.map((t) => t.name)).toEqual([tabName]);
   });
 
+  it("refuses a new or changed name that another open tab has, whatever its capitals", async () => {
+    const param = { planId: samPlan.id };
+    const taken = {
+      error: { code: "tab_exists", message: `There's already a tab called ${tabName}. Choose another name.` },
+    };
+    const again = await planApi.settle.tabs.$post({ param, json: { name: tabName.toUpperCase() } });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject(taken);
+
+    const { id: tabId } = (await parseResponse(planApi.settle.tabs.$post({ param, json: { name: "Cabin" } }))).value;
+    const change = (json: { name?: string; remove?: boolean }) =>
+      planApi.settle.tabs[":tabId"].$patch({ param: { ...param, tabId }, json });
+    expect(await (await change({ name: tabName })).json()).toMatchObject(taken);
+    // Its own name isn't taken.
+    expect((await change({ name: "cabin" })).status).toBe(200);
+    expect((await change({ remove: true })).status).toBe(200);
+    expect((await view()).tabs.map((t) => t.name)).toEqual([tabName]);
+  });
+
   it("keeps the default tab, and refuses a settled item", async () => {
     const v = await view();
     expect(

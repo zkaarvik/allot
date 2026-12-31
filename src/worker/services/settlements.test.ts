@@ -437,6 +437,21 @@ describe("settling a tab", () => {
     await expectConsistent();
   });
 
+  it("lets a settled tab's name be used again, and waits to reopen the tab until its name is free", async () => {
+    const tab = (await createTab(sam.ctx, "Picnic")).value;
+    await moveItems(sam.ctx, { itemIds: [await spend(sam, sam.groceries, 2_000)], tabId: tab.id });
+    const { settlementId } = (await settleTab(sam.ctx, tab.id, { netA: 1_000 })).value;
+    const again = (await createTab(sam.ctx, "picnic")).value;
+    await expect(undoSettlement(riley.ctx, settlementId)).rejects.toMatchObject({
+      code: "tab_exists",
+      message: "Another open tab is called picnic. Rename that tab, then undo the settlement.",
+    });
+    await updateTab(sam.ctx, again.id, { name: "Next picnic" });
+    await undoSettlement(riley.ctx, settlementId);
+    expect(await db.query.tabs.findFirst({ where: eq(s.tabs.id, tab.id) })).toMatchObject({ status: "open" });
+    await expectConsistent();
+  });
+
   it("undoes a settlement whose transaction is reconciled", async () => {
     const tab = await defaultTab();
     const preview = await settlementPreview(db, sam.plan, tab.id);
