@@ -5,6 +5,7 @@ import { monthOf } from "../../domain/months";
 import { sameName, STARTING_BALANCE } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { type Found, together } from "../together";
 import { created, type RowChange, updated } from "./changes";
 import { conflict, invalid } from "./errors";
 import { accountInPlan, incomeCategory, payeeNamed, reorder, stamp } from "./lookups";
@@ -146,6 +147,52 @@ async function activeSource(db: Db, accountId: string) {
   return found;
 }
 
+/** Finds what `refuseClosing` needs to know about an account. Finds nothing without one. */
+export const closingReads = (db: Db, planId: string, accountId: string | undefined) => ({
+  closingBalance: accountId
+    ? db
+        .select({ balance: sum(s.transactions.amount) })
+        .from(s.transactions)
+        .where(and(eq(s.transactions.accountId, accountId), isNull(s.transactions.deletedAt)))
+    : null,
+  closingScheduled: accountId
+    ? db
+        .select({ id: s.scheduledTransactions.id })
+        .from(s.scheduledTransactions)
+        .where(
+          and(
+            eq(s.scheduledTransactions.planId, planId),
+            isNull(s.scheduledTransactions.deletedAt),
+            or(
+              eq(s.scheduledTransactions.accountId, accountId),
+              eq(s.scheduledTransactions.transferAccountId, accountId),
+            ),
+          ),
+        )
+        .limit(1)
+    : null,
+});
+
+/** Refuses to close an account with money or scheduled transactions in it, given what `closingReads` found. */
+export function refuseClosing(
+  { name }: Pick<s.Account, "name">,
+  currency: string,
+  found: Found<ReturnType<typeof closingReads>>,
+) {
+  // A closed account is kept for history, but money left in it would drop out of the plan's accounts.
+  const balance = cents(Number(found.closingBalance[0]?.balance ?? 0));
+  if (balance !== 0)
+    throw invalid(
+      "balance_not_zero",
+      `${name} has a balance of ${formatMoney(balance, currency)}. Move the money out or record a final transaction to bring ${name} to ${formatMoney(cents(0), currency)}, then close it.`,
+    );
+  if (found.closingScheduled.length > 0)
+    throw invalid(
+      "has_scheduled",
+      `${name} still has scheduled transactions. Delete them or move them to another account, then close ${name}.`,
+    );
+}
+
 /**
  * Renames, reorders or closes an account. Its kind and budget status are fixed once created. Closing it stops its bank
  * from adding to it. So does reopening one that was closed while its bank still fed it: what the bank sent meanwhile
@@ -158,41 +205,8 @@ export function updateAccount(ctx: WriteContext, accountId: string, input: Updat
     if (!name) throw invalid("name_required", "Give the account a name.");
     // One that shares its name already, such as from YNAB, can still change in other ways.
     if (name !== before.name) await refuseTakenName(db, plan.id, name, before.id);
-    if (input.closed && !before.closed) {
-      // A closed account is kept for history, but money left in it would drop out of the plan's accounts.
-      const [row] = await db
-        .select({ balance: sum(s.transactions.amount) })
-        .from(s.transactions)
-        .where(and(eq(s.transactions.accountId, before.id), isNull(s.transactions.deletedAt)));
-      const balance = cents(Number(row?.balance ?? 0));
-      if (balance !== 0) {
-        throw invalid(
-          "balance_not_zero",
-          `${before.name} has a balance of ${formatMoney(balance, plan.currency)}. Move the money out or record a final transaction to bring ${before.name} to ${formatMoney(cents(0), plan.currency)}, then close it.`,
-        );
-      }
-    }
-    if (input.closed && !before.closed) {
-      const [upcoming] = await db
-        .select({ id: s.scheduledTransactions.id })
-        .from(s.scheduledTransactions)
-        .where(
-          and(
-            eq(s.scheduledTransactions.planId, plan.id),
-            isNull(s.scheduledTransactions.deletedAt),
-            or(
-              eq(s.scheduledTransactions.accountId, before.id),
-              eq(s.scheduledTransactions.transferAccountId, before.id),
-            ),
-          ),
-        )
-        .limit(1);
-      if (upcoming)
-        throw invalid(
-          "has_scheduled",
-          `${before.name} still has scheduled transactions. Delete them or move them to another account, then close ${before.name}.`,
-        );
-    }
+    if (input.closed && !before.closed)
+      refuseClosing(before, plan.currency, await together(db, closingReads(db, plan.id, before.id)));
     const after: s.Account = {
       ...before,
       name,
