@@ -117,6 +117,17 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 - **Comments** say why, or what a name can't. One on a declaration is `/** … */`.
 - **Spelling:** text people read is Canadian with -ize. Names in the code and database keep the spelling they have, such as `uncategorised`.
 
+## Keeping it fast
+
+The local database hides slowness: its answers take almost no time, and the made-up budgets are small. So check what the code does, not how it feels.
+
+- **Trips to the database** take about 45 ms each in production. Send reads that don't need each other's answers in one batch, and never query in a loop.
+- **Read only what's needed,** not a plan's whole history. A request's own work has to fit in 10 ms of CPU time.
+- **After a change, read again only what it affects.** On screens with many rows, don't draw them all again.
+- **When a change adds a trip or reads more rows,** count them in a test, with `tripsCounted` (`worker/test/tripsCounted.ts`) or `readsNoted` (`worker/test/rowsRead.ts`). Give the numbers before and after in the commit message or pull request.
+
+Don't add caching or complexity for a gain nobody would notice. The [technical design](technical-design.md) has the details: §6.4 on trips and D1's limits, and §19.1 on CPU time.
+
 ## Tests and checks
 
 | Command | What it does |
