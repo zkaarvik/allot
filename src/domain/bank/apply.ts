@@ -5,10 +5,11 @@
  *
  * For each added transaction, in order:
  * 1. skip it if its bank account feeds no Allot account, or it's dated before the account's start (the
- *    later of where banks take over from YNAB and the day its source became active);
+ *    later of where banks take over from YNAB and the day its source became active), unless step 3 applies;
  * 2. skip it if this source already sent it (deleted rows count, so deleting one keeps it away);
- * 3. pending → posted: update the pending transaction in place, keeping what the person set. If its amount
- *    changed to that of an unmatched one, it waits to be approved again, where that one is offered;
+ * 3. pending → posted: update the pending transaction in place, keeping what the person set, whatever its date
+ *    and even in the account its bank account fed before. If its amount changed to that of an unmatched one, it
+ *    waits to be approved again, where that one is offered;
  * 4. match a transaction a person entered (manual or settlement, not yet matched) in the same account:
  *    same amount, dated within 4 days of the purchase or its posting, a similar payee first, then the closest
  *    date. One the person named something else isn't matched but offered while approving. One whose bank
@@ -111,6 +112,7 @@ export interface PageInput {
   /**
    * Transactions in the fed accounts that any step could touch: this source's rows with the page's IDs
    * (deleted ones too), and rows dated in the `matchWindow` of the page's added and modified transactions.
+   * Also what an account the bank fed before still follows (`loadExisting` in services/bankSync.ts).
    */
   existing: readonly ExistingTxn[];
   /** The payee someone gave each added transaction's bank name, by its bank ID. An entry with that payee is alike, whatever the bank's text. */
@@ -341,15 +343,40 @@ export function planPage(input: PageInput): PageAction[] {
       : undefined;
   };
 
-  // The bank removes what these were matched to. Unless it's a pending one posting by its ID, they're free
-  // to match what the page adds: the posted transaction doesn't always say which pending one it was.
-  const posting = new Set(
-    input.added.flatMap((txn) => {
-      const feed = feedsByProvider.get(txn.providerAccountId);
-      return (feed && pendingOf(txn, feed)?.id) ?? [];
-    }),
-  );
   const removedIds = new Set((input.removed ?? []).map((r) => r.providerTxnId));
+  /** The pending transaction that each of the page's has posted (step 3). */
+  const posts = new Map<IdentifiedTxn, ExistingTxn>();
+  const posting = new Set<string>();
+  const post = (txn: IdentifiedTxn, pending: ExistingTxn | undefined) => {
+    if (!pending || posting.has(pending.id)) return;
+    posts.set(txn, pending);
+    posting.add(pending.id);
+  };
+  const fresh = input.added.flatMap((txn) => {
+    const feed = feedsByProvider.get(txn.providerAccountId);
+    return feed && !bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ? [{ txn, feed }] : [];
+  });
+  for (const { txn, feed } of fresh) post(txn, pendingOf(txn, feed));
+  // One left in an account the bank fed before can't match by step 4, which looks in the account it feeds now.
+  for (const { txn, feed } of fresh) {
+    if (txn.pending || txn.pendingProviderTxnId || removedIds.has(txn.providerTxnId)) continue;
+    const gap = (e: ExistingTxn) => enteredGap(e.date, txn);
+    const left = input.existing.filter(
+      (e) =>
+        e.accountId !== feed.accountId &&
+        e.connectionAccountId === feed.connectionAccountId &&
+        e.status === "pending" &&
+        !e.deleted &&
+        !posting.has(e.id) &&
+        removedIds.has(e.externalId ?? "") &&
+        e.amount === txn.amount &&
+        gap(e) !== null &&
+        alike(txn, e),
+    );
+    post(txn, left.sort((a, b) => gap(a)! - gap(b)! || (a.id < b.id ? -1 : 1))[0]);
+  }
+  // The bank removes what these were matched to. Unless it's a pending one posting, they're free to match what
+  // the page adds: the posted transaction doesn't always say which pending one it was.
   const existing = input.existing.map((e) =>
     (e.source === "manual" || e.source === "settlement" || e.source === "ynab") &&
     e.connectionAccountId !== null &&
@@ -389,7 +416,7 @@ export function planPage(input: PageInput): PageAction[] {
         txn.date < feed.startDate ||
         removedIds.has(txn.providerTxnId) ||
         bySourceId.has(`${feed.connectionAccountId}|${txn.providerTxnId}`) ||
-        pendingOf(txn, feed)
+        posts.has(txn)
       )
         return [];
       return [{ txn, accountId: feed.accountId }];
@@ -417,6 +444,13 @@ export function planPage(input: PageInput): PageAction[] {
       actions.push({ kind: "skip", reason: "no_account", txn });
       continue;
     }
+    // 3. Pending → posted. Before step 1: the pending one is already here, whatever date it posts on.
+    const pending = posts.get(txn);
+    if (pending && !claimed.has(pending.id)) {
+      claimed.add(pending.id);
+      actions.push({ kind: "post_pending", existingId: pending.id, feed, txn });
+      continue;
+    }
     if (txn.date < feed.startDate) {
       actions.push({ kind: "skip", reason: "before_start", txn });
       continue;
@@ -427,21 +461,14 @@ export function planPage(input: PageInput): PageAction[] {
       continue;
     }
 
-    // 3. Pending → posted.
+    // Pending and posted in one page: insert the posted one instead.
     if (!txn.pending && txn.pendingProviderTxnId) {
       const pendingKey = `${feed.connectionAccountId}|${txn.pendingProviderTxnId}`;
       const planned = inserts.get(pendingKey);
       if (planned) {
-        // Pending and posted in one page: insert the posted one instead.
         inserts.delete(pendingKey);
         planned.txn = txn;
         inserts.set(key, planned);
-        continue;
-      }
-      const pending = pendingOf(txn, feed);
-      if (pending && !claimed.has(pending.id)) {
-        claimed.add(pending.id);
-        actions.push({ kind: "post_pending", existingId: pending.id, feed, txn });
         continue;
       }
     }

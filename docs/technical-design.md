@@ -489,6 +489,7 @@ interface BankTxn {
 **Changing an account's source** (for example, from one bank link to another):
 - Each account has **one active source at a time** (`account_sources`).
 - A change closes the old source on a date and opens the new one on that date. The old source's transactions stay as they are.
+- When a bank account feeds another account instead, what was pending in the old one is still updated there: it posts, changes or is removed in place, whatever its date, and isn't added to the new account. A posted transaction that doesn't name its pending one goes to it if the same page removes that one and the amount, dates and description agree. `loadFeeds` finds the accounts fed before, except closed ones, and `loadExisting` reads by ID what's pending in them or has changed since, so a page sent again adds nothing. Everything else new goes to the new account.
 - Closing an account ends its source that day, in the same change, so undoing it brings the source back. If the bank synced in between, the undo also clears the connection's cursor: what the bank sent for the account was passed over, so it's asked for everything again. `loadFeeds` leaves out closed accounts too, for one closed before this, or by YNAB, with its source still active. Reopening ends such a source, so no gap goes unnoticed.
 - IDs from different sources never match. So for the first 14 days after that date, the pipeline also matches incoming transactions against the **previous source's** transactions by amount, date (±4 days) and similar description. Transactions from YNAB have their own rule (§9.7).
 
@@ -497,7 +498,7 @@ For each page, inside one D1 batch with the plan revision claim (§6.4):
 
 1. **Removed:** soft-delete the matching transactions, reconciled ones too. Pending transactions that vanish get a note in their account.
 2. **Added:**
-   1. Drop anything dated before the account's start: two weeks before YNAB's data ends (§9.7), or the day its source became active if that's later.
+   1. Drop anything dated before the account's start: two weeks before YNAB's data ends (§9.7), or the day its source became active if that's later. A posted transaction whose pending one is already in Allot isn't dropped.
    2. Skip if `(account, bank, providerTxnId)` already exists.
    3. **Pending → posted:** if `pendingProviderTxnId` matches a pending transaction, update it in place. This keeps category, memo, splits and shared items. If the amount changed to that of an unmatched transaction, such as a meal entered with its tip, it waits to be approved again, where that one is offered. A modification does the same.
    4. **Match** against manual, scheduled and settlement transactions in the same account: same amount, date within ±4 days of the purchase (`authorizedDate`) or the posting, not already matched. The page is matched as a whole: prefer a similar payee, then the closest date (`matchEntered`). An entry named something else isn't matched but offered while approving, as in §9.7, since its own transaction may still be coming; a remembered payee counts, and settlements, scheduled ones, transfers and entries with no payee match whatever the bank's text. On a match, the bank data fills in the existing transaction.
