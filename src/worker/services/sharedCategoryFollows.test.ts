@@ -8,6 +8,7 @@ import { approvals } from "../queries/approvals";
 import { approve } from "./approvals";
 import { applyBankPage } from "./bankSync";
 import { bulkEdit } from "./bulk";
+import { deleteCategory } from "./categories";
 import { shareLines, updateSharedItem } from "./sharedItems";
 import { createTransaction, updateTransaction } from "./transactions";
 import { undoActivity } from "./undo";
@@ -118,5 +119,32 @@ describe("the shared category of a line whose category changes", () => {
     await settled.putOnTab("closed");
     await settled.recategorise(dining);
     expect(await settled.sharedCategory()).toBe(sharedGroceries);
+  });
+
+  it("follows when its category is merged into another, and Undo puts it back", async () => {
+    const { ctx, groceries, sharedGroceries, dining, sharedDining, sharedTrips, unmatched, itemOn, shared } =
+      await matched();
+    const empty = await shared(unmatched);
+    const merged = await deleteCategory(ctx, unmatched, { moveTo: groceries, merge: true });
+    expect(await empty.sharedCategory()).toBe(sharedGroceries);
+    await undoActivity({ db, user: ctx.user, now: NOW }, merged.activityId);
+    expect(await empty.sharedCategory()).toBeNull();
+
+    const [old, byHand, settled] = [await shared(dining), await shared(dining), await shared(dining)];
+    await updateSharedItem(ctx, (await itemOn(byHand.lineId)).id, { sharedCategoryId: sharedTrips });
+    await settled.putOnTab("closed");
+    await deleteCategory(ctx, dining, { moveTo: groceries });
+    expect(await old.sharedCategory()).toBe(sharedGroceries);
+    expect(await byHand.sharedCategory()).toBe(sharedTrips);
+    expect(await settled.sharedCategory()).toBe(sharedDining);
+  });
+
+  it("stays when the match moves to a category with none, and an empty one is filled in", async () => {
+    const { ctx, dining, sharedDining, unmatched, itemOn, shared } = await matched();
+    const [same, empty] = [await shared(dining), await shared(dining)];
+    await updateSharedItem(ctx, (await itemOn(empty.lineId)).id, { sharedCategoryId: null });
+    await deleteCategory(ctx, dining, { moveTo: unmatched, merge: true });
+    expect(await same.sharedCategory()).toBe(sharedDining);
+    expect(await empty.sharedCategory()).toBe(sharedDining);
   });
 });
