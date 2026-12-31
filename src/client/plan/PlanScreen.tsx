@@ -65,7 +65,6 @@ import { CategoryDetails, CategoryDetailsLoading } from "./CategoryDetails";
 import { CategoryMenu, GroupMenu, MenuGroup, nameButton } from "./CategoryMenu";
 import { GettingStarted } from "./GettingStarted";
 import { MonthNav } from "./MonthNav";
-import { MonthNotes, MonthNotesLoading } from "./MonthNotes";
 import { OwedLink } from "./OwedLink";
 import { reachableTargets, underTarget } from "./quickAssign";
 import { HideDialog } from "./HideDialog";
@@ -327,7 +326,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
         </main>
         {beside && (
           <aside
-            aria-label="Details, notes and accounts"
+            aria-label="Details and accounts"
             // Beside a long plan it stays in view under the money waiting, and scrolls on its own when it's taller than the screen.
             // It can use the room below the page (112px, less 10), so the end of the page doesn't push it up over the money.
             className={cx(
@@ -356,8 +355,6 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
                 />
               )}
             </div>
-            {view.data && <MonthNotes key={month} planId={planId} month={month} notes={view.data.notes} />}
-            {view.isPending && <MonthNotesLoading month={month} />}
             <AccountList planId={planId} />
           </aside>
         )}
