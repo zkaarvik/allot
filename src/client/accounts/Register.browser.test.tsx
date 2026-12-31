@@ -178,6 +178,37 @@ test("Deselect goes back to the ticked row", async () => {
   await expect.element(button(/^Change Best Buy/)).toHaveFocus();
 });
 
+test("Escape unticks every row, once nothing else is open", async () => {
+  await open();
+  const bar = region("Selected transactions");
+  const tick = (payee: string) => page.getByRole("checkbox", { name: new RegExp(`^Select ${payee}`) });
+  await userEvent.click(tick("Best Buy"));
+  await userEvent.click(tick("Costco"));
+
+  // A menu closes first.
+  await press(button("Mark as"));
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.element(bar).toBeVisible();
+
+  // So does a row being changed.
+  await press(button(/^Change Aritzia/));
+  const row = page.getByRole("form", { name: "Change Aritzia" });
+  await expect.element(row).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(row).not.toBeInTheDocument();
+  await expect.element(bar).toBeVisible();
+
+  // The focus stays in the list when the bar that had it goes.
+  (button("Deselect").element() as HTMLElement).focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(bar).not.toBeInTheDocument();
+  await expect.element(tick("Best Buy")).not.toBeChecked();
+  await expect.element(tick("Costco")).not.toBeChecked();
+  expect(document.activeElement?.closest("[data-register]")).not.toBeNull();
+});
+
 test("approving goes on to what's still to approve", async () => {
   await open({ waiting: [toApprove("Starbucks", null), toApprove("Safeway", "groceries")] });
   const waiting = region("To approve");

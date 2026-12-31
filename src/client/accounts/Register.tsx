@@ -644,9 +644,22 @@ function TransactionList({
       focusRow(rowElement(rows[Math.min(at.index, rows.length - 1)]?.id));
   });
 
+  /** Puts the focus on a ticked row, before the bar for them goes. The one last used stays rendered, however far away. */
+  const focusTicked = () => {
+    const ids = [focusedId ?? undefined, ...selected.map((t) => t.id)];
+    focusRow(ids.map(rowElement).find((row) => row !== null));
+  };
+
   // J moves down and K up, or the arrows, on from what waits to be approved and back to it (`ToApprove`).
-  // C changes the category of the row in focus, S shares it, and L marks it cleared or not.
+  // C changes the category of the row in focus, S shares it, and L marks it cleared or not. Escape unticks every row.
   useShortcuts(wide && rows.length > 0 && !editor.opening, (key, event) => {
+    if (key === "escape") {
+      // While a row is being changed, Escape only puts that row back.
+      if (selected.length === 0 || editing) return false;
+      if (document.activeElement?.closest(".bulk-bar")) focusTicked();
+      setSelection(NOTHING);
+      return true;
+    }
     const focused = focusedIn("register");
     const move = moveOf(key, focused !== null);
     if (move === null) {
@@ -951,11 +964,7 @@ function TransactionList({
             sharing={pair !== null}
             menu={menu && menuForSelected ? { at: menu.at, onClose: () => setMenu(null) } : null}
             onClear={() => setSelection(NOTHING)}
-            onLeave={() => {
-              // The one last used stays rendered however far it's scrolled away.
-              const ids = [focusedId ?? undefined, ...selected.map((t) => t.id)];
-              focusRow(ids.map(rowElement).find((row) => row !== null));
-            }}
+            onLeave={focusTicked}
           />
           {/* Room to scroll the last rows clear of the bar. */}
           <div aria-hidden="true" className="h-16" />
