@@ -11,6 +11,7 @@ import { type CategoryChange, useCategoryWrites } from "../lib/manage";
 import type { MonthCategory, MonthView } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { sharingQuery } from "../lib/sharing";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "../ui/Button";
 import { Problem } from "../ui/Problem";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
@@ -58,20 +59,19 @@ function EditCategoryForm({
   const [target, setTarget] = useState(
     category.monthlyTarget ? amountText(cents(category.monthlyTarget), currency) : "",
   );
-  const [problem, setProblem] = useState<string | null>(null);
   const writes = useCategoryWrites(planId);
+  const amount = target.trim() === "" ? null : parseAmount(target, cents(0), currency);
+  const { problem, setProblem, needsFix } = useProblem(() => [
+    name.trim() ? null : `Type a name, or cancel to keep "${category.name}".`,
+    target.trim() !== "" && amount === null
+      ? `${notAnAmount(target, cents(0), currency)} Type a target such as 250, or leave the target empty.`
+      : null,
+    amount !== null && amount < 0 ? `A monthly target is ${formatMoney(cents(0), currency)} or more.` : null,
+  ]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setProblem(`Type a name, or cancel to keep "${category.name}".`);
-    const amount = target.trim() === "" ? null : parseAmount(target, cents(0), currency);
-    if (target.trim() !== "" && amount === null) {
-      return setProblem(
-        `${notAnAmount(target, cents(0), currency)} Type a target such as 250, or leave the target empty.`,
-      );
-    }
-    if (amount !== null && amount < 0)
-      return setProblem(`A monthly target is ${formatMoney(cents(0), currency)} or more.`);
+    if (needsFix()) return;
     const change: CategoryChange = {};
     if (name.trim() !== category.name) change.name = name.trim();
     if (group && group !== groupId) change.groupId = group;

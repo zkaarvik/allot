@@ -109,7 +109,7 @@ What lint and the type-check can't see. Lint covers the rest, including promises
 
 - **Where shared code goes:** a component or style that more than one screen uses goes in `src/client/ui`, which never imports from a screen's folder. Client helpers go in `src/client/lib`, and what the app and the Worker both need goes in `src/domain`.
 - **Before writing a small helper, look for it:** `errorMessage` (`client/lib`) for what to show when something fails, `plural` (`domain/words.ts`) for "3 items", `negate` (`domain/money.ts`) for an amount with its sign changed, `among` and `chunks` (`worker/chunks.ts`) for lists in a query.
-- **Field styles** are in `client/ui/fieldStyles.ts`, and a form's problem shows in `<Problem>`.
+- **Field styles** are in `client/ui/fieldStyles.ts`, and a form's problem shows in `<Problem>`. `useProblem` (`client/lib`) keeps it, so that a message about a field goes once the field is fixed.
 - **Routes** check the input and call a read in `queries/` or an operation in `services/`, without using the database themselves. `me.ts`, the plan check in `shared.ts` and the development routes are the exceptions.
 - **A refusal** is thrown from a service with `notFound`, `invalid` or `conflict`, and becomes the API's standard error.
 - **API tests** call the routes through the typed `api` and `planApi` in `src/worker/test/api.ts`: `parseResponse` for a request that should work, and the status and `json()` of one that should be refused. The end-to-end tests have the same two on their `allot` fixture.

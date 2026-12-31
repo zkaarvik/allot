@@ -319,8 +319,8 @@ function CategoryForm({
       title={category.name}
       wide
       changed={mapped || newName !== category.name}
+      wrong={newName ? null : `Type a name, or cancel to keep ${category.name}.`}
       onSave={async () => {
-        if (!newName) return `Type a name, or cancel to keep ${category.name}.`;
         if (newName !== category.name) await onUpdate(category.id, { name: newName });
         if (mapped) await onSave(toSave);
         showToast({ message: `Saved ${newName}.` });
@@ -418,7 +418,7 @@ function AddForm({ onAdd, close }: { onAdd: (name: string) => Promise<void>; clo
       title="Add a shared category"
       action="Add"
       changed={name.trim() !== ""}
-      onSave={async () => (name.trim() ? onAdd(name.trim()) : "Type a name, such as Groceries.")}
+      onSave={() => onAdd(name.trim())}
       close={close}
     >
       <Field label="Shared category" value={name} onChange={setName} placeholder="Groceries" />

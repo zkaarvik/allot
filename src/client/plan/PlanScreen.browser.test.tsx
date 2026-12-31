@@ -81,7 +81,12 @@ test("the focus goes back to what opened a form, or what was renamed", async () 
   await expect.element(button("Everyday")).toHaveFocus();
   await choose(button("Everyday"), "Rename");
   await expect.element(page.getByRole("textbox", { name: "Group name" })).toHaveFocus();
-  await userEvent.keyboard("Most days{Enter}");
+  // Saving without a name asks for one, until there is one.
+  await userEvent.keyboard("{Backspace}{Enter}");
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await userEvent.keyboard("M");
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await userEvent.keyboard("ost days{Enter}");
   await expect.element(button("Most days")).toHaveFocus();
 });
 

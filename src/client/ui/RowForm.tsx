@@ -1,6 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { errorMessage } from "../lib/errorMessage";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "./Button";
 import { cx } from "./cx";
 import { AppDialog } from "./Dialog";
@@ -13,6 +14,7 @@ import { Problem } from "./Problem";
 export function RowForm({
   title,
   changed,
+  wrong = null,
   action = "Save",
   onSave,
   close,
@@ -22,9 +24,11 @@ export function RowForm({
 }: {
   title: string;
   changed: boolean;
+  /** What its fields have wrong as they are now, which saving shows instead. */
+  wrong?: string | null;
   action?: string;
-  /** Saves, or throws with what's wrong; a string it returns is a problem to show instead. */
-  onSave: () => Promise<string | void>;
+  /** Saves, or throws with what's wrong. */
+  onSave: () => Promise<void>;
   close: () => void;
   /** Another action, at the start of the buttons: "Remove the rule". */
   extra?: ReactNode;
@@ -32,7 +36,7 @@ export function RowForm({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const [problem, setProblem] = useState<string | null>(null);
+  const { problem, setProblem, needsFix } = useProblem(() => [wrong]);
   const [saving, setSaving] = useState(false);
   const heading = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -45,12 +49,12 @@ export function RowForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!changed) return close();
+    if (needsFix()) return;
     setProblem(null);
     setSaving(true);
     try {
-      const refused = await onSave();
-      if (refused) setProblem(refused);
-      else close();
+      await onSave();
+      close();
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {

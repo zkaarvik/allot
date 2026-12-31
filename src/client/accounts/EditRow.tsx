@@ -15,7 +15,7 @@ import { ClearedToggle } from "../ui/ClearedToggle";
 import { compactInputClass } from "../ui/fieldStyles";
 import { AccountSelect, CategoryPicker } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
-import { useProblem } from "./useProblem";
+import { useProblem } from "../lib/useProblem";
 import { type Added, useSaveDraft } from "./useSaveDraft";
 import { SplitFields, SplitNote } from "./SplitRows";
 import {

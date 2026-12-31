@@ -118,6 +118,8 @@ test("a shared part that can't be saved is said to be too large, not an amount, 
     await press(form.getByRole("button", { name: "Save", exact: true }));
     await expect.element(form.getByRole("alert")).toMatchTextContent(problem);
   }
+  await form.getByRole("textbox", { name: "Shared part" }).fill("5");
+  await expect.element(form.getByRole("alert")).not.toBeInTheDocument();
   expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
 });
 

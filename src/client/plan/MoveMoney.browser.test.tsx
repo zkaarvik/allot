@@ -61,6 +61,8 @@ test("an amount that can't be moved is said to be too large, not an amount, or n
     await userEvent.click(option("Transit $0.00"));
     await expect.element(page.getByText(problem, { exact: true })).toBeVisible();
   }
+  await amount().fill("5");
+  await expect.element(page.getByText("Type an amount above $0.00.", { exact: true })).not.toBeInTheDocument();
   expect(onMove).not.toHaveBeenCalled();
 });
 
