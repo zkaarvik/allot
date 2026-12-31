@@ -464,6 +464,58 @@ test("one added while searching is said on the screen when it doesn't match, and
   await expect.element(button("Undo")).toBeVisible();
 });
 
+test("one changed while searching is said on the screen when it stops matching, and not when it still does", async () => {
+  await open();
+  await userEvent.fill(page.getByRole("searchbox"), "costco");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("1 transaction matches.")).toBeVisible();
+  const rename = async (payee: string) => {
+    await userEvent.click(button(/^Change Costco/));
+    await userEvent.fill(page.getByRole("combobox", { name: "Payee" }), payee);
+    await userEvent.click(button("Save"));
+  };
+
+  await rename("Costco Gas");
+  await expect.element(button(/^Change Costco Gas/)).toBeVisible();
+  await expect.element(page.getByText("Changed.")).toBeInTheDocument();
+  await expect.element(button("Undo")).not.toBeInTheDocument();
+  await rename("Zed shop");
+  await expect.element(page.getByText("No transactions match.")).toBeVisible();
+  await expect.element(page.getByText("Changed.")).toBeVisible();
+  await expect.element(button("Undo")).toBeVisible();
+});
+
+test("one marked cleared is said on the screen when that takes it out of the list, from its row or its menu", async () => {
+  let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
+  await open({
+    filters: { status: "uncleared" },
+    answers: {
+      "GET /api/plans/p1/transactions": ({ query }) => {
+        const status = query.get("status");
+        const transactions = register.filter((t) => !status || t.cleared === status);
+        return { transactions, nextCursor: null, total: transactions.length } satisfies RegisterPage;
+      },
+      "PUT /api/plans/p1/transactions/:id/cleared": ({ params }) => {
+        register = register.map((t) => (t.id === params["id"] ? { ...t, cleared: "cleared" } : t));
+        return written(`Marked ${params["id"]} cleared.`, ["register"], "transaction.cleared");
+      },
+    },
+  });
+  const row = (payee: string) => button(new RegExp(`^Change ${payee}`));
+  await expect.element(row("Costco")).toBeVisible();
+
+  (row("Aritzia").element() as HTMLElement).focus();
+  await userEvent.keyboard("l");
+  await expect.element(row("Aritzia")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Marked Aritzia cleared.")).toBeVisible();
+  await expect.element(button("Undo")).toBeVisible();
+
+  await userEvent.click(row("Costco"), { button: "right" });
+  await press(page.getByRole("menuitem", { name: "Mark as cleared", exact: true }));
+  await expect.element(row("Costco")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Marked Costco cleared.")).toBeVisible();
+});
+
 test("filtered to what needs a category, those to approve that need one are there too, and counted", async () => {
   const waiting = [toApprove("Earls", null), toApprove("Fido", null)];
   const mystery = transaction("Mystery", null);
