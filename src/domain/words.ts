@@ -11,3 +11,11 @@ export const STARTING_BALANCE = "Starting balance";
 
 /** Whether a payee is the one starting balances have, here or in YNAB, which writes "Starting Balance". */
 export const isStartingBalance = (payee: string | null) => payee?.toLowerCase() === STARTING_BALANCE.toLowerCase();
+
+/** Why a plan that follows YNAB can't do something yet (technical design §10.6). */
+export const waitsForYnab = (planName: string, what: string) =>
+  `${planName} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`;
+
+/** What waits for `waitsForYnab` when linking a bank, and when importing a bank file. */
+export const BANK_WAITS = "its transactions come from there and not from a bank";
+export const FILE_WAITS = "its transactions come from there and not from a file";

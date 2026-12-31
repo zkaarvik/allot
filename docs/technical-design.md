@@ -744,7 +744,7 @@ After the import a plan **follows YNAB**: people keep budgeting there, and Allot
 
 **Safety:** an update names the revision it was worked out from (409 `import_changed` otherwise, and the browser starts again). In the same D1 batch, a statement fails, and undoes everything, if the totals don't add up or a transfer has lost its other side (422 `import_totals`). An update that changes nothing goes without this check, which reads about 175,000 rows in a plan with 13,600 transactions. Updates count toward the daily rows (§10.4).
 
-**Off while following** (409 `following_ynab`): linking banks, bank files and settling up, which would add transactions YNAB has already or never will. Scheduled transactions aren't entered. Marking things as shared works.
+**Off while following** (409 `following_ynab`): linking banks, bank files and settling up, which would add transactions YNAB has already or never will. The dialogs for banks and bank files say so when they open (`UnlessFollowing.tsx`). Scheduled transactions aren't entered. Marking things as shared works.
 
 **Measured locally with real plans:** an update with nothing new writes 4 rows. One with 40 new, 16 changed and 5 deleted transactions, one of them years old, wrote 600 to 1,500 rows, in one request. Allot's own rows come to a few MB to read.
 

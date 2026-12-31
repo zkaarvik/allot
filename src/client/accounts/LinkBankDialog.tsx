@@ -3,6 +3,7 @@ import { useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { currencyName } from "../../domain/currency";
 import { cents, formatMoney } from "../../domain/money";
+import { BANK_WAITS } from "../../domain/words";
 import {
   type LinkedBankAccount,
   completeFakeLink,
@@ -32,6 +33,7 @@ import { Problem } from "../ui/Problem";
 import { bankAccountNames } from "./bankAccountName";
 import { DateField } from "./fields";
 import { addNewAccount, forgetNewAccount } from "./newAccounts";
+import { UnlessFollowing } from "./UnlessFollowing";
 
 /** What a bank account feeds: nothing, a new account, or an existing one by ID. */
 export type Feed = "skip" | "new" | (string & {});
@@ -64,7 +66,9 @@ export function LinkBankDialog({
       title={forAccount ? `Link ${forAccount.name} to a bank` : "Link a bank"}
       size="medium"
     >
-      <LinkFlow planId={planId} forAccount={forAccount} onClose={onClose} />
+      <UnlessFollowing planId={planId} what={BANK_WAITS} onClose={onClose}>
+        <LinkFlow planId={planId} forAccount={forAccount} onClose={onClose} />
+      </UnlessFollowing>
     </AppDialog>
   );
 }
