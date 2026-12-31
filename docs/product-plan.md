@@ -155,6 +155,7 @@ This is the core of the product and must be precise.
 ### 4.1 Accounts
 - **Budget accounts:** chequing, savings, cash and credit cards. Their balances feed the plan.
 - **Tracking accounts:** investments (RRSP, TFSA, FHSA, non-registered), mortgage, loans and other assets. They count toward net worth only.
+- **Adding a card or loan by hand** asks for the amount owed, with or without a minus. If a minus is typed, the form says that it's ignored and offers a button that changes the amount to one owed to you, as for an overpaid card.
 - **Several accounts from one bank login** are linked through a single connection. One Wealthsimple login might include chequing (budget), a TFSA and an RRSP (both tracking).
 
 ### 4.2 Categories and months
