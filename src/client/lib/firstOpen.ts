@@ -36,8 +36,11 @@ export function loadHome(queryClient: QueryClient, wide: boolean, loadCode: () =
   } else {
     // Whether the plan has any decides if its accounts open, or the month, where Getting started is.
     void queryClient.prefetchQuery(categoriesQuery(planId));
-    if (accounts?.accountId || accounts?.view === "all")
+    if (accounts?.accountId || accounts?.view === "all") {
+      // Along with the register, or it would come after it and push its rows down.
+      void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, accounts.accountId));
       void queryClient.prefetchInfiniteQuery(registerQuery(planId, accounts.accountId));
+    }
   }
 }
 
