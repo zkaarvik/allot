@@ -751,12 +751,13 @@ function useActions({ planId, month, view, overspent, targets, moveProps }: Omit
       )
     : null;
   const categorise: Action | null =
-    // A month with a row for them in the plan says it there.
+    // A month with a row for them in the plan says it there. There's no amount: the total has money in and out
+    // taken off each other.
     view && view.needCategory.count > 0 && !needsCategoryShown(view)
       ? () => (
           <p key="categorise" className="text-small text-slate">
             {view.needCategory.count === 1 ? "1 transaction needs" : `${view.needCategory.count} transactions need`} a
-            category ({formatMoney(cents(Math.abs(view.needCategory.total)))}).{" "}
+            category.{" "}
             <Link
               to="/plans/$planId/accounts"
               params={{ planId }}

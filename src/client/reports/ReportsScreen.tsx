@@ -13,6 +13,7 @@ import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { useWide } from "../accounts/rows";
+import { useReadOnly } from "../lib/connection";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency } from "../lib/planSettings";
@@ -458,6 +459,11 @@ function MonthSelect({ ctx, month }: { ctx: Context; month: Month }) {
 
 function Empty({ children }: { children: ReactNode }) {
   return <p className="py-10 text-center text-slate">{children}</p>;
+}
+
+/** Stands in for a report's figures until they load. Without a connection they never do. */
+function NoFigures() {
+  return <Empty>{useReadOnly() ? "Not saved on this device." : "Adding it up…"}</Empty>;
 }
 
 /** A category's name, or the plan's name for the row of spending that has none yet. */
@@ -1049,6 +1055,9 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const options = netWorthQuery(ctx.planId, { ...ctx.query, from });
   const worth = useQuery(options);
   const old = useOld(options.queryKey, worth);
+  // The last dates' or accounts' figures dim while these load. Without a connection these never come, so they'd pass for them.
+  const readOnly = useReadOnly();
+  const missing = worth.isPending || (worth.isPlaceholderData && readOnly);
   const today = useToday();
   // A month before the first in this range is only for the change, so it can't be where the chart starts.
   const months = fromFirstUsed(
@@ -1072,12 +1081,15 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const change = netWorthChanges(net, opening);
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
-    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
+    rows: missing
+      ? []
+      : months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
     signed: [4],
     strong: 3,
   };
   useReportTable(ctx, table);
   if (worth.isError) return <Problem message={worth.error.message} />;
+  if (missing) return <NoFigures />;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
