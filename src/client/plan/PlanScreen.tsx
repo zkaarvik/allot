@@ -242,10 +242,15 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   }
   useEffect(() => {
     if (removing || hiding) return;
-    // Hidden ones aren't on the page.
-    const near = nearRemoved.current.map((id) => document.getElementById(id)).find((element) => element !== null);
+    const ids = nearRemoved.current;
     nearRemoved.current = [];
-    if (near && nothingFocused()) (near.matches("button") ? near : near.querySelector("button"))?.focus();
+    if (ids.length === 0) return;
+    // The dialog can have the focus until it's off the page, which is by the next frame.
+    requestAnimationFrame(() => {
+      // Hidden ones aren't on the page.
+      const near = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
+      if (near && nothingFocused()) (near.matches("button") ? near : near.querySelector("button"))?.focus();
+    });
   }, [removing, hiding]);
 
   function closeDetails() {

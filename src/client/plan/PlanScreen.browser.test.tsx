@@ -7,7 +7,7 @@ import { cents } from "../../domain/money";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
-import { type Asked, button, choose, press, showScreen, thisMonth, written } from "../test/screen";
+import { type Answers, type Asked, button, choose, press, showScreen, thisMonth, written } from "../test/screen";
 import { PlanScreen } from "./PlanScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -30,6 +30,15 @@ async function open(categories: Parameters<typeof smallPlan>[0] = [groceries, di
 const field = (name: string) => page.getByRole("textbox", { name: `Assigned to ${name}`, exact: true });
 const region = (name: string) => page.getByRole("region", { name, exact: true });
 const coin = () => region("Waiting for a job");
+
+/** Has a change still be saving half a second after its dialog opened, when React Aria gives a dialog the focus if nothing has it. */
+function slowly(answers: Answers, request: string) {
+  const answer = answers[request]!;
+  answers[request] = async (asked) => {
+    await new Promise((done) => setTimeout(done, 600));
+    return answer(asked);
+  };
+}
 
 test("the focus stays by a button that goes away once the money is assigned", async () => {
   await open([{ ...groceries, monthlyTarget: 300_00 }, dining]);
@@ -77,7 +86,14 @@ test("the focus goes back to what opened a form, or what was renamed", async () 
 });
 
 test("a deleted category's place is taken by the one after it, or the one before the last", async () => {
-  await open([groceries, dining, { id: "transit", name: "Transit" }, { id: "gifts", name: "Gifts" }]);
+  const { answers } = smallPlan([
+    groceries,
+    dining,
+    { id: "transit", name: "Transit" },
+    { id: "gifts", name: "Gifts" },
+  ]);
+  slowly(answers, "DELETE /api/plans/p1/categories/:categoryId");
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
   for (const [name, next] of [
     ["Transit", "Gifts"],
     ["Gifts", "Dining out"],
@@ -297,7 +313,9 @@ async function assignTo(name: string, amount: string) {
 }
 
 test("hiding a category with money says how much, and the plan says what's in hidden ones", async () => {
-  await open([groceries, dining, { id: "gifts", name: "Gifts" }]);
+  const { answers } = smallPlan([groceries, dining, { id: "gifts", name: "Gifts" }]);
+  slowly(answers, "PATCH /api/plans/p1/categories/:categoryId");
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
   await assignTo("Dining out", "300");
   await press(button("Dining out"));
   await choose(button("Change Dining out"), "Hide");
@@ -332,6 +350,7 @@ test("a hidden category's money can go back to waiting for a job first", async (
 test("a hidden group's money can all go to a category in another group first", async () => {
   const plan = smallPlan([groceries, dining]);
   plan.groups.push({ id: "later", name: "Later", hidden: false, categories: [{ id: "gifts", name: "Gifts" }] });
+  slowly(plan.answers, "PATCH /api/plans/p1/groups/:groupId");
   await showScreen(Screen, { at: `/${thisMonth}`, answers: plan.answers });
   await assignTo("Groceries", "100");
   await assignTo("Dining out", "200");
