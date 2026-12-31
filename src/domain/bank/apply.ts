@@ -82,6 +82,11 @@ export interface ExistingTxn {
   deleted: boolean;
   /** Set by `planPage`: the page removes the bank transaction it was matched to, so it can match another. */
   freed?: boolean;
+  /**
+   * This source sent it to an account it fed before, and sends it again to the one it feeds now. This one stays
+   * as it is: what the page says about its ID is about the other.
+   */
+  leftBehind?: boolean;
 }
 
 export type SkipReason = "no_account" | "before_start" | "duplicate";
@@ -314,7 +319,7 @@ export function planPage(input: PageInput): PageAction[] {
   /** This source's rows by bank account and ID. */
   const bySourceId = new Map<string, ExistingTxn>();
   for (const e of input.existing) {
-    if (e.connectionAccountId && e.externalId && sourceIds.has(e.connectionAccountId)) {
+    if (e.connectionAccountId && e.externalId && sourceIds.has(e.connectionAccountId) && !e.leftBehind) {
       bySourceId.set(sourceKey(e.connectionAccountId, e.externalId), e);
     }
   }
@@ -394,6 +399,7 @@ export function planPage(input: PageInput): PageAction[] {
     sourceIds.has(e.connectionAccountId) &&
     e.externalId !== null &&
     removedIds.has(e.externalId) &&
+    !e.leftBehind &&
     !posting.has(e.id)
       ? { ...e, connectionAccountId: null, externalId: null, freed: true }
       : e,
