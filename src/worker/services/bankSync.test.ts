@@ -142,6 +142,35 @@ describe("applyBankPage", () => {
     expect((await rowsIn(chequing)).filter((r) => r.source === "bank")).toHaveLength(2);
   });
 
+  it("applies a full page from a link that feeds many accounts, and adds nothing when it comes again", async () => {
+    const { ctx, planId, connectionId, sync } = await setup();
+    const feeds = ["scotia-chq"];
+    for (let i = 1; i <= 7; i++) {
+      const accountId = (
+        await createAccount(ctx, {
+          name: `Savings ${i}`,
+          kind: "savings",
+          startingBalance: cents(0),
+          date: "2026-11-01",
+        })
+      ).value.id;
+      const [connectionAccountId, providerAccountId] = [ulid(), `savings-${i}`];
+      await db.batch([
+        db
+          .insert(s.connectionAccounts)
+          .values({ id: connectionAccountId, connectionId, providerAccountId, name: `Savings ${i}` }),
+        db.insert(s.accountSources).values({ id: ulid(), accountId, connectionAccountId, activeFrom: "2026-12-01" }),
+      ]);
+      feeds.push(providerAccountId);
+    }
+    const added = Array.from({ length: 100 }, (_, i) =>
+      txn(`t${i}`, { providerAccountId: feeds[i % feeds.length]!, amount: -1000 - i }),
+    );
+    expect(await applyBankPage(sync, { added, nextCursor: "c1" })).toMatchObject({ inserted: 100, skipped: 0 });
+    expect(await applyBankPage(sync, { added, nextCursor: "c2" })).toMatchObject({ inserted: 0, activityId: null });
+    await expectConsistent(planId);
+  });
+
   it("posts a pending transaction in place, keeping its category and memo", async () => {
     const { ctx, planId, chequing, groceries, sync } = await setup();
     await applyBankPage(sync, { added: [txn("p1", { pending: true, amount: -3000 })] });
