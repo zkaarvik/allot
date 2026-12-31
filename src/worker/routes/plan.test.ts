@@ -431,8 +431,11 @@ describe("an empty plan", () => {
 });
 
 describe("the average spent", () => {
-  /** What a plan gives this month after these amounts spent on groceries, one for each month it has had. */
-  const averageAfter = async (spent: number[]) => {
+  /**
+   * Groceries in a month `ahead` of this one, in a plan with these amounts spent on them: one for each month before
+   * this one, then `now` in this one.
+   */
+  const groceriesAfter = async (spent: number[], { now = 0, ahead = 0 } = {}) => {
     const account = (
       await parseResponse(
         planApi.accounts.$post({
@@ -451,7 +454,7 @@ describe("the average spent", () => {
     const categoryId = (
       await parseResponse(planApi.categories.$post({ param: { planId }, json: { groupId, name: "Groceries" } }))
     ).value.id;
-    for (const [i, amount] of spent.entries())
+    for (const [i, amount] of [...spent, now].entries())
       if (amount > 0)
         await parseResponse(
           planApi.transactions.$post({
@@ -464,9 +467,11 @@ describe("the average spent", () => {
             },
           }),
         );
-    const month = await monthOfPlan();
-    return month.groups.flatMap((g) => g.categories).find((c) => c.id === categoryId)!.averageSpent;
+    const month = await monthOfPlan(addMonths(THIS_MONTH, ahead));
+    return month.groups.flatMap((g) => g.categories).find((c) => c.id === categoryId)!;
   };
+  const averageAfter = async (...plan: Parameters<typeof groceriesAfter>) =>
+    (await groceriesAfter(...plan)).averageSpent;
 
   it("counts only the months the plan has", async () => {
     expect(await averageAfter([42000, 48000])).toEqual({ months: 2, amount: 45000 });
@@ -482,6 +487,18 @@ describe("the average spent", () => {
 
   it("isn't given for one month, which is what was spent last month", async () => {
     expect(await averageAfter([48000])).toBeNull();
+  });
+
+  it.each([1, 2, 4])("covers the latest three months, up to this one, %i ahead", async (ahead) => {
+    expect(await averageAfter([90000, 30000, 0], { now: 60000, ahead })).toEqual({ months: 3, amount: 30000 });
+  });
+
+  it("comes without last month's spending when that month hasn't happened yet", async () => {
+    expect(await groceriesAfter([48000], { now: 60000, ahead: 1 })).toMatchObject({ lastSpent: 60000 });
+    expect((await monthOfPlan(addMonths(THIS_MONTH, 2))).groups[0]!.categories[0]).toMatchObject({
+      lastSpent: null,
+      averageSpent: { months: 2, amount: 54000 },
+    });
   });
 });
 

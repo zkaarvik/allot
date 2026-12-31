@@ -46,6 +46,13 @@ describe("quick-assign", () => {
     expect(average(null)).toBeUndefined();
   });
 
+  it("leaves out last month's spending when that month hasn't happened yet", () => {
+    const ids = (lastSpent: MonthCategory["lastSpent"]) =>
+      quickAssignOptions(category({ lastSpent })).map((option) => option.id);
+    expect(ids(null)).toEqual(["last-assigned"]);
+    expect(ids(cents(0))).toEqual(["last-assigned", "last-spent"]);
+  });
+
   it("brings an overspent category to $0.00 by assigning more", () => {
     const zero = quickAssignOptions(category({ assigned: cents(20000), available: cents(-3842) })).find(
       (o) => o.id === "zero",

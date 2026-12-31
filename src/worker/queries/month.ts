@@ -103,7 +103,10 @@ function monthFigures(
  * back by column name, so a query in it can't select two columns with the same name.
  */
 export async function monthView(db: Db, planId: string, month: Month, thisMonth: Month) {
-  const earlier = [addMonths(month, -1), addMonths(month, -2), addMonths(month, -3)];
+  const lastMonth = addMonths(month, -1);
+  // The average ends at this month when planning further ahead, as the months between haven't happened yet.
+  const averageEnd = lastMonth < thisMonth ? lastMonth : thisMonth;
+  const latest = [averageEnd, addMonths(averageEnd, -1), addMonths(averageEnd, -2)];
   const [
     groups,
     allCategories,
@@ -150,7 +153,7 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
         activity: s.categoryMonths.activity,
       })
       .from(s.categoryMonths)
-      .where(and(eq(s.categoryMonths.planId, planId), inArray(s.categoryMonths.month, earlier))),
+      .where(and(eq(s.categoryMonths.planId, planId), inArray(s.categoryMonths.month, [lastMonth, ...latest]))),
     db
       .select({ notes: s.monthNotes.notes })
       .from(s.monthNotes)
@@ -189,18 +192,19 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
   const { rows, plan } = monthFigures(month, storedRows, storedPlan, accounts, allCategories);
   const today = monthFigures(thisMonth, todayRows, todayPlan, accounts, allCategories).plan;
 
-  // Quick-assign (product plan §5.1): last month's assigned and spent, and the average spent over the last three
-  // months. Months before the plan's first aren't counted, or a new plan's average would be too low.
-  const averaged = earlier.filter((m) => ever?.first != null && m >= ever.first);
+  // Quick-assign (product plan §5.1): last month's assigned and spent, and the average spent over the latest
+  // three. Months before the plan's first aren't counted, or a new plan's average would be too low.
+  const averaged = latest.filter((m) => ever?.first != null && m >= ever.first);
   const quick = (categoryId: string) => {
     const rows = history.filter((h) => h.categoryId === categoryId);
-    const last = rows.find((h) => h.month === earlier[0]);
+    const last = rows.find((h) => h.month === lastMonth);
     // Spending is negative activity; a month of refunds counts as $0.00 spent.
     const spent = (h: { activity: number } | undefined) => Math.max(0, -(h?.activity ?? 0));
     return {
       lastAssigned: cents(last?.assigned ?? 0),
-      lastSpent: cents(spent(last)),
-      /** Null with fewer than two months to average: one month's is what was spent last month. */
+      /** Null when the month before hasn't happened yet. */
+      lastSpent: lastMonth > thisMonth ? null : cents(spent(last)),
+      /** Null with fewer than two months to average. */
       averageSpent:
         averaged.length < 2
           ? null

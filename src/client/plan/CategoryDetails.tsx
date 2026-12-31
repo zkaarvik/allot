@@ -255,7 +255,7 @@ function Figure({ label, amount, signed = false }: { label: string; amount: Cent
 }
 
 /**
- * The open month against the ones before it, with a line at their average (`averageSpent`). Grey, as a longer bar here is
+ * The open month against the ones before it, with a line at the latest ones' average (`averageSpent`). Grey, as a longer bar here is
  * more spent, where a slot's green is more left. It asks for this category only, and keeps its space while that loads.
  */
 function SpentByMonth({

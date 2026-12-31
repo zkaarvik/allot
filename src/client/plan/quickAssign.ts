@@ -15,8 +15,9 @@ export const averageLabel = (months: number) => `${months}-month average`;
 export function quickAssignOptions(category: MonthCategory): QuickAssign[] {
   const options: QuickAssign[] = [
     { id: "last-assigned", label: "Assigned last month", amount: cents(category.lastAssigned) },
-    { id: "last-spent", label: "Spent last month", amount: cents(category.lastSpent) },
   ];
+  if (category.lastSpent !== null)
+    options.push({ id: "last-spent", label: "Spent last month", amount: cents(category.lastSpent) });
   if (category.averageSpent) {
     const { months, amount } = category.averageSpent;
     options.push({ id: "average-spent", label: averageLabel(months), amount: cents(amount) });
