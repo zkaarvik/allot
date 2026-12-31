@@ -319,9 +319,11 @@ export async function register(
   // An account's own transactions are read rather than the whole plan's by date until the page is full: a
   // quiet account would never fill it.
   const byAccount = options.accountId !== undefined || (options.accounts?.length ?? 0) > 0;
+  // The few not cleared are in an index by account, so across every account they're looked up through the plan's.
+  const byEveryAccount = options.status === "uncleared" && !few && !byAccount;
   const counting = filters.length > 0 && !options.cursor;
   const matching: (SQL | undefined)[] = [
-    few || byAccount ? checked(s.transactions.planId, planId) : eq(s.transactions.planId, planId),
+    few || byAccount || byEveryAccount ? checked(s.transactions.planId, planId) : eq(s.transactions.planId, planId),
     isNull(s.transactions.deletedAt),
     eq(s.transactions.needsReview, false),
     ...filters,
@@ -329,6 +331,13 @@ export async function register(
   if (options.accountId)
     matching.push(
       few ? checked(s.transactions.accountId, options.accountId) : eq(s.transactions.accountId, options.accountId),
+    );
+  if (byEveryAccount)
+    matching.push(
+      inArray(
+        s.transactions.accountId,
+        db.select({ id: s.accounts.id }).from(s.accounts).where(eq(s.accounts.planId, planId)),
+      ),
     );
   const conditions = [...matching];
   // Compared as pairs, which lets SQLite start at the cursor in the index. The same test written with OR
