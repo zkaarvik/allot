@@ -452,6 +452,30 @@ describe("settling a tab", () => {
     await expectConsistent();
   });
 
+  it("refuses to undo renaming or removing a tab, or redo opening one, once another open tab has its name", async () => {
+    const taken = (next: string) => ({
+      code: "tab_exists",
+      message: `Another open tab is called lake. Rename that tab, then ${next} the change.`,
+    });
+    const opened = await createTab(sam.ctx, "Lake");
+    const renamed = await updateTab(sam.ctx, opened.value.id, { name: "Hike" });
+    const other = (await createTab(riley.ctx, "lake")).value.id;
+    await expect(undoActivity(sam.ctx, renamed.activityId)).rejects.toMatchObject(taken("undo"));
+    await updateTab(riley.ctx, other, { name: "Pond" });
+    await undoActivity(sam.ctx, renamed.activityId);
+
+    const removed = await updateTab(sam.ctx, opened.value.id, { remove: true });
+    await updateTab(riley.ctx, other, { name: "lake" });
+    await expect(undoActivity(sam.ctx, removed.activityId)).rejects.toMatchObject(taken("undo"));
+    await updateTab(riley.ctx, other, { name: "Pond" });
+    await undoActivity(sam.ctx, removed.activityId);
+
+    await undoActivity(sam.ctx, opened.activityId);
+    await updateTab(riley.ctx, other, { name: "lake" });
+    await expect(redoActivity(sam.ctx, opened.activityId)).rejects.toMatchObject(taken("redo"));
+    await updateTab(riley.ctx, other, { remove: true });
+  });
+
   it("undoes a settlement whose transaction is reconciled", async () => {
     const tab = await defaultTab();
     const preview = await settlementPreview(db, sam.plan, tab.id);
