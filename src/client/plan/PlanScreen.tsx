@@ -83,6 +83,8 @@ import { countHidden, type NamedGroup, visibleGroups } from "./visibleGroups";
 const widths = cx(
   // An Assigned field's text is 16px on a phone.
   "[--assigned-width:max(90px,calc(var(--assigned-ems)*16px+14px))] [--available-width:max(104px,calc(var(--available-ems)*1em+22px))]",
+  // A small phone has no room to spare for Available, so the names get it.
+  "max-[22.5rem]:[--available-width:max(80px,calc(var(--available-ems)*1em+22px))]",
   "sm:[--assigned-width:max(88px,calc(var(--assigned-ems)*1em+18px))] sm:[--available-width:max(92px,calc(var(--available-ems)*1em+18px))]",
   "sm:@min-[380px]/plan:[--available-width:max(126px,calc(var(--available-ems)*1em+44px))]",
   "sm:@min-[500px]/plan:[--assigned-width:max(92px,calc(var(--assigned-ems)*1em+18px))] sm:@min-[500px]/plan:[--spent-width:88px] sm:@min-[500px]/plan:[--available-width:max(146px,calc(var(--available-ems)*1em+44px))]",
@@ -930,9 +932,11 @@ function PlanBar({ end, month, view, firstOver, moveProps }: PlanBarProps) {
   const waiting = cents(view?.waiting ?? 0);
   const limit = useAssignLimit(month);
   const actions = limit ? null : moneyActions(waiting, firstOver, moveProps, formatMoney);
-  // Totals are longer than the rows' amounts, which the columns go by. Long ones are smaller, to stay apart.
-  const long = totals && [totals.assigned, totals.available].some((a) => formatMoney(a).length > "$99,999.99".length);
-  const size = long && "text-small";
+  // Totals are longer than the rows' amounts, which the columns go by. Long ones are smaller, to stay apart, and
+  // sooner on a small phone.
+  const longest = totals ? Math.max(...[totals.assigned, totals.available].map((a) => formatMoney(a).length)) : 0;
+  const size =
+    longest > "$99,999.99".length ? "text-small" : longest > "$9,999.99".length && "max-[22.5rem]:text-small";
   return (
     <section
       aria-label={`Totals for ${monthName(month, today)}`}
@@ -1142,7 +1146,7 @@ function CategoryRow({ category, moveProps, actions }: CategoryRowProps) {
         <span
           className={cx(
             cell.name,
-            "flex min-w-0 items-baseline gap-2 max-sm:items-center sm:pr-2",
+            "flex min-w-0 items-baseline gap-2 max-sm:@container/name max-sm:items-center sm:pr-2",
             !details && "@min-[820px]/plan:col-span-2",
           )}
         >
@@ -1223,14 +1227,15 @@ const RowName = memo(function RowName({ id, name, open, inSheet, onOpen }: RowNa
       </AriaButton>
     );
   return (
-    // The whole height of the row opens it, and a long name takes two lines.
+    // The whole height of the row opens it, and a long name takes two lines. Where the amounts leave names little
+    // room, they're smaller, and a word that still doesn't fit is cut off instead of going on in the next line.
     <AriaButton
       id={nameId(id)}
       aria-haspopup="dialog"
       onPress={() => onOpen(id)}
       className={cx(nameButton, "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal")}
     >
-      <span className="line-clamp-2 wrap-anywhere">{name}</span>
+      <span className="line-clamp-2 text-ellipsis @max-[88px]/name:text-small">{name}</span>
     </AriaButton>
   );
 });
