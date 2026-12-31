@@ -107,6 +107,31 @@ const change = <T extends { id: string }>(rows: T[], id: string, fields: Partial
     rows.find((r) => r.id === id)!,
     fields,
   );
+/** Shares the plan's shopping with another plan, and answers how to read what's shared of it. */
+async function shareShopping() {
+  const other = ulid();
+  await db
+    .insert(s.plans)
+    .values({ id: other, householdId: DEV_SEED.household.id, name: "Other", personName: "Riley" });
+  const pair = await api.sharing.pairs.$post({ json: { planAId: planId, planBId: other } });
+  expect(pair.status).toBeLessThan(300);
+
+  const shop = ynabTestPlan().transactions.find((x) => x.id === "t-shop")!;
+  const [found] = await db
+    .select({ lineId: s.transactionLines.id })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .where(
+      and(
+        eq(s.transactions.planId, planId),
+        eq(s.transactions.date, shop.date),
+        eq(s.transactionLines.amount, shop.amount / 10),
+      ),
+    );
+  const { lineId } = found!;
+  expect((await planApi.shared.$post({ param: { planId }, json: { lineIds: [lineId] } })).status).toBeLessThan(300);
+  return async () => (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, lineId) }))!;
+}
 const categoryNamed = async (name: string) =>
   (await db.query.categories.findFirst({ where: and(eq(s.categories.planId, planId), eq(s.categories.name, name)) }))!;
 
@@ -468,31 +493,8 @@ describe("a plan that follows YNAB", () => {
 
   it("moves a shared amount with its transaction, until it's on a tab", async () => {
     await importPlan(ynabTestPlan());
-    const other = ulid();
-    await db
-      .insert(s.plans)
-      .values({ id: other, householdId: DEV_SEED.household.id, name: "Other", personName: "Riley" });
-    const pair = await api.sharing.pairs.$post({ json: { planAId: planId, planBId: other } });
-    expect(pair.status).toBeLessThan(300);
-
+    const item = await shareShopping();
     const before = ynabTestPlan().transactions.find((x) => x.id === "t-shop")!;
-    const shopLine = async () =>
-      (
-        await db
-          .select({ line: s.transactionLines })
-          .from(s.transactionLines)
-          .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
-          .where(
-            and(
-              eq(s.transactions.planId, planId),
-              eq(s.transactions.date, before.date),
-              eq(s.transactionLines.amount, before.amount / 10),
-            ),
-          )
-      )[0]!.line;
-    const lineId = (await shopLine()).id;
-    expect((await planApi.shared.$post({ param: { planId }, json: { lineIds: [lineId] } })).status).toBeLessThan(300);
-    const item = async () => (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, lineId) }))!;
     expect(await item()).toMatchObject({ originalAmount: -before.amount / 10, tabId: null });
 
     // Sharing alone isn't a change to the transaction, so it still follows YNAB.
@@ -502,12 +504,29 @@ describe("a plan that follows YNAB", () => {
     expect(await item()).toMatchObject({ originalAmount: 3_100, sharedAmount: 3_100 });
 
     const tab = (await db.query.tabs.findFirst({ where: eq(s.tabs.sharingPairId, (await item()).sharingPairId) }))!;
-    await db.update(s.sharedItems).set({ tabId: tab.id }).where(eq(s.sharedItems.lineId, lineId));
+    await db
+      .update(s.sharedItems)
+      .set({ tabId: tab.id })
+      .where(eq(s.sharedItems.lineId, (await item()).lineId));
     change(ynab.transactions, "t-shop", { amount: -42_000 });
     const { kept, counts } = await update(ynab);
     expect(counts).toEqual(nothing);
     expect(kept).toMatchObject([{ reason: "on_tab", canTake: false, ours: -3_100, theirs: -4_200 }]);
     expect(await item()).toMatchObject({ originalAmount: 3_100, tabId: tab.id });
+  });
+
+  it("stops sharing a transaction that YNAB moves to a tracking account, and not one moved to a budget account", async () => {
+    await importPlan(ynabTestPlan());
+    const item = await shareShopping();
+    const ynab = ynabTestPlan();
+    const from = ynab.transactions.find((x) => x.id === "t-shop")!.account_id;
+    change(ynab.transactions, "t-shop", { account_id: from === "a-chq" ? "a-visa" : "a-chq" });
+    expect(await update(ynab)).toMatchObject({ kept: [], counts: { ...nothing, changed: 1 } });
+    expect(await item()).toBeDefined();
+
+    change(ynab.transactions, "t-shop", { account_id: "a-inv", category_id: null });
+    expect(await update(ynab)).toMatchObject({ kept: [], counts: { ...nothing, changed: 1 } });
+    expect(await item()).toBeUndefined();
   });
 
   it("refuses bank links while it follows, says so in the plan list, and allows them once it has stopped", async () => {
