@@ -7,6 +7,7 @@ import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { together } from "../together";
+import { closingReads, refuseClosing } from "./accounts";
 import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
@@ -77,6 +78,13 @@ function syncAgainStatements(db: Db, inverse: readonly RowChange[], at: number, 
   ];
 }
 
+/** The account that putting these rows from `from` to `to` closes, if any. A change closes one at most. */
+function accountClosed(changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") {
+  for (const change of changes)
+    if (change.table === "accounts" && change[from]?.closed === false && change[to]?.closed) return change[to];
+  return undefined;
+}
+
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
 const sameRow = (current: object | null, expected: object | null) =>
   current === null || expected === null
@@ -113,6 +121,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       "undo_conflict",
       `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
     );
+  const closing = accountClosed(recipe.changes, "after", "before");
   const undoing = runWrite(
     {
       db: ctx.db,
@@ -122,7 +131,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       now: ctx.now,
       idempotencyKey: ctx.idempotencyKey,
     },
-    async ({ db, now, activityId: undoId, found }) => {
+    async ({ db, plan, now, activityId: undoId, found }) => {
       const inverse: RowChange[] = [];
       const stored = storedRowsIn(recipe.changes, found);
       // Reverse order, so rows are removed before the rows they depend on, and restored after them.
@@ -135,6 +144,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
       }
       refuseClosedBalances(found.planAccounts, inverse);
+      if (closing) refuseClosing(closing, plan.currency, found);
       return {
         value: null,
         changes: inverse,
@@ -150,7 +160,11 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         ],
       };
     },
-    { ...storedRowReads(ctx.db, recipe.changes), planAccounts: accountsRead(ctx.db, entry.planId) },
+    {
+      ...storedRowReads(ctx.db, recipe.changes),
+      planAccounts: accountsRead(ctx.db, entry.planId),
+      ...closingReads(ctx.db, entry.planId, closing?.id),
+    },
   );
   return undoing.catch((err: unknown) => {
     // Such as a payee it added that a bank's transaction has been given since.
@@ -178,6 +192,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
   if (!undoneBy) throw conflict("not_undone", `"${entry.summary}" has already been redone.`);
 
   const { changes } = entry.undo as UndoRecipe;
+  const closing = accountClosed(changes, "before", "after");
   const refused = () =>
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
   try {
@@ -190,7 +205,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         now: ctx.now,
         idempotencyKey: ctx.idempotencyKey,
       },
-      async ({ db, activityId: redoId, found }) => {
+      async ({ db, plan, activityId: redoId, found }) => {
         const stored = storedRowsIn(changes, found);
         const seen = new Set<string>();
         for (const change of changes) {
@@ -201,6 +216,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         }
         if (found.deletedCategory.length > 0) throw refused();
         refuseClosedBalances(found.planAccounts, changes);
+        if (closing) refuseClosing(closing, plan.currency, found);
         return {
           value: null,
           // When each row was last changed included, so the change can be undone again.
@@ -220,6 +236,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
         planAccounts: accountsRead(ctx.db, entry.planId),
+        ...closingReads(ctx.db, entry.planId, closing?.id),
       },
     );
   } catch (err) {
