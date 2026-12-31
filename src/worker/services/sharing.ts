@@ -8,7 +8,7 @@ import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { ulid } from "ulid";
 import { FULL_BPS, validateShareBps } from "../../domain/settlement";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
-import { plural } from "../../domain/words";
+import { plural, sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
@@ -218,8 +218,6 @@ export async function setSettlementAccount(
   ]);
   return accountId;
 }
-
-const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
 
 /** All of the household's shared categories, archived ones too: they keep their names. */
 const allCategories = (db: Db, householdId: string) =>

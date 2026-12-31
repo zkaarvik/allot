@@ -11,7 +11,7 @@ import { inputClass } from "../ui/fieldStyles";
 import { Cross } from "../ui/icons";
 import { Problem } from "../ui/Problem";
 import { sheetFooter } from "../ui/Surface";
-import { MAX_GROUPS, namedGroups, NEW_GROUP, type OwnGroup, withBlank } from "./ownGroups";
+import { MAX_GROUPS, namedGroups, NEW_GROUP, type OwnGroup, repeatedName, withBlank } from "./ownGroups";
 
 interface OwnCategoriesProps {
   planId: string;
@@ -71,6 +71,16 @@ export function OwnCategories({ planId, groups, onChange, onAdded, onClose }: Ow
         flushSync(() => setWrong(found));
         return focus(found.place);
       }
+    }
+    const repeated = repeatedName(groups);
+    if (repeated) {
+      const here = place(repeated.at, repeated.index);
+      const message =
+        repeated.index === undefined
+          ? `Another group is called ${repeated.name}. Choose a different name.`
+          : `Another category in this group is called ${repeated.name}. Choose a different name.`;
+      flushSync(() => setWrong({ place: here, message }));
+      return focus(here);
     }
     try {
       await writes.addMany.run(namedGroups(groups));

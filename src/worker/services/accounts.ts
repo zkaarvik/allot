@@ -2,11 +2,11 @@
 import { and, eq, isNull, max, or, sum } from "drizzle-orm";
 import { type Cents, cents, formatMoney } from "../../domain/money";
 import { monthOf } from "../../domain/months";
-import { STARTING_BALANCE } from "../../domain/words";
+import { sameName, STARTING_BALANCE } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
 import { created, type RowChange, updated } from "./changes";
-import { invalid } from "./errors";
+import { conflict, invalid } from "./errors";
 import { accountInPlan, incomeCategory, payeeNamed, reorder, stamp } from "./lookups";
 import { newId, runWrite, type WriteContext } from "./write";
 
@@ -24,10 +24,27 @@ export interface CreateAccountInput {
   date?: string;
 }
 
+/** Refuses a name another of the plan's accounts has, closed ones too. `exceptId` is the one being renamed. */
+async function refuseTakenName(db: Db, planId: string, name: string, exceptId?: string) {
+  const accounts = await db
+    .select({ id: s.accounts.id, name: s.accounts.name, closed: s.accounts.closed })
+    .from(s.accounts)
+    .where(eq(s.accounts.planId, planId));
+  const taken = accounts.find((a) => a.id !== exceptId && sameName(a.name, name));
+  if (taken)
+    throw conflict(
+      "account_exists",
+      taken.closed
+        ? `There's already a closed account called ${taken.name}. Reopen ${taken.name}, or choose another name.`
+        : `There's already an account called ${taken.name}. Choose another name.`,
+    );
+}
+
 export function createAccount(ctx: WriteContext, input: CreateAccountInput) {
   return runWrite(ctx, async ({ db, plan, user, now, today }) => {
     const name = input.name.trim();
     if (!name) throw invalid("name_required", "Give the account a name.");
+    await refuseTakenName(db, plan.id, name);
     const onBudget = input.onBudget ?? BUDGET_KINDS.includes(input.kind);
     const isCard = input.kind === "credit_card";
     if (isCard && !onBudget) throw invalid("card_on_budget", "A credit card must be a budget account.");
@@ -139,6 +156,8 @@ export function updateAccount(ctx: WriteContext, accountId: string, input: Updat
     const before = await accountInPlan(db, plan.id, accountId);
     const name = input.name?.trim() ?? before.name;
     if (!name) throw invalid("name_required", "Give the account a name.");
+    // One that shares its name already, such as from YNAB, can still change in other ways.
+    if (name !== before.name) await refuseTakenName(db, plan.id, name, before.id);
     if (input.closed && !before.closed) {
       // A closed account is kept for history, but money left in it would drop out of the plan's accounts.
       const [row] = await db

@@ -30,6 +30,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Problem } from "../ui/Problem";
+import { bankAccountNames } from "./bankAccountName";
 import { DateField } from "./fields";
 import { accountKindOptions } from "./KindSelect";
 
@@ -284,6 +285,11 @@ export function ChooseFeeds({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const used = linked.accounts.filter((a) => feeds[a.connectionAccountId] !== "skip");
+  // Closed accounts keep their names too.
+  const newNames = bankAccountNames(
+    used.filter((a) => feeds[a.connectionAccountId] === "new"),
+    accounts.data?.accounts.map((a) => a.name) ?? [],
+  );
   const taken = new Set(Object.values(feeds).filter((f) => f !== "skip" && f !== "new"));
 
   async function save() {
@@ -297,7 +303,7 @@ export function ChooseFeeds({
           const kind = suggestedKind(bank.type, bank.subtype);
           const option = accountKindOptions.find((k) => k.id === kind);
           const created = await createAccount(planId, {
-            name: bank.name,
+            name: newNames.get(bank.connectionAccountId) ?? bank.name,
             kind,
             onBudget: option?.budget ?? false,
             startingBalance: bank.balanceCurrent ?? 0,
@@ -351,7 +357,7 @@ export function ChooseFeeds({
                     value={feed}
                     onChange={(next) => setChosen((all) => ({ ...all, [bank.connectionAccountId]: next }))}
                     options={[
-                      { id: "new", name: `A new account, ${bank.name}` },
+                      { id: "new", name: `A new account, ${newNames.get(bank.connectionAccountId) ?? bank.name}` },
                       ...open.filter((a) => a.id === feed || !taken.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
                       { id: "skip", name: "Don't use" },
                     ]}

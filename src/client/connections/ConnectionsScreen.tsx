@@ -9,6 +9,7 @@ import { plural } from "../../domain/words";
 import { usePageTitle } from "../lib/pageTitle";
 import { usePlanSettings } from "../lib/planSettings";
 import { useState } from "react";
+import { bankAccountName } from "../accounts/bankAccountName";
 import { BankBalance, type Feed, FeedSelect, LinkBankDialog, OtherCurrencyNote } from "../accounts/LinkBankDialog";
 import { RemoveLinkDialog } from "../accounts/RemoveLinkDialog";
 import { useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
@@ -196,6 +197,10 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
   const open = (accounts.data?.accounts ?? []).filter(
     (a) => !a.closed && (a.id === bank.accountId || !fedElsewhere.has(a.id)),
   );
+  const newName = bankAccountName(
+    bank,
+    (accounts.data?.accounts ?? []).map((a) => a.name),
+  );
   const current: Feed = bank.accountId ?? "skip";
 
   const change = useFeed(planId);
@@ -233,7 +238,7 @@ function BankAccountRow({ planId, link, bank }: { planId: string; link: Connecti
                   { id: "skip", name: "Don't use" },
                 ]
               : [
-                  ...(current === "skip" ? [{ id: "new", name: `A new account, ${bank.name}` }] : []),
+                  ...(current === "skip" ? [{ id: "new", name: `A new account, ${newName}` }] : []),
                   ...open.map((a) => ({ id: a.id, name: a.name })),
                   { id: "skip", name: "Don't use" },
                 ]

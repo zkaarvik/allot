@@ -4,6 +4,7 @@
  * goes to. Pure.
  */
 import { bestMatch, guessTarget, likelyShared, plainCategoryName } from "../../domain/categoryMatch";
+import { sameName } from "../../domain/words";
 
 interface Named {
   id: string;
@@ -95,8 +96,6 @@ export function startingCategories(own: readonly Named[]): { name: string; from:
   }
   return starting;
 }
-
-const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
 
 /** Matches the categories a start came from to the shared ones made from them. */
 export function matchStarting(starting: ReturnType<typeof startingCategories>, made: readonly Named[]) {
