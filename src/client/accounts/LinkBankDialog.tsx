@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { addDays, dayLabel } from "../../domain/dates";
 import { currencyName } from "../../domain/currency";
 import { cents, formatMoney } from "../../domain/money";
@@ -278,7 +278,12 @@ export function ChooseFeeds({
 }) {
   const queryClient = useQueryClient();
   const accounts = useQuery(accountsQuery(planId));
-  const open = accounts.data?.accounts.filter((a) => !a.closed) ?? [];
+  const known = accounts.data?.accounts ?? [];
+  const open = known.filter((a) => !a.closed);
+  // Accounts added by a try that then failed. The list doesn't have them until it's read again.
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  const justAdded = added.filter((a) => !known.some((k) => k.id === a.id));
+  const newAccountKeys = useRef(new Map<string, string>());
   const [chosen, setChosen] = useState<Record<string, Feed>>({});
   const feeds = { ...startingFeeds(linked.accounts, forAccount, open), ...chosen };
   const [from, setFrom] = useState<Record<string, string>>({});
@@ -288,13 +293,15 @@ export function ChooseFeeds({
   // Closed accounts keep their names too.
   const newNames = bankAccountNames(
     used.filter((a) => feeds[a.connectionAccountId] === "new"),
-    accounts.data?.accounts.map((a) => a.name) ?? [],
+    [...known, ...justAdded].map((a) => a.name),
   );
   const taken = new Set(Object.values(feeds).filter((f) => f !== "skip" && f !== "new"));
 
   async function save() {
     setSaving(true);
     setProblem(null);
+    // Kept for trying again: once an account from YNAB has a bank, it's no longer what `startingFeeds` picks.
+    setChosen((all) => ({ ...feeds, ...all }));
     try {
       for (const bank of used) {
         const feed = feeds[bank.connectionAccountId] ?? "new";
@@ -302,14 +309,27 @@ export function ChooseFeeds({
           // The bank's balance today starts the account; transactions come from tomorrow, so none counts twice.
           const kind = suggestedKind(bank.type, bank.subtype);
           const option = accountKindOptions.find((k) => k.id === kind);
-          const created = await createAccount(planId, {
-            name: newNames.get(bank.connectionAccountId) ?? bank.name,
-            kind,
-            onBudget: option?.budget ?? false,
-            startingBalance: bank.balanceCurrent ?? 0,
-            date: bankToday,
-          });
-          await feedAccount(planId, bank.connectionAccountId, created.value.id, addDays(bankToday, 1));
+          const keys = newAccountKeys.current;
+          const key = keys.get(bank.connectionAccountId) ?? crypto.randomUUID();
+          keys.set(bank.connectionAccountId, key);
+          const { value: account } = await createAccount(
+            planId,
+            {
+              name: newNames.get(bank.connectionAccountId) ?? bank.name,
+              kind,
+              onBudget: option?.budget ?? false,
+              startingBalance: bank.balanceCurrent ?? 0,
+              date: bankToday,
+            },
+            key,
+          );
+          keys.delete(bank.connectionAccountId);
+          const tomorrow = addDays(bankToday, 1);
+          // From here it's an account like any other, so trying again doesn't add a second one.
+          setAdded((all) => [...all, { id: account.id, name: account.name }]);
+          setChosen((all) => ({ ...all, [bank.connectionAccountId]: account.id }));
+          setFrom((all) => ({ ...all, [bank.connectionAccountId]: tomorrow }));
+          await feedAccount(planId, bank.connectionAccountId, account.id, tomorrow);
         } else {
           await feedAccount(planId, bank.connectionAccountId, feed, from[bank.connectionAccountId] ?? bankToday);
         }
@@ -358,7 +378,9 @@ export function ChooseFeeds({
                     onChange={(next) => setChosen((all) => ({ ...all, [bank.connectionAccountId]: next }))}
                     options={[
                       { id: "new", name: `A new account, ${newNames.get(bank.connectionAccountId) ?? bank.name}` },
-                      ...open.filter((a) => a.id === feed || !taken.has(a.id)).map((a) => ({ id: a.id, name: a.name })),
+                      ...[...open, ...justAdded]
+                        .filter((a) => a.id === feed || !taken.has(a.id))
+                        .map((a) => ({ id: a.id, name: a.name })),
                       { id: "skip", name: "Don't use" },
                     ]}
                   />
