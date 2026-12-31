@@ -466,6 +466,15 @@ function NoFigures() {
   return <Empty>{useReadOnly() ? "Not saved on this device." : "Adding it up…"}</Empty>;
 }
 
+/**
+ * Whether a report has no figures of its own to show. The last dates' or accounts' figures dim while its own load.
+ * Without a connection its own never come, so the last ones would pass for them.
+ */
+function useMissing(figures: { isPending: boolean; isPlaceholderData: boolean }) {
+  const readOnly = useReadOnly();
+  return figures.isPending || (figures.isPlaceholderData && readOnly);
+}
+
 /** A category's name, or the plan's name for the row of spending that has none yet. */
 const categoryName = (names: ReturnType<typeof nameMaps>, id: string) =>
   id === NEEDS_CATEGORY ? "Needs a category" : (names.category.get(id)?.name ?? "A deleted category");
@@ -500,6 +509,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
     ...spendingQuery(ctx.planId, { ...(ctx.earlier ?? ctx.query), ...mine }),
     enabled: ctx.earlier !== null,
   });
+  const missing = useMissing(spending);
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, number>();
   for (const r of rows) totals.set(keyOf(r.categoryId), (totals.get(keyOf(r.categoryId)) ?? 0) + r.amount);
@@ -519,9 +529,10 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   useReportTable(ctx, table);
 
   if (spending.isError) return <Problem message={spending.error.message} />;
+  if (missing) return <NoFigures />;
   // Nothing at all in the earlier dates is a plan that wasn't in use yet, not a month that cost nothing.
   const before = earlier.data?.rows ?? [];
-  const waiting = spending.isPending || spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
+  const waiting = spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
     ctx.earlier === null || earlier.isError ? undefined : waiting ? (
       COMPARING
@@ -541,7 +552,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
         note={ctx.search.mine ? "Your share only." : undefined}
       />
       {list.length === 0 ? (
-        <Empty>{spending.isPending ? "Adding it up…" : "No spending in these dates."}</Empty>
+        <Empty>No spending in these dates.</Empty>
       ) : (
         <RankedList
           rows={list.map(([key, v]) => ({
@@ -638,7 +649,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
       </Empty>
     );
   if (spent.isError) return <Problem message={spent.error.message} />;
-  if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
+  if (spent.isPending || spent.isPlaceholderData) return <NoFigures />;
 
   const money = (amount: number) => formatMoney(cents(amount), currency);
   const press = (id: string) => setOpen(open === id ? null : id);
@@ -1055,9 +1066,7 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const options = netWorthQuery(ctx.planId, { ...ctx.query, from });
   const worth = useQuery(options);
   const old = useOld(options.queryKey, worth);
-  // The last dates' or accounts' figures dim while these load. Without a connection these never come, so they'd pass for them.
-  const readOnly = useReadOnly();
-  const missing = worth.isPending || (worth.isPlaceholderData && readOnly);
+  const missing = useMissing(worth);
   const today = useToday();
   // A month before the first in this range is only for the change, so it can't be where the chart starts.
   const months = fromFirstUsed(
@@ -1129,6 +1138,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
   const income = useQuery(options);
   const old = useOld(options.queryKey, income);
   const earlier = useQuery({ ...incomeQuery(ctx.planId, ctx.earlier ?? ctx.query), enabled: ctx.earlier !== null });
+  const missing = useMissing(income);
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, { name: string; amount: number }>();
   for (const r of income.data?.rows ?? []) {
@@ -1145,8 +1155,9 @@ function IncomeReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
   if (income.isError) return <Problem message={income.error.message} />;
+  if (missing) return <NoFigures />;
   const before = earlier.data?.rows ?? [];
-  const waiting = income.isPending || income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
+  const waiting = income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
     ctx.earlier === null || earlier.isError ? undefined : waiting ? (
       COMPARING
@@ -1162,7 +1173,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
         note="Starting balances and settle-up money aren't income."
       />
       {list.length === 0 ? (
-        <Empty>{income.isPending ? "Adding it up…" : "No income in these dates."}</Empty>
+        <Empty>No income in these dates.</Empty>
       ) : (
         <RankedList
           rows={list.map(([key, t]) => ({ id: key, name: t.name, amount: t.amount }))}

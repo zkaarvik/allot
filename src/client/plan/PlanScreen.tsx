@@ -39,6 +39,7 @@ import {
 } from "../lib/plan";
 import { categoriesQuery } from "../lib/register";
 import { Blank } from "../ui/Blank";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Button } from "../ui/Button";
 import { Coin, CoinAmount } from "../ui/Coin";
 import { ColumnTotal } from "../ui/ColumnTotal";
@@ -154,6 +155,8 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const names = named?.some((g) => g.categories.length > 0) ? named : named && [];
   const old = useOld(planKeys.month(planId, month));
   const readOnly = useReadOnly();
+  // Without a connection a month that isn't saved never loads.
+  const loading = view.isPending && !readOnly;
   useMonthsBeside(planId, month, view.isSuccess && !readOnly);
   const assign = useAssign(planId, month);
   const move = useMove(planId, month);
@@ -174,8 +177,7 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
   const beside = place !== "sheet";
   const openGroup = view.data?.groups.find((g) => g.categories.some((c) => c.id === openId));
   const open = openGroup?.categories.find((c) => c.id === openId);
-  const loadingGroup =
-    beside && view.isPending ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
+  const loadingGroup = beside && loading ? names?.find((g) => g.categories.some((c) => c.id === openId)) : undefined;
   const loadingOpen = loadingGroup?.categories.find((c) => c.id === openId);
   const limit = useAssignLimit(month);
   const actions: RowActions = {
@@ -409,7 +411,10 @@ export function PlanScreen({ planId, month }: { planId: string; month: Month }) 
 interface PlanMonthProps {
   planId: string;
   month: Month;
-  /** Undefined while it loads: the month's name and the ways to other months stay as they are, and its figures are blank. */
+  /**
+   * Undefined while it loads: the month's name and the ways to other months stay as they are, and its figures are
+   * blank. Without a connection they never come, so the plan says it isn't saved instead.
+   */
   view: MonthView | undefined;
   /** The groups and categories without figures, for while the month loads. Undefined until they've loaded too. */
   names: NamedGroup[] | undefined;
@@ -452,10 +457,11 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
   const leftOut = showHidden ? cents(0) : hiddenMoney(groups);
   const shown = showHidden && hiddenCount > 0 ? groups : visible;
   const moveProps = { categories, waiting: cents(view?.waiting ?? 0), onMove };
+  const unsaved = useReadOnly() && !view;
   const wide = useWide();
   const waitingBar = useWaitingBarHeight(wide);
-  // A plan without categories has no columns.
-  const hasColumns = view ? visible.length > 0 : names?.length !== 0;
+  // A plan without categories has no columns, and neither does a month that isn't saved.
+  const hasColumns = view ? visible.length > 0 : !unsaved && names?.length !== 0;
   const { head, body } = useSideways(`${wide}/${hasColumns}/${view === undefined}`);
 
   const formatMoney = useFormatMoney();
@@ -494,15 +500,17 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
         </div>
       ) : (
         <>
-          <Waiting
-            end={end}
-            planId={planId}
-            month={month}
-            view={view}
-            overspent={overspent}
-            targets={categories}
-            moveProps={moveProps}
-          />
+          {!unsaved && (
+            <Waiting
+              end={end}
+              planId={planId}
+              month={month}
+              view={view}
+              overspent={overspent}
+              targets={categories}
+              moveProps={moveProps}
+            />
+          )}
           {hasColumns && <PlanBar end={end} month={month} view={view} firstOver={overspent[0]} moveProps={moveProps} />}
         </>
       )}
@@ -541,6 +549,8 @@ function PlanMonth({ planId, month, view, names, openId, covered, inColumns, onM
             )}
           </div>
         </>
+      ) : unsaved ? (
+        <LoadingPanel className="" />
       ) : (
         <GroupsLoading
           table={body}
@@ -804,6 +814,7 @@ function useHeldHeight(loading: boolean) {
 /** On a wider screen: the month, the coin with the money waiting, and what to do about it, on one line. */
 function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit<WaitingProps, "end">) {
   const section = useHeldHeight(!view);
+  const readOnly = useReadOnly();
   // What's been done is no longer offered.
   useEffect(() => keepFocus(section.current), [section]);
   const { assign, takeBack, cover, reachTargets, categorise, limit } = useActions({
@@ -825,10 +836,12 @@ function WaitingBar({ planId, month, view, overspent, targets, moveProps }: Omit
       {view ? (
         <WaitingCoin planId={planId} view={view} />
       ) : (
-        <span className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="size-10 flex-none rounded-full bg-well" />
-          <Blank className="w-28 text-[1.75rem]" />
-        </span>
+        !readOnly && (
+          <span className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="size-10 flex-none rounded-full bg-well" />
+            <Blank className="w-28 text-[1.75rem]" />
+          </span>
+        )
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         {(assign ?? takeBack)?.("primary")}

@@ -238,6 +238,43 @@ test("Net worth has no figures until they load, and offline says when they aren'
   }
 });
 
+test.each<[ReportKind, string, string]>([
+  ["spending", "Spending", "$75.00 spent"],
+  ["income", "Income", "$75.00 in"],
+])("offline, %s for dates that aren't saved says so, without the last dates' figures", async (kind, name, total) => {
+  function Screen() {
+    const [search, setSearch] = useState<ReportSearch>({ report: kind, range: "this-month" });
+    return (
+      <ReportsScreen planId="p1" search={search} setSearch={(change) => setSearch((now) => ({ ...now, ...change }))} />
+    );
+  }
+  await showScreen(Screen, {
+    at: "/reports",
+    answers: {
+      "GET /api/plans/p1/reports/lookups": () => lists(`${thisMonth}-01`),
+      "GET /api/plans/p1/reports/spending": () => ({
+        rows: [{ month: thisMonth, categoryId: "Groceries", amount: 75_00 }],
+      }),
+      "GET /api/plans/p1/reports/income": () => ({
+        rows: [{ month: thisMonth, payeeId: "work", payee: "Work", amount: 75_00 }],
+      }),
+    },
+  });
+  const shown = page.getByRole("region", { name, exact: true });
+  await expect.element(shown).toMatchTextContent(total);
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    await choose(/Dates$/, "Last 12 months");
+    await expect.element(shown).toMatchTextContent(/^Not saved on this device\.$/);
+    // What's saved still shows.
+    await choose(/Dates$/, "This month");
+    await expect.element(shown).toMatchTextContent(total);
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
 test("on a tablet held upright, the screen's name stays on one line beside the reports", async () => {
   // What a 768 px screen leaves beside the sidebar, which isn't shown here.
   await page.viewport(660, 1024);
