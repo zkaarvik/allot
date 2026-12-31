@@ -370,6 +370,7 @@ A transaction is the money movement in one account. Its **lines** carry categori
 - `accounts (plan_id, id)`: with the ID, adding up every account's balance again reads each transaction once, with no sort
 - `transactions (payee_id, date)`, for the category a payee's history suggests while approving
 - `transactions (plan_id, account_id)`, partial where `vanished_at` is set (the note about removed pending transactions)
+- `shared_items (tab_id, sharing_pair_id)`, for a tab's items and those to share. The tab comes first so that SQLite can use it to check that a deleted tab has no items: with the pair first, it read every shared item
 - the `category_months` and `plan_months` primary keys
 
 **Reading few rows.** D1 counts every row a query goes through, and SQLite chooses between indexes without statistics, so six habits keep the counts down:

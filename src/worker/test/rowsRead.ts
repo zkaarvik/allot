@@ -44,5 +44,7 @@ export function readsNoted() {
     of: (table: string) => reads.filter((r) => new RegExp(` (from|join) "${table}"`).test(r.query)).map((r) => r.rows),
     /** The rows read by each update of this table, to find what to change. */
     updating: (table: string) => reads.filter((r) => r.query.startsWith(`update "${table}"`)).map((r) => r.rows),
+    /** The rows read by each delete from this table, those read to check its foreign keys included. */
+    deleting: (table: string) => reads.filter((r) => r.query.startsWith(`delete from "${table}"`)).map((r) => r.rows),
   };
 }
