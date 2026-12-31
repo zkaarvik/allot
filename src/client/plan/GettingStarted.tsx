@@ -94,7 +94,12 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
                   : "Add the accounts your money is in, with their balances."
               }
             >
-              <Button saves size="small" onPress={() => setOpen("account")}>
+              <Button
+                saves
+                variant={hasCategories ? "primary" : "secondary"}
+                size="small"
+                onPress={() => setOpen("account")}
+              >
                 {count > 0 ? "Add another account" : "Add an account"}
               </Button>
               {(providers.data?.providers.length ?? 0) > 0 && (
