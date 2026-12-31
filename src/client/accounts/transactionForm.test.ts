@@ -7,6 +7,7 @@ import {
   checkSplit,
   draftFrom,
   draftFromScheduled,
+  hasChanged,
   hasTyped,
   isScheduled,
   lineAmountFrom,
@@ -17,6 +18,7 @@ import {
   signedAmountText,
   signedLineText,
   startSplit,
+  stopSplit,
   withSignedAmount,
 } from "./transactionForm";
 
@@ -502,5 +504,24 @@ describe("hasTyped", () => {
     ["a split's line", { split: true, lines: [{ ...line!, amount: "5" }] }],
   ])("counts %s", (_, change) => {
     expect(hasTyped({ ...blank, ...change })).toBe(true);
+  });
+});
+
+describe("hasChanged", () => {
+  const opened = { ...newDraft("chequing", "2026-12-14"), id: "t1", amount: "12.50", payee: "Costco", lineId: "l1" };
+
+  it("doesn't count one as it was opened, or a split started and stopped again", () => {
+    expect(hasChanged({ ...opened }, opened)).toBe(false);
+    expect(hasChanged(stopSplit(startSplit(opened)), opened)).toBe(false);
+  });
+
+  it.each([
+    ["a memo", { memo: "For the weekend" }],
+    ["an emptied payee", { payee: "" }],
+    ["a date", { date: "2026-12-13" }],
+    ["the cleared tick", { cleared: true }],
+    ["a split's line", { split: true, lines: [{ ...opened.lines[0]!, amount: "5" }] }],
+  ])("counts %s", (_, change) => {
+    expect(hasChanged({ ...opened, ...change }, opened)).toBe(true);
   });
 });

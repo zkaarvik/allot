@@ -912,9 +912,9 @@ function TransactionList({
                           onDirty={editor.setDirty}
                           nudge={nudge}
                           onHeld={editor.hold}
-                          onMore={(draft) => {
+                          onMore={(draft, changed) => {
                             editor.done();
-                            onOpen({ draft, transaction: t });
+                            onOpen({ draft, changed, transaction: t });
                           }}
                         />
                       ) : (
