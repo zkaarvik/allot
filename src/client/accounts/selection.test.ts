@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SharedState } from "../lib/sharing";
-import { markNotCleared, NOTHING, SELECT_LIMIT, SHARED_LOCKED, shareRefusal, toggled } from "./selection";
+import { markCleared, markNotCleared, NOTHING, SELECT_LIMIT, SHARED_LOCKED, shareRefusal, toggled } from "./selection";
 
 const order = ["a", "b", "c", "d", "e"];
 const ids = (s: { ids: ReadonlySet<string> }) => [...s.ids].sort();
@@ -24,6 +24,17 @@ describe("toggled", () => {
     const many = Array.from({ length: SELECT_LIMIT + 20 }, (_, i) => `t${i}`);
     const first = toggled(NOTHING, many, "t0", true, false);
     expect(toggled(first, many, many.at(-1)!, true, true).ids.size).toBe(SELECT_LIMIT);
+  });
+});
+
+describe("markCleared", () => {
+  it("says which showed as not cleared", () => {
+    const change = markCleared([
+      { id: "a", cleared: "cleared" },
+      { id: "b", cleared: "reconciled" },
+      { id: "c", cleared: "uncleared" },
+    ]);
+    expect(change).toEqual({ kind: "cleared", cleared: true, shownUncleared: ["c"] });
   });
 });
 

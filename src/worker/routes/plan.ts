@@ -412,6 +412,7 @@ export const planRoutes = new Hono<AppEnv>()
             kind: z.literal("cleared"),
             cleared: z.boolean(),
             shownCleared: z.array(id).max(BULK_LIMIT).optional(),
+            shownUncleared: z.array(id).max(BULK_LIMIT).optional(),
           }),
           z.object({ kind: z.literal("share"), shared: z.boolean() }),
           z.object({ kind: z.literal("delete") }),
