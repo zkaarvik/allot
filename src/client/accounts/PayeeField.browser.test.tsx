@@ -117,7 +117,13 @@ describe("payee field", () => {
 
   test("the list stays in its box when there's little room, and scrolls", async () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, name: `New payee ${i}` }));
-    await render(<PayeeInput payees={many} value="new" onChange={() => {}} />);
+    // Narrower than the window, as in the app. In one as wide, the list sticks out past the edge, the page scrolls to
+    // show the highlighted payee, and React Aria closes the list.
+    await render(
+      <div className="w-64 p-4">
+        <PayeeInput payees={many} value="new" onChange={() => {}} />
+      </div>,
+    );
     await userEvent.click(field());
     await userEvent.keyboard("{ArrowDown}");
     const list = page.getByRole("listbox");
