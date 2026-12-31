@@ -239,7 +239,10 @@ export async function monthView(db: Db, planId: string, month: Month, thisMonth:
     uncategorisedAvailable: plan.uncategorisedAvailable,
     /** Last month's overspending, taken from this month's Waiting for a job. */
     overspentIn: plan.overspentIn,
-    /** Transactions in any month that still need a category, and their total. */
+    /**
+     * Transactions in any month that still need a category, and their total. The total is money in less money out, so
+     * it isn't an amount to show.
+     */
     needCategory: { count: Number(ever?.needCategory ?? 0), total: cents(Number(ever?.uncategorised ?? 0)) },
     /** What's owed for shared categories no category in the plan is chosen for, and for items without one (null). */
     owedUnplaced: unplaced,
