@@ -15,7 +15,7 @@ import { ClearedToggle } from "../ui/ClearedToggle";
 import { compactInputClass } from "../ui/fieldStyles";
 import { AccountSelect, CategoryPicker } from "./fields";
 import { PayeeField, useLastCategory } from "./PayeeField";
-import { useSaveDraft } from "./useSaveDraft";
+import { type Added, useSaveDraft } from "./useSaveDraft";
 import { SplitFields, SplitNote } from "./SplitRows";
 import {
   blankLine,
@@ -83,7 +83,7 @@ type AddRowProps = Pick<
 > & {
   draft: TransactionDraft;
   /** It was added; the next one starts from its date and account. */
-  onAdded: (draft: TransactionDraft) => void;
+  onAdded: (draft: TransactionDraft, added: Added | null) => void;
 };
 
 /** An empty row for adding a transaction (desktop), first in the register under the names of its columns. Enter adds it and leaves a fresh row for the next. */
@@ -119,7 +119,7 @@ const splitAlike = (a: TransactionDraft, b: TransactionDraft) =>
 
 type RowFormProps = Omit<EditRowProps, "t"> & {
   t: RegisterTransaction | null;
-  onAdded?: (draft: TransactionDraft) => void;
+  onAdded?: AddRowProps["onAdded"];
 };
 
 function RowForm({
@@ -269,9 +269,9 @@ function RowForm({
     }
     setProblem(null);
     try {
-      await saving.save(next, built);
+      const added = await saving.save(next, built);
       if (onAdded) {
-        onAdded(next);
+        onAdded(next, added);
         return;
       }
       if (approve && onApprove) onApprove(built.kind === "transfer" || next.split ? null : next.categoryId, true);

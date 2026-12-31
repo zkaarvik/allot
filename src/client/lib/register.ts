@@ -128,12 +128,16 @@ interface BackIn {
 export const newestFirst = (a: RegisterTransaction, b: RegisterTransaction) =>
   a.date === b.date ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0) : a.date < b.date ? 1 : -1;
 
+/** Whether a register's pages have any of these transactions. */
+export const isListed = (data: Pick<InfiniteData<RegisterPage>, "pages"> | undefined, ids: readonly string[]) =>
+  data?.pages.some((page) => page.transactions.some((t) => ids.includes(t.id))) ?? false;
+
 /** A register's pages with a transaction back in its place, for one that had left the list. */
 export function withTransaction<T extends Pick<InfiniteData<RegisterPage>, "pages">>(
   data: T,
   transaction: RegisterTransaction,
 ): T {
-  if (data.pages.some((page) => page.transactions.some((t) => t.id === transaction.id))) return data;
+  if (isListed(data, [transaction.id])) return data;
   const { date, id } = transaction;
   // A cursor is "date|id" of the last transaction on its page.
   const index = data.pages.findIndex((page) => page.nextCursor === null || `${date}|${id}` >= page.nextCursor);
