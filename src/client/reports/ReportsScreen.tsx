@@ -155,7 +155,7 @@ export function ReportsScreen({
   // A phone's header already says Reports, and its filters have the choice of report.
   const header = (
     <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
-      <h1 className={headingClass}>Reports</h1>
+      <h1 className={cx(headingClass, "flex-none")}>Reports</h1>
       <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
         {REPORTS.map((r) => (
           <button

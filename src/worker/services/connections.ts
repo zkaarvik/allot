@@ -15,6 +15,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { ulid } from "ulid";
 import type { BankTxn, ProviderAccount, ProviderBalance } from "../../domain/bank/types";
 import { currencyName, otherCurrency } from "../../domain/currency";
+import { BANK_WAITS } from "../../domain/words";
 import * as s from "../../db/schema";
 import { decryptToken, encryptToken } from "../crypto";
 import type { Db } from "../env";
@@ -91,9 +92,6 @@ function log(ctx: ConnectionContext, action: string, summary: string): BatchItem
     undoable: false,
   });
 }
-
-/** YNAB already brings in what a bank would (technical design §10.6). */
-const BANK_WAITS = "its transactions come from there and not from a bank";
 
 export async function startLink(
   ctx: ConnectionContext,

@@ -56,7 +56,7 @@ const SIGN = /^[+\-−–*×/÷]$/;
  * in a row that's typed, so it always looks like a field.
  * It accepts math: "+50" adds $50.00 to what's there, and shows as "300.00+50" when that's $300.00. Enter and the
  * arrow keys save and move to the next category, and the arrows stay in the first and last; Escape puts the amount
- * back. A phone's number pad has none of those keys, so they're above it (AssignKeys).
+ * back. An empty field is $0.00. A phone's number pad has none of those keys, so they're above it (AssignKeys).
  */
 export function AssignedField({
   categoryId,
@@ -121,8 +121,9 @@ export function AssignedField({
     setDraft((draft || start) + sign);
   }
 
-  /** What the text comes to. "-50.00+10" is the sum it looks like, not that much off an amount of -50.00. */
+  /** What the text comes to: $0.00 when it's empty. "-50.00+10" is the sum it looks like, not that much off an amount of -50.00. */
   function read(text: string) {
+    if (text.trim() === "") return cents(0);
     return parseAmount(text, startOf(text), currency);
   }
 
@@ -137,7 +138,7 @@ export function AssignedField({
       stop();
       return true;
     }
-    const amount = draft.trim() === "" ? assigned : read(draft);
+    const amount = read(draft);
     if (amount === null) {
       if (!keepInvalid) stop();
       showToast({
@@ -162,7 +163,7 @@ export function AssignedField({
   }
 
   /** What's typed so far comes to, or null while it isn't an amount. */
-  const total = draft === null || draft.trim() === "" ? null : read(draft);
+  const total = draft === null ? null : read(draft);
   const allowed = total !== null && (limit === null || closerToZero(assigned, total));
   const left = allowed && total !== assigned ? cents(waiting.amount - (total - assigned)) : null;
 

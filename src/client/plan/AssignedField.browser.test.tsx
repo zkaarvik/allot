@@ -161,3 +161,18 @@ test("a sign typed in a field holding nothing stands by itself", async () => {
   await userEvent.keyboard("{Enter}");
   await expect.element(field("Groceries")).toHaveValue("−$20.00");
 });
+
+test("clearing an amount makes it $0.00, and Escape brings it back instead", async () => {
+  await render(<Harness groceries={300_00} />);
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(field("Groceries")).toHaveValue("");
+  await expect.element(keys().getByText("$1,300.00")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(field("Groceries")).toHaveValue("$300.00");
+
+  await userEvent.click(field("Groceries"));
+  await userEvent.keyboard("{Backspace}{Enter}");
+  await expect.element(field("Dining out")).toHaveFocus();
+  await expect.element(field("Groceries")).toHaveValue("$0.00");
+});

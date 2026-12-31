@@ -14,6 +14,7 @@ import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import * as s from "../../db/schema";
 import { monthOf } from "../../domain/months";
+import { waitsForYnab } from "../../domain/words";
 import { checked } from "../chunks";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
@@ -63,10 +64,7 @@ export async function refuseWhileFollowing(db: Db, plan: Pick<s.Plan, "id" | "na
 /** The same, from what `followingRead` found. */
 export function refuseIfFollowing(rows: ImportRow[], plan: Pick<s.Plan, "id" | "name">, what: string) {
   if (isFollowed(rows, plan.id)) {
-    throw conflict(
-      "following_ynab",
-      `${plan.name} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`,
-    );
+    throw conflict("following_ynab", waitsForYnab(plan.name, what));
   }
 }
 

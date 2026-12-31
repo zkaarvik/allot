@@ -43,6 +43,8 @@ async function setUp({ providers = ["fake"], used = 0 } = {}) {
       case "POST /api/plans/p1/connections":
         linked = true;
         return Response.json({ connectionId: "c1", institutionName: "Maple Bank", accounts: [bank] }, { status: 201 });
+      case "GET /api/me":
+        return Response.json({ plans: [] });
       case "GET /api/plans/p1/accounts":
         return Response.json({ accounts: [] });
       default:

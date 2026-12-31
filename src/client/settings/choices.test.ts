@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { timeZoneName } from "../lib/timeZones";
-import { timeZoneChoices } from "./choices";
+import { currencyChoices, timeZoneChoices } from "./choices";
 
 describe("a time zone's name", () => {
   it("is its place and the kind of time kept there", () => {
@@ -44,5 +44,20 @@ describe("the time zones to choose from", () => {
 
   it("keep the household's own when the browser lists it under another name", () => {
     expect(timeZoneChoices("Etc/GMT+5", "CA").map((z) => z.id)).toContain("Etc/GMT+5");
+  });
+});
+
+describe("the currencies to choose from", () => {
+  const ids = (current?: string) => currencyChoices(current).map((c) => c.id);
+
+  it("leave out retired ones, except the plan's own", () => {
+    expect(ids()).not.toContain("HRK");
+    expect(ids("CAD")).toEqual(ids());
+    expect(currencyChoices("HRK")).toContainEqual({ id: "HRK", name: "Croatian Kuna (HRK)" });
+    expect(ids()).not.toContain("HRK");
+  });
+
+  it("each have a name, not only a code", () => {
+    for (const { id, name } of currencyChoices()) expect(name).not.toBe(`${id} (${id})`);
   });
 });
