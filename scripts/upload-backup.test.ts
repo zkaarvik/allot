@@ -177,8 +177,9 @@ describe("uploading a backup", () => {
     let runs = 0;
     for (let done = false; !done;) {
       expect(++runs).toBeLessThan(100);
-      // Gets a little further each time, and twice forgets how far it was.
-      stopAt = state.requests + 2 + runs;
+      // Gets a little further each time, and twice forgets how far it was. After 13 it has stopped often enough,
+      // both while sending and while comparing: each stop starts the comparison again, which is slow.
+      stopAt = runs > 13 ? 0 : state.requests + 2 + runs;
       if (runs === 5 || runs === 12) state.progress = null;
       try {
         done = await upload(flaky, copy, BACKUP, null);
