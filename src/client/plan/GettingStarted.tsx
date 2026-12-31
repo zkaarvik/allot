@@ -8,6 +8,7 @@ import { providersQuery } from "../lib/connections";
 import { errorMessage } from "../lib/errorMessage";
 import { useCategoryWrites } from "../lib/manage";
 import { accountsQuery, type MonthView } from "../lib/plan";
+import { planStarted } from "../lib/planStarted";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { Problem } from "../ui/Problem";
@@ -43,7 +44,7 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
 
   // The dialogs stay mounted below, so the one that finishes the last step can close by itself.
   const count = accounts.data?.accounts.length ?? 0;
-  const needed = !accounts.isPending && !(hasCategories && (count > 0 || accounts.isError));
+  const needed = !accounts.isPending && !planStarted(accounts.isError ? undefined : accounts.data.accounts, groups);
   // Only for its own button: a plan that's under way would ask for nothing, and seem to be missing it offline.
   const providers = useQuery({ ...providersQuery(planId), enabled: needed });
   const begun = count > 0 || hasCategories;

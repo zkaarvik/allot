@@ -9,7 +9,6 @@ import { Link, linkOptions, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { FULL_BPS, usualShareOf } from "../../domain/settlement";
 import { plural } from "../../domain/words";
-import { useWide } from "../accounts/rows";
 import { type BackupStatus, backupsQuery } from "../lib/backups";
 import { connectionsQuery, linkNote } from "../lib/connections";
 import { categoriesQuery } from "../lib/register";
@@ -72,7 +71,6 @@ function sharingNote(planId: string, sharing: Sharing, own: { id: string; name: 
 }
 
 export function SettingsNav({ planId, open }: { planId: string; open: SettingsItem | null }) {
-  const wide = useWide();
   const { planName, notes } = useNotes(planId);
   const item = (id: SectionId) => (
     <Item
@@ -93,15 +91,12 @@ export function SettingsNav({ planId, open }: { planId: string; open: SettingsIt
           on={open === "connections"}
           note={notes.connections}
         />
-        {/* Left to a wider screen (product plan §9). */}
-        {wide && (
-          <Item
-            link={linkOptions({ to: "/plans/$planId/import", params: { planId } })}
-            title="Import from YNAB"
-            on={open === "import"}
-            note={notes.import}
-          />
-        )}
+        <Item
+          link={linkOptions({ to: "/plans/$planId/import", params: { planId } })}
+          title="Import from YNAB"
+          on={open === "import"}
+          note={notes.import}
+        />
       </Group>
       <Group title="Every plan">
         {item("household")}

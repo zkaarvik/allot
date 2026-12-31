@@ -206,6 +206,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - An **"owed to you"** or **"you owe"** marker on categories with unsettled shared spending (for example, "Groceries: $62.00 owed to you"), so a category that looks overspent because of shared costs makes sense, and money that isn't all yours isn't mistaken for it (§6.4). It shows in the current month, which settling pays into, and never changes Available. A hidden category shows while it has one. An amount for a shared category with no category in the plan is listed above the groups, with a link to choose one. A shared transaction with no shared category yet counts in its category in the payer's plan, and is listed above the groups in the other plan, with a link to Settle up. It's listed there in both plans when the payer hasn't categorized it, or it's income. Either way, what one plan is owed is what the other owes.
 - Rename, reorder, hide or merge categories. Deleting a category asks where its history goes.
 - **Names are different from each other,** so lists to choose from can tell them apart: categories in a group, and groups and accounts in a plan, hidden and closed ones included. Capitals don't make a name different. A second one is refused, and the message names the one that's there. Names that came from YNAB stay as they are. A new account for a bank account whose name is taken gets the bank account's last digits after its name.
+- **Hiding a category or group that has money** says how much it has, and offers to move it to Waiting for a job or another category first. The totals count hidden categories, so while they're left out, the plan says what they have available beside "Show hidden categories".
 - Month navigation, and a notes field per month, which a phone leaves out.
 - **Plan switcher:** open any plan in the household at any time, with no new sign-in, and edit it like your own (§10.6). The plan's name is always visible in the header, so it's clear whose plan is open.
 
@@ -233,7 +234,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 - **Search and filter** by payee, category, amount, date, memo, account, status, or shared. Capitals and accents make no difference to a search, and it reads an amount as the fields do, decimal comma included, but without the math.
 - **Bulk edit:** recategorize, mark shared, delete, or mark cleared. What a change can't apply to (a category on a split, for example) is left as it was and counted. If it would recategorize or delete something in a closed account, nothing is changed, and the message names the account.
 - **Closing an account** needs a balance of $0.00 and no scheduled transactions, and stops its bank from adding to it. Its balance then stays as it is: adding, changing or deleting its transactions, or undoing something that would change the balance, is refused until it's reopened. What's left in it can still be approved, and marked cleared or shared. Reopening it doesn't link its bank again, but undoing the closing does.
-- **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. The mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked. For a card or loan, the balances are in words ("$120.00 owed"), and the amount typed is what's owed, with or without a minus. It's what's owed to you instead when the bank's balance is in credit, as for an overpaid card, or the cleared balance is and no bank is linked. When the balances don't match, a button beside the adjustment changes it from one to the other.
+- **Reconcile:** compare to the bank's balance (pulled automatically for linked accounts). The app shows the difference, offers an adjustment if needed, and marks the cleared transactions reconciled. A transaction marked cleared in the dialog stays in its list, ticked, until the dialog closes, so it can be unticked. The reconciled mark records what was compared with the bank; it doesn't lock anything. An adjustment in a budget account comes out of, or goes to, Waiting for a job. Transactions still to approve count in the balance but aren't marked. For a card or loan, the balances are in words ("$120.00 owed"), and the amount typed is what's owed, with or without a minus. It's what's owed to you instead when the bank's balance is in credit, as for an overpaid card, or the cleared balance is and no bank is linked. When the balances don't match, a button beside the adjustment changes it from one to the other.
 - **Scheduled transactions** (rent, salary) appear as upcoming and don't affect the plan until their date. A bank transaction that matches a scheduled one is paired with it automatically. A new transaction dated after today is scheduled; on its date it's entered, not cleared, with nothing to approve.
 
 ### 5.4 Payees
@@ -341,7 +342,7 @@ A shared item moves through three states, and the state is always visible wherev
 - **Either person can edit any shared item** (ratio, shared amount, remove it from the tab). Every change is logged and can be undone.
 - **The default tab is called "Everyday expenses"**, which sets it apart from a trip's, and can be renamed. After it's settled, adding items opens a new one. Opening any new tab asks for its name, with that one filled in.
 - **Several open tabs** are allowed, such as a separate "Japan trip" tab. One shows at a time, chosen by name at the top. Items can be moved between open tabs.
-- **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically. Until it's settled, an item's shared category follows its transaction's category, unless someone chose another by hand.
+- **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically, and shared categories started from a plan's own are matched to them at once. Either person can rename a shared category, or remove one once everything in it is settled: past settlements keep it. Until it's settled, an item's shared category follows its transaction's category, unless someone chose another by hand.
 
 ### 6.4 Settling
 1. Either person clicks **Settle up** on a tab.
@@ -434,9 +435,9 @@ The Fake provider has to be good enough to build and test almost everything with
 | Reports | All reports, with their dates and filters | All reports, and export to CSV |
 | Bank links | Full | Full |
 | Plan switcher (any plan in the household) | Yes | Yes |
-| Settings | Full, except the YNAB import | Full |
+| Settings | Full | Full |
 
-The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen). It isn't the desktop screen squeezed down.
+The phone layout is designed on its own terms (big tap targets, the account list with its counts as the home screen, or the plan until setup is finished). It isn't the desktop screen squeezed down.
 
 ## 10. Further decisions
 These are also logged in §12.

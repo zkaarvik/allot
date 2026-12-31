@@ -115,6 +115,16 @@ export function useAssignMany(planId: string, month: Month) {
   );
 }
 
+/** Moves money between two categories, one move after another, each its own change with its own summary. */
+export function useMoves(planId: string, month: Month) {
+  return usePlanWrite(
+    planId,
+    (json: { fromCategoryId: string; toCategoryId: string; amount: Cents }, key) =>
+      call(planApi.months[":month"].moves.$post({ param: { planId, month }, json }, keyHeader(key))),
+    fromMenu,
+  );
+}
+
 export function useMonthNotes(planId: string, month: Month) {
   return usePlanWrite(
     planId,

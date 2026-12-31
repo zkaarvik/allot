@@ -219,6 +219,7 @@ test("every screen fits a phone's width", async ({ page, allot }) => {
     "/settings/shared-expenses",
     "/settings/household",
     "/settings/backups",
+    "/import",
   ]) {
     await page.goto(`/plans/${plan.id}${path}`);
     await expect(page.getByRole("heading").first()).toBeVisible();

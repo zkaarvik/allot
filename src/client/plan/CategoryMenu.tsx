@@ -27,6 +27,7 @@ interface CategoryMenuProps {
   category: MonthCategory;
   group: Group;
   onEdit: () => void;
+  onHide: () => void;
   onRemove: (mode: "delete" | "merge") => void;
 }
 
@@ -46,7 +47,7 @@ export function CategoryMenu({ at, ...props }: CategoryMenuProps & { at?: { poin
   );
 }
 
-function CategoryActions({ planId, category, group, onEdit, onRemove }: CategoryMenuProps) {
+function CategoryActions({ planId, category, group, onEdit, onHide, onRemove }: CategoryMenuProps) {
   const writes = useCategoryWrites(planId);
   const ids = group.categories.map((c) => c.id);
   const up = moved(ids, category.id, -1);
@@ -66,7 +67,9 @@ function CategoryActions({ planId, category, group, onEdit, onRemove }: Category
       </ActionItem>
       <ActionItem
         onAction={() =>
-          void writes.updateCategory.run({ categoryId: category.id, hidden: !category.hidden }).catch(() => {})
+          category.hidden
+            ? void writes.updateCategory.run({ categoryId: category.id, hidden: false }).catch(() => {})
+            : onHide()
         }
       >
         {category.hidden ? "Show" : "Hide"}
@@ -82,7 +85,12 @@ function CategoryActions({ planId, category, group, onEdit, onRemove }: Category
 }
 
 /** What a group's menu is about: the group, with its hidden categories, among all of them. */
-export const MenuGroup = createContext<{ group: Group; groups: Group[]; onRename: () => void } | null>(null);
+export const MenuGroup = createContext<{
+  group: Group;
+  groups: Group[];
+  onRename: () => void;
+  onHide: () => void;
+} | null>(null);
 
 /** A group's name, which opens the ways to change the group in `MenuGroup`. They're read once it's open, so new figures don't draw it again. */
 export const GroupMenu = memo(function GroupMenu({ planId, name }: { planId: string; name: string }) {
@@ -100,7 +108,7 @@ function GroupActions({ planId }: { planId: string }) {
   const writes = useCategoryWrites(planId);
   const menu = useContext(MenuGroup);
   if (!menu) return null;
-  const { group, groups, onRename } = menu;
+  const { group, groups, onRename, onHide } = menu;
   const ids = groups.filter((g) => !g.system).map((g) => g.id);
   const up = moved(ids, group.id, -1);
   const down = moved(ids, group.id, 1);
@@ -117,7 +125,9 @@ function GroupActions({ planId }: { planId: string }) {
         Move down
       </ActionItem>
       <ActionItem
-        onAction={() => void writes.updateGroup.run({ groupId: group.id, hidden: !group.hidden }).catch(() => {})}
+        onAction={() =>
+          group.hidden ? void writes.updateGroup.run({ groupId: group.id, hidden: false }).catch(() => {}) : onHide()
+        }
       >
         {group.hidden ? "Show" : "Hide"}
       </ActionItem>

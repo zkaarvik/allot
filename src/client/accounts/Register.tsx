@@ -465,10 +465,7 @@ function TransactionList({
   );
   useLayoutEffect(() => showAmountRoom(amountsEms), [amountsEms]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
-  const categoryNames = useMemo(
-    () => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name]))),
-    [groups],
-  );
+  const categoriesById = useMemo(() => new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c]))), [groups]);
   const table = accountId ? "one" : "all";
   const grid = columns[table];
   const wide = useWide();
@@ -670,7 +667,7 @@ function TransactionList({
     );
   }
 
-  const categoryName = (id: string) => categoryNames.get(id) ?? "A deleted category";
+  const categoryName = (id: string) => categoriesById.get(id)?.name ?? "A deleted category";
   const openDetails = (t: RegisterTransaction) => onOpen({ draft: draftFrom(t, currency), transaction: t });
   return (
     <>
@@ -746,6 +743,7 @@ function TransactionList({
                     (id) => accountsById.get(id)?.name ?? "another account",
                     categoryName,
                     (id) => accountsById.get(id)?.onBudget ?? true,
+                    (id) => categoriesById.get(id)?.role === "income",
                   );
                   const date = dayLabel(t.date, today);
                   const cleared = (

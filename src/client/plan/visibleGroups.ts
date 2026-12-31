@@ -14,7 +14,7 @@ export interface NamedGroup {
  * Hidden ones show while they're overspent or have shared spending to settle: a shortfall that isn't covered comes out
  * of next month's "Waiting for a job", and what's owed is never out of sight.
  */
-const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) =>
+export const categoryShown = (group: NamedGroup, c: NamedGroup["categories"][number]) =>
   (!group.hidden && !c.hidden) || Boolean(c.owed) || (c.available ?? 0) < 0;
 
 /** The groups and categories that aren't hidden, and hidden ones that need something done. */

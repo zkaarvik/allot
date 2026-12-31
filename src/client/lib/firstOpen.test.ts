@@ -51,10 +51,12 @@ it("asks for the month last open", async () => {
   await vi.waitFor(() => expect(asked).toContain("/api/plans/p1/months/2026-10"));
 });
 
-it("asks for the accounts on a phone, not the month", async () => {
+it("asks for the accounts and categories on a phone, not the month", async () => {
   rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
   load(false);
-  await vi.waitFor(() => expect(asked.toSorted()).toEqual(["/api/me", "/api/plans/p1/accounts"]));
+  await vi.waitFor(() =>
+    expect(asked.toSorted()).toEqual(["/api/me", "/api/plans/p1/accounts", "/api/plans/p1/categories"]),
+  );
 });
 
 it("asks only who it is when no plan has opened here, and survives code that doesn't load", async () => {

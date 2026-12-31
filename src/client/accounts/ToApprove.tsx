@@ -109,8 +109,8 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
   const menuRow = items.find((t) => t.id === menu?.id);
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const accountName = (id: string) => accountsById.get(id)?.name ?? "another account";
-  const categoryNames = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c.name])));
-  const categoryName = (id: string) => categoryNames.get(id) ?? "A deleted category";
+  const categoriesById = new Map(groups.flatMap((g) => g.categories.map((c) => [c.id, c])));
+  const categoryName = (id: string) => categoriesById.get(id)?.name ?? "A deleted category";
   const ready = readyToApprove(items);
   /** With only one ready, its own button is the main one, and there's no button for them all. */
   const only = ready.length === 1 ? ready[0]?.id : undefined;
@@ -361,7 +361,13 @@ export function ToApprove({ planId, accountId, accounts, groups, today, editor, 
           <ul>
             {items.map((t) => {
               const account = accountsById.get(t.accountId);
-              const labels = rowLabels(t, accountName, categoryName, (id) => accountsById.get(id)?.onBudget ?? true);
+              const labels = rowLabels(
+                t,
+                accountName,
+                categoryName,
+                (id) => accountsById.get(id)?.onBudget ?? true,
+                (id) => categoriesById.get(id)?.role === "income",
+              );
               const date = dayLabel(t.date, today);
               const partner = t.suggestedTransfer;
               const shared = canShare(t) ? (
