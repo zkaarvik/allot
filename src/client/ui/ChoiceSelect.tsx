@@ -43,7 +43,7 @@ export function ChoiceSelect({
   /** What it says while nothing is chosen. */
   placeholder?: string;
   className?: string;
-  /** Its name for screen readers, when the label alone doesn't say which one it is. */
+  /** Read by screen readers in place of the label, when the label alone doesn't say which one it is. */
   "aria-label"?: string;
 }) {
   return (
@@ -53,9 +53,18 @@ export function ChoiceSelect({
       onSelectionChange={(key) => key !== null && onChange(String(key))}
       className={cx("flex min-w-0 flex-col gap-1", className)}
     >
-      <Label className={cx(slim || compact ? "sr-only" : labelClass, labelClassName)}>{label}</Label>
+      <Label className={cx(slim || compact ? "sr-only" : labelClass, labelClassName)}>
+        {/* In the label, because the field is named by its label: an aria-label on the button is ignored. */}
+        {ariaLabel ? (
+          <span className="relative">
+            <span aria-hidden>{label}</span>
+            <span className="sr-only">{ariaLabel}</span>
+          </span>
+        ) : (
+          label
+        )}
+      </Label>
       <AriaButton
-        aria-label={ariaLabel}
         className={cx(
           slim ? cx(slimInputClass, "border-transparent") : compact ? compactInputClass : inputClass,
           "flex items-center justify-between gap-2 text-left data-disabled:opacity-50 data-focus-visible:border-ink",

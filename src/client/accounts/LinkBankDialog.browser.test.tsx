@@ -86,8 +86,9 @@ async function setUp({
 }
 
 const link = () => userEvent.click(page.getByRole("button", { name: "Link 2 accounts" }));
-/** A menu of where a bank account's transactions go, by what's chosen in it. */
-const choice = (chosen: string) => page.getByRole("button", { name: `${chosen} Transactions go to`, exact: true });
+/** The menu of where a bank account's transactions go, with what's chosen in it. */
+const choice = (bank: string, chosen: string) =>
+  page.getByRole("button", { name: `${chosen} Where ${bank} transactions go`, exact: true });
 const problem = page.getByText("Allot didn't answer.");
 
 for (const [name, how] of [
@@ -114,18 +115,24 @@ for (const [name, how] of [
   });
 }
 
+test("each menu's name says which bank account it's for", async () => {
+  await setUp({});
+  await expect.element(choice("Daily", "A new account, Daily")).toBeVisible();
+  await expect.element(choice("Rainy day", "A new account, Rainy day")).toBeVisible();
+});
+
 test("after a failure, an account that was added is shown as the choice", async () => {
   await setUp({ fails: { "add Rainy day": "before" } });
   await link();
   await expect.element(problem).toBeVisible();
-  await expect.element(choice("Daily")).toBeVisible();
-  await expect.element(choice("A new account, Rainy day")).toBeVisible();
+  await expect.element(choice("Daily", "Daily")).toBeVisible();
+  await expect.element(choice("Rainy day", "A new account, Rainy day")).toBeVisible();
 });
 
 test("trying again keeps feeding an account from YNAB, instead of adding a new one", async () => {
   const fromYnab = { ...account("y1", "Everyday"), bankFrom: "2026-12-01" };
   const { asked, names, feeds } = await setUp({ accounts: [fromYnab], fails: { "add Rainy day": "before" } });
-  await expect.element(choice("Everyday")).toBeVisible();
+  await expect.element(choice("Daily", "Everyday")).toBeVisible();
   await link();
   await expect.element(problem).toBeVisible();
   // The accounts are read again after a failure, and Everyday has its bank by then.

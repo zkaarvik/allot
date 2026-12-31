@@ -368,7 +368,7 @@ test("link an account to a bank from its own register", async ({ page, allot }) 
   const dialog = page.getByRole("dialog", { name: "Link Chequing to a bank" });
   await dialog.getByRole("button", { name: "Scotiabank", exact: true }).click();
   // The bank's chequing account is set to feed this one, not a new one.
-  await expect(dialog.getByRole("button", { name: /Transactions go to$/ })).toHaveText("Chequing");
+  await expect(dialog.getByRole("button", { name: / Where .+ transactions go$/ })).toHaveText("Chequing");
   await dialog.getByRole("button", { name: "Link 1 account" }).click();
   await expect(dialog).toBeHidden();
   await expect(header.getByText(/ at Scotiabank\. Synced/)).toBeVisible();
