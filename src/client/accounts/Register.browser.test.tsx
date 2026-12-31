@@ -182,6 +182,41 @@ test("approving goes on to what's still to approve", async () => {
   await expect.element(waiting.getByRole("button", { name: /^Change Safeway/ })).toHaveFocus();
 });
 
+test("one to approve with no category stays open at its category, with nothing saved", async () => {
+  const { asked, sent } = await open({ waiting: [toApprove("Starbucks", null)] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Starbucks/ }));
+  const category = waiting.getByRole("combobox", { name: "Category" });
+  await userEvent.fill(waiting.getByRole("textbox", { name: "Amount" }), "-12.50");
+  asked.length = 0;
+  await userEvent.click(waiting.getByRole("button", { name: "Save and approve" }));
+  await expect.element(waiting.getByText("Choose a category first.")).toBeVisible();
+  await expect.element(category).toHaveFocus();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([]);
+
+  await userEvent.click(page.getByRole("option", { name: /Dining out/ }));
+  await userEvent.click(waiting.getByRole("button", { name: "Save and approve" }));
+  await expect.element(waiting).not.toBeInTheDocument();
+  expect(sent).toMatchObject([{ lines: [{ categoryId: "dining", amount: -12_50 }] }]);
+});
+
+test("a split to approve stays open at its first line with no category", async () => {
+  const split = toApprove("Safeway", null);
+  const [line] = split.lines;
+  split.lines = [
+    { ...line!, id: "one", amount: -6_00, categoryId: "groceries" },
+    { ...line!, id: "two", amount: -4_00, categoryId: null },
+  ];
+  const { asked } = await open({ waiting: [split] });
+  const waiting = region("To approve");
+  await userEvent.click(waiting.getByRole("button", { name: /^Change Safeway/ }).first());
+  asked.length = 0;
+  await userEvent.click(waiting.getByRole("button", { name: "Approve", exact: true }));
+  await expect.element(waiting.getByText("Choose a category for each line first.")).toBeVisible();
+  await expect.element(waiting.getByRole("combobox", { name: "Category for line 2" })).toHaveFocus();
+  expect(asked.filter((request) => !request.startsWith("GET"))).toEqual([]);
+});
+
 test("More details of one to approve saves what was typed in its row, then approves it", async () => {
   const { asked, sent } = await open({ waiting: [toApprove("Safeway", "groceries")] });
   const waiting = region("To approve");
