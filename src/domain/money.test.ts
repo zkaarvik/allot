@@ -103,10 +103,19 @@ describe("other currencies", () => {
     expect(fromDecimal(Number.NaN, "CAD")).toBeNull();
   });
 
-  it("takes current ISO 4217 codes a plan can be kept in, and nothing else", () => {
+  it("takes ISO 4217 codes a plan can be kept in, and nothing else", () => {
     expect(["CAD", "USD", "JPY", "EUR", "BHD"].every(isPlanCurrency)).toBe(true);
     expect(["cad", "ABC", "XAU", "XXX", "XTS", "CA"].some(isPlanCurrency)).toBe(false);
-    expect(planCurrencies()).toContain("CAD");
-    expect(planCurrencies()).not.toContain("XAU");
+  });
+
+  it("offers only currencies in use, and still takes a retired one from an old YNAB plan", () => {
+    const offered = planCurrencies();
+    expect(offered).toEqual(expect.arrayContaining(["CAD", "USD", "EUR", "SLE", "XCG", "ZWG"]));
+    expect(offered.every(isPlanCurrency)).toBe(true);
+    for (const retired of ["ANG", "BGN", "CUC", "HRK", "SLL", "ZWL"]) {
+      expect(offered, retired).not.toContain(retired);
+      expect(isPlanCurrency(retired), retired).toBe(true);
+    }
+    expect(offered).not.toContain("XAU");
   });
 });

@@ -34,7 +34,7 @@ export function PlanSettings({ planId }: { planId: string }) {
     showToast({ message: "Saved." });
   }
 
-  const currency = (code: string) => currencyChoices().find((c) => c.id === code)?.name ?? code;
+  const currency = (code: string) => currencyChoices(code).find((c) => c.id === code)?.name ?? code;
   return (
     <Section id="plan">
       {!s ? (
@@ -83,7 +83,7 @@ export function PlanSettings({ planId }: { planId: string }) {
                 <ChoiceForm
                   title="Currency"
                   initial={s.currency}
-                  options={currencyChoices()}
+                  options={currencyChoices(s.currency)}
                   description="Can't change once the plan has transactions, assigned money, targets or a bank link."
                   onSave={(code) => save({ currency: code })}
                   close={close}

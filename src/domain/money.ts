@@ -69,6 +69,23 @@ const MINOR_UNITS: Record<string, number> = {
 /** Codes ISO 4217 lists that aren't money a plan could be kept in: metals, funds, testing, "no currency". */
 const NOT_MONEY = new Set(["XAG", "XAU", "XBA", "XBB", "XBC", "XBD", "XDR", "XPD", "XPT", "XSU", "XTS", "XUA", "XXX"]);
 
+/**
+ * The currencies in use, from ISO 4217's list, for the picker. Kept here because `Intl` lists retired ones too,
+ * such as the Croatian kuna, and can leave out new ones, such as Sierra Leone's leone. Which depends on the browser.
+ */
+const IN_USE = new Set(
+  `
+  AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF
+  CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD
+  HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL
+  LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP
+  PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT
+  TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
+`
+    .trim()
+    .split(/\s+/),
+);
+
 /** How many digits the currency's minor unit has: 2 for CAD, 0 for JPY, 3 for BHD. */
 export function minorUnits(currency: CurrencyCode): number {
   return MINOR_UNITS[currency] ?? 2;
@@ -76,16 +93,20 @@ export function minorUnits(currency: CurrencyCode): number {
 
 let known: Set<string> | null = null;
 
-/** True for a current ISO 4217 code a plan can be kept in ("CAD", "JPY"); false for "XAU" or "ABC". */
+/**
+ * True for an ISO 4217 code a plan can be kept in ("CAD", "JPY"); false for "XAU" or "ABC". Retired ones
+ * ("HRK") are true, so an old YNAB plan in one can still be imported.
+ */
 export function isPlanCurrency(code: string): boolean {
+  if (IN_USE.has(code)) return true;
   if (!/^[A-Z]{3}$/.test(code) || NOT_MONEY.has(code)) return false;
   known ??= new Set(Intl.supportedValuesOf("currency"));
   return known.has(code);
 }
 
-/** The amounts a plan can be kept in, by code, for the currency picker. */
+/** The currencies to choose from for a plan: those in use. */
 export function planCurrencies(): CurrencyCode[] {
-  return Intl.supportedValuesOf("currency").filter(isPlanCurrency);
+  return [...IN_USE];
 }
 
 const formats = new Map<string, Intl.NumberFormat>();
