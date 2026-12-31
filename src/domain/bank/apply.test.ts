@@ -8,6 +8,7 @@ import {
   planPage,
   sameTransactions,
   similarDescriptions,
+  sourceKey,
 } from "./apply";
 
 const feed: Feed = {
@@ -99,6 +100,24 @@ describe("planPage: a pending transaction in the account its bank account fed be
     ]);
     const alike = [bank({ providerTxnId: "y", date: "2026-12-02" })];
     expect(kinds(planPage({ feeds: [feed], added: alike, existing: [pending] }))).toEqual(["insert y"]);
+  });
+});
+
+describe("planPage: a transaction that posted in the account its bank account fed before", () => {
+  it("is skipped, and leaves one entered in the new account for another to match", () => {
+    const entered = row({ amount: bank().amount, description: "Tim Hortons" });
+    const elsewhere = new Set([sourceKey(feed.connectionAccountId, "a")]);
+    const plan = (ids: string[]) =>
+      kinds(
+        planPage({
+          feeds: [feed],
+          added: ids.map((providerTxnId) => bank({ providerTxnId })),
+          existing: [entered],
+          elsewhere,
+        }),
+      );
+    expect(plan(["a"])).toEqual(["skip duplicate"]);
+    expect(plan(["a", "b"])).toEqual(["skip duplicate", `match ${entered.id}`]);
   });
 });
 
