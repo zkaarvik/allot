@@ -7,8 +7,8 @@ import { todayIn } from "../../domain/months";
 import { errorMessage } from "../lib/errorMessage";
 import type { AccountSummary } from "../lib/plan";
 import { useFormatMoney, usePlanSettings } from "../lib/planSettings";
-import { type ReconcileView, reconcileQuery, useReconcile } from "../lib/reconcile";
-import { registerQuery, useSetCleared } from "../lib/register";
+import { type ReconcileView, reconcileQuery, toCheckOff, useReconcile } from "../lib/reconcile";
+import { registerQuery, type RegisterTransaction, useSetCleared } from "../lib/register";
 import { useToday } from "../lib/thisMonth";
 import { Button } from "../ui/Button";
 import { ClearedToggle } from "../ui/ClearedToggle";
@@ -231,7 +231,10 @@ function ReconcileForm({ planId, account, accounts, onClose, view }: FormProps &
   );
 }
 
-/** What isn't cleared yet, to mark as cleared when it's on the statement. */
+/**
+ * What isn't cleared yet, to mark as cleared when it's on the statement. One marked stays, ticked, until the dialog
+ * closes, so a wrong press can be put right.
+ */
 function NotCleared({
   planId,
   accountId,
@@ -243,11 +246,17 @@ function NotCleared({
   accounts: AccountSummary[];
   today: string;
 }) {
-  const open = useInfiniteQuery(registerQuery(planId, accountId, { status: "uncleared" }));
+  const query = registerQuery(planId, accountId, { status: "uncleared" });
+  const open = useInfiniteQuery(query);
   const setCleared = useSetCleared(planId);
-  const rows = open.data?.pages.flatMap((p) => p.transactions) ?? [];
+  const [marked, setMarked] = useState<RegisterTransaction[]>([]);
+  const rows = toCheckOff(open.data?.pages.flatMap((p) => p.transactions) ?? [], marked);
   if (rows.length === 0) return null;
-  const name = (t: (typeof rows)[number]) =>
+  function mark(t: RegisterTransaction, cleared: boolean) {
+    if (cleared) setMarked((before) => [...before.filter((m) => m.id !== t.id), t]);
+    setCleared(t, cleared, cleared ? undefined : { queryKey: query.queryKey, transaction: t });
+  }
+  const name = (t: RegisterTransaction) =>
     t.transferAccountId
       ? `Transfer ${t.amount < 0 ? "to" : "from"} ${accounts.find((a) => a.id === t.transferAccountId)?.name ?? "another account"}`
       : (t.payee ?? "No payee");
@@ -266,7 +275,7 @@ function NotCleared({
             <ClearedToggle
               cleared={t.cleared}
               description={`${name(t)}, ${dayLabel(t.date, today)}`}
-              onChange={(value) => setCleared(t, value)}
+              onChange={(value) => mark(t, value)}
             />
           </li>
         ))}

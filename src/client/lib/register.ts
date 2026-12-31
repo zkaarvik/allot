@@ -8,6 +8,7 @@ import {
   keepPreviousData,
   type Query,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -118,6 +119,31 @@ export function useTransactionWrites(planId: string) {
 
 type Cleared = RegisterTransaction["cleared"];
 
+interface BackIn {
+  queryKey: QueryKey;
+  transaction: RegisterTransaction;
+}
+
+/** The registers' order: newest first, then by ID, as the server sorts them. */
+export const newestFirst = (a: RegisterTransaction, b: RegisterTransaction) =>
+  a.date === b.date ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0) : a.date < b.date ? 1 : -1;
+
+/** A register's pages with a transaction back in its place, for one that had left the list. */
+export function withTransaction<T extends Pick<InfiniteData<RegisterPage>, "pages">>(
+  data: T,
+  transaction: RegisterTransaction,
+): T {
+  if (data.pages.some((page) => page.transactions.some((t) => t.id === transaction.id))) return data;
+  const { date, id } = transaction;
+  // A cursor is "date|id" of the last transaction on its page.
+  const index = data.pages.findIndex((page) => page.nextCursor === null || `${date}|${id}` >= page.nextCursor);
+  if (index === -1) return data;
+  const pages = data.pages.map((page, i) =>
+    i === index ? { ...page, transactions: [...page.transactions, transaction].sort(newestFirst) } : page,
+  );
+  return { ...data, pages };
+}
+
 /** Whether all of a register's pages are being read again, not only the next one added on scrolling. */
 const readingAgain = ({ state }: Query) => state.fetchStatus !== "idle" && !state.fetchMeta?.fetchMore;
 
@@ -126,12 +152,14 @@ const readingAgain = ({ state }: Query) => state.fetchStatus !== "idle" && !stat
  * cleared, so marking it cleared leaves it. Returns what puts them back.
  * A register that was out of date, or being read again, stays marked: showing this stops that read, and Query would
  * count what's shown as fresh. So `refreshPlan` reads all of its pages, not only the ones these transactions are on.
+ * `backIn` puts a transaction back in a register it had left, such as one marked not cleared again while reconciling.
  */
 export async function showCleared(
   queryClient: QueryClient,
   planId: string,
   transactionIds: readonly string[],
   cleared: boolean,
+  backIn?: BackIn,
 ) {
   const queryKey = ["plan", planId, "register"];
   const ids = new Set(transactionIds);
@@ -149,6 +177,12 @@ export async function showCleared(
     (data) =>
       data && { ...data, pages: data.pages.map((page) => ({ ...page, transactions: page.transactions.map(marked) })) },
   );
+  if (backIn) {
+    queryClient.setQueryData<InfiniteData<RegisterPage>>(
+      backIn.queryKey,
+      (data) => data && withTransaction(data, marked(backIn.transaction)),
+    );
+  }
   void queryClient.invalidateQueries({ predicate: (query) => due.has(query), refetchType: "none" });
   return () => {
     for (const [key, data] of previous) queryClient.setQueryData(key, data);
@@ -163,13 +197,18 @@ export function useSetCleared(planId: string) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
   const mutation = useMutation({
-    mutationFn: ({ key, transactionId, ...json }: Keyed<{ transactionId: string; cleared: boolean; shown: Cleared }>) =>
+    mutationFn: ({
+      key,
+      transactionId,
+      backIn: _,
+      ...json
+    }: Keyed<{ transactionId: string; cleared: boolean; shown: Cleared; backIn?: BackIn | undefined }>) =>
       call(
         planApi.transactions[":transactionId"].cleared.$put({ param: { planId, transactionId }, json }, keyHeader(key)),
       ),
-    onMutate: async ({ transactionId, cleared }) => {
+    onMutate: async ({ transactionId, cleared, backIn }) => {
       changeStarted(planId);
-      return { putBack: await showCleared(queryClient, planId, [transactionId], cleared) };
+      return { putBack: await showCleared(queryClient, planId, [transactionId], cleared, backIn) };
     },
     onError: (error, _vars, context) => {
       context?.putBack();
@@ -179,6 +218,6 @@ export function useSetCleared(planId: string) {
     onSettled: (result) => changeSettled(queryClient, planId, result),
     retry: retryWrite,
   });
-  return (t: Pick<RegisterTransaction, "id" | "cleared">, cleared: boolean) =>
-    mutation.mutate(withKey({ transactionId: t.id, cleared, shown: t.cleared }));
+  return (t: Pick<RegisterTransaction, "id" | "cleared">, cleared: boolean, backIn?: BackIn) =>
+    mutation.mutate(withKey({ transactionId: t.id, cleared, shown: t.cleared, backIn }));
 }
