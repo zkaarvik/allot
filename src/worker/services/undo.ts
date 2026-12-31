@@ -5,6 +5,7 @@
  */
 import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
+import { among } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
 import { closingReads, refuseClosing } from "./accounts";
@@ -12,6 +13,7 @@ import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes"
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
+import { itemsFrom, itemsOnTransactionsRead, refuseSharedMove } from "./sharedItems";
 import { undoSettlement } from "./settlements";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
@@ -86,6 +88,52 @@ function accountClosed(changes: readonly RowChange[], from: "before" | "after", 
   return undefined;
 }
 
+/** The transactions that putting these rows from `from` to `to` moves to another account. */
+const movedTransactions = (changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") =>
+  changes.flatMap((c) => {
+    if (c.table !== "transactions") return [];
+    const [was, is] = [c[from], c[to]];
+    return was && is && was.accountId !== is.accountId ? [{ id: is.id, from: was.accountId, to: is.accountId }] : [];
+  });
+
+type Moved = ReturnType<typeof movedTransactions>;
+
+/** Finds the shared items on moved transactions, for `refuseSharedMoves`. Null when none is moved. */
+const movedItemsRead = (db: Db, moved: Moved) =>
+  moved.length === 0
+    ? null
+    : itemsOnTransactionsRead(
+        db,
+        among(
+          s.transactionLines.transactionId,
+          moved.map((m) => m.id),
+        ),
+      );
+
+/**
+ * Refuses to move a shared transaction to a tracking account. Sharing it doesn't change its own rows, so nothing else
+ * here notices. An item the same change removes doesn't count. A change moves one transaction, or both sides of a
+ * transfer, which is never shared, so the items are all on the one that moves.
+ */
+function refuseSharedMoves(
+  moved: Moved,
+  shared: Parameters<typeof itemsFrom>[0],
+  accounts: readonly s.Account[],
+  changes: readonly RowChange[],
+) {
+  const removed = new Set(
+    changes.flatMap((c) => (c.table === "shared_items" && c.before && !c.after ? c.before.id : [])),
+  );
+  const items = itemsFrom(shared).filter((item) => !removed.has(item.id));
+  if (items.length === 0) return;
+  for (const move of moved)
+    refuseSharedMove(
+      items,
+      move.from,
+      accounts.find((a) => a.id === move.to)!,
+    );
+}
+
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
 const sameRow = (current: object | null, expected: object | null) =>
   current === null || expected === null
@@ -123,6 +171,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
     );
   const closing = accountClosed(recipe.changes, "after", "before");
+  const moved = movedTransactions(recipe.changes, "after", "before");
   const undoing = runWrite(
     {
       db: ctx.db,
@@ -146,6 +195,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       }
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
+      refuseSharedMoves(moved, found.movedItems, found.planAccounts, inverse);
       if (closing) refuseClosing(closing, plan.currency, found);
       return {
         value: null,
@@ -165,6 +215,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     {
       ...storedRowReads(ctx.db, recipe.changes),
       planAccounts: accountsRead(ctx.db, entry.planId),
+      movedItems: movedItemsRead(ctx.db, moved),
       ...closingReads(ctx.db, entry.planId, closing?.id),
     },
   );
@@ -195,6 +246,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
 
   const { changes } = entry.undo as UndoRecipe;
   const closing = accountClosed(changes, "before", "after");
+  const moved = movedTransactions(changes, "before", "after");
   const refused = () =>
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
   try {
@@ -219,6 +271,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         if (found.deletedCategory.length > 0) throw refused();
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
+        refuseSharedMoves(moved, found.movedItems, found.planAccounts, changes);
         if (closing) refuseClosing(closing, plan.currency, found);
         return {
           value: null,
@@ -239,6 +292,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
         planAccounts: accountsRead(ctx.db, entry.planId),
+        movedItems: movedItemsRead(ctx.db, moved),
         ...closingReads(ctx.db, entry.planId, closing?.id),
       },
     );
