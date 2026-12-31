@@ -7,6 +7,7 @@ import {
   checkSplit,
   draftFrom,
   draftFromScheduled,
+  hasTyped,
   isScheduled,
   lineAmountFrom,
   newDraft,
@@ -474,5 +475,32 @@ describe("scheduleTakesCategory", () => {
       scheduleTakesCategory({ accountId, transferAccountId }, (id) => id !== "tfsa");
     expect([takes("chequing", null), takes("chequing", "tfsa"), takes("tfsa", "chequing")]).toEqual([true, true, true]);
     expect([takes("tfsa", null), takes("chequing", "visa")]).toEqual([false, false]);
+  });
+});
+
+describe("hasTyped", () => {
+  const blank = newDraft("chequing", "2026-12-14");
+  const [line] = blank.lines;
+
+  it.each([
+    ["nothing", {}],
+    ["spaces", { payee: " " }],
+    [
+      "another kind, account, date or direction",
+      { kind: "transfer", toAccountId: "visa", date: "2026-12-13", direction: "inflow" },
+    ],
+    ["a split with nothing on its lines", { split: true }],
+  ] as const)("doesn't count %s", (_, change) => {
+    expect(hasTyped({ ...blank, ...change })).toBe(false);
+  });
+
+  it.each([
+    ["an amount", { amount: "12.50" }],
+    ["a payee", { payee: "Costco" }],
+    ["a memo", { memo: "For the weekend" }],
+    ["a category", { categoryId: "groceries" }],
+    ["a split's line", { split: true, lines: [{ ...line!, amount: "5" }] }],
+  ])("counts %s", (_, change) => {
+    expect(hasTyped({ ...blank, ...change })).toBe(true);
   });
 });

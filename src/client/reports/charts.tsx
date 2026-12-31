@@ -17,11 +17,13 @@ import {
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
+  usePlotArea,
   useYAxisScale,
   XAxis,
   YAxis,
 } from "recharts";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
+import { amountTicks, monthTicks, stackReach } from "../lib/chartTicks";
 import { cx } from "../ui/cx";
 
 export const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `var(--color-series-${n})`);
@@ -142,10 +144,13 @@ export interface Series {
 /** One row per month: `month` and a value in cents for each series id. */
 export type MonthRow = { month: string } & Record<string, number | string>;
 
-/** A chart as wide as its panel, and shorter on a phone, so it fits on the screen with its legend. */
+/**
+ * A chart as wide as its panel, and shorter on a phone, so it fits on the screen with its legend. The name of a month
+ * at the very end can reach a little past the chart, into the panel's own margin.
+ */
 function ChartBox({ children }: { children: ReactElement }) {
   return (
-    <div className="h-[280px] sm:h-[400px]">
+    <div className="h-[280px] sm:h-[400px] [&_.recharts-surface]:overflow-visible">
       <ResponsiveContainer width="100%" height="100%">
         {children}
       </ResponsiveContainer>
@@ -153,21 +158,44 @@ function ChartBox({ children }: { children: ReactElement }) {
   );
 }
 
-const yAxisProps = (currency: CurrencyCode) => ({
-  tick,
-  tickFormatter: (v: number) => compactMoney(v, currency),
-  axisLine: false,
-  tickLine: false,
-  width: 56,
-});
-const xAxisProps = (monthLabel: (m: string) => string) => ({
-  dataKey: "month",
-  tick,
-  tickFormatter: monthLabel,
-  axisLine: false,
-  tickLine: false,
-  minTickGap: 12,
-});
+/** The amounts beside a chart whose values go from `low` to `high`. */
+const yAxisProps = (currency: CurrencyCode, { low, high }: { low: number; high: number }) => {
+  const unit = 10 ** minorUnits(currency);
+  const ticks = amountTicks(low, high, unit);
+  return {
+    tick,
+    ticks,
+    // With nothing to show, the only amount is zero, along the bottom.
+    domain: [ticks[0]!, ticks.length > 1 ? ticks.at(-1)! : unit],
+    interval: 0,
+    tickFormatter: (v: number) => compactMoney(v, currency),
+    axisLine: false,
+    tickLine: false,
+    width: 56,
+  };
+};
+
+/** About how wide a character is in an axis's text, and the least room between two months. */
+const CHARACTER = 5.5;
+const MONTH_GAP = 8;
+
+/** The months under a chart, as many as fit with even steps between them. */
+function MonthAxis({ data, monthLabel }: { data: { month: string }[]; monthLabel: (m: string) => string }) {
+  const width = usePlotArea()?.width ?? 0;
+  const months = data.map((d) => d.month);
+  const longest = Math.max(0, ...months.map((m) => monthLabel(m).length));
+  return (
+    <XAxis
+      dataKey="month"
+      tick={tick}
+      ticks={monthTicks(months, width, longest * CHARACTER + MONTH_GAP)}
+      interval={0}
+      tickFormatter={monthLabel}
+      axisLine={false}
+      tickLine={false}
+    />
+  );
+}
 const margin = { top: 8, right: 8, bottom: 0, left: 0 };
 
 /**
@@ -195,6 +223,7 @@ export function StackedByMonth({
   label: string;
 }) {
   const faded = (id: string) => picked !== null && picked !== id && series.some((s) => s.id === picked);
+  const reach = stackReach(data.map((row) => series.map((s) => Number(row[s.id]))));
   const room = average === undefined ? margin : { ...margin, right: 60 };
   const averageLine = average !== undefined && (
     <ReferenceLine
@@ -230,8 +259,8 @@ export function StackedByMonth({
       {data.length > 24 ? (
         <AreaChart data={data} margin={room} accessibilityLayer title={label}>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis {...xAxisProps(monthLabel)} />
-          <YAxis {...yAxisProps(currency)} />
+          <MonthAxis data={data} monthLabel={monthLabel} />
+          <YAxis {...yAxisProps(currency, reach)} />
           <ReferenceLine y={0} stroke={AXIS} />
           {tooltip}
           {series.map((s) => (
@@ -254,8 +283,8 @@ export function StackedByMonth({
       ) : (
         <BarChart data={data} margin={room} barCategoryGap="28%" accessibilityLayer title={label}>
           <CartesianGrid vertical={false} stroke={GRID} />
-          <XAxis {...xAxisProps(monthLabel)} />
-          <YAxis {...yAxisProps(currency)} />
+          <MonthAxis data={data} monthLabel={monthLabel} />
+          <YAxis {...yAxisProps(currency, reach)} />
           <ReferenceLine y={0} stroke={AXIS} />
           {tooltip}
           {series.map((s, i) => (
@@ -294,12 +323,14 @@ export function IncomeSpending({
   currency: CurrencyCode;
   label: string;
 }) {
+  const amounts = data.flatMap((d) => [d.income, d.spending, d.net]);
+  const reach = { low: Math.min(0, ...amounts), high: Math.max(0, ...amounts) };
   return (
     <ChartBox>
       <ComposedChart data={data} margin={margin} barGap={2} barCategoryGap="24%" accessibilityLayer title={label}>
         <CartesianGrid vertical={false} stroke={GRID} />
-        <XAxis {...xAxisProps(monthLabel)} />
-        <YAxis {...yAxisProps(currency)} />
+        <MonthAxis data={data} monthLabel={monthLabel} />
+        <YAxis {...yAxisProps(currency, reach)} />
         <ReferenceLine y={0} stroke={AXIS} />
         <Tooltip
           cursor={{ fill: INK, fillOpacity: 0.05 }}
@@ -395,6 +426,8 @@ export function NetWorth({
   const id = useId();
   const assetsFill = `${id}-assets`;
   const debtsFill = `${id}-debts`;
+  // Net worth is always between the two.
+  const reach = { low: Math.min(0, ...data.map((d) => d.debts)), high: Math.max(0, ...data.map((d) => d.assets)) };
   return (
     <ChartBox>
       <ComposedChart
@@ -405,11 +438,11 @@ export function NetWorth({
         accessibilityLayer
         title={label}
       >
-        <AmountGradient id={assetsFill} color={SERIES[0]!} peak={Math.max(0, ...data.map((d) => d.assets))} />
-        <AmountGradient id={debtsFill} color={SERIES[7]!} peak={Math.min(0, ...data.map((d) => d.debts))} />
+        <AmountGradient id={assetsFill} color={SERIES[0]!} peak={reach.high} />
+        <AmountGradient id={debtsFill} color={SERIES[7]!} peak={reach.low} />
         <CartesianGrid vertical={false} stroke={GRID} />
-        <XAxis {...xAxisProps(monthLabel)} />
-        <YAxis {...yAxisProps(currency)} />
+        <MonthAxis data={data} monthLabel={monthLabel} />
+        <YAxis {...yAxisProps(currency, reach)} />
         <ReferenceLine y={0} stroke={AXIS} />
         <Tooltip
           cursor={{ fill: INK, fillOpacity: 0.05 }}

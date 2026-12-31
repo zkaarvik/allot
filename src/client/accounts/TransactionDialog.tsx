@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentProps, type FormEvent, useState } from "react";
+import { type ComponentProps, type FormEvent, useEffect, useState } from "react";
 import {
   Button as AriaButton,
   Heading,
@@ -23,6 +23,7 @@ import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
+import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { SheetClose, sheetFooter, Surface } from "../ui/Surface";
 import { inputClass, labelClass } from "../ui/fieldStyles";
@@ -31,12 +32,15 @@ import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields"
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
 import { removeLine, SplitNote } from "./SplitRows";
+import { useProblem } from "./useProblem";
 import { type Added, useSaveDraft } from "./useSaveDraft";
 import {
   blankLine,
   buildDraft,
   checkSplit,
+  draftProblem,
   filledLines,
+  hasTyped,
   isScheduled,
   type SplitCheck,
   startSplit,
@@ -65,11 +69,33 @@ interface TransactionDialogProps {
   onApprove?: ((categoryId: string | null, saved: boolean) => void) | undefined;
 }
 
-/** Adds or changes a transaction, a split or a transfer (product plan §5.3). */
+/**
+ * Adds or changes a transaction, a split or a transfer (product plan §5.3). On a phone, where a stray tap outside the
+ * sheet closes it, a new one with something typed in it asks first.
+ */
 export function TransactionDialog({ draft, onClose, ...props }: TransactionDialogProps) {
+  const wide = useWide();
+  /** What closing would lose, if anything: a new transaction or transfer. */
+  const [losing, setLosing] = useState<TransactionDraft["kind"] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const close = () => {
+    setAsking(false);
+    onClose();
+  };
   return (
-    <Surface open={{ is: draft !== null, onClose }} width="max-w-[600px]">
-      {draft && <TransactionForm {...props} initial={draft} onClose={onClose} />}
+    <Surface
+      open={{ is: draft !== null, onClose: () => (losing && !wide ? setAsking(true) : close()) }}
+      width="max-w-[600px]"
+    >
+      {draft && <TransactionForm {...props} initial={draft} onClose={close} onLosing={setLosing} />}
+      <AppDialog isOpen={asking} onClose={() => setAsking(false)} title={`Discard the ${losing ?? "transaction"}?`}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onPress={close}>Discard</Button>
+          <Button variant="primary" onPress={() => setAsking(false)}>
+            Keep editing
+          </Button>
+        </div>
+      </AppDialog>
     </Surface>
   );
 }
@@ -84,10 +110,14 @@ function TransactionForm({
   onAdded,
   transaction,
   onApprove,
-}: Omit<TransactionDialogProps, "draft"> & { initial: TransactionDraft }) {
+  onLosing,
+}: Omit<TransactionDialogProps, "draft"> & {
+  initial: TransactionDraft;
+  /** Says what closing now would lose, or null for nothing. */
+  onLosing: (losing: TransactionDraft["kind"] | null) => void;
+}) {
   const currency = useCurrency();
   const [draft, setDraft] = useState(initial);
-  const [problem, setProblem] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const today = useToday();
   const saving = useSaveDraft(planId, today);
@@ -98,6 +128,12 @@ function TransactionForm({
   const scheduled = draft.scheduledId !== null;
   const editing = draft.id !== null || scheduled;
   const toSchedule = isScheduled(draft, today);
+  // One being saved isn't lost by closing.
+  const losing = !editing && !saving.pending && hasTyped(draft) ? draft.kind : null;
+  useEffect(() => {
+    onLosing(losing);
+    return () => onLosing(null);
+  }, [losing, onLosing]);
   const transfer = draft.kind === "transfer";
   // Closed accounts can't take new transactions, but the one being changed stays in the list.
   const choices = accounts.filter((a) => !a.closed || a.id === initial.accountId || a.id === initial.toAccountId);
@@ -122,6 +158,11 @@ function TransactionForm({
     .filter((l) => l.amount !== 0 && (l.shared === null || l.shared.state === "to_share"))
     .map((l) => l.id);
 
+  const { problem, setProblem, askToFix } = useProblem(() => [
+    categoryProblem(),
+    draftProblem(draft, accounts, currency),
+  ]);
+
   async function run(write: () => Promise<unknown>) {
     setProblem(null);
     try {
@@ -140,17 +181,22 @@ function TransactionForm({
     setSavedShared(shared);
   }
 
+  /** What approving waits for: a category, or one for each of a split's lines. */
+  function categoryProblem(): string | null {
+    if (split) {
+      const missing = categorised && !transfer && filledLines(draft).some((l) => !l.categoryId);
+      return missing ? "Choose a category for each line first." : null;
+    }
+    return (transfer ? crossesBudget : categorised) && !draft.categoryId ? "Choose a category first." : null;
+  }
+
   function save(approving = onApprove !== undefined) {
     const category = transfer || draft.split ? null : draft.categoryId;
     const unchanged = !changed && JSON.stringify(draft) === JSON.stringify(initial);
     if (onApprove && approving) {
-      const needed = !split && (crossesBudget || (!transfer && categorised));
-      if (needed && !draft.categoryId) {
-        setProblem("Choose a category first.");
-        return;
-      }
-      if (split && categorised && !transfer && filledLines(draft).some((l) => !l.categoryId)) {
-        setProblem("Choose a category for each line first.");
+      const missing = categoryProblem();
+      if (missing) {
+        askToFix(missing);
         return;
       }
       if (unchanged) {
@@ -170,7 +216,7 @@ function TransactionForm({
     }
     const built = buildDraft(draft, accounts, currency);
     if (!built.ok) {
-      setProblem(built.problem);
+      askToFix(built.problem);
       return;
     }
     void run(async () => {

@@ -33,6 +33,8 @@ export interface Asked {
   params: Record<string, string>;
   query: URLSearchParams;
   body: unknown;
+  /** Its idempotency key: the same on each try at one change. */
+  key: string | null;
 }
 /** What the API answers, by method and path: "GET /api/plans/p1/months/:month". A `Response` is sent as it is. */
 export type Answers = Record<string, (asked: Asked) => unknown>;
@@ -110,7 +112,8 @@ export async function showScreen(Screen: () => ReactNode, { at, answers }: { at:
       return Response.json({ error: { code: "no_answer", message: `No answer for ${request}` } }, { status: 404 });
     }
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    const answer = await found.answer({ params: found.params, query: searchParams, body });
+    const key = new Headers(init?.headers).get("Idempotency-Key");
+    const answer = await found.answer({ params: found.params, query: searchParams, body, key });
     return answer instanceof Response ? answer : Response.json(answer);
   });
   // The app's own routes would bring every screen.

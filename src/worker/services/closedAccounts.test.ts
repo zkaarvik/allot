@@ -9,8 +9,10 @@ import { approve, joinSame } from "./approvals";
 import { applyBankPage } from "./bankSync";
 import { bulkEdit } from "./bulk";
 import { listConnections } from "./connections";
+import { createScheduled, deleteScheduled } from "./scheduled";
 import { createTransaction, createTransfer, deleteTransaction, setCleared } from "./transactions";
 import { redoActivity, undoActivity } from "./undo";
+import type { WriteContext } from "./write";
 
 const closedError = { code: "account_closed", message: expect.stringContaining("Old chequing is closed") as string };
 
@@ -178,5 +180,67 @@ describe("changing a closed account's transactions", () => {
     await db.update(s.accounts).set({ closed: true }).where(eq(s.accounts.id, old));
     await expect(redoActivity(ctx, deleted.activityId)).rejects.toMatchObject(closedError);
     await expectConsistent(planId);
+  });
+});
+
+describe("closing an account again by redo or undo", () => {
+  const spend = (ctx: WriteContext, accountId: string) =>
+    createTransaction(ctx, { accountId, date: "2026-12-11", lines: [{ categoryId: null, amount: cents(-900) }] });
+  const closedNow = async (id: string) => (await db.query.accounts.findFirst({ where: eq(s.accounts.id, id) }))!.closed;
+
+  it("refuses to redo a closing once there's money in it, as closing it does", async () => {
+    const { ctx, planId, old } = await withOldAccount();
+    const closing = await updateAccount(ctx, old, close);
+    await undoActivity(ctx, closing.activityId);
+    const extra = await spend(ctx, old);
+    const refusal = {
+      code: "balance_not_zero",
+      message:
+        "Old chequing has a balance of −$9.00. Move the money out or record a final transaction to bring Old chequing to $0.00, then close it.",
+    };
+    await expect(updateAccount(ctx, old, close)).rejects.toMatchObject(refusal);
+    await expect(redoActivity(ctx, closing.activityId)).rejects.toMatchObject(refusal);
+    expect(await closedNow(old)).toBe(false);
+
+    await deleteTransaction(ctx, extra.value.id);
+    await redoActivity(ctx, closing.activityId);
+    expect(await closedNow(old)).toBe(true);
+    await expectConsistent(planId);
+  });
+
+  it("refuses to undo a reopening once there's money in it", async () => {
+    const { ctx, planId, old } = await withOldAccount();
+    await updateAccount(ctx, old, close);
+    const reopening = await updateAccount(ctx, old, reopen);
+    const extra = await spend(ctx, old);
+    await expect(undoActivity(ctx, reopening.activityId)).rejects.toMatchObject({ code: "balance_not_zero" });
+    expect(await closedNow(old)).toBe(false);
+
+    await deleteTransaction(ctx, extra.value.id);
+    await undoActivity(ctx, reopening.activityId);
+    expect(await closedNow(old)).toBe(true);
+    await expectConsistent(planId);
+  });
+
+  it("refuses either once a scheduled transaction uses it, from its other side too", async () => {
+    const { ctx, chequing, old } = await withOldAccount();
+    const closing = await updateAccount(ctx, old, close);
+    await undoActivity(ctx, closing.activityId);
+    const schedule = () =>
+      createScheduled(ctx, {
+        accountId: chequing,
+        transferAccountId: old,
+        frequency: "monthly",
+        date: "2026-12-20",
+        lines: [{ categoryId: null, amount: cents(-900) }],
+      });
+    const scheduled = await schedule();
+    await expect(redoActivity(ctx, closing.activityId)).rejects.toMatchObject({ code: "has_scheduled" });
+    await deleteScheduled(ctx, scheduled.value.id);
+
+    await redoActivity(ctx, closing.activityId);
+    const reopening = await updateAccount(ctx, old, reopen);
+    await schedule();
+    await expect(undoActivity(ctx, reopening.activityId)).rejects.toMatchObject({ code: "has_scheduled" });
   });
 });

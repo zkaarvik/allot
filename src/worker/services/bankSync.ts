@@ -7,7 +7,7 @@
  * entry and the connection's new cursor. A page that fails leaves the cursor where it was, so it's sent
  * again; a page sent again adds nothing, because this source's IDs are already there.
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ulid } from "ulid";
 import {
@@ -92,14 +92,25 @@ function payeeName(txn: BankTxn): string | null {
   return name ? name.slice(0, 200) : null;
 }
 
-/** The feeds of a connection: each bank account with an active source and an open account, and where it starts. */
-async function loadFeeds(db: Db, connection: s.Connection): Promise<Feed[]> {
+/** An open account that a bank account fed before the one it feeds now (`feed`), which it has fed since `since`. */
+interface EarlierAccount {
+  accountId: string;
+  feed: Feed;
+  since: number;
+}
+
+/**
+ * The feeds of a connection: each bank account with an active source and an open account, and where it starts.
+ * Also the accounts those bank accounts fed before.
+ */
+async function loadFeeds(db: Db, connection: s.Connection): Promise<{ feeds: Feed[]; earlier: EarlierAccount[] }> {
   const rows = await db
     .select({
       providerAccountId: s.connectionAccounts.providerAccountId,
       connectionAccountId: s.connectionAccounts.id,
       accountId: s.accountSources.accountId,
       activeFrom: s.accountSources.activeFrom,
+      since: s.accountSources.createdAt,
       accountYnabId: s.accounts.ynabId,
     })
     .from(s.accountSources)
@@ -114,30 +125,49 @@ async function loadFeeds(db: Db, connection: s.Connection): Promise<Feed[]> {
         eq(s.accounts.closed, false),
       ),
     );
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { feeds: [], earlier: [] };
 
   const ynabEnds = await bankStart(db, connection.planId);
   const earlierSources = await db
-    .select({ accountId: s.accountSources.accountId })
+    .select({
+      accountId: s.accountSources.accountId,
+      connectionAccountId: s.accountSources.connectionAccountId,
+      closed: s.accounts.closed,
+    })
     .from(s.accountSources)
+    .innerJoin(s.accounts, eq(s.accounts.id, s.accountSources.accountId))
     .where(
       and(
-        inArray(
-          s.accountSources.accountId,
-          rows.map((r) => r.accountId),
+        or(
+          among(
+            s.accountSources.accountId,
+            rows.map((r) => r.accountId),
+          ),
+          among(
+            s.accountSources.connectionAccountId,
+            rows.map((r) => r.connectionAccountId),
+          ),
         ),
         isNotNull(s.accountSources.activeTo),
       ),
     );
   const switched = new Set(earlierSources.map((r) => r.accountId));
 
-  return rows.map((r) => ({
+  const feeds = rows.map((r) => ({
     providerAccountId: r.providerAccountId,
     connectionAccountId: r.connectionAccountId,
     accountId: r.accountId,
     startDate: ynabEnds && ynabEnds > r.activeFrom ? ynabEnds : r.activeFrom,
     hasPreviousSource: switched.has(r.accountId) || (ynabEnds !== null && r.accountYnabId !== null),
   }));
+  const fed = new Set(rows.map((r) => r.accountId));
+  const earlier = new Map<string, EarlierAccount>();
+  for (const { accountId, connectionAccountId, closed } of earlierSources) {
+    const at = rows.findIndex((r) => r.connectionAccountId === connectionAccountId);
+    if (at < 0 || closed || fed.has(accountId)) continue;
+    earlier.set(`${accountId}|${connectionAccountId}`, { accountId, feed: feeds[at]!, since: rows[at]!.since });
+  }
+  return { feeds, earlier: [...earlier.values()] };
 }
 
 type LoadedRow = s.Transaction & { payeeName: string | null };
@@ -162,15 +192,22 @@ function toExisting(row: LoadedRow): ExistingTxn {
   };
 }
 
-/** Everything in the fed accounts that the page could touch (see `PageInput.existing`). */
+/**
+ * Everything in the fed accounts that the page could touch (see `PageInput.existing`), and what the accounts
+ * the bank fed before still follow: transactions pending there, and ones changed there since, such as by posting.
+ * A bank can send a page again, and those mustn't be added to the account it feeds now.
+ */
 async function loadExisting(
   db: Db,
   feeds: readonly Feed[],
+  earlier: readonly EarlierAccount[],
   ids: readonly string[],
   windows: Map<string, { from: string; to: string }>,
 ): Promise<Map<string, LoadedRow>> {
-  const accountIds = [...new Set(feeds.map((f) => f.accountId))];
+  const accountIds = [...new Set([...feeds, ...earlier].map((f) => f.accountId))];
+  const fed = new Set(feeds.map((f) => f.accountId));
   const rows = new Map<string, LoadedRow>();
+  const around = new Map(windows);
   const select = () =>
     db
       .select({ transaction: s.transactions, payeeName: s.payees.name })
@@ -187,16 +224,29 @@ async function loadExisting(
         among(s.transactions.externalId, ids),
       ),
     );
-    for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
+    for (const { transaction: t, payeeName } of found) {
+      if (!fed.has(t.accountId)) {
+        const from = earlier.find(
+          (e) => e.accountId === t.accountId && e.feed.connectionAccountId === t.connectionAccountId,
+        );
+        const pending = t.status === "pending" && t.deletedAt === null;
+        if (!from || (!pending && t.updatedAt <= from.since)) continue;
+        // What its new amount may be the same as (`nowLikeAnother`).
+        const window = windows.get(from.feed.accountId);
+        if (window) around.set(t.accountId, window);
+      }
+      rows.set(t.id, { ...t, payeeName });
+    }
   }
   // By date, for matching and coverage, through the (account, date) index.
-  for (const [accountId, window] of windows) {
+  for (const [accountId, window] of around) {
     const found = await select().where(
       and(
         eq(s.transactions.accountId, accountId),
         gte(s.transactions.date, window.from),
         lte(s.transactions.date, window.to),
         isNull(s.transactions.deletedAt),
+        fed.has(accountId) ? undefined : isNull(s.transactions.connectionAccountId),
       ),
     );
     for (const r of found) rows.set(r.transaction.id, { ...r.transaction, payeeName: r.payeeName });
@@ -211,7 +261,7 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
   const plan = await db.query.plans.findFirst({ where: eq(s.plans.id, connection.planId) });
   if (!plan) throw notFound("plan_not_found", "This plan doesn't exist.");
 
-  const feeds = ctx.feeds ?? (await loadFeeds(db, connection));
+  const { feeds, earlier } = ctx.feeds ? { feeds: ctx.feeds, earlier: [] } : await loadFeeds(db, connection);
   const added = withProviderTxnIds(page.added);
   const modified = withProviderTxnIds(page.modified ?? []);
   const removedIn = page.removed ?? [];
@@ -243,7 +293,8 @@ export async function applyBankPage(ctx: ApplyContext, page: BankPage): Promise<
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const now = ctx.now ?? Date.now();
-    const loaded = feeds.length > 0 ? await loadExisting(db, feeds, ids, windows) : new Map<string, LoadedRow>();
+    const loaded =
+      feeds.length > 0 ? await loadExisting(db, feeds, earlier, ids, windows) : new Map<string, LoadedRow>();
     const existing = [...loaded.values()].map(toExisting);
     const gaps = coverageGaps(feeds, page.coverage ?? [], added, existing);
     // The payees people gave the bank's names (product plan §5.4).

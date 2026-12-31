@@ -833,11 +833,12 @@ function VanishedNote({ vanished, showAccount, accountName, today, onDismiss }: 
           Dismiss
         </Button>
       </div>
-      <ul className="mt-2">
+      {/* The dates' column is as wide as the longest of them. */}
+      <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3">
         {vanished.map((v) => (
-          <li key={v.id} className={cx("flex items-center gap-3 py-1.5", rowRule())}>
-            <span className="tabular w-14 flex-none text-slate">{dayLabel(v.date, today)}</span>
-            <span {...clipped()} className="min-w-0 flex-1 truncate">
+          <li key={v.id} className={cx("col-span-full grid grid-cols-subgrid items-center py-1.5", rowRule())}>
+            <span className="tabular whitespace-nowrap text-slate">{dayLabel(v.date, today)}</span>
+            <span {...clipped()} className="truncate">
               {v.payee ?? "No payee"}
               {showAccount && <span className="text-slate">, {accountName(v.accountId)}</span>}
             </span>

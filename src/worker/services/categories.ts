@@ -4,9 +4,11 @@ import { cents, formatMoney } from "../../domain/money";
 import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import type { Db } from "../env";
+import { together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid } from "./errors";
 import { categoryInPlan, groupInPlan, newCategory, reorder, stamp } from "./lookups";
+import { itemsFrom, itemsOnTransactionsRead, sharedCategoryChanges } from "./sharedItems";
 import { newId, runWrite, type WriteContext } from "./write";
 
 /** The next sort position, so a new group or category goes after the ones already there. */
@@ -286,9 +288,9 @@ export const MOVE_LINES_LIMIT = 2000;
 /**
  * Deletes a category (product plan §5.1). If it has any history (spending or money assigned), the
  * history moves to `moveTo` first: its lines change category and its assigned amounts are added to
- * that category's, month by month. Its scheduled transactions and shared category matches
- * follow. Merging two categories (`merge`) is the same thing under another name
- * in Activity. Undo puts it all back.
+ * that category's, month by month. Its scheduled transactions, its shared category matches and the
+ * shared categories of its shared lines follow. Merging two categories (`merge`) is the same thing
+ * under another name in Activity. Undo puts it all back.
  */
 export function deleteCategory(
   ctx: WriteContext,
@@ -369,7 +371,7 @@ export function deleteCategory(
         updated("scheduled_transaction_lines", line, { ...line, categoryId: target?.id ?? null, updatedAt: now }),
       );
 
-    if (target) changes.push(...(await followingChanges(db, plan.id, category.id, target.id, now)));
+    if (target) changes.push(...(await followingChanges(db, plan.id, category.id, target.id, lines, now)));
 
     changes.push(updated("categories", category, { ...category, deletedAt: now, updatedAt: now }));
     const count = lines.length === 1 ? "1 transaction" : `${lines.length} transactions`;
@@ -390,26 +392,48 @@ export function deleteCategory(
   });
 }
 
-/** What sends future transactions and settlements to a category, sent to the one that takes its place: its shared category matches. */
+/**
+ * What goes with a category to the one that takes its place: its shared category matches, which send future
+ * transactions and settlements there, and the shared categories of the items on its lines.
+ */
 async function followingChanges(
   db: Db,
   planId: string,
   fromId: string,
   toId: string,
+  lines: readonly s.TransactionLine[],
   now: number,
 ): Promise<RowChange[]> {
   const m = s.sharedCategoryMappings;
-  const matches = await db
-    .select()
-    .from(m)
-    .where(and(eq(m.planId, planId), inArray(m.categoryId, [fromId, toId])));
+  const { matches, shared } = await together(db, {
+    matches: db
+      .select()
+      .from(m)
+      .where(and(eq(m.planId, planId), inArray(m.categoryId, [fromId, toId]))),
+    shared: itemsOnTransactionsRead(
+      db,
+      and(eq(s.transactionLines.planId, planId), eq(s.transactionLines.categoryId, fromId))!,
+    ),
+  });
   // A category counts in one shared category, so one that already does stays where it is.
   const counts = matches.some((x) => x.kind === "import" && x.categoryId === toId);
   const moved = matches.filter((x) => x.categoryId === fromId && !(x.kind === "import" && counts));
+  const arriving = moved.map((x) => ({ ...x, categoryId: toId, updatedAt: now }));
+  // The old category's match, which its items may have, and the one the new category has after this.
+  const imports = new Map(
+    [...matches, ...arriving].filter((x) => x.kind === "import").map((x) => [x.categoryId, x.sharedCategoryId]),
+  );
+  const items = sharedCategoryChanges(
+    itemsFrom(shared),
+    lines.map((before) => ({ before, after: { ...before, categoryId: toId } })),
+    imports,
+    now,
+  );
   return [
+    ...items,
     // The category is part of a match's key. The old ones go first: a shared category has one place for settlements.
     ...moved.map((x) => deleted("shared_category_mappings", x)),
-    ...moved.map((x) => created("shared_category_mappings", { ...x, categoryId: toId, updatedAt: now })),
+    ...arriving.map((x) => created("shared_category_mappings", x)),
   ];
 }
 

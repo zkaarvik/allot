@@ -64,6 +64,25 @@ test("an amount that can't be moved is said to be too large, not an amount, or n
   expect(onMove).not.toHaveBeenCalled();
 });
 
+test("Enter in the amount goes to the list, where Enter moves the money", async () => {
+  const to: Pot = { kind: "category", category: groceries };
+  const onMove = await open({ fixed: to, direction: "to", amount: cents(40_00) });
+  await amount().fill("0");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByText("Type an amount above $0.00.", { exact: true })).toBeVisible();
+  await expect.element(amount()).toHaveFocus();
+
+  await amount().fill("30");
+  // Held down, so it repeats once the list has the focus.
+  await userEvent.keyboard("{Enter>3/}");
+  await expect.element(option("Waiting for a job $100.00 will be left with $70.00")).toHaveFocus();
+  await expect.element(page.getByText("Type an amount above $0.00.", { exact: true })).not.toBeInTheDocument();
+  expect(onMove).not.toHaveBeenCalled();
+
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(onMove).toHaveBeenCalledExactlyOnceWith({ kind: "category", category: insurance }, to, cents(30_00));
+});
+
 test("assigning says what will be left waiting for a job", async () => {
   await open({ fixed: { kind: "waiting" }, direction: "from", amount: cents(100_00) });
   await amount().fill("250");

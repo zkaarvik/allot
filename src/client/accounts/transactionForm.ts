@@ -239,6 +239,12 @@ export function stopSplit(draft: TransactionDraft): TransactionDraft {
 export const filledLines = (draft: TransactionDraft) =>
   draft.lines.filter((l) => l.amount.trim() !== "" || l.categoryId !== null || l.memo.trim() !== "");
 
+/** Whether a new one has something in it worth keeping: more than its kind, accounts and date, which are a tap to choose. */
+export const hasTyped = (draft: TransactionDraft) =>
+  [draft.amount, draft.payee, draft.memo].some((text) => text.trim() !== "") ||
+  draft.categoryId !== null ||
+  (draft.split && filledLines(draft).length > 0);
+
 /** An example amount for messages: "12.50" for CAD, "1250" for JPY. */
 const example = (amount: number, currency: CurrencyCode) => moneyText(cents(amount), currency);
 const unreadable = (text: string, currency: CurrencyCode) =>
@@ -424,6 +430,12 @@ export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], 
       lines,
     },
   };
+}
+
+/** What `buildDraft` says to fix in a draft, or null when it can be saved. */
+export function draftProblem(draft: TransactionDraft, accounts: AccountSummary[], currency: CurrencyCode) {
+  const built = buildDraft(draft, accounts, currency);
+  return built.ok ? null : built.problem;
 }
 
 /** A category column: a name, or "needs" when there still has to be one. */

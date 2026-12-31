@@ -65,6 +65,43 @@ const kinds = (actions: ReturnType<typeof planPage>) =>
     }
   });
 
+describe("planPage: a pending transaction in the account its bank account fed before", () => {
+  const removed = [{ providerTxnId: "p" }];
+  const left = (over: Partial<ExistingTxn> = {}) =>
+    fromBank("p", { accountId: "acc-old", date: "2026-11-30", status: "pending", description: "Tim Hortons", ...over });
+
+  it("posts where it is, whether that's before or after the change", () => {
+    for (const date of ["2026-11-30", "2026-12-02"]) {
+      const pending = left();
+      const added = [bank({ date, pendingProviderTxnId: "p", amount: -1500 })];
+      expect(kinds(planPage({ feeds: [feed], added, removed, existing: [pending] }))).toEqual([
+        `post_pending ${pending.id}`,
+      ]);
+    }
+  });
+
+  it("posts there without being named, when the page removes it and they're alike", () => {
+    for (const date of ["2026-11-30", "2026-12-02"]) {
+      for (const pending of [left(), left({ source: "manual", description: "Coffee", bankText: "TIM HORTONS" })]) {
+        expect(kinds(planPage({ feeds: [feed], added: [bank({ date })], removed, existing: [pending] }))).toEqual([
+          `post_pending ${pending.id}`,
+        ]);
+      }
+    }
+  });
+
+  it("isn't taken by a transaction that's unlike it, or while the bank still has it", () => {
+    const pending = left();
+    const added = [bank({ providerTxnId: "x", date: "2026-12-02", description: "ESSO" })];
+    expect(kinds(planPage({ feeds: [feed], added, removed, existing: [pending] }))).toEqual([
+      "insert x",
+      `remove ${pending.id}`,
+    ]);
+    const alike = [bank({ providerTxnId: "y", date: "2026-12-02" })];
+    expect(kinds(planPage({ feeds: [feed], added: alike, existing: [pending] }))).toEqual(["insert y"]);
+  });
+});
+
 describe("planPage: added transactions", () => {
   it("inserts a new transaction", () => {
     expect(kinds(planPage({ feeds: [feed], added: [bank({ providerTxnId: "x" })], existing: [] }))).toEqual([

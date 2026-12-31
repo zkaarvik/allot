@@ -182,6 +182,35 @@ test("on a small phone, a category's name never breaks inside a word, and one th
   expect([cutOff("Groceries"), cutOff("Car maintenance"), cutOff("Telecommunications")]).toEqual([false, false, true]);
 });
 
+test("a category's transactions have each date on one line, with the payees lined up", async () => {
+  const line = (payee: string, day: string) => ({
+    lineId: payee,
+    transactionId: payee,
+    date: `${thisMonth}-${day}`,
+    accountId: "a1",
+    account: "Chequing",
+    payee,
+    memo: null,
+    category: "Groceries",
+    amount: -10_00,
+  });
+  const lines = [line("Costco", "28"), line("Bakery", "28"), line("Fruit stand", "04")];
+  const { answers } = smallPlan([groceries]);
+  await showScreen(Screen, {
+    at: `/${thisMonth}`,
+    answers: { ...answers, "GET /api/plans/p1/reports/lines": () => ({ lines, more: false }) },
+  });
+  await press(button("Groceries"));
+  const box = (el: Element) => el.getBoundingClientRect();
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
+  await expect.element(link("Costco")).toBeVisible();
+  const date = link("Costco").element().previousElementSibling!;
+  expect(box(date).height).toBeLessThan(1.5 * parseFloat(getComputedStyle(date).lineHeight));
+  // Bakery's date is the same as the one above, so it isn't shown again.
+  expect(box(link("Bakery").element()).x).toBe(box(link("Costco").element()).x);
+  expect(box(link("Fruit stand").element()).x).toBe(box(link("Costco").element()).x);
+});
+
 /** A plan's month with some of its figures changed. */
 function withFigures(figures: Partial<MonthView>) {
   const { answers } = smallPlan([groceries]);
