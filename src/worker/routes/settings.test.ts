@@ -43,6 +43,11 @@ describe("plans in a currency", () => {
     });
   });
 
+  it("takes every currency the picker offers, and a retired one from an old YNAB plan", async () => {
+    // The Worker's own list of currencies can lack new ones, so these are ones it might not know.
+    for (const currency of ["SLE", "XCG", "ZWG", "HRK"]) await newPlan(currency);
+  });
+
   it("refuses a code that isn't a currency a plan can be kept in", async () => {
     for (const currency of ["ABC", "XAU", "XXX"]) {
       const res = await api.plans.$post({ json: { name: "Odd", personName: "Sam", currency } });
