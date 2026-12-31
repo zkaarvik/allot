@@ -142,6 +142,13 @@ async function open({ waiting = [], upcoming = [], answers: more, filters: first
 
 const region = (name: string) => page.getByRole("region", { name, exact: true });
 
+/** Whether each row's date is on one line, with what's beside it starting at the same place in every row. */
+function datesLinedUp(name: string) {
+  const rows = [...region(name).element().querySelectorAll("li")].map((li) => [...li.children] as HTMLElement[]);
+  const lines = rows.map(([date]) => date!.offsetHeight / parseFloat(getComputedStyle(date!).lineHeight));
+  return lines.every((n) => n < 1.5) && new Set(rows.map(([, beside]) => beside!.offsetLeft)).size === 1;
+}
+
 test("removing a split's line goes on to the next one's button, or to a field when the last can't go", async () => {
   await open();
   await press(button("Add a transaction"));
@@ -317,6 +324,34 @@ test("deleting scheduled transactions goes on to the next one, then to the first
   await choose(telus, "Delete");
   await expect.element(region("Upcoming")).not.toBeInTheDocument();
   await expect.element(button(/^Change Aritzia/)).toHaveFocus();
+});
+
+test("dates in another year stay on one line in Upcoming and the bank's removed ones", async () => {
+  const removed = (payee: string, date: string) => ({
+    id: payee,
+    accountId: "a1",
+    date,
+    payee,
+    amount: -5_00,
+    vanishedAt: 0,
+  });
+  const vanished = [removed("Bakery", today), removed("Bookshop", `${Number(today.slice(0, 4)) - 1}-12-28`)];
+  const nextYear: ScheduledItem = {
+    ...scheduled("Car insurance", 0),
+    nextDate: `${Number(today.slice(0, 4)) + 1}-03-28`,
+    amount: -1450_00,
+  };
+  await open({
+    upcoming: [scheduled("Telus", 0), nextYear],
+    answers: {
+      "GET /api/plans/p1/approvals": () =>
+        ({ transactions: [], total: 0, nextCursor: null, vanished }) satisfies ApprovalsPage,
+    },
+  });
+  await press(page.getByRole("button", { name: /2 upcoming/ }));
+  await expect.element(region("Upcoming").getByText("Car insurance")).toBeVisible();
+  expect(datesLinedUp("Upcoming")).toBe(true);
+  expect(datesLinedUp("Removed by the bank")).toBe(true);
 });
 
 test("searching is held back while a row has changes that aren't saved", async () => {

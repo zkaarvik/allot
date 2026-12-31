@@ -102,7 +102,8 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
         </AriaButton>
       </h2>
       {open && (
-        <ul ref={keepFocus}>
+        // The dates' column is as wide as the longest of them.
+        <ul ref={keepFocus} className="gap-x-2.5 sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
           {items.map((t) => {
             const date = dayLabel(t.nextDate, today);
             const detail = [accountId ? null : accountName(t.accountId), category(t), repeatNames[t.frequency], t.memo]
@@ -113,9 +114,12 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
                 as="li"
                 key={t.id}
                 isDisabled={readOnly}
-                className={cx("flex min-h-[52px] items-center gap-2.5 py-1 sm:min-h-8 sm:py-0", rowRule())}
+                className={cx(
+                  "flex min-h-[52px] items-center gap-2.5 py-1 sm:col-span-full sm:grid sm:min-h-8 sm:grid-cols-subgrid sm:py-0",
+                  rowRule(),
+                )}
               >
-                <span className="tabular w-[92px] flex-none text-slate max-sm:hidden">{date}</span>
+                <span className="tabular whitespace-nowrap text-slate max-sm:hidden">{date}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span {...clipped()} className={cx("truncate font-medium", t.transferAccountId && "text-slate")}>
                     {name(t)}
@@ -125,7 +129,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
                     {detail}
                   </span>
                 </span>
-                <Money amount={amountHere(t)} tone="flow" className="font-semibold" />
+                <Money amount={amountHere(t)} tone="flow" className="text-right font-semibold" />
                 <ActionMenu
                   label={`${name(t)}, ${date}`}
                   trigger={<MoreButton label={`Options for ${name(t)}, ${date}`} isDisabled={readOnly} />}

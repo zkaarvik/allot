@@ -345,7 +345,8 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
     <Section title={`Transactions in ${monthName(month, thisMonth)}`}>
       {query.isError && <p className="text-small text-negative">{query.error.message}</p>}
       {query.isSuccess && lines.length === 0 && <p className="text-slate">None</p>}
-      <ul aria-busy={query.isPending || undefined}>
+      {/* The dates' column is as wide as the longest of them. */}
+      <ul aria-busy={query.isPending || undefined} className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2">
         {lines.slice(0, LISTED).map((line, i) => {
           // A day's date shows once, on its first transaction.
           const sameDay = lines[i - 1]?.date === line.date;
@@ -353,11 +354,11 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
             <li
               key={line.lineId}
               className={cx(
-                "flex min-h-7 items-center gap-2 border-t first:border-t-0 max-sm:min-h-11",
+                "col-span-full grid min-h-7 grid-cols-subgrid items-center border-t first:border-t-0 max-sm:min-h-11",
                 sameDay ? "border-transparent" : "border-rule",
               )}
             >
-              <span className="tabular w-12 flex-none text-slate">
+              <span className="tabular whitespace-nowrap text-slate">
                 <span className={cx(sameDay && "sr-only")}>{dayLabel(line.date, today)}</span>
               </span>
               {/* Its account, with the category's transactions for the month. */}
@@ -366,11 +367,11 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
                 params={{ planId, accountId: line.accountId }}
                 search={filters}
                 {...clipped(line.account)}
-                className={`min-w-0 flex-1 truncate hover:underline max-sm:py-2.5 ${link}`}
+                className={`truncate hover:underline max-sm:py-2.5 ${link}`}
               >
                 {line.payee ?? line.memo ?? "No payee"}
               </Link>
-              <Money amount={cents(line.amount)} tone="flow" className="flex-none" />
+              <Money amount={cents(line.amount)} tone="flow" className="text-right" />
             </li>
           );
         })}
