@@ -146,6 +146,16 @@ All text in the app (labels, buttons, messages, errors, empty states, emails, do
 - emoji;
 - vague hedges: *"You might want to consider…"*. Say what to do.
 
+**Before and after.** The first versions broke no banned-word rule, and were still wrong:
+
+| Before | After | Why |
+|---|---|---|
+| "The settlement comes out of both plans, and the tab opens again. To put the settlement back, you'd have to settle the tab again." | "This removes the settlement from both plans and reopens the tab." | The second sentence follows from the first. |
+| "An e-Transfer already matched to the settlement stays, to be approved." | "Any matched e-Transfer will need approval." | Says what the person has to do, in the order they'd say it. |
+| "There's no month at this address. A month in the address looks like 2026-12." | "Page not found" | Nobody types addresses. Explaining how the app works doesn't help. |
+| "There's no page at that address, so the plan opened instead." | "Page not found", with a "Go home" button | Shows a familiar page, not an account of what the app did. |
+| "Open the plan", as the way out of that page | "Go home" | The words people already use there. |
+
 **Checking:** a test scans the app's text for the banned words and patterns, and every new screen gets a copy review against these rules before it ships.
 
 ## 4. How the money works
