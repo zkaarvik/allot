@@ -88,6 +88,7 @@ export function announceChange(planId: string, made: ChangeMade, undo: (activity
   else undone.delete(planId);
   showToast({
     message: made.summary,
+    change: made.activityId,
     quiet: bigChange(made.action) === null && hasKeyboard(),
     ...(made.undoable ? { undo: () => undo(made.activityId) } : {}),
   });
