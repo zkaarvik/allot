@@ -3,6 +3,7 @@ import { dismissToast, holdToast, undoToast, useSaving, useToast } from "../lib/
 import { Button } from "./Button";
 import { cx } from "./cx";
 import { Cross } from "./icons";
+import { UnbrokenAmounts } from "./UnbrokenAmounts";
 import { useOverSheet } from "./useOverSheet";
 
 /**
@@ -53,7 +54,9 @@ export function Toaster() {
             toast.tone === "error" ? "bg-brick text-on-brick" : "bg-night text-on-night",
           )}
         >
-          <p className="min-w-0 py-1.5">{toast.message}</p>
+          <p className="min-w-0 py-1.5">
+            <UnbrokenAmounts text={toast.message} />
+          </p>
           {toast.undo && (
             <Button variant="coin" size="small" isDisabled={saving} onPress={undoToast}>
               Undo
