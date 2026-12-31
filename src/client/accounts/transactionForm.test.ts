@@ -408,15 +408,16 @@ describe("inline amounts", () => {
 describe("rowLabels", () => {
   const names = (id: string) => id;
   const onBudget = (id: string) => id !== "tfsa";
+  const isIncome = (id: string) => id === "income";
   it("names transfers by their other account", () => {
     expect(
-      rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, onBudget),
+      rowLabels(row({ amount: 150000, transferAccountId: "chequing", lines: [] }), names, names, onBudget, isIncome),
     ).toEqual({
       payee: "Transfer from chequing",
       category: { kind: "name", text: "Transfer" },
     });
     const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
-    expect(rowLabels(row({ transferAccountId: "tfsa", lines }), names, names, onBudget)).toMatchObject({
+    expect(rowLabels(row({ transferAccountId: "tfsa", lines }), names, names, onBudget, isIncome)).toMatchObject({
       payee: "Transfer to tfsa",
       category: { kind: "name", text: "Split" },
       lines: [{ id: "l1" }, { id: "l2" }],
@@ -426,7 +427,7 @@ describe("rowLabels", () => {
   it("asks for the category of a transfer to a tracking account, on its budget side only", () => {
     const none = [{ ...row({}).lines[0]!, categoryId: null }];
     const category = (accountId: string, transferAccountId: string) =>
-      rowLabels(row({ accountId, transferAccountId, lines: none }), names, names, onBudget).category;
+      rowLabels(row({ accountId, transferAccountId, lines: none }), names, names, onBudget, isIncome).category;
     expect(category("chequing", "tfsa")).toEqual({ kind: "needs" });
     expect(category("tfsa", "chequing")).toEqual({ kind: "name", text: "Transfer" });
     expect(category("chequing", "visa")).toEqual({ kind: "name", text: "Transfer" });
@@ -434,15 +435,36 @@ describe("rowLabels", () => {
 
   it("shows splits, missing categories, and nothing for tracking accounts", () => {
     const lines = [row({}).lines[0]!, { ...row({}).lines[0]!, id: "l2" }];
-    expect(rowLabels(row({ lines }), names, names, onBudget).category).toEqual({ kind: "name", text: "Split" });
+    expect(rowLabels(row({ lines }), names, names, onBudget, isIncome).category).toEqual({
+      kind: "name",
+      text: "Split",
+    });
     const partly = row({ lines: [lines[0]!, { ...lines[1]!, categoryId: null, memo: "soap" }] });
-    expect(rowLabels(partly, names, names, onBudget).lines).toEqual([
+    expect(rowLabels(partly, names, names, onBudget, isIncome).lines).toEqual([
       { id: "l1", category: { kind: "name", text: "groceries" }, memo: null, amount: -31265 },
       { id: "l2", category: { kind: "needs" }, memo: "soap", amount: -31265 },
     ]);
     const none = row({ lines: [{ ...row({}).lines[0]!, categoryId: null }] });
-    expect(rowLabels(none, names, names, onBudget).category).toEqual({ kind: "needs" });
-    expect(rowLabels(none, names, names, () => false).category).toEqual({ kind: "none" });
+    expect(rowLabels(none, names, names, onBudget, isIncome).category).toEqual({ kind: "needs" });
+    expect(rowLabels(none, names, names, () => false, isIncome).category).toEqual({ kind: "none" });
+  });
+
+  it("doesn't call a starting balance that's owed income", () => {
+    const category = (payee: string, amount: number, categoryId = "income") =>
+      rowLabels(
+        row({ payee, amount, lines: [{ ...row({}).lines[0]!, categoryId, amount }] }),
+        names,
+        names,
+        onBudget,
+        isIncome,
+      ).category;
+    expect(category("Starting balance", -80000)).toEqual({ kind: "name", text: "Starting balance" });
+    // As YNAB writes it.
+    expect(category("Starting Balance", -80000)).toEqual({ kind: "name", text: "Starting balance" });
+    expect(category("Starting balance", 80000)).toEqual({ kind: "name", text: "income" });
+    expect(category("Balance adjustment", -80000)).toEqual({ kind: "name", text: "income" });
+    // One given a category of its own keeps it.
+    expect(category("Starting balance", -80000, "old debt")).toEqual({ kind: "name", text: "old debt" });
   });
 });
 

@@ -185,7 +185,7 @@ The changed rows and the triggering change are written in **one D1 batch**, whic
 
 **Rows that are all zero aren't stored.** A missing `category_months` row means nothing happened and nothing is left, which keeps a new category from adding a row for every past month.
 
-**A starting balance** on any budget account, a card's debt included, is income (negative for a debt), so a card's starting debt shows as "Waiting for a job" below $0 until it's covered (product plan §4.4).
+**A starting balance** on any budget account, a card's debt included, is income (negative for a debt), so a card's starting debt shows as "Waiting for a job" below $0 until it's covered (product plan §4.4). In a register, the category of one that's owed is called "Starting balance" instead of "Income" (`rowLabels` in `accounts/transactionForm.ts`).
 
 **Safety net.** `domain/budget.ts` has two entry points over the same rules:
 - `recalculateFrom(category, month, …)`: the incremental update above.
