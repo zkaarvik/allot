@@ -7,7 +7,7 @@ import { NAME_MAX } from "../../domain/limits";
 export function LimitReached({ value, id }: { value: string; id: string }) {
   return value.length >= NAME_MAX ? (
     <p id={id} role="alert" className="text-small text-slate">
-      The limit is {NAME_MAX} characters.
+      Maximum {NAME_MAX} characters
     </p>
   ) : null;
 }

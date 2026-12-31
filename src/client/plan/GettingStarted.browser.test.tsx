@@ -73,13 +73,13 @@ test("a name cut at the limit says so under its field, in either list", async ()
   const rent = screen.getByRole("textbox", { name: "Name for Rent" });
   await rent.fill("Rent ".repeat(30));
   await expect.element(rent).toHaveValue("Rent ".repeat(20));
-  await expect.element(rent).toHaveAccessibleDescription("The limit is 100 characters.");
+  await expect.element(rent).toHaveAccessibleDescription("Maximum 100 characters");
   await userEvent.keyboard("{Escape}");
 
   await screen.getByRole("button", { name: "Add your own" }).click();
   const group = screen.getByRole("textbox", { name: "Name for group 1" });
   await group.fill("Bills ".repeat(20));
-  await expect.element(group).toHaveAccessibleDescription("The limit is 100 characters.");
+  await expect.element(group).toHaveAccessibleDescription("Maximum 100 characters");
   await group.fill("Bills");
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
 });

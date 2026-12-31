@@ -19,8 +19,8 @@ test("says when the limit is reached, until something is removed", async () => {
 
   await field.fill("a".repeat(NAME_MAX + 20));
   await expect.element(field).toHaveValue("a".repeat(NAME_MAX));
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("The limit is 100 characters.");
-  await expect.element(field).toHaveAccessibleDescription("The limit is 100 characters.");
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Maximum 100 characters");
+  await expect.element(field).toHaveAccessibleDescription("Maximum 100 characters");
 
   await userEvent.keyboard("{End}{Backspace}");
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
