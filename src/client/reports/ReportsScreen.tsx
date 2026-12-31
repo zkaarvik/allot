@@ -155,7 +155,7 @@ export function ReportsScreen({
   if (lookups.isError)
     return (
       <Panel>
-        <Problem message={lookups.error.message} />
+        <Failed message={lookups.error.message} onRetry={() => void lookups.refetch()} />
       </Panel>
     );
   const asked = reportDates(search, today, lookups.data.firstDate);
@@ -451,6 +451,26 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="py-10 text-center text-slate">{children}</p>;
 }
 
+/** What's shown in place of something that couldn't load. */
+function Failed({
+  message,
+  onRetry,
+  size = "medium",
+}: {
+  message: string;
+  onRetry: () => void;
+  size?: "small" | "medium";
+}) {
+  return (
+    <div>
+      <Problem message={message} />
+      <Button size={size} className="mt-3" onPress={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 /** A category's name, or the plan's name for the row of spending that has none yet. */
 const categoryName = (names: ReturnType<typeof nameMaps>, id: string) =>
   id === NEEDS_CATEGORY ? "Needs a category" : (names.category.get(id)?.name ?? "A deleted category");
@@ -503,7 +523,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
 
-  if (spending.isError) return <Problem message={spending.error.message} />;
+  if (spending.isError) return <Failed message={spending.error.message} onRetry={() => void spending.refetch()} />;
   // Nothing at all in the earlier dates is a plan that wasn't in use yet, not a month that cost nothing.
   const before = earlier.data?.rows ?? [];
   const waiting = spending.isPending || spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
@@ -622,7 +642,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
         there are more.
       </Empty>
     );
-  if (spent.isError) return <Problem message={spent.error.message} />;
+  if (spent.isError) return <Failed message={spent.error.message} onRetry={() => void spent.refetch()} />;
   if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
 
   const money = (amount: number) => formatMoney(cents(amount), currency);
@@ -909,7 +929,7 @@ function TrendReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
 
-  if (spending.isError) return <Problem message={spending.error.message} />;
+  if (spending.isError) return <Failed message={spending.error.message} onRetry={() => void spending.refetch()} />;
   const total = (of: string[]) => all.reduce((t, s) => t + of.reduce((sum, m) => sum + s.values[index.get(m)!]!, 0), 0);
   // The plan's first month and this one are usually partway, so an average of them says too little.
   const { from, to } = ctx.query;
@@ -1001,7 +1021,12 @@ function CashflowReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
   const error = spending.error ?? income.error;
-  if (error) return <Problem message={error.message} />;
+  if (error) {
+    const retry = () => {
+      for (const query of [spending, income]) if (query.isError) void query.refetch();
+    };
+    return <Failed message={error.message} onRetry={retry} />;
+  }
   const totalNet = net.reduce((a, b) => a + b, 0);
   return (
     <Dims old={spendingOld || incomeOld}>
@@ -1068,7 +1093,7 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
     strong: 3,
   };
   useReportTable(ctx, table);
-  if (worth.isError) return <Problem message={worth.error.message} />;
+  if (worth.isError) return <Failed message={worth.error.message} onRetry={() => void worth.refetch()} />;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
@@ -1123,7 +1148,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
     rows: list.map(([, t]) => [t.name, t.amount, shareOf(t.amount, total)]),
   };
   useReportTable(ctx, table);
-  if (income.isError) return <Problem message={income.error.message} />;
+  if (income.isError) return <Failed message={income.error.message} onRetry={() => void income.refetch()} />;
   const before = earlier.data?.rows ?? [];
   const waiting = income.isPending || income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
@@ -1184,7 +1209,7 @@ function Lines({
       {lines.isPending ? (
         <p className="text-slate">Loading…</p>
       ) : lines.isError ? (
-        <Problem message={lines.error.message} />
+        <Failed size="small" message={lines.error.message} onRetry={() => void lines.refetch()} />
       ) : (
         <>
           <table className="w-full text-small">

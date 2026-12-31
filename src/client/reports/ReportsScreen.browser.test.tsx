@@ -7,7 +7,7 @@ import { addMonths } from "../../domain/months";
 import type { planApi } from "../lib/plan";
 import type { ReportKind, ReportLookups, ReportSearch } from "../lib/reports";
 import type { SpentRow } from "../lib/whatChanged";
-import { showScreen, thisMonth } from "../test/screen";
+import { button, press, showScreen, thisMonth } from "../test/screen";
 import { ReportsScreen } from "./ReportsScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -177,4 +177,37 @@ test("a filter on a category that no longer exists still opens on a first visit"
   answer();
   await expect.element(page.getByText("No spending in these dates.")).toBeVisible();
   await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
+});
+
+test("Try again asks again for the lists, then for only the figures that failed", async () => {
+  const failing = new Set(["lookups", "income"]);
+  const answer = (name: string, body: unknown) => () =>
+    failing.has(name)
+      ? Response.json({ error: { code: "internal_error", message: `No ${name}.` } }, { status: 500 })
+      : body;
+  const { asked } = await showScreen(
+    () => <ReportsScreen planId="p1" search={{ report: "cashflow", range: "12-months" }} setSearch={() => {}} />,
+    {
+      at: "/reports",
+      answers: {
+        "GET /api/plans/p1/reports/lookups": answer("lookups", lists(`${thisMonth}-01`)),
+        "GET /api/plans/p1/reports/spending": answer("spending", {
+          rows: [{ month: thisMonth, categoryId: "Groceries", amount: 75_00 }],
+        }),
+        "GET /api/plans/p1/reports/income": answer("income", { rows: [] }),
+      },
+    },
+  );
+  await expect.element(page.getByText("No lookups.")).toBeVisible();
+  failing.delete("lookups");
+  await press(button("Try again"));
+
+  await expect.element(page.getByText("No income.")).toBeVisible();
+  failing.delete("income");
+  await press(button("Try again"));
+  await expect
+    .element(page.getByRole("region", { name: "Income vs spending", exact: true }))
+    .toMatchTextContent("$75.00 net");
+  await expect.element(button("Try again")).not.toBeInTheDocument();
+  expect(asked.filter((request) => request.endsWith("/reports/spending"))).toHaveLength(1);
 });
