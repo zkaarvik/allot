@@ -11,6 +11,7 @@ import { closingReads, refuseClosing } from "./accounts";
 import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
+import { refuseClosedSchedules } from "./scheduled";
 import { undoSettlement } from "./settlements";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
@@ -54,7 +55,7 @@ export async function redoInPlan(ctx: WriteContext, activityId: string): Promise
   return redoActivity(ctx, activityId, ctx.planId);
 }
 
-/** Finds the plan's accounts, for `refuseClosedBalances`. */
+/** Finds the plan's accounts, for `refuseClosedBalances` and `refuseClosedSchedules`. */
 const accountsRead = (db: Db, planId: string) => db.select().from(s.accounts).where(eq(s.accounts.planId, planId));
 
 /**
@@ -144,6 +145,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
       }
       refuseClosedBalances(found.planAccounts, inverse);
+      refuseClosedSchedules(found.planAccounts, inverse);
       if (closing) refuseClosing(closing, plan.currency, found);
       return {
         value: null,
@@ -216,6 +218,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         }
         if (found.deletedCategory.length > 0) throw refused();
         refuseClosedBalances(found.planAccounts, changes);
+        refuseClosedSchedules(found.planAccounts, changes);
         if (closing) refuseClosing(closing, plan.currency, found);
         return {
           value: null,
