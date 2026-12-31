@@ -9,7 +9,7 @@ import { setConnection } from "../lib/connection";
 import type { planApi } from "../lib/plan";
 import type { ReportKind, ReportLookups, ReportSearch } from "../lib/reports";
 import type { SpentRow } from "../lib/whatChanged";
-import { showScreen, thisMonth } from "../test/screen";
+import { button, showScreen, thisMonth } from "../test/screen";
 import { ReportsScreen } from "./ReportsScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -193,6 +193,46 @@ test("offline, with nothing saved, it keeps its title and says it isn't saved", 
     onlineManager.setOnline(true);
     await expect.element(report()).toBeVisible();
     await expect.element(page.getByText("Not saved on this device.")).not.toBeInTheDocument();
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("Net worth has no figures until they load, and offline says when they aren't saved", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const lookups = lists(`${thisMonth}-01`);
+  function Screen() {
+    const [search, setSearch] = useState<ReportSearch>({ report: "net-worth", range: "this-month" });
+    return (
+      <ReportsScreen planId="p1" search={search} setSearch={(change) => setSearch((now) => ({ ...now, ...change }))} />
+    );
+  }
+  await showScreen(Screen, {
+    at: "/reports",
+    answers: {
+      "GET /api/plans/p1/reports/lookups": () => lookups,
+      "GET /api/plans/p1/reports/net-worth": () =>
+        held.then(() => ({ rows: [{ month: thisMonth, accountId: "a1", balance: 500_00 }] })),
+    },
+  });
+  const worth = page.getByRole("region", { name: "Net worth", exact: true });
+  const byMonth = page.getByRole("region", { name: "Net worth: by month" });
+  await expect.element(worth).toMatchTextContent(/^Adding it up…$/);
+  await expect.element(byMonth).not.toBeInTheDocument();
+  await expect.element(button("Export CSV")).not.toBeInTheDocument();
+  answer();
+  await expect.element(worth).toMatchTextContent("$500.00");
+  await expect.element(byMonth).toBeVisible();
+
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    // The figures for the dates before aren't an answer for these.
+    await choose(/Dates$/, "Last 12 months");
+    await expect.element(worth).toMatchTextContent(/^Not saved on this device\.$/);
+    await expect.element(byMonth).not.toBeInTheDocument();
+    await expect.element(button("Export CSV")).not.toBeInTheDocument();
   } finally {
     onlineManager.setOnline(true);
   }
