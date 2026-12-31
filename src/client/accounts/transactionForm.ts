@@ -432,6 +432,12 @@ export function buildDraft(draft: TransactionDraft, accounts: AccountSummary[], 
   };
 }
 
+/** What `buildDraft` says to fix in a draft, or null when it can be saved. */
+export function draftProblem(draft: TransactionDraft, accounts: AccountSummary[], currency: CurrencyCode) {
+  const built = buildDraft(draft, accounts, currency);
+  return built.ok ? null : built.problem;
+}
+
 /** A category column: a name, or "needs" when there still has to be one. */
 export type CategoryLabel = { kind: "name"; text: string } | { kind: "needs" } | { kind: "none" };
 
