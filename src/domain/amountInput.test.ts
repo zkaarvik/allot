@@ -89,7 +89,24 @@ describe("parseAmount", () => {
     expect(at("99999999999999")).toBeNull();
     expect(wrong("99999999999999")).toBe('"99999999999999" is too large.');
     expect(wrong("+99999999999999", 25000)).toBe('"+99999999999999" is too large.');
+    expect(at("999,999,999.99")).toBe(99_999_999_999);
+    for (const text of ["1,000,000,000", "-1000000000", "5,000,000,000,000.00", "999999999 + 1"]) {
+      expect(at(text), text).toBeNull();
+      expect(wrong(text), text).toBe(`"${text}" is too large.`);
+    }
+    expect(at("+1", 99_999_999_999)).toBeNull();
     expect(wrong(" abc ")).toBe('"abc" isn\'t an amount.');
     expect(wrong("1/0")).toBe('"1/0" isn\'t an amount.');
+  });
+
+  it("refuses a number too small to keep, instead of reading it as zero", () => {
+    for (const text of ["0.001", "$0.001", "-0.001", "+0.004"]) {
+      expect(at(text), text).toBeNull();
+      expect(notAnAmount(text, cents(0), "CAD"), text).toBe(`"${text}" is too small.`);
+    }
+    expect(at("+0.001", 25000)).toBeNull();
+    expect(parseAmount("0.4", cents(0), "JPY")).toBeNull();
+    expect(parseAmount("0.001", cents(0), "BHD")).toBe(1);
+    for (const text of ["0", "0.00", "0.000", "0.1 + 0.2 - 0.3"]) expect(at(text), text).toBe(0);
   });
 });

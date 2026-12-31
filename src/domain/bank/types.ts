@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 import { hashHex } from "../hash";
+import { AMOUNT_MAX } from "../limits";
 
 /** A real calendar date, "2026-12-15". */
 export const bankDate = z
@@ -23,11 +24,11 @@ export const bankDate = z
     return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
   }, "Expected a real date.");
 
-/** Integer cents, up to a billion dollars either way. */
+/** Integer cents, up to `AMOUNT_MAX` either way. */
 const cents = z
   .number()
   .int("Expected whole cents.")
-  .refine((n) => Math.abs(n) < 100_000_000_000, "Amount is too large.");
+  .refine((n) => Math.abs(n) <= AMOUNT_MAX, "Amount is too large.");
 
 const id = z.string().min(1).max(200);
 

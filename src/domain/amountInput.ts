@@ -9,30 +9,52 @@
  *   after it ("12,5", "1.250,50"). A comma anywhere else ("12,3456") makes it not an amount.
  *
  * Returns whole minor units of `currency` (cents for CAD, yen for JPY), rounded half away from zero, or
- * null when the text isn't an amount. A plain parser, never `eval`.
+ * null when the text isn't an amount, or is one too large or too small to keep. A plain parser, never `eval`.
  */
+import { AMOUNT_MAX } from "./limits";
 import { type Cents, type CurrencyCode, amountText, fromDecimal, minorUnits } from "./money";
 
 export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
   const value = evaluate(text, current, currency);
-  return value === null ? null : fromDecimal(value, currency);
+  if (value === null || isTooSmall(text, currency)) return null;
+  const amount = fromDecimal(value, currency);
+  return amount === null || Math.abs(amount) > AMOUNT_MAX ? null : amount;
 }
 
-/** What's wrong with text `parseAmount` gave null for: it's too large to keep, or not an amount at all. */
+/** What's wrong with text `parseAmount` gave null for: it's too large or too small to keep, or not an amount at all. */
 export function notAnAmount(text: string, current: Cents, currency: CurrencyCode): string {
-  const tooLarge = evaluate(text, current, currency) !== null;
-  return `"${text.trim()}" ${tooLarge ? "is too large" : "isn't an amount"}.`;
+  const problem =
+    evaluate(text, current, currency) === null
+      ? "isn't an amount"
+      : isTooSmall(text, currency)
+        ? "is too small"
+        : "is too large";
+  return `"${text.trim()}" ${problem}.`;
+}
+
+/**
+ * Whether the text is one number, with or without a sign, that isn't zero but would be kept as zero, such as "0.001"
+ * in CAD. Sums aren't checked: they can come to zero with a tiny remainder.
+ */
+function isTooSmall(text: string, currency: CurrencyCode): boolean {
+  const value = readNumber(withPlainSigns(text).replace(/^[+-]/, ""), currency);
+  return value !== null && value !== 0 && fromDecimal(value, currency) === 0;
+}
+
+/** The text without spaces and currency symbols, and with its signs as they're typed on a keyboard. */
+function withPlainSigns(text: string): string {
+  return text
+    .replace(/[\s\p{Sc}]/gu, "")
+    .replace(/[−–]/g, "-")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/");
 }
 
 /** What the text comes to, however large, or null when it isn't an amount. */
 function evaluate(text: string, current: Cents, currency: CurrencyCode): number | null {
   // "2 3" is a typo, not 23.
   if (/[\d.,]\s+[\d.,]/.test(text)) return null;
-  const source = text
-    .replace(/[\s\p{Sc}]/gu, "")
-    .replace(/[−–]/g, "-")
-    .replace(/×/g, "*")
-    .replace(/÷/g, "/");
+  const source = withPlainSigns(text);
   if (source === "") return null;
 
   // A leading +, * or / changes the current amount. A leading "-" takes off the current amount too,
