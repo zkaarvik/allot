@@ -21,7 +21,7 @@ import { inputClass } from "../ui/fieldStyles";
 import { Tick } from "../ui/icons";
 import { OwnCategories } from "./OwnCategories";
 import { type OwnGroup, startingGroups } from "./ownGroups";
-import { chosenGroups, STARTER_GROUPS } from "./starterCategories";
+import { chosenGroups, STARTER_GROUPS, type StarterGroup } from "./starterCategories";
 
 interface GettingStartedProps {
   planId: string;
@@ -36,6 +36,8 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
   const [open, setOpen] = useState<"account" | "bank" | "categories" | "own" | null>(null);
   /** What's typed under "Add your own", kept when the dialog closes without adding it. */
   const [own, setOwn] = useState<OwnGroup[] | null>(null);
+  /** The list under "Choose categories", with its changed names and ticks, kept in the same way. */
+  const [listed, setListed] = useState(STARTER_GROUPS);
   const hasCategories = groups.some((g) => g.categories.length > 0);
   const close = () => setOpen(null);
   const ownGroups = groups.filter((g) => !g.system && !g.hidden);
@@ -139,7 +141,17 @@ export function GettingStarted({ planId, groups }: GettingStartedProps) {
       <AddAccountDialog planId={planId} isOpen={open === "account"} onClose={close} />
       <LinkBankDialog planId={planId} isOpen={open === "bank"} onClose={close} />
       <AppDialog isOpen={open === "categories"} onClose={close} title="Choose categories" size="medium">
-        <StarterCategories planId={planId} inPlan={ownGroups} onClose={close} />
+        <StarterCategories
+          planId={planId}
+          groups={listed}
+          onChange={setListed}
+          inPlan={ownGroups}
+          onAdded={() => {
+            setListed(STARTER_GROUPS);
+            close();
+          }}
+          onClose={close}
+        />
       </AppDialog>
       <AppDialog isOpen={open === "own"} onClose={close} title="Add your own categories" size="medium">
         {own && (
@@ -203,16 +215,22 @@ function Step({
 /** The starter list: tick what to add, and change any name first. */
 function StarterCategories({
   planId,
+  groups,
+  onChange,
   inPlan,
+  onAdded,
   onClose,
 }: {
   planId: string;
+  /** Kept by whoever opens the dialog, so closing it by accident doesn't lose what was changed. */
+  groups: readonly StarterGroup[];
+  onChange: (groups: readonly StarterGroup[]) => void;
   /** The plan's own groups, which categories for a group of the same name go in. */
   inPlan: MonthView["groups"];
+  onAdded: () => void;
   onClose: () => void;
 }) {
   const writes = useCategoryWrites(planId);
-  const [groups, setGroups] = useState(STARTER_GROUPS);
   const [problem, setProblem] = useState<string | null>(null);
   /** The ticked category that needs a name. Each try to add makes a new one, so the focus goes back to it. */
   const [unnamed, setUnnamed] = useState<{ at: number; index: number } | null>(null);
@@ -231,8 +249,8 @@ function StarterCategories({
 
   const change = (at: number, index: number, to: Partial<{ name: string; ticked: boolean }>) => {
     if (unnamed?.at === at && unnamed.index === index) setUnnamed(null);
-    setGroups((all) =>
-      all.map((g, i) =>
+    onChange(
+      groups.map((g, i) =>
         i === at ? { ...g, categories: g.categories.map((c, j) => (j === index ? { ...c, ...to } : c)) } : g,
       ),
     );
@@ -247,7 +265,7 @@ function StarterCategories({
     }
     try {
       await writes.addMany.run(chosen);
-      onClose();
+      onAdded();
     } catch (error) {
       setProblem(errorMessage(error));
     }
