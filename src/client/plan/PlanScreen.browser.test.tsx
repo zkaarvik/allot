@@ -246,3 +246,61 @@ test("on a phone, the money waiting for a job is between the keys, as it will be
   await expect.element(keys.getByText("over-assigned")).toBeVisible();
   fits();
 });
+
+const hideDialog = () => page.getByRole("dialog");
+const inHidden = page.getByText(/available in hidden categories$/);
+
+async function assignTo(name: string, amount: string) {
+  await userEvent.click(field(name));
+  await userEvent.keyboard(`${amount}{Enter}`);
+  await expect.element(field(name)).toHaveValue(`$${amount}.00`);
+}
+
+test("hiding a category with money says how much, and the plan says what's in hidden ones", async () => {
+  await open([groceries, dining, { id: "gifts", name: "Gifts" }]);
+  await assignTo("Dining out", "300");
+  await press(button("Dining out"));
+  await choose(button("Change Dining out"), "Hide");
+  await expect.element(hideDialog()).toMatchTextContent(/Dining out has \$300\.00 available\./);
+  await press(hideDialog().getByRole("button", { name: "Hide", exact: true }));
+  await expect.element(field("Dining out")).not.toBeInTheDocument();
+  await expect.element(inHidden).toMatchTextContent(/^\$300\.00/);
+  await expect.element(button("Gifts")).toHaveFocus();
+  // With their rows there, the amounts are too.
+  await press(button("Show hidden categories (1)"));
+  await expect.element(inHidden).not.toBeInTheDocument();
+
+  // Without money there's nothing to ask.
+  await press(button("Gifts"));
+  await choose(button("Change Gifts"), "Hide");
+  await press(button("Leave out hidden categories"));
+  await expect.element(button("Show hidden categories (2)")).toBeInTheDocument();
+  await expect.element(hideDialog()).not.toBeInTheDocument();
+});
+
+test("a hidden category's money can go back to waiting for a job first", async () => {
+  await open();
+  await assignTo("Dining out", "300");
+  await press(button("Dining out"));
+  await choose(button("Change Dining out"), "Hide");
+  await press(hideDialog().getByRole("button", { name: "Move $300.00 and hide" }));
+  await expect.element(field("Dining out")).not.toBeInTheDocument();
+  await expect.element(coin()).toMatchTextContent(/\$1,000\.00/);
+  await expect.element(inHidden).not.toBeInTheDocument();
+});
+
+test("a hidden group's money can all go to a category in another group first", async () => {
+  const plan = smallPlan([groceries, dining]);
+  plan.groups.push({ id: "later", name: "Later", hidden: false, categories: [{ id: "gifts", name: "Gifts" }] });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers: plan.answers });
+  await assignTo("Groceries", "100");
+  await assignTo("Dining out", "200");
+  await choose(button("Everyday"), "Hide");
+  await press(hideDialog().getByRole("button", { name: /Move the money to/ }));
+  await press(page.getByRole("option", { name: /Gifts/ }));
+  await press(hideDialog().getByRole("button", { name: "Move $300.00 and hide" }));
+  await expect.element(button("Everyday")).not.toBeInTheDocument();
+  await expect.element(field("Gifts")).toHaveValue("$300.00");
+  await expect.element(inHidden).not.toBeInTheDocument();
+  await expect.element(button("Later")).toHaveFocus();
+});
