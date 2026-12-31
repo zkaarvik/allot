@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { addDays, dayLabel } from "../../domain/dates";
+import { useState } from "react";
+import { dayLabel } from "../../domain/dates";
 import { currencyName } from "../../domain/currency";
 import { cents, formatMoney } from "../../domain/money";
 import {
@@ -8,7 +8,6 @@ import {
   completeFakeLink,
   completeLink,
   connectionsQuery,
-  createAccount,
   feedAccount,
   providersQuery,
   refreshAfterBackgroundSync,
@@ -32,7 +31,7 @@ import { Money } from "../ui/Money";
 import { Problem } from "../ui/Problem";
 import { bankAccountNames } from "./bankAccountName";
 import { DateField } from "./fields";
-import { accountKindOptions } from "./KindSelect";
+import { addNewAccount, forgetNewAccount } from "./newAccounts";
 
 /** What a bank account feeds: nothing, a new account, or an existing one by ID. */
 export type Feed = "skip" | "new" | (string & {});
@@ -283,7 +282,6 @@ export function ChooseFeeds({
   // Accounts added by a try that then failed. The list doesn't have them until it's read again.
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
   const justAdded = added.filter((a) => !known.some((k) => k.id === a.id));
-  const newAccountKeys = useRef(new Map<string, string>());
   const [chosen, setChosen] = useState<Record<string, Feed>>({});
   const feeds = { ...startingFeeds(linked.accounts, forAccount, open), ...chosen };
   const [from, setFrom] = useState<Record<string, string>>({});
@@ -304,34 +302,23 @@ export function ChooseFeeds({
     setChosen((all) => ({ ...feeds, ...all }));
     try {
       for (const bank of used) {
-        const feed = feeds[bank.connectionAccountId] ?? "new";
+        const id = bank.connectionAccountId;
+        const feed = feeds[id] ?? "new";
         if (feed === "new") {
-          // The bank's balance today starts the account; transactions come from tomorrow, so none counts twice.
-          const kind = suggestedKind(bank.type, bank.subtype);
-          const option = accountKindOptions.find((k) => k.id === kind);
-          const keys = newAccountKeys.current;
-          const key = keys.get(bank.connectionAccountId) ?? crypto.randomUUID();
-          keys.set(bank.connectionAccountId, key);
-          const { value: account } = await createAccount(
-            planId,
-            {
-              name: newNames.get(bank.connectionAccountId) ?? bank.name,
-              kind,
-              onBudget: option?.budget ?? false,
-              startingBalance: bank.balanceCurrent ?? 0,
-              date: bankToday,
-            },
-            key,
-          );
-          keys.delete(bank.connectionAccountId);
-          const tomorrow = addDays(bankToday, 1);
+          const account = await addNewAccount(planId, bank, {
+            name: newNames.get(id) ?? bank.name,
+            kind: suggestedKind(bank.type, bank.subtype),
+            today: bankToday,
+          });
           // From here it's an account like any other, so trying again doesn't add a second one.
           setAdded((all) => [...all, { id: account.id, name: account.name }]);
-          setChosen((all) => ({ ...all, [bank.connectionAccountId]: account.id }));
-          setFrom((all) => ({ ...all, [bank.connectionAccountId]: tomorrow }));
-          await feedAccount(planId, bank.connectionAccountId, account.id, tomorrow);
+          setChosen((all) => ({ ...all, [id]: account.id }));
+          setFrom((all) => ({ ...all, [id]: account.from }));
+          await feedAccount(planId, id, account.id, account.from);
+          forgetNewAccount(planId, id, account.id);
         } else {
-          await feedAccount(planId, bank.connectionAccountId, feed, from[bank.connectionAccountId] ?? bankToday);
+          await feedAccount(planId, id, feed, from[id] ?? bankToday);
+          forgetNewAccount(planId, id, feed);
         }
       }
       const result = await syncNow(planId, linked.connectionId);

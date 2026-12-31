@@ -12,7 +12,8 @@ import { useState } from "react";
 import { bankAccountName } from "../accounts/bankAccountName";
 import { BankBalance, type Feed, FeedSelect, LinkBankDialog, OtherCurrencyNote } from "../accounts/LinkBankDialog";
 import { RemoveLinkDialog } from "../accounts/RemoveLinkDialog";
-import { useAddedAccount, useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
+import { useAddedAccount } from "../accounts/newAccounts";
+import { useFeed, useLinkActions, useSyncAll } from "../accounts/useLinkActions";
 import {
   type BankAccount,
   canSync,

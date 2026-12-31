@@ -1,4 +1,8 @@
-/** Choosing "A new account" for a bank account on the Bank links screen, when a request fails and it's tried again. */
+/**
+ * Choosing "A new account" for a bank account on the Bank links screen, when a request fails and it's tried again. The
+ * first try can also have been in the dialog for linking a bank.
+ */
+import { useState } from "react";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addDays } from "../../domain/dates";
@@ -7,6 +11,7 @@ import type { Connection } from "../lib/connections";
 import type { AccountSummary } from "../lib/plan";
 import { account, showScreen, today, written } from "../test/screen";
 import { Toaster } from "../ui/Toaster";
+import { ChooseFeeds } from "./LinkBankDialog";
 
 const failed = () => Response.json({ error: { code: "internal", message: "Allot didn't answer." } }, { status: 500 });
 
@@ -15,8 +20,9 @@ let banks = 0;
 /**
  * Shows a bank link whose one account, "Daily", isn't used, with the plan's accounts kept as the server would. The
  * first request to "add" the account or to "feed" it fails. One that fails "after" is saved, but its answer is lost.
+ * With `linkedOn`, the choices for a bank linked that day are shown first, until they're closed.
  */
-async function setUp(step: "add" | "feed", how: "before" | "after") {
+async function setUp(step: "add" | "feed", how: "before" | "after", linkedOn?: string) {
   // What was tried is kept by bank account, so each test has its own.
   const bankId = `b${++banks}`;
   const plan: AccountSummary[] = [];
@@ -54,37 +60,48 @@ async function setUp(step: "add" | "feed", how: "before" | "after") {
       },
     ],
   });
-  const { client } = await showScreen(
-    () => (
-      <>
-        <ConnectionsScreen planId="p1" />
-        <Toaster />
-      </>
-    ),
-    {
-      at: "/connections",
-      answers: {
-        "GET /api/plans/p1/connections": () => ({ connections: [link()], plaidLinks: { used: 0, limit: 10 } }),
-        "GET /api/plans/p1/accounts": () => ({ accounts: [...plan] }),
-        "POST /api/plans/p1/accounts": ({ body, key }) =>
-          answer("add", () => {
-            if (!byKey.has(key!)) {
-              const value = account(`new-${byKey.size}`, (body as { name: string }).name);
-              plan.push(value);
-              byKey.set(key!, { ...written("Added an account", ["accounts"], "account.create"), value });
-            }
-            return byKey.get(key!);
-          }),
-        "PUT /api/plans/p1/connections/accounts/:bank/feeds": ({ body }) =>
-          answer("feed", () => {
-            const feed = body as { accountId: string; activeFrom: string };
-            feeds.push(feed);
-            return { accountSourceId: "s1", activeFrom: feed.activeFrom };
-          }),
-      },
+  function Screen() {
+    const [linking, setLinking] = useState(linkedOn !== undefined);
+    if (!linking || !linkedOn)
+      return (
+        <>
+          <ConnectionsScreen planId="p1" />
+          <Toaster />
+        </>
+      );
+    const accounts = link().accounts.map((a) => ({ ...a, providerAccountId: bankId, subtype: "chequing" }));
+    return (
+      <ChooseFeeds
+        planId="p1"
+        linked={{ connectionId: "c1", institutionName: "Maple Bank", accounts }}
+        bankToday={linkedOn}
+        onClose={() => setLinking(false)}
+      />
+    );
+  }
+  const { client } = await showScreen(Screen, {
+    at: "/connections",
+    answers: {
+      "GET /api/plans/p1/connections": () => ({ connections: [link()], plaidLinks: { used: 0, limit: 10 } }),
+      "GET /api/plans/p1/accounts": () => ({ accounts: [...plan] }),
+      "POST /api/plans/p1/accounts": ({ body, key }) =>
+        answer("add", () => {
+          if (!byKey.has(key!)) {
+            const value = account(`new-${byKey.size}`, (body as { name: string }).name);
+            plan.push(value);
+            byKey.set(key!, { ...written("Added an account", ["accounts"], "account.create"), value });
+          }
+          return byKey.get(key!);
+        }),
+      "PUT /api/plans/p1/connections/accounts/:bank/feeds": ({ body }) =>
+        answer("feed", () => {
+          const feed = body as { accountId: string; activeFrom: string };
+          feeds.push(feed);
+          return { accountSourceId: "s1", activeFrom: feed.activeFrom };
+        }),
     },
-  );
-  await userEvent.click(page.getByText("1 account not used"));
+  });
+  if (!linkedOn) await userEvent.click(page.getByText("1 account not used"));
   return { client, plan, feeds, names: () => plan.map((a) => a.name) };
 }
 
@@ -151,3 +168,23 @@ test("another account is added when the first one has been removed since", async
   expect(names()).toEqual(["Daily"]);
   expect(feeds.map((f) => f.accountId)).toEqual(["new-1"]);
 });
+
+for (const [step, how, again] of [
+  ["add", "after", "A new account, Daily 1234"],
+  ["feed", "before", "A new account, Daily"],
+  ["feed", "before", "Daily"],
+] as const) {
+  test(`after linking a bank failed ${how} "${step}" was saved, choosing "${again}" uses the account it added`, async () => {
+    const { feeds, names } = await setUp(step, how, addDays(today, -3));
+    await userEvent.click(page.getByRole("button", { name: "Link 1 account" }));
+    await expect.element(problem).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Not now" }));
+    await userEvent.click(page.getByText("1 account not used"));
+    await choose(again);
+    await expect.element(page.getByText(/^Transactions from Daily now go to/)).toBeVisible();
+
+    expect(names()).toEqual(["Daily"]);
+    // The day after its starting balance, however long ago that was.
+    expect(feeds).toEqual([{ accountId: "new-0", activeFrom: addDays(today, -2) }]);
+  });
+}
