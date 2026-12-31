@@ -9,26 +9,30 @@
  *   after it ("12,5", "1.250,50"). A comma anywhere else ("12,3456") makes it not an amount.
  *
  * Returns whole minor units of `currency` (cents for CAD, yen for JPY), rounded half away from zero, or
- * null when the text isn't an amount, or is one too large or too small to keep. A plain parser, never `eval`.
+ * null when the text isn't an amount, is one too large or too small to keep, or is a number with decimals in a
+ * currency that has none. A plain parser, never `eval`.
  */
+import { currencyName } from "./currency";
 import { AMOUNT_MAX } from "./limits";
 import { type Cents, type CurrencyCode, amountText, fromDecimal, minorUnits } from "./money";
 
 export function parseAmount(text: string, current: Cents, currency: CurrencyCode): Cents | null {
   const value = evaluate(text, current, currency);
-  if (value === null || isTooSmall(text, currency)) return null;
+  if (value === null || hasUnusableDecimals(text, currency) || isTooSmall(text, currency)) return null;
   const amount = fromDecimal(value, currency);
   return amount === null || Math.abs(amount) > AMOUNT_MAX ? null : amount;
 }
 
-/** What's wrong with text `parseAmount` gave null for: it's too large or too small to keep, or not an amount at all. */
+/** What's wrong with text `parseAmount` gave null for. */
 export function notAnAmount(text: string, current: Cents, currency: CurrencyCode): string {
   const problem =
     evaluate(text, current, currency) === null
       ? "isn't an amount"
-      : isTooSmall(text, currency)
-        ? "is too small"
-        : "is too large";
+      : hasUnusableDecimals(text, currency)
+        ? `isn't an amount: ${currencyName(currency)} has no decimals`
+        : isTooSmall(text, currency)
+          ? "is too small"
+          : "is too large";
   return `"${text.trim()}" ${problem}.`;
 }
 
@@ -37,8 +41,22 @@ export function notAnAmount(text: string, current: Cents, currency: CurrencyCode
  * in CAD. Sums aren't checked: they can come to zero with a tiny remainder.
  */
 function isTooSmall(text: string, currency: CurrencyCode): boolean {
-  const value = readNumber(withPlainSigns(text).replace(/^[+-]/, ""), currency);
+  const value = singleNumber(text, currency);
   return value !== null && value !== 0 && fromDecimal(value, currency) === 0;
+}
+
+/**
+ * Whether the text is one number, with or without a sign, that has decimals in a currency with none, such as "1500.50"
+ * in JPY. "1500.00" is a whole amount. Sums aren't checked: they're rounded, as "10/3" is.
+ */
+function hasUnusableDecimals(text: string, currency: CurrencyCode): boolean {
+  const value = singleNumber(text, currency);
+  return value !== null && minorUnits(currency) === 0 && !Number.isInteger(value);
+}
+
+/** The text's number without its sign, or null when it isn't one number, such as a sum. */
+function singleNumber(text: string, currency: CurrencyCode): number | null {
+  return readNumber(withPlainSigns(text).replace(/^[+-]/, ""), currency);
 }
 
 /** The text without spaces and currency symbols, and with its signs as they're typed on a keyboard. */
