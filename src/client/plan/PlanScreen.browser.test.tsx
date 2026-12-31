@@ -280,9 +280,16 @@ test("a month with only money in to categorize has the row too, without an amoun
 test("a month whose only spending to categorize is in another month has a reminder, and no row", async () => {
   const answers = withFigures({ needCategory: { count: 1, total: cents(-42_50) } });
   await showScreen(Screen, { at: `/${thisMonth}`, answers });
-  await expect.element(page.getByText(/1 transaction needs a category \(\$42\.50\)/)).toBeVisible();
+  await expect.element(page.getByText(/^1 transaction needs a category\. Categorize$/)).toBeVisible();
   await expect.element(region("Needs a category")).not.toBeInTheDocument();
   expect(categorizeLink()).toEqual({ view: "all", categories: [NEEDS_CATEGORY] });
+});
+
+test("the reminder doesn't show money in with purchases taken off it", async () => {
+  const answers = withFigures({ needCategory: { count: 2, total: cents(4957_50) } });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(page.getByText(/^2 transactions need a category\. Categorize$/)).toBeVisible();
+  await expect.element(page.getByText(/4,957/)).not.toBeInTheDocument();
 });
 
 test("on a phone, the money waiting for a job is between the keys, as it will be left by what's typed, and fits", async () => {
