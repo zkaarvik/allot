@@ -36,7 +36,13 @@ import {
   registerQuery,
   useSetCleared,
 } from "../lib/register";
-import { type FilterQuery, filterQuery, NO_FILTERS, type RegisterFilters } from "../lib/registerFilters";
+import {
+  approvalsShown,
+  type FilterQuery,
+  filterQuery,
+  NO_FILTERS,
+  type RegisterFilters,
+} from "../lib/registerFilters";
 import { ClearedToggle } from "../ui/ClearedToggle";
 import { SharedMarker } from "../ui/SharedMarker";
 import { transactionSharedState, usePlanPair, useShareLines } from "../lib/sharing";
@@ -94,12 +100,13 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
   const wide = useWide();
   const pair = usePlanPair(planId);
   const today = useToday();
-  const waiting = useInfiniteQuery(approvalsQuery(planId, accountId));
+  const query = filterQuery(filters, today, accountId);
+  const toApprove = approvalsShown(query);
+  const waiting = useInfiniteQuery(approvalsQuery(planId, accountId, toApprove === "needs-category"));
   // A row or its details asked for before the categories are there opens once they are: one typed until then would
   // find nothing, and be lost. Not "isPending", which offline could stay so.
   const awaitingCategories = categories.isLoading;
   const editor = useRowEditing(!awaitingCategories);
-  const query = filterQuery(filters, today, accountId);
   /** The row for adding, with a key so each one added leaves a fresh row. */
   const [adding, setAdding] = useState<{ key: number; draft: TransactionDraft }>({
     key: 0,
@@ -173,7 +180,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
 
   const menu = account && <AccountMenu planId={planId} account={account} accounts={list} />;
   // One main button at a time: while something is ready to approve, that's it.
-  const approving = !query && readyToApprove(waiting.data?.transactions ?? []).length > 0;
+  const approving = toApprove !== "none" && readyToApprove(waiting.data?.transactions ?? []).length > 0;
   const addButton = (
     <Button
       {...payeesAhead}
@@ -211,11 +218,13 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         onReconcile={() => setReconciling(true)}
       />
       {wide && filterBar}
-      {/* A search covers the list below, so what it finds comes right after it; the list says how many wait. */}
-      {!query && (
+      {/* A search covers the list below, so what it finds comes right after it; the list says how many wait.
+          Those that need a category stay for that filter (`approvalsShown`). */}
+      {toApprove !== "none" && (
         <ToApprove
           planId={planId}
           accountId={accountId}
+          needsCategory={toApprove === "needs-category"}
           accounts={list}
           groups={categories.data?.groups ?? []}
           today={today}
@@ -457,11 +466,15 @@ function TransactionList({
   const register = useInfiniteQuery(options);
   const old = useOld(options.queryKey, register);
   const waiting = useInfiniteQuery(approvalsQuery(planId, accountId));
+  /** Those above that match the filter too, when it's "Needs a category". */
+  const matchesAbove = approvalsShown(query) === "needs-category";
+  const above = useInfiniteQuery({ ...approvalsQuery(planId, accountId, true), enabled: matchesAbove });
+  const aboveTotal = !matchesAbove ? 0 : above.isPending ? null : (above.data?.total ?? 0);
   const rows = useMemo(() => register.data?.pages.flatMap((p) => p.transactions) ?? [], [register.data]);
   // What waits to be approved has the same columns, so its amounts count too.
   const amountsEms = useMemo(
-    () => registerEms([...rows, ...(waiting.data?.transactions ?? [])], currency),
-    [rows, waiting.data, currency],
+    () => registerEms([...rows, ...(waiting.data?.transactions ?? []), ...(above.data?.transactions ?? [])], currency),
+    [rows, waiting.data, above.data, currency],
   );
   useLayoutEffect(() => showAmountRoom(amountsEms), [amountsEms]);
   const accountsById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
@@ -641,10 +654,11 @@ function TransactionList({
   // The row for adding stays put, with what's typed in it, while the list under it loads, fails or is empty.
   if (!addRow && register.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
   if (!addRow && failed) return <Panel>{failed}</Panel>;
+  const listed = isPlaceholderData ? null : (register.data?.pages[0]?.total ?? null);
   const results = filtered && register.data && (
     <Results
-      total={isPlaceholderData ? null : (register.data.pages[0]?.total ?? null)}
-      toApprove={waiting.data?.total ?? 0}
+      total={listed === null || aboveTotal === null ? null : listed + aboveTotal}
+      toApprove={Math.max(0, (waiting.data?.total ?? 0) - (aboveTotal ?? 0))}
       onClear={onClear}
     />
   );
@@ -968,7 +982,7 @@ function RowCheck({
   );
 }
 
-/** How many transactions match, what the search didn't look at, and the way back to the whole register. */
+/** How many transactions match, those to approve above included when they do, what the search didn't look at, and the way back to the whole register. */
 function Results({ total, toApprove, onClear }: { total: number | null; toApprove: number; onClear: () => void }) {
   const found =
     total === null

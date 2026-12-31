@@ -55,6 +55,8 @@ import { draftFrom, type RowLabels, rowLabels } from "./transactionForm";
 interface ToApproveProps {
   planId: string;
   accountId: string | undefined;
+  /** Only those that still need a category, above a register filtered to them. */
+  needsCategory: boolean;
   accounts: AccountSummary[];
   groups: CategoryGroup[];
   today: string;
@@ -76,9 +78,18 @@ function hasSwiped() {
 const focusTransaction = (id: string | undefined) =>
   focusRow(id === undefined ? null : document.getElementById(`approve-${id}`));
 
-export function ToApprove({ planId, accountId, accounts, groups, today, editor, onOpen }: ToApproveProps) {
+export function ToApprove({
+  planId,
+  accountId,
+  needsCategory,
+  accounts,
+  groups,
+  today,
+  editor,
+  onOpen,
+}: ToApproveProps) {
   const currency = useCurrency();
-  const view = useInfiniteQuery(approvalsQuery(planId, accountId));
+  const view = useInfiniteQuery(approvalsQuery(planId, accountId, needsCategory));
   const writes = useApprovalWrites(planId);
   const approvingAll = useApprovingAll(planId);
   const wide = useWide();

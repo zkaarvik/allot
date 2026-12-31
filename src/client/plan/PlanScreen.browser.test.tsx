@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { addMonths } from "../../domain/months";
 import { cents } from "../../domain/money";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
 import { type Asked, button, choose, press, showScreen, thisMonth } from "../test/screen";
@@ -170,6 +171,14 @@ function withFigures(figures: Partial<MonthView>) {
   return { ...answers, [month]: (asked: Asked) => ({ ...view(asked), ...figures }) };
 }
 
+/** What the link to what needs a category asks Accounts for. */
+function categorizeLink() {
+  const link = page.getByRole("link", { name: /^Categorize/ }).element() as HTMLAnchorElement;
+  const { pathname, searchParams } = new URL(link.href);
+  expect(pathname).toBe("/plans/p1/accounts");
+  return { view: searchParams.get("view"), categories: JSON.parse(searchParams.get("categories")!) as unknown };
+}
+
 test("spending without a category shows what was spent, and nothing as available", async () => {
   const answers = withFigures({
     uncategorised: -42_50,
@@ -201,6 +210,7 @@ test("a month with only money in to categorize has the row too, without an amoun
   await showScreen(Screen, { at: `/${thisMonth}`, answers });
   await expect.element(region("Needs a category")).toMatchTextContent(/^Needs a categoryCategorize 1\stransaction$/);
   await expect.element(page.getByText(/1 transaction needs a category/)).not.toBeInTheDocument();
+  expect(categorizeLink()).toEqual({ view: "all", categories: [NEEDS_CATEGORY] });
 });
 
 test("a month whose only spending to categorize is in another month has a reminder, and no row", async () => {
@@ -208,6 +218,7 @@ test("a month whose only spending to categorize is in another month has a remind
   await showScreen(Screen, { at: `/${thisMonth}`, answers });
   await expect.element(page.getByText(/1 transaction needs a category \(\$42\.50\)/)).toBeVisible();
   await expect.element(region("Needs a category")).not.toBeInTheDocument();
+  expect(categorizeLink()).toEqual({ view: "all", categories: [NEEDS_CATEGORY] });
 });
 
 test("on a phone, the money waiting for a job is between the keys, as it will be left by what's typed, and fits", async () => {

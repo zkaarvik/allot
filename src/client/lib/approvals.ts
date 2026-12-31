@@ -50,8 +50,8 @@ export const APPROVE_LIMIT = 100;
 export const approvalKeys = {
   /** Under the plan's key, so a write's refresh of the plan refreshes these too. */
   all: (planId: string) => ["plan", planId, "approvals"] as const,
-  approvals: (planId: string, accountId: string | undefined) =>
-    ["plan", planId, "approvals", accountId ?? "all"] as const,
+  approvals: (planId: string, accountId: string | undefined, needsCategory = false) =>
+    ["plan", planId, "approvals", accountId ?? "all", ...(needsCategory ? ["needs-category"] : [])] as const,
 };
 
 export function approvalsView({ pages }: ApprovalsData): ApprovalsView {
@@ -82,14 +82,19 @@ export function without(data: ApprovalsData, gone: ReadonlySet<string>): Approva
   return { pages, pageParams: pages.map((_, i) => (i === 0 ? null : pages[i - 1]!.nextCursor)) };
 }
 
-export const approvalsQuery = (planId: string, accountId: string | undefined) =>
+/** What waits in one account or all of them, or with `needsCategory` only those that still need one. */
+export const approvalsQuery = (planId: string, accountId: string | undefined, needsCategory = false) =>
   infiniteQueryOptions({
-    queryKey: approvalKeys.approvals(planId, accountId),
+    queryKey: approvalKeys.approvals(planId, accountId, needsCategory),
     queryFn: ({ pageParam }) =>
       call(
         planApi.approvals.$get({
           param: { planId },
-          query: { ...(accountId ? { accountId } : {}), ...(pageParam ? { cursor: pageParam } : {}) },
+          query: {
+            ...(accountId ? { accountId } : {}),
+            ...(needsCategory ? { needsCategory: "true" as const } : {}),
+            ...(pageParam ? { cursor: pageParam } : {}),
+          },
         }),
       ),
     initialPageParam: null as string | null,

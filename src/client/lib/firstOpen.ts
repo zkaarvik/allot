@@ -10,7 +10,7 @@ import { homePlan, lastPlaces } from "./lastPlace";
 import { accountsQuery, monthQuery } from "./plan";
 import { meQuery } from "./queries";
 import { categoriesQuery, registerQuery } from "./register";
-import { filterQuery, registerFiltersSchema } from "./registerFilters";
+import { approvalsShown, filterQuery, registerFiltersSchema } from "./registerFilters";
 import { lookupsQuery } from "./reports";
 import { pageSearch, settlementQuery, settlementsQuery, settleQuery } from "./settle";
 
@@ -69,9 +69,10 @@ export function loadPlace(queryClient: QueryClient, wide: boolean, pathname: str
     const filters = registerFiltersSchema.parse(search);
     // Its dates depend on today's, which isn't known on a first visit.
     if (filters.range && !today) return;
-    void queryClient.prefetchInfiniteQuery(
-      registerQuery(planId, detail || undefined, filterQuery(filters, today ?? "", detail)),
-    );
+    const query = filterQuery(filters, today ?? "", detail);
+    if (approvalsShown(query) === "needs-category")
+      void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, detail || undefined, true));
+    void queryClient.prefetchInfiniteQuery(registerQuery(planId, detail || undefined, query));
   } else if (section === "reports") {
     void queryClient.prefetchQuery(lookupsQuery(planId));
   } else if (section === "settle") {

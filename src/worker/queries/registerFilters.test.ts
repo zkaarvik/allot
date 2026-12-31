@@ -1,6 +1,6 @@
 /** The register's search and filters (product plan §5.3), through the API. Everything is made up. */
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { type InferRequestType, parseResponse } from "hono/client";
 import { ulid } from "ulid";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -187,6 +187,47 @@ describe("filtering the register", () => {
     const rows = (await page({ categories: "none" })).transactions;
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((t) => t.accountId !== tfsa)).toBe(true);
+  });
+
+  it("by what needs a category among those to approve too, by the same rule", async () => {
+    const add = async (memo: string, accountId: string, categoryId: string | null) => {
+      const json = { accountId, date: "2026-05-06", payee: "Square", memo, lines: [{ categoryId, amount: -300 }] };
+      return (await parseResponse(planApi.transactions.$post({ param, json }))).value.id;
+    };
+    const transfer = async (memo: string, toAccountId: string) => {
+      const json = { fromAccountId: chequing, toAccountId, date: "2026-05-06", amount: 700, memo };
+      const categoryId = toAccountId === tfsa ? investing : undefined;
+      await parseResponse(planApi.transfers.$post({ param, json: { ...json, categoryId } }));
+      return (await db.select().from(s.transactions).where(eq(s.transactions.memo, memo))).map((t) => t.id);
+    };
+    const saved = await transfer("new saving", tfsa);
+    const ids = [
+      await add("new mystery", chequing, null),
+      await add("new groceries", chequing, groceries),
+      await add("new growth", tfsa, null),
+      ...(await transfer("new card payment", visa)),
+      ...saved,
+    ];
+    // As when its category was deleted.
+    await db
+      .update(s.transactionLines)
+      .set({ categoryId: null })
+      .where(inArray(s.transactionLines.transactionId, saved));
+    await db.update(s.transactions).set({ needsReview: true }).where(inArray(s.transactions.id, ids));
+    try {
+      const waiting = (query: { needsCategory?: "true"; accountId?: string }) =>
+        parseResponse(planApi.approvals.$get({ param, query }));
+      const found = await waiting({ needsCategory: "true" });
+      expect(found.transactions.map((t) => t.memo).sort()).toEqual(["new mystery", "new saving"]);
+      expect(found.transactions.every((t) => t.needsCategory && t.lines.length === 1)).toBe(true);
+      expect(found.total).toBe(2);
+      expect((await waiting({ needsCategory: "true", accountId: visa })).total).toBe(0);
+      const all = await waiting({});
+      expect(all.transactions.filter((t) => t.needsCategory)).toHaveLength(2);
+      expect(all.total).toBeGreaterThan(2);
+    } finally {
+      await db.update(s.transactions).set({ deletedAt: 1 }).where(inArray(s.transactions.id, ids));
+    }
   });
 
   it("by account, dates and amount", async () => {

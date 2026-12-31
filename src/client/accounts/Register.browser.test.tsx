@@ -4,6 +4,7 @@ import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { APPROVALS_PAGE } from "../../domain/approvals";
 import { addDays } from "../../domain/dates";
+import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import type { ApprovalItem, ApprovalsPage } from "../lib/approvals";
 import type { RegisterPage, RegisterTransaction } from "../lib/register";
 import type { RegisterFilters } from "../lib/registerFilters";
@@ -63,9 +64,11 @@ interface Opened {
   waiting?: ApprovalItem[];
   upcoming?: ScheduledItem[];
   answers?: Answers;
+  /** What the register is filtered by when it opens. */
+  filters?: RegisterFilters;
 }
 
-async function open({ waiting = [], upcoming = [], answers: more }: Opened = {}) {
+async function open({ waiting = [], upcoming = [], answers: more, filters: first = {} }: Opened = {}) {
   let register = ["Aritzia", "Best Buy", "Costco"].map((payee) => transaction(payee));
   const order = waiting.map((t) => t.id);
   /** What each change to a transaction sent. */
@@ -119,7 +122,7 @@ async function open({ waiting = [], upcoming = [], answers: more }: Opened = {})
     ...more,
   };
   function Screen() {
-    const [filters, setFilters] = useState<RegisterFilters>({});
+    const [filters, setFilters] = useState(first);
     return (
       <main>
         <Register
@@ -133,7 +136,7 @@ async function open({ waiting = [], upcoming = [], answers: more }: Opened = {})
     );
   }
   const shown = await showScreen(Screen, { at: "/accounts/a1", answers });
-  await expect.element(button(/^Change Costco/)).toBeVisible();
+  if (Object.keys(first).length === 0) await expect.element(button(/^Change Costco/)).toBeVisible();
   return { ...shown, sent };
 }
 
@@ -300,6 +303,34 @@ test("searching is held back while a row has changes that aren't saved", async (
   await expect.element(page.getByText("No transactions match.")).toBeVisible();
   await userEvent.click(button("Empty the search"));
   await expect.element(button(/^Change Costco Wholesale/)).toBeVisible();
+});
+
+test("filtered to what needs a category, those to approve that need one are there too, and counted", async () => {
+  const waiting = [toApprove("Earls", null), toApprove("Fido", null)];
+  const mystery = transaction("Mystery", null);
+  await open({
+    filters: { categories: [NEEDS_CATEGORY] },
+    answers: {
+      "GET /api/plans/p1/transactions": ({ query }) => {
+        const filtered = query.get("categories") === NEEDS_CATEGORY;
+        const transactions = filtered ? [mystery] : [mystery, transaction("Costco")];
+        return { transactions, nextCursor: null, total: filtered ? 1 : null } satisfies RegisterPage;
+      },
+      "GET /api/plans/p1/approvals": ({ query }) => {
+        const ready = { ...toApprove("Telus", null), needsCategory: false };
+        const transactions = query.has("needsCategory") ? waiting : [...waiting, ready];
+        return { transactions, total: transactions.length, nextCursor: null, vanished: [] } satisfies ApprovalsPage;
+      },
+    },
+  });
+  const above = region("To approve");
+  await expect.element(above.getByRole("heading", { name: "2 transactions to approve" })).toBeVisible();
+  await expect.element(above.getByRole("button", { name: /^Categorize Earls/ })).toBeVisible();
+  await expect.element(button(/^Change Mystery/)).toBeVisible();
+  await expect.element(page.getByText("3 transactions match. 1 transaction to approve isn't included.")).toBeVisible();
+  await press(button("Clear"));
+  await expect.element(above.getByRole("heading", { name: "3 transactions to approve" })).toBeVisible();
+  await expect.element(button(/^Change Costco/)).toBeVisible();
 });
 
 test("the payees load once the focus reaches Add a transaction, not before", async () => {
