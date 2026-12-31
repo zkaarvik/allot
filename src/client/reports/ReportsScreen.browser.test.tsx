@@ -178,3 +178,15 @@ test("a filter on a category that no longer exists still opens on a first visit"
   await expect.element(page.getByText("No spending in these dates.")).toBeVisible();
   await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
 });
+
+test("on a tablet held upright, the screen's name stays on one line beside the reports", async () => {
+  // What a 768 px screen leaves beside the sidebar, which isn't shown here.
+  await page.viewport(660, 1024);
+  await open([spent(0, "Groceries", 75)]);
+  const name = page.getByRole("heading", { name: "Reports", level: 1 });
+  await expect.element(name).toBeVisible();
+  const text = document.createRange();
+  text.selectNodeContents(name.element());
+  // One box for each line the word is on.
+  expect(text.getClientRects()).toHaveLength(1);
+});
