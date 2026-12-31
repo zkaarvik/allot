@@ -67,7 +67,7 @@ async function upload(plan: MappedPlan, uploadId: string) {
   return responses;
 }
 
-const finish = (plan: MappedPlan, uploadId: string, json: Finish = finishBody(plan)) =>
+const finish = (plan: MappedPlan, uploadId: string, json: Finish = finishBody(plan, 1)) =>
   ynabImport.finish.$post({
     param: { planId },
     query: { upload: uploadId, position: String(requestsOf(plan).length + 1) },
@@ -444,7 +444,7 @@ describe("the YNAB import upload", () => {
     const expected = expectedCounts(plan);
 
     const short = await finish(plan, uploadId, {
-      ...finishBody(plan),
+      ...finishBody(plan, 1),
       expected: { ...expected, transactions: expected.transactions + 1 },
     });
     expect(short.status).toBe(422);
@@ -462,7 +462,7 @@ describe("the YNAB import upload", () => {
     await db.delete(s.transactions).where(and(eq(s.transactions.planId, planId), eq(s.transactions.id, transfer.id)));
     const lines = plan.lines.filter((l) => l.transactionId === transfer.id).length;
     const unpaired = await finish(plan, uploadId, {
-      ...finishBody(plan),
+      ...finishBody(plan, 1),
       expected: { ...expected, transactions: expected.transactions - 1, lines: expected.lines - lines },
     });
     expect(unpaired.status).toBe(422);

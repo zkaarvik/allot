@@ -49,7 +49,7 @@ function newsOf(source: SourceState, update: UpdateState): Note | null {
   if (update.status === "failed") return { text: "The update from YNAB didn't finish.", link: "See why" };
   if (update.status === "ended" && update.result.status !== "done")
     return { text: "The update from YNAB needs something from you.", link: "Open it" };
-  if (source.at === "review") return { text: `${source.plan.name} is ready to look over.`, link: "Look it over" };
+  if (source.at === "review") return { text: `${source.read.plan.name} is ready to look over.`, link: "Look it over" };
   if (source.at === "connect" ? source.problem : source.at === "read")
     return { text: "Allot couldn't read your plan from YNAB.", link: "See why" };
   return null;
