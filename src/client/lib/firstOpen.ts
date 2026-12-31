@@ -6,12 +6,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import { isMonth, monthOf, todayIn } from "../../domain/months";
 import { activityQuery } from "./activity";
 import { approvalsQuery } from "./approvals";
+import { connectionsQuery } from "./connections";
 import { homePlan, lastPlaces } from "./lastPlace";
 import { accountsQuery, monthQuery } from "./plan";
 import { meQuery } from "./queries";
 import { categoriesQuery, registerQuery } from "./register";
 import { approvalsShown, filterQuery, registerFiltersSchema } from "./registerFilters";
 import { lookupsQuery } from "./reports";
+import { scheduledQuery } from "./scheduled";
 import { pageSearch, settlementQuery, settlementsQuery, settleQuery } from "./settle";
 
 /**
@@ -37,11 +39,20 @@ export function loadHome(queryClient: QueryClient, wide: boolean, loadCode: () =
     // Whether the plan has any decides if its accounts open, or the month, where Getting started is.
     void queryClient.prefetchQuery(categoriesQuery(planId));
     if (accounts?.accountId || accounts?.view === "all") {
-      // Along with the register, or it would come after it and push its rows down.
-      void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, accounts.accountId));
+      loadAbove(queryClient, planId, accounts.accountId);
+      void queryClient.prefetchQuery(scheduledQuery(planId));
       void queryClient.prefetchInfiniteQuery(registerQuery(planId, accounts.accountId));
     }
   }
+}
+
+/**
+ * Asks for what's above a register's rows however it's filtered: what waits to be approved, and one account's bank.
+ * They're asked for along with the register, or they'd come after it and push its rows down.
+ */
+function loadAbove(queryClient: QueryClient, planId: string, accountId: string | undefined) {
+  void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, accountId));
+  if (accountId) void queryClient.prefetchQuery(connectionsQuery(planId));
 }
 
 /**
@@ -65,9 +76,8 @@ export function loadPlace(queryClient: QueryClient, wide: boolean, pathname: str
   } else if (section === "accounts") {
     // On a phone, the accounts' own address is only their list.
     if (!wide && !detail && search["view"] !== "all") return;
-    // Along with the register, or they'd come after it: what waits to be approved would push its rows down, and the
-    // rows would have no categories.
-    void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, detail || undefined));
+    loadAbove(queryClient, planId, detail || undefined);
+    // Without them, the rows would have no categories at first.
     void queryClient.prefetchQuery(categoriesQuery(planId));
     const filters = registerFiltersSchema.parse(search);
     // Its dates depend on today's, which isn't known on a first visit.
@@ -75,6 +85,8 @@ export function loadPlace(queryClient: QueryClient, wide: boolean, pathname: str
     const query = filterQuery(filters, today ?? "", detail);
     if (approvalsShown(query) === "needs-category")
       void queryClient.prefetchInfiniteQuery(approvalsQuery(planId, detail || undefined, true));
+    // A filtered register doesn't show what's upcoming.
+    if (!query) void queryClient.prefetchQuery(scheduledQuery(planId));
     void queryClient.prefetchInfiniteQuery(registerQuery(planId, detail || undefined, query));
   } else if (section === "reports") {
     void queryClient.prefetchQuery(lookupsQuery(planId));

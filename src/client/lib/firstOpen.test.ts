@@ -59,9 +59,9 @@ it("asks for the accounts and categories on a phone, not the month", async () =>
   );
 });
 
-it("asks for the register last open on a phone, with what waits to be approved above it", () => {
+it("asks for the register last open on a phone, with what's above its rows", () => {
   rememberHomePlan({ planId: "p1", timeZone: "America/Vancouver" });
-  /** The approvals and register asked for when the accounts were last open here. */
+  /** What's asked for beside the categories when the accounts were last open here. */
   const lists = (accounts: LastPlaces["accounts"]) => {
     rememberPlace("p1", { accounts });
     load(false);
@@ -70,16 +70,15 @@ it("asks for the register last open on a phone, with what waits to be approved a
       .getAll()
       .map((q) => q.queryKey.slice(2));
     queryClient.clear();
-    return keys.filter(([list]) => list === "approvals" || list === "register");
+    return keys.filter(([list]) => list !== undefined && list !== "accounts" && list !== "categories");
   };
   expect(lists({ accountId: "a1" })).toEqual([
     ["approvals", "a1"],
+    ["connections"],
+    ["scheduled"],
     ["register", "a1", "any"],
   ]);
-  expect(lists({ view: "all" })).toEqual([
-    ["approvals", "all"],
-    ["register", "all", "any"],
-  ]);
+  expect(lists({ view: "all" })).toEqual([["approvals", "all"], ["scheduled"], ["register", "all", "any"]]);
   // Only the list of accounts.
   expect(lists({})).toEqual([]);
 });
@@ -119,13 +118,17 @@ describe("a plan's own address", () => {
     return keys.slice(2).map((key) => key.slice(2));
   };
 
-  /** What a register's screen has beside its rows. */
-  const beside = (account: string) => [["approvals", account], ["categories"]];
+  /** What a register's screen has beside its rows, however it's filtered. */
+  const beside = (account: string) => [
+    ["approvals", account],
+    ...(account === "all" ? [] : [["connections"]]),
+    ["categories"],
+  ];
 
   it("asks for the figures of the screen it opens", () => {
     expect(figures("/plans/p1/2026-10")).toEqual([["month", "2026-10"]]);
-    expect(figures("/plans/p1/accounts")).toEqual([...beside("all"), ["register", "all", "any"]]);
-    expect(figures("/plans/p1/accounts/a1")).toEqual([...beside("a1"), ["register", "a1", "any"]]);
+    expect(figures("/plans/p1/accounts")).toEqual([...beside("all"), ["scheduled"], ["register", "all", "any"]]);
+    expect(figures("/plans/p1/accounts/a1")).toEqual([...beside("a1"), ["scheduled"], ["register", "a1", "any"]]);
     expect(figures("/plans/p1/accounts", { search: { view: "all", categories: ["none"] } })).toEqual([
       ...beside("all"),
       ["approvals", "all", "needs-category"],
@@ -154,9 +157,14 @@ describe("a plan's own address", () => {
     expect(figures("/plans/p1/accounts", { wide: false })).toEqual([]);
     expect(figures("/plans/p1/accounts", { wide: false, search: { view: "all" } })).toEqual([
       ...beside("all"),
+      ["scheduled"],
       ["register", "all", "any"],
     ]);
-    expect(figures("/plans/p1/accounts/a1", { wide: false })).toEqual([...beside("a1"), ["register", "a1", "any"]]);
+    expect(figures("/plans/p1/accounts/a1", { wide: false })).toEqual([
+      ...beside("a1"),
+      ["scheduled"],
+      ["register", "a1", "any"],
+    ]);
   });
 
   it("asks for a register as it's filtered", () => {
