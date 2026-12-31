@@ -7,6 +7,7 @@ import { api, call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { meQuery } from "../lib/queries";
 import { showToast } from "../lib/toast";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Field } from "../ui/Field";
@@ -73,13 +74,15 @@ function NewPlanForm({ startingCurrency, onClose }: { startingCurrency: string; 
   const [name, setName] = useState("");
   const [personName, setPersonName] = useState("");
   const [currency, setCurrency] = useState(startingCurrency);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { problem, setProblem, needsFix } = useProblem(() => [
+    name.trim() ? null : "Give the new plan a name, such as Mom and Dad's plan.",
+    personName.trim() ? null : "Say whose money the new plan tracks, such as Mom and Dad.",
+  ]);
   const [saving, setSaving] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setProblem("Give the new plan a name, such as Mom and Dad's plan.");
-    if (!personName.trim()) return setProblem("Say whose money the new plan tracks, such as Mom and Dad.");
+    if (needsFix()) return;
     setProblem(null);
     setSaving(true);
     try {

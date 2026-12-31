@@ -7,6 +7,7 @@ import { useCurrency, useFormatMoney } from "../lib/planSettings";
 import type { AccountKind } from "../../db/schema";
 import { useAccountWrites } from "../lib/manage";
 import { useToday } from "../lib/thisMonth";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
 import { cx } from "../ui/cx";
@@ -56,21 +57,22 @@ function AccountForm({
   const [inCredit, setInCredit] = useState(false);
   const amountInput = useRef<HTMLInputElement>(null);
   const [date, setDate] = useState(today);
-  const [problem, setProblem] = useState<string | null>(null);
   const writes = useAccountWrites(planId);
   const kind = accountKindOptions.find((k) => k.id === kindId) ?? accountKindOptions[0]!;
   const amount = balance.trim() === "" ? cents(0) : parseAmount(balance, cents(0), currency);
   // A minus can mean either: what's owed, as Allot shows it, or a card in credit, as some banks do.
   const typedMinus = kind.owed && !inCredit && amount !== null && amount < 0;
+  const { problem, setProblem, needsFix } = useProblem(() => [
+    name.trim() ? null : "Give the account a name, such as Vancity chequing.",
+    amount === null
+      ? `${notAnAmount(balance, cents(0), currency)} Type one such as ${amountText(cents(125000), currency)}.`
+      : null,
+    date ? null : "Choose the date of the balance.",
+  ]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setProblem("Give the account a name, such as Vancity chequing.");
-    if (amount === null)
-      return setProblem(
-        `${notAnAmount(balance, cents(0), currency)} Type one such as ${amountText(cents(125000), currency)}.`,
-      );
-    if (!date) return setProblem("Choose the date of the balance.");
+    if (needsFix() || amount === null) return;
     setProblem(null);
     try {
       const result = await writes.create.run({

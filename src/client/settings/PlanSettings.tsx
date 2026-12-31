@@ -115,7 +115,8 @@ function TextForm({
     <RowForm
       title={title}
       changed={value.trim() !== initial}
-      onSave={async () => (value.trim() ? onSave(value.trim()) : required)}
+      wrong={value.trim() ? null : required}
+      onSave={() => onSave(value.trim())}
       close={close}
     >
       <Field label={title} value={value} onChange={setValue} />

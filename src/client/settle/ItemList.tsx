@@ -24,9 +24,9 @@ import { owedFor, percentText, type Plan, planOf, shareBps } from "./shares";
  */
 const columns = {
   plain:
-    "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)]",
+    "sm:grid-cols-[var(--cols-settle,100px_minmax(0,1fr)_28px_92px_92px)] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)]",
   withButton:
-    "sm:grid-cols-[var(--cols-settle,92px_minmax(0,1fr)_28px_92px_92px)_56px] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)_56px]",
+    "sm:grid-cols-[var(--cols-settle,100px_minmax(0,1fr)_28px_92px_92px)_56px] roomy:grid-cols-[var(--cols-settle-wide,100px_minmax(0,1fr)_minmax(0,1.5fr)_100px_100px_124px)_56px]",
 };
 
 interface ItemListProps {

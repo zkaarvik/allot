@@ -446,6 +446,46 @@ describe("bulk edits", () => {
     expect([(await row(a)).cleared, (await row(reconciled)).cleared]).toEqual(["uncleared", "uncleared"]);
   });
 
+  it("marks cleared, and has the register read again one reconciled since it showed as not cleared", async () => {
+    const { at, planId, chequing, spend } = await setup();
+    const since = await spend(-5000, { cleared: "cleared", date: "2026-12-03" });
+    const known = await spend(-1000, { cleared: "cleared", date: "2026-12-04" });
+    const open = await spend(-2000, { date: "2026-12-05" });
+    const balance = { balance: cents(294_000), clearedBalance: cents(294_000) };
+    const done = await reconcile(at(), chequing, balance);
+    const reconciled = await row(since);
+
+    // Nothing to change, but the register that showed otherwise reads it again.
+    const all = await edit(at(), [since], { kind: "cleared", cleared: true, shownUncleared: [since] });
+    expect(all.summary).toBe("Marked 1 transaction as cleared");
+    expect(all.register).toEqual({ dates: ["2026-12-03"], lineIds: [] });
+    expect(await row(since)).toEqual(reconciled);
+
+    const mixed = await edit(at(), [since, known, open], {
+      kind: "cleared",
+      cleared: true,
+      shownUncleared: [since, open],
+    });
+    expect(mixed.summary).toBe("Marked 2 transactions as cleared (1 left as it was)");
+    expect(mixed.value).toEqual({ changed: 2, left: 1 });
+    expect(mixed.register?.dates.sort()).toEqual(["2026-12-03", "2026-12-05"]);
+    expect(await row(since)).toEqual(reconciled);
+    expect((await row(open)).cleared).toBe("cleared");
+    await expectConsistent(planId);
+
+    // Undoing it leaves the reconciliation to undo.
+    await undoActivity(at(), mixed.activityId);
+    expect([(await row(since)).cleared, (await row(open)).cleared]).toEqual(["reconciled", "uncleared"]);
+    await undoActivity(at(), done.activityId);
+    expect((await row(since)).cleared).toBe("cleared");
+    await expectConsistent(planId);
+
+    // Where they all showed as cleared, there's nothing to do.
+    await expect(
+      edit(at(), [since, known], { kind: "cleared", cleared: true, shownUncleared: [] }),
+    ).rejects.toMatchObject({ code: "nothing_to_change" });
+  });
+
   it("marks not cleared, but leaves one reconciled since it showed as only cleared", async () => {
     const { at, planId, chequing, spend } = await setup();
     const since = await spend(-5000, { cleared: "cleared", date: "2026-12-03" });

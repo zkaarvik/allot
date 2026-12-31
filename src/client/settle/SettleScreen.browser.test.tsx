@@ -78,6 +78,27 @@ test("the focus stays by a button that goes away, as each item is added to the t
   await expect.poll(() => document.querySelectorAll("main :focus").length).toBe(1);
 });
 
+test("a date in another year shows whole beside the narrower columns", async () => {
+  await page.viewport(900, 800);
+  const year = Number(today.slice(0, 4)) - 1;
+  // May has the widest dates.
+  const items = [{ ...item("Aritzia"), date: `${year}-05-30`, tabId: "tab" }];
+  await showScreen(() => <SettleScreen planId="p1" tabId={undefined} onOpenTab={() => {}} />, {
+    at: "/settle",
+    answers: {
+      "GET /api/plans/p1/settle": () => ({
+        ...nothingOpen,
+        tabs: [{ id: "tab", name: "Everyday", isDefault: true, items }],
+      }),
+    },
+  });
+  const date = page.getByText(`May 30, ${year}`, { exact: true });
+  await expect.element(date).toBeVisible();
+  await document.fonts.ready;
+  const { scrollWidth, clientWidth } = date.element();
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
+
 test("a shared part that can't be saved is said to be too large, not an amount, or not above zero", async () => {
   await page.viewport(1280, 900);
   const { asked } = await showScreen(() => <SettleScreen planId="p1" tabId={undefined} onOpenTab={() => {}} />, {
@@ -97,6 +118,8 @@ test("a shared part that can't be saved is said to be too large, not an amount, 
     await press(form.getByRole("button", { name: "Save", exact: true }));
     await expect.element(form.getByRole("alert")).toMatchTextContent(problem);
   }
+  await form.getByRole("textbox", { name: "Shared part" }).fill("5");
+  await expect.element(form.getByRole("alert")).not.toBeInTheDocument();
   expect(asked.filter((a) => !a.startsWith("GET"))).toEqual([]);
 });
 

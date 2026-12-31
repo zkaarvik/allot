@@ -166,9 +166,10 @@ function ShareForm({
     <RowForm
       title={`${personName}'s usual share`}
       changed={share !== initial}
-      onSave={async () =>
-        share === null ? "The share is a percentage from 0 to 100, with at most two decimals." : onSave(share)
-      }
+      wrong={share === null ? "The share is a percentage from 0 to 100, with at most two decimals." : null}
+      onSave={async () => {
+        if (share !== null) await onSave(share);
+      }}
       close={close}
     >
       <Field

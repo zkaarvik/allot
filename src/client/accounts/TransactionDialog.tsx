@@ -32,7 +32,7 @@ import { AccountSelect, AmountField, CategoryPicker, DateField } from "./fields"
 import { PayeeField, useLastCategory } from "./PayeeField";
 import { useWide } from "./rows";
 import { removeLine, SplitNote } from "./SplitRows";
-import { useProblem } from "./useProblem";
+import { useProblem } from "../lib/useProblem";
 import { type Saved, useSaveDraft } from "./useSaveDraft";
 import { SHARED_LOCKED } from "./selection";
 import {
