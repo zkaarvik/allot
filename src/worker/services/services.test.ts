@@ -21,7 +21,6 @@ import {
   updateCategory,
   updateGroup,
 } from "./categories";
-import { setMonthNotes } from "./notes";
 import { reconcile } from "./reconcile";
 import {
   createTransaction,
@@ -1125,15 +1124,5 @@ describe("targets and notes", () => {
     await undoActivity(ctx, result.activityId);
     expect((await stored(planId, DECEMBER)).waiting).toBe(300000 - 5000);
     await expectConsistent(planId);
-  });
-
-  it("keeps a month's notes, and removes them when emptied", async () => {
-    const { ctx, planId } = await setup();
-    await setMonthNotes(ctx, { month: DECEMBER, notes: "  Car insurance renews on the 20th  " });
-    const note = await db.query.monthNotes.findFirst({ where: eq(s.monthNotes.planId, planId) });
-    expect(note?.notes).toBe("Car insurance renews on the 20th");
-    const removed = await setMonthNotes(ctx, { month: DECEMBER, notes: "" });
-    expect(removed.summary).toBe("Removed the notes for December 2026");
-    expect(await db.query.monthNotes.findFirst({ where: eq(s.monthNotes.planId, planId) })).toBeUndefined();
   });
 });

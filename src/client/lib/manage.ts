@@ -1,5 +1,5 @@
 /**
- * Writes that manage a plan: accounts, groups and categories, targets, notes, and assigning several
+ * Writes that manage a plan: accounts, groups and categories, targets, and assigning several
  * categories at once (product plan §5.1). Each shows its summary with Undo.
  */
 import type { InferRequestType } from "hono/client";
@@ -121,21 +121,6 @@ export function useMoves(planId: string, month: Month) {
     planId,
     (json: { fromCategoryId: string; toCategoryId: string; amount: Cents }, key) =>
       call(planApi.months[":month"].moves.$post({ param: { planId, month }, json }, keyHeader(key))),
-    fromMenu,
-  );
-}
-
-export function useMonthNotes(planId: string, month: Month) {
-  return usePlanWrite(
-    planId,
-    (notes: string, key) =>
-      call(
-        planApi.months[":month"].notes.$put(
-          { param: { planId, month }, json: { notes } },
-          // Sent even if the page is being left.
-          { ...keyHeader(key), init: { keepalive: true } },
-        ),
-      ),
     fromMenu,
   );
 }

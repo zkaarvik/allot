@@ -17,7 +17,7 @@ export const useStrip = () => useSyncExternalStore(subscribe, () => !forWholeSid
 const roomBeside = () => window.innerWidth - (!wide() ? 0 : forWholeSidebar() ? roomFor(sidebarNow()) : STRIP);
 
 /**
- * Where a category's details go. "side": always beside the plan, with the month's notes. "open": beside it while a
+ * Where a category's details go. "side": always beside the plan. "open": beside it while a
  * category is open, and the plan gives up some columns. "over": over its right side, from the window's edge.
  * "sheet": a phone, where a category's name opens them in a sheet.
  */
