@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useContext,
   useId,
+  useRef,
   useState,
 } from "react";
 import { Dialog, DialogTrigger, Input, Label, ListBox, ListBoxItem, TextField } from "react-aria-components";
@@ -156,13 +157,21 @@ function MoveForm({
 
   const wide = useWide();
   const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+  /** Enter in the amount goes on to the list, where Enter moves the money. */
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (amount() !== null) list.current?.focus();
+  }
+
   const taking = request.direction === "to";
   const fixedLeft = taking
     ? null
     : leftOf(request.fixed.kind === "waiting" ? waiting : cents(request.fixed.category.available));
 
   return (
-    <form onSubmit={(e: FormEvent) => e.preventDefault()} className="flex flex-col gap-3 sm:gap-2">
+    // Without the browser's own checks, which would stop Enter after a problem, even once the amount is right.
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3 sm:gap-2">
       <SurfaceTitle>{title(request)}</SurfaceTitle>
       <TextField value={text} onChange={setText} isInvalid={problem !== null} className="flex flex-col gap-1">
         <Label className="text-small font-semibold text-slate">Amount</Label>
@@ -206,6 +215,7 @@ function MoveForm({
           )}
         </div>
         <ListBox
+          ref={list}
           aria-labelledby={listId}
           items={options}
           selectionMode="none"
