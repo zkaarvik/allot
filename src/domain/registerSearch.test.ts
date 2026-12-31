@@ -22,6 +22,16 @@ describe("searchWords", () => {
     expect(amount("12,50", "JPY")).toBeNull();
   });
 
+  it("passes over a currency symbol with a space between it and its amount", () => {
+    const texts = (search: string) => searchWords(search, "CAD").map((w) => w.text);
+    for (const text of ["62,18 $", "$ 62,18", "-$ 62,18", "62,18\u00a0$"]) {
+      expect(texts(text), text).toEqual(["62,18"]);
+      expect(amount(text), text).toEqual({ from: 6218, to: 6218 });
+    }
+    expect(texts("groceries 62,18 $ bakery")).toEqual(["groceries", "62,18", "bakery"]);
+    expect(texts("$ store")).toEqual(["$", "store"]);
+  });
+
   it("doesn't do sums", () => {
     for (const text of ["12+5", "12,50+5", "3*4", "(12)"]) expect(amount(text), text).toBeNull();
   });
