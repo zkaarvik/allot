@@ -9,13 +9,14 @@ import { among } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
 import { closingReads, refuseClosing } from "./accounts";
+import { deletingGroupReads, refuseDeletingGroup } from "./categories";
 import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
 import { itemsFrom, itemsOnTransactionsRead, refuseSharedMove, refuseTrackingShare } from "./sharedItems";
 import { undoSettlement } from "./settlements";
-import { namesLeft, refuseTakenNames, takenNameReads } from "./takenNames";
+import { namesLeft, refuseDeletedGroups, refuseTakenNames, takenNameReads } from "./takenNames";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
@@ -89,6 +90,14 @@ function accountClosed(changes: readonly RowChange[], from: "before" | "after", 
   return undefined;
 }
 
+/** The group that redoing these changes deletes, if any: marked deleted, or removed. A change deletes one at most. */
+function groupDeleted(changes: readonly RowChange[]) {
+  for (const change of changes)
+    if (change.table === "category_groups" && change.before?.deletedAt === null && change.after?.deletedAt !== null)
+      return change.before;
+  return undefined;
+}
+
 /** The transactions that putting these rows from `from` to `to` moves to another account. */
 const movedTransactions = (changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") =>
   changes.flatMap((c) => {
@@ -136,30 +145,16 @@ function refuseSharedMoves(
 }
 
 /**
- * Finds the transactions these changes share again, each with its account, for `refuseSharedAgain`. Null when they share
- * none.
- */
-function sharedAgainRead(db: Db, changes: readonly RowChange[]) {
-  const lineIds = changes.flatMap((c) => (c.table === "shared_items" && !c.before && c.after ? c.after.lineId : []));
-  if (lineIds.length === 0) return null;
-  return db
-    .selectDistinct({ id: s.transactions.id, name: s.accounts.name, onBudget: s.accounts.onBudget })
-    .from(s.transactionLines)
-    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
-    .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
-    .where(among(s.transactionLines.id, lineIds));
-}
-
-/**
  * Refuses to share a transaction again that's been moved to a tracking account since. The recipe has only the shared
  * item, so the check on `updated_at` misses the move. One the same change puts back goes back to its own account.
  */
 function refuseSharedAgain(
-  found: readonly { id: string; name: string; onBudget: boolean }[],
+  lines: readonly { transactionId: string; accountName: string; onBudget: boolean }[],
   changes: readonly RowChange[],
 ) {
   const putBack = new Set(changes.flatMap((c) => (c.table === "transactions" && c.after ? c.after.id : [])));
-  for (const transaction of found) if (!putBack.has(transaction.id)) refuseTrackingShare(transaction);
+  for (const line of lines)
+    if (!putBack.has(line.transactionId)) refuseTrackingShare({ name: line.accountName, onBudget: line.onBudget });
 }
 
 /** What undoing these changes does, in reverse order: rows are removed before those they depend on, and restored after. */
@@ -226,11 +221,13 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         // As it was, when it was last changed included: the change before this one can then be undone too.
         inverse.push({ ...change, before: current } as RowChange);
       }
+      if (sharesChanged(found.linesShared, inverse)) throw refused();
+      refuseDeletedGroups(names, found);
       refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
       refuseSharedMoves(moved, found.movedItems, found.planAccounts, inverse);
-      refuseSharedAgain(found.sharedAgain, inverse);
+      refuseSharedAgain(found.linesShared, inverse);
       if (closing) refuseClosing(closing, plan.currency, found);
       return {
         value: null,
@@ -249,9 +246,9 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     },
     {
       ...storedRowReads(ctx.db, recipe.changes),
+      linesShared: linesSharedRead(ctx.db, inverted),
       planAccounts: accountsRead(ctx.db, entry.planId),
       movedItems: movedItemsRead(ctx.db, moved),
-      sharedAgain: sharedAgainRead(ctx.db, inverted),
       ...takenNameReads(ctx.db, entry.planId, names),
       ...closingReads(ctx.db, entry.planId, closing?.id),
     },
@@ -283,6 +280,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
 
   const { changes } = entry.undo as UndoRecipe;
   const closing = accountClosed(changes, "before", "after");
+  const deleting = groupDeleted(changes);
   const moved = movedTransactions(changes, "before", "after");
   const names = namesLeft(changes);
   const refused = () =>
@@ -306,12 +304,15 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           if (!seen.has(key) && !sameRow(stored(change), change.before)) throw refused();
           seen.add(key);
         }
-        if (found.deletedCategory.length > 0) throw refused();
+        if (found.deletedCategory.length > 0 || sharesChanged(found.linesShared, changes)) throw refused();
+        // Adding a category to the group, or moving one there, doesn't change the group's own row.
+        if (deleting) refuseDeletingGroup(deleting, found);
+        refuseDeletedGroups(names, found);
         refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
         refuseSharedMoves(moved, found.movedItems, found.planAccounts, changes);
-        refuseSharedAgain(found.sharedAgain, changes);
+        refuseSharedAgain(found.linesShared, changes);
         if (closing) refuseClosing(closing, plan.currency, found);
         return {
           value: null,
@@ -331,9 +332,10 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
       {
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
+        linesShared: linesSharedRead(ctx.db, changes),
+        ...deletingGroupReads(ctx.db, deleting?.id),
         planAccounts: accountsRead(ctx.db, entry.planId),
         movedItems: movedItemsRead(ctx.db, moved),
-        sharedAgain: sharedAgainRead(ctx.db, changes),
         ...takenNameReads(ctx.db, entry.planId, names),
         ...closingReads(ctx.db, entry.planId, closing?.id),
       },
@@ -365,6 +367,64 @@ function deletedCategoryRead(db: Db, changes: readonly RowChange[]) {
       ),
     )
     .limit(1);
+}
+
+/** The shared items these changes add. */
+const itemsAdded = (changes: readonly RowChange[]) =>
+  changes.flatMap((c) => (c.table === "shared_items" && !c.before && c.after ? [c.after] : []));
+
+/**
+ * Finds the lines these changes share, each with its transaction and account, for `sharesChanged` and
+ * `refuseSharedAgain`. Null when they share none.
+ */
+function linesSharedRead(db: Db, changes: readonly RowChange[]) {
+  const lineIds = itemsAdded(changes).map((item) => item.lineId);
+  if (lineIds.length === 0) return null;
+  return db
+    .select({
+      id: s.transactionLines.id,
+      amount: s.transactionLines.amount,
+      transactionId: s.transactionLines.transactionId,
+      deletedAt: s.transactions.deletedAt,
+      transferTransactionId: s.transactions.transferTransactionId,
+      accountName: s.accounts.name,
+      onBudget: s.accounts.onBudget,
+    })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .innerJoin(s.accounts, eq(s.accounts.id, s.transactions.accountId))
+    .where(among(s.transactionLines.id, lineIds));
+}
+
+/**
+ * Whether these changes would share a line whose amount isn't what the shared item has, or whose transaction has been
+ * deleted or made a transfer. Ticking shared changes only the item, so the check on `updated_at` misses what has
+ * happened to its transaction since. One that the same changes put back is as they have it. A shared cost is its
+ * line's amount with the sign changed.
+ */
+function sharesChanged(
+  lines: readonly {
+    id: string;
+    amount: number;
+    transactionId: string;
+    deletedAt: number | null;
+    transferTransactionId: string | null;
+  }[],
+  changes: readonly RowChange[],
+) {
+  const putBack = new Set(
+    changes.flatMap((c) =>
+      (c.table === "transactions" || c.table === "transaction_lines") && c.after ? [c.after.id] : [],
+    ),
+  );
+  const items = new Map(itemsAdded(changes).map((item) => [item.lineId, item]));
+  return lines.some(
+    (line) =>
+      !putBack.has(line.transactionId) &&
+      (line.deletedAt !== null ||
+        line.transferTransactionId !== null ||
+        (!putBack.has(line.id) && line.amount !== -items.get(line.id)!.originalAmount)),
+  );
 }
 
 function brokeConstraint(err: unknown): boolean {

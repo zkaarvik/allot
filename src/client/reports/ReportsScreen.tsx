@@ -64,6 +64,7 @@ import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { MultiPicker } from "../ui/MultiPicker";
 import { LoadingPanel } from "../ui/LoadingPanel";
+import { NotSaved } from "../ui/NotSaved";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { Problem } from "../ui/Problem";
@@ -184,9 +185,12 @@ export function ReportsScreen({
     );
   if (lookups.isError)
     return (
-      <Panel>
-        <Failed message={lookups.error.message} onRetry={() => void lookups.refetch()} />
-      </Panel>
+      <main className="flex flex-col gap-[18px] sm:gap-3">
+        {header}
+        <Panel>
+          <Failed message={lookups.error.message} onRetry={() => void lookups.refetch()} />
+        </Panel>
+      </main>
     );
   const asked = reportDates(search, today, lookups.data.firstDate);
   // What changed is about one month: the last of the dates another report was left on.
@@ -830,6 +834,9 @@ function ChangesReport({ ctx }: { ctx: Context }) {
   );
 }
 
+/** For a report with no figures to show: no table under it, and nothing to export. */
+const NO_TABLE: ReportTable = { columns: [], rows: [] };
+
 /** Reports hand their table up to the screen, which shows it and exports it. One with a row per month has the latest first. */
 function useReportTable(ctx: Context, table: ReportTable) {
   const key = JSON.stringify(table);
@@ -900,6 +907,7 @@ const MAX_SERIES = 5;
 
 function TrendReport({ ctx }: { ctx: Context }) {
   const { spending, old, rows, keyOf, nameOf } = useSpending(ctx);
+  const missing = useMissing(spending);
   const [picked, setPicked] = useState<string | null>(null);
   // From the first month with any spending, whatever categories are chosen: one that's been empty since then did cost nothing.
   const months = fromFirstUsed(ctx.months, new Set((spending.data?.rows ?? []).map((r) => r.month)));
@@ -953,9 +961,10 @@ function TrendReport({ ctx }: { ctx: Context }) {
         .reverse(),
     },
   };
-  useReportTable(ctx, table);
+  useReportTable(ctx, missing ? NO_TABLE : table);
 
   if (spending.isError) return <Failed message={spending.error.message} onRetry={() => void spending.refetch()} />;
+  if (missing) return <NoFigures />;
   const total = (of: string[]) => all.reduce((t, s) => t + of.reduce((sum, m) => sum + s.values[index.get(m)!]!, 0), 0);
   // The plan's first month and this one are usually partway, so an average of them says too little.
   const { from, to } = ctx.query;
@@ -1000,7 +1009,7 @@ function TrendReport({ ctx }: { ctx: Context }) {
         note={`${note}${ctx.search.mine ? ", your share only" : ""}.`}
       />
       {all.length === 0 ? (
-        <Empty>{spending.isPending ? "Adding it up…" : "No spending in these dates."}</Empty>
+        <Empty>No spending in these dates.</Empty>
       ) : (
         <div className="flex flex-col gap-3">
           {all.length > 1 && <SeriesLegend series={all} onPick={setPicked} />}
@@ -1030,6 +1039,10 @@ function CashflowReport({ ctx }: { ctx: Context }) {
   const incomeOptions = incomeQuery(ctx.planId, ctx.query);
   const income = useQuery(incomeOptions);
   const incomeOld = useOld(incomeOptions.queryKey, income);
+  const spendingMissing = useMissing(spending);
+  const incomeMissing = useMissing(income);
+  // One without the other would make a net that's wrong.
+  const missing = spendingMissing || incomeMissing;
   const months = fromFirstUsed(
     ctx.months,
     new Set([...(income.data?.rows ?? []), ...(spending.data?.rows ?? [])].map((r) => r.month)),
@@ -1045,7 +1058,7 @@ function CashflowReport({ ctx }: { ctx: Context }) {
     rows: months.map((m, i) => [monthLabel(m), inflow[i]!, outflow[i]!, net[i]!]).reverse(),
     strong: 3,
   };
-  useReportTable(ctx, table);
+  useReportTable(ctx, missing ? NO_TABLE : table);
   const error = spending.error ?? income.error;
   if (error) {
     const retry = () => {
@@ -1053,6 +1066,7 @@ function CashflowReport({ ctx }: { ctx: Context }) {
     };
     return <Failed message={error.message} onRetry={retry} />;
   }
+  if (missing) return <NoFigures />;
   const totalNet = net.reduce((a, b) => a + b, 0);
   return (
     <Dims old={spendingOld || incomeOld}>
@@ -1115,13 +1129,11 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const change = netWorthChanges(net, opening);
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
-    rows: missing
-      ? []
-      : months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
+    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
     signed: [4],
     strong: 3,
   };
-  useReportTable(ctx, table);
+  useReportTable(ctx, missing ? NO_TABLE : table);
   if (worth.isError) return <Failed message={worth.error.message} onRetry={() => void worth.refetch()} />;
   if (missing) return <NoFigures />;
   const last = net[net.length - 1] ?? 0;
@@ -1235,11 +1247,16 @@ function Lines({
   const today = useToday();
   const [all, setAll] = useState(false);
   const lines = useQuery(linesQuery(ctx.planId, { ...ctx.query, ...dates, ...filter }));
+  const readOnly = useReadOnly();
   return (
     <section aria-label={title}>
       {heading && <h3 className="font-semibold">{heading}</h3>}
       {lines.isPending ? (
-        <p className="text-slate">Loading…</p>
+        readOnly ? (
+          <NotSaved />
+        ) : (
+          <p className="text-slate">Loading…</p>
+        )
       ) : lines.isError ? (
         <Failed size="small" message={lines.error.message} onRetry={() => void lines.refetch()} />
       ) : (

@@ -181,7 +181,7 @@ test("a filter on a category that no longer exists still opens on a first visit"
   await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
 });
 
-test("Try again asks again for the lists, then for only the figures that failed", async () => {
+test("when the lists can't load, the title and the choice of report stay, and Try again asks only for what failed", async () => {
   const failing = new Set(["lookups", "income"]);
   const answer = (name: string, body: unknown) => () =>
     failing.has(name)
@@ -201,6 +201,8 @@ test("Try again asks again for the lists, then for only the figures that failed"
     },
   );
   await expect.element(page.getByText("No lookups.")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("navigation", { name: "Reports" })).toBeVisible();
   failing.delete("lookups");
   await press(button("Try again"));
 
@@ -231,12 +233,17 @@ test("offline, with nothing saved, it keeps its title and says it isn't saved", 
   }
 });
 
-test("Net worth has no figures until they load, and offline says when they aren't saved", async () => {
+test.each<[ReportKind, string, string]>([
+  ["net-worth", "Net worth", "$500.00"],
+  ["trend", "Over time", "$20.00"],
+  // Its spending answers first, which isn't enough for a net.
+  ["cashflow", "Income vs spending", "+$55.00 net"],
+])("%s has no figures until they load, and offline says when they aren't saved", async (kind, name, total) => {
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
   const lookups = lists(`${thisMonth}-01`);
   function Screen() {
-    const [search, setSearch] = useState<ReportSearch>({ report: "net-worth", range: "this-month" });
+    const [search, setSearch] = useState<ReportSearch>({ report: kind, range: "this-month" });
     return (
       <ReportsScreen planId="p1" search={search} setSearch={(change) => setSearch((now) => ({ ...now, ...change }))} />
     );
@@ -247,15 +254,21 @@ test("Net worth has no figures until they load, and offline says when they aren'
       "GET /api/plans/p1/reports/lookups": () => lookups,
       "GET /api/plans/p1/reports/net-worth": () =>
         held.then(() => ({ rows: [{ month: thisMonth, accountId: "a1", balance: 500_00 }] })),
+      "GET /api/plans/p1/reports/spending": async () => {
+        if (kind === "trend") await held;
+        return { rows: [{ month: thisMonth, categoryId: "Groceries", amount: 20_00 }] };
+      },
+      "GET /api/plans/p1/reports/income": () =>
+        held.then(() => ({ rows: [{ month: thisMonth, payeeId: "work", payee: "Work", amount: 75_00 }] })),
     },
   });
-  const worth = page.getByRole("region", { name: "Net worth", exact: true });
-  const byMonth = page.getByRole("region", { name: "Net worth: by month" });
-  await expect.element(worth).toMatchTextContent(/^Adding it up…$/);
+  const shown = page.getByRole("region", { name, exact: true });
+  const byMonth = page.getByRole("region", { name: `${name}: by month` });
+  await expect.element(shown).toMatchTextContent(/^Adding it up…$/);
   await expect.element(byMonth).not.toBeInTheDocument();
   await expect.element(button("Export CSV")).not.toBeInTheDocument();
   answer();
-  await expect.element(worth).toMatchTextContent("$500.00");
+  await expect.element(shown).toMatchTextContent(total);
   await expect.element(byMonth).toBeVisible();
 
   setConnection("offline");
@@ -263,7 +276,7 @@ test("Net worth has no figures until they load, and offline says when they aren'
   try {
     // The figures for the dates before aren't an answer for these.
     await choose(/Dates$/, "Last 12 months");
-    await expect.element(worth).toMatchTextContent(/^Not saved on this device\.$/);
+    await expect.element(shown).toMatchTextContent(/^Not saved on this device\.$/);
     await expect.element(byMonth).not.toBeInTheDocument();
     await expect.element(button("Export CSV")).not.toBeInTheDocument();
   } finally {
@@ -304,6 +317,25 @@ test.each<[ReportKind, string, string]>([
     await choose(/Dates$/, "This month");
     await expect.element(shown).toMatchTextContent(total);
   } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("offline, a row's transactions that aren't saved say so, and load once back online", async () => {
+  await open([...[1, 2, 3].map((ago) => spent(ago, "Groceries", 100)), spent(0, "Groceries", 180)]);
+  const row = report().getByRole("button", { name: /^Groceries/ });
+  await expect.element(row).toBeVisible();
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    await userEvent.click(row);
+    const lines = report().getByRole("region", { name: "Spending in Groceries" });
+    await expect.element(lines).toMatchTextContent(/^Not saved on this device\.$/);
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(lines).toMatchTextContent("Costco");
+  } finally {
+    setConnection("online");
     onlineManager.setOnline(true);
   }
 });

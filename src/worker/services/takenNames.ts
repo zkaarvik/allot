@@ -1,6 +1,7 @@
 /**
  * Undo and redo put rows back as they were, names included, and something else may have taken a name since. So they
- * check the names they bring back, as adding and renaming do (technical design §8).
+ * check the names they bring back, as adding and renaming do (technical design §8), and that a category they bring
+ * back has its group.
  */
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { sameName } from "../../domain/words";
@@ -86,17 +87,17 @@ export function namesLeft(changes: readonly RowChange[]) {
 
 type NamesLeft = ReturnType<typeof namesLeft>;
 
-/** Finds what else could have the names being taken, for `refuseTakenNames`. The plan's accounts are read already. */
+/**
+ * Finds what else could have the names being taken, for `refuseTakenNames`, and the groups, deleted ones included, for
+ * `refuseDeletedGroups`. The plan's accounts are read already.
+ */
 export function takenNameReads(db: Db, planId: string, { taking }: NamesLeft) {
   const within = (noun: Named["noun"]) => [...new Set(taking.filter((n) => n.noun === noun).map((n) => n.within))];
   const [groupIds, pairIds] = [within("category"), within("tab")];
   return {
     namedGroups:
       groupIds.length > 0 || within("group").length > 0
-        ? db
-            .select()
-            .from(s.categoryGroups)
-            .where(and(eq(s.categoryGroups.planId, planId), isNull(s.categoryGroups.deletedAt)))
+        ? db.select().from(s.categoryGroups).where(eq(s.categoryGroups.planId, planId))
         : null,
     namedCategories:
       groupIds.length > 0
@@ -113,6 +114,21 @@ export function takenNameReads(db: Db, planId: string, { taking }: NamesLeft) {
             .where(and(inArray(s.tabs.sharingPairId, pairIds), eq(s.tabs.status, "open")))
         : null,
   };
+}
+
+/**
+ * Refuses to put a category in use in a group that's been deleted since, where the plan wouldn't show it. Deleting the
+ * group didn't change the category's own row, so the check on `updated_at` misses it.
+ */
+export function refuseDeletedGroups(
+  { after, taking }: NamesLeft,
+  { namedGroups }: Pick<Found<ReturnType<typeof takenNameReads>>, "namedGroups">,
+) {
+  for (const { noun, within } of taking) {
+    if (noun !== "category" || after.get(within)) continue;
+    const gone = namedGroups.find((g) => g.id === within && g.deletedAt !== null);
+    if (gone) throw conflict("group_deleted", `The ${gone.name} group was deleted. Undo deleting the group first.`);
+  }
 }
 
 /** Refuses to bring back a name that something else has by now. `next` is what to do once it's free. */

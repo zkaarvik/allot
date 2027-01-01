@@ -186,7 +186,9 @@ test("offline, a month that isn't saved says so, and loads once back online", as
     // The month beside was loaded ahead, so only the one after it is missing.
     await userEvent.click(next(addMonths(thisMonth, 1)));
     await expect.element(field("Groceries")).toBeVisible();
-    await expect.element(unsaved).not.toBeInTheDocument();
+    // Only the two lists in the open category's details say so: they load with the month, not ahead of it.
+    await expect.poll(() => unsaved.elements().length).toBe(2);
+    await expect.poll(() => region("Groceries").getByText("Not saved on this device.").elements().length).toBe(2);
     await userEvent.click(next(later));
     await expect.element(unsaved).toBeVisible();
     // Nothing looks like it's still loading: not the categories or the open one's details.
@@ -199,6 +201,35 @@ test("offline, a month that isn't saved says so, and loads once back online", as
     await expect.element(region("Groceries")).toBeVisible();
     await expect.element(unsaved).not.toBeInTheDocument();
   } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+test("offline, a category's past months and transactions that aren't saved say so, and load once back online", async () => {
+  await open();
+  await press(button("Groceries"));
+  const unsaved = (name: string) => region(name).getByText("Not saved on this device.");
+  const transactions = `Transactions in ${monthLabel(thisMonth).split(" ")[0]}`;
+  await expect.element(region(transactions).getByText("None")).toBeVisible();
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    await press(button("Dining out"));
+    // The last category's months don't pass for this one's.
+    await expect.element(unsaved("Spent by month")).toBeVisible();
+    await expect.element(unsaved(transactions)).toBeVisible();
+    expect(region("Dining out").element().querySelector("[aria-busy=true]")).toBeNull();
+    // What's saved still shows.
+    await press(button("Groceries"));
+    await expect.element(region(transactions).getByText("None")).toBeVisible();
+    await expect.element(unsaved("Spent by month")).not.toBeInTheDocument();
+    await press(button("Dining out"));
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(region(transactions).getByText("None")).toBeVisible();
+    await expect.element(unsaved("Spent by month")).not.toBeInTheDocument();
+  } finally {
+    setConnection("online");
     onlineManager.setOnline(true);
   }
 });

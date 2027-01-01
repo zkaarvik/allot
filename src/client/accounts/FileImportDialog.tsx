@@ -86,6 +86,8 @@ function FileImport({
     queryKey: ["plan", planId, "file-mapping", account.id],
     queryFn: () => call(planApi.import.file[":accountId"].$get({ param: { planId, accountId: account.id } })),
   });
+  // The last answer stays when reading it again fails, so columns being set aren't lost.
+  const remembered = saved.data;
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [done, setDone] = useState<Done | null>(null);
 
@@ -148,11 +150,30 @@ function FileImport({
       </DropZone>
 
       {chosen?.kind === "unreadable" && <Problem message={chosen.message} />}
-      {chosen?.kind === "csv" && saved.isSuccess && (
+      {chosen?.kind === "csv" && !remembered && (
+        <>
+          {saved.isError ? (
+            <Problem message={saved.error.message} />
+          ) : (
+            <p className="text-slate">
+              {saved.isPaused ? "The columns will load once you're connected." : "Loading the columns"}
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onPress={onClose}>Close</Button>
+            {saved.isError && (
+              <Button variant="primary" onPress={() => void saved.refetch()}>
+                Try again
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+      {chosen?.kind === "csv" && remembered && (
         <CsvStep
           key={chosen.name}
           rows={chosen.rows}
-          saved={saved.data.mapping}
+          saved={remembered.mapping}
           planId={planId}
           account={account}
           onLeftOut={setDone}
