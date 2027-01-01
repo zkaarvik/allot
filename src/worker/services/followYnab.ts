@@ -14,6 +14,7 @@ import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import * as s from "../../db/schema";
 import { monthOf } from "../../domain/months";
+import { waitsForYnab } from "../../domain/words";
 import { checked } from "../chunks";
 import type { Db } from "../env";
 import { conflict, invalid, notFound } from "./errors";
@@ -63,10 +64,7 @@ export async function refuseWhileFollowing(db: Db, plan: Pick<s.Plan, "id" | "na
 /** The same, from what `followingRead` found. */
 export function refuseIfFollowing(rows: ImportRow[], plan: Pick<s.Plan, "id" | "name">, what: string) {
   if (isFollowed(rows, plan.id)) {
-    throw conflict(
-      "following_ynab",
-      `${plan.name} follows YNAB, so ${what}. Stop following YNAB first, under Settings, Import from YNAB.`,
-    );
+    throw conflict("following_ynab", waitsForYnab(plan.name, what));
   }
 }
 
@@ -92,7 +90,7 @@ export const followParts = ["plan", "transactions", "lines"] as const;
 
 /** The plan's rows, for `readFollowState` (`domain/ynab/followState.ts`), which has each list's columns. */
 export async function followState(db: Db, planId: string, part: (typeof followParts)[number]): Promise<string> {
-  const { stamps, figures } = await following(db, planId);
+  const { stamps, figures, serverKnowledge } = await following(db, planId);
   const revision = await planRevision(db, planId);
   const read = async (query: SQL) => list(await db.all<{ rows: string }>(query));
   const edited = (column = "updated_at") => sql`(${sql.raw(column)} NOT IN (SELECT value FROM json_each(${stamps})))`;
@@ -124,7 +122,7 @@ export async function followState(db: Db, planId: string, part: (typeof followPa
   };
   const texts: string[] = [];
   for (const [name, query] of Object.entries(lists)) texts.push(`"${name}":${await read(query)}`);
-  return `{"revision":${revision},"figures":${figures},${texts.join(",")}}`;
+  return `{"revision":${revision},"serverKnowledge":${serverKnowledge},"figures":${figures},${texts.join(",")}}`;
 }
 
 // ——— Storing an update ———
@@ -175,6 +173,8 @@ export const updateInput = z.object({
       ynabPlanId: id,
       ynabPlanName: z.string().trim().min(1).max(200),
       figures: shape.figures,
+      /** YNAB's count of the changes to its plan. An app from before Allot kept it doesn't send it. */
+      serverKnowledge: z.number().int().optional(),
       counts: z.object({
         added: z.number().int().min(0),
         changed: z.number().int().min(0),
@@ -315,13 +315,14 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
     ),
     ...(transactionIds.length + removedTransactions.length > 0
       ? [
-          // A shared line that's gone, or can't be shared now, stops being shared. Ones on a tab were refused above.
+          // A shared line that's gone, or is now in a transfer or a tracking account, stops being shared. Ones on a tab
+          // were refused above.
           // The `+` is what `checked` does: without it, this reads every line of the plan.
           db.delete(s.sharedItems).where(sql`${s.sharedItems.lineId} IN (
-            SELECT l.id FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id
+            SELECT l.id FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id JOIN accounts a ON a.id = t.account_id
             WHERE +l.plan_id = ${planId} AND (l.transaction_id IN (SELECT value FROM json_each(${JSON.stringify(removedTransactions)}))
               OR l.transaction_id IN (SELECT value FROM json_each(${JSON.stringify(transactionIds)}))
-                AND (l.id NOT IN (SELECT value FROM json_each(${JSON.stringify(ids(lines))})) OR t.transfer_transaction_id IS NOT NULL)))`),
+                AND (l.id NOT IN (SELECT value FROM json_each(${JSON.stringify(ids(lines))})) OR t.transfer_transaction_id IS NOT NULL OR a.on_budget = 0)))`),
           db.delete(s.transactionLines).where(oldLines),
         ]
       : []),
@@ -466,6 +467,7 @@ export async function applyUpdate(ctx: ImportContext, input: UpdateInput) {
               ynabPlanName: input.finish.ynabPlanName,
               ynabPlanId: input.finish.ynabPlanId,
               lastUpdateAt: now,
+              serverKnowledge: input.finish.serverKnowledge ?? null,
             }
           : {}),
       })

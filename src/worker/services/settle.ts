@@ -8,7 +8,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
 import * as s from "../../db/schema";
-import { plural } from "../../domain/words";
+import { plural, sameName } from "../../domain/words";
 import type { Db } from "../env";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
@@ -24,6 +24,18 @@ async function openTab(db: Db, pair: s.SharingPair, tabId: string): Promise<s.Ta
   return tab;
 }
 
+/** The pair's open tabs: a new or renamed one can't have the name of any of them. A settled tab's name is free. */
+const openTabs = (db: Db, pair: s.SharingPair) =>
+  db
+    .select()
+    .from(s.tabs)
+    .where(and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.status, "open")));
+
+function refuseTakenName(open: readonly s.Tab[], name: string, exceptId?: string) {
+  const taken = open.find((t) => t.id !== exceptId && sameName(t.name, name));
+  if (taken) throw conflict("tab_exists", `There's already a tab called ${taken.name}. Choose another name.`);
+}
+
 /** The pair's open default tab, or a new one, called `name`, when the last was settled. */
 async function defaultTab(
   db: Db,
@@ -31,10 +43,10 @@ async function defaultTab(
   now: number,
   name: string,
 ): Promise<{ tab: s.Tab; changes: RowChange[] }> {
-  const tab = await db.query.tabs.findFirst({
-    where: and(eq(s.tabs.sharingPairId, pair.id), eq(s.tabs.isDefault, true), eq(s.tabs.status, "open")),
-  });
+  const open = await openTabs(db, pair);
+  const tab = open.find((t) => t.isDefault);
   if (tab) return { tab, changes: [] };
+  refuseTakenName(open, name);
   const made: s.Tab = {
     id: newId(now),
     sharingPairId: pair.id,
@@ -136,10 +148,12 @@ export function addAllToDefault(ctx: WriteContext, name = DEFAULT_TAB_NAME) {
 export function createTab(ctx: WriteContext, name: string) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const pair = await requirePair(db, plan);
+    const trimmed = name.trim();
+    refuseTakenName(await openTabs(db, pair), trimmed);
     const tab: s.Tab = {
       id: newId(now),
       sharingPairId: pair.id,
-      name: name.trim(),
+      name: trimmed,
       isDefault: false,
       status: "open",
       closedAt: null,
@@ -175,6 +189,7 @@ export function updateTab(
       };
     }
     const name = input.name?.trim() || tab.name;
+    if (name !== tab.name) refuseTakenName(await openTabs(db, pair), name, tab.id);
     return {
       value: { ...tab, name },
       changes: name === tab.name ? [] : [updated("tabs", tab, { ...tab, name, updatedAt: now })],

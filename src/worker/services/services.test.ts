@@ -21,7 +21,6 @@ import {
   updateCategory,
   updateGroup,
 } from "./categories";
-import { setMonthNotes } from "./notes";
 import { reconcile } from "./reconcile";
 import {
   createTransaction,
@@ -868,6 +867,110 @@ describe("names already taken", () => {
     await updateCategory(ctx, dining, { name: "Groceries", hidden: true });
     await updateCategory(ctx, groceries, { name: "Food" });
   });
+
+  const cash = { kind: "cash", startingBalance: cents(0) } as const;
+
+  it("refuses to undo or redo a rename once another account has the name, until it's free", async () => {
+    const { ctx } = await setup();
+    const { id } = (await createAccount(ctx, { ...cash, name: "Wallet" })).value;
+    const renamed = await updateAccount({ ...ctx, now: NOW + 1000 }, id, { name: "Purse" });
+    const other = (await createAccount({ ...ctx, now: NOW + 2000 }, { ...cash, name: "wallet" })).value.id;
+    await expect(undoActivity(ctx, renamed.activityId)).rejects.toMatchObject({
+      status: 409,
+      code: "account_exists",
+      message: "Another account is called wallet. Rename that account, then undo the change.",
+    });
+    await updateAccount(ctx, other, { closed: true });
+    await expect(undoActivity(ctx, renamed.activityId)).rejects.toThrow("Another closed account is called wallet.");
+
+    await updateAccount(ctx, other, { name: "Travel" });
+    await undoActivity(ctx, renamed.activityId);
+    await updateAccount(ctx, other, { name: "Purse" });
+    await expect(redoActivity(ctx, renamed.activityId)).rejects.toThrow(
+      "Another closed account is called Purse. Rename that account, then redo the change.",
+    );
+  });
+
+  it("refuses to add an account again by redo once another has its name", async () => {
+    const { ctx } = await setup();
+    const { activityId } = await createAccount(ctx, { ...cash, name: "Wallet" });
+    await undoActivity(ctx, activityId);
+    await createAccount(ctx, { ...cash, name: "Wallet" });
+    await expect(redoActivity(ctx, activityId)).rejects.toMatchObject({ code: "account_exists" });
+  });
+
+  it("refuses to undo renaming, moving or deleting a category once another in the group has its name", async () => {
+    const { ctx, groceries, dining } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+    const later = (await createGroup(ctx, { name: "Later" })).value.id;
+    const taken = (name: string) => ({
+      code: "category_exists",
+      message: `Another category in Everyday is called ${name}. Rename that category, then undo the change.`,
+    });
+
+    const renamed = await updateCategory(ctx, groceries, { name: "Food" });
+    // The same name in another group isn't taken.
+    await createCategory(ctx, { groupId: later, name: "Groceries" });
+    const other = (await createCategory(ctx, { groupId, name: "Groceries" })).value.id;
+    await expect(undoActivity(ctx, renamed.activityId)).rejects.toMatchObject(taken("Groceries"));
+    await updateCategory(ctx, other, { name: "Snacks" });
+    await undoActivity(ctx, renamed.activityId);
+
+    const moved = await updateCategory(ctx, dining, { groupId: later });
+    await updateCategory(ctx, other, { name: "Dining out" });
+    await expect(undoActivity(ctx, moved.activityId)).rejects.toMatchObject(taken("Dining out"));
+
+    const gone = await deleteCategory(ctx, other, {});
+    await createCategory(ctx, { groupId, name: "Dining out" });
+    await expect(undoActivity(ctx, gone.activityId)).rejects.toMatchObject(taken("Dining out"));
+  });
+
+  it("refuses to undo renaming or deleting a group once another has its name, but undoes a swap", async () => {
+    const { ctx } = await setup();
+    const one = (await createGroup(ctx, { name: "One" })).value.id;
+    const two = (await createGroup(ctx, { name: "Two" })).value.id;
+    const swapped = await createCategories(ctx, {
+      groups: [
+        { id: one, name: "Two", categories: ["Rent"] },
+        { id: two, name: "One", categories: ["Rent"] },
+      ],
+    });
+    await undoActivity(ctx, swapped.activityId);
+    await redoActivity(ctx, swapped.activityId);
+    await undoActivity(ctx, swapped.activityId);
+
+    const taken = {
+      code: "group_exists",
+      message: "Another hidden group is called One. Rename that group, then undo the change.",
+    };
+    const renamed = await updateGroup(ctx, one, { name: "Bills" });
+    await updateGroup(ctx, two, { name: "One", hidden: true });
+    await expect(undoActivity(ctx, renamed.activityId)).rejects.toMatchObject(taken);
+    await updateGroup(ctx, two, { name: "Two", hidden: false });
+    await undoActivity(ctx, renamed.activityId);
+    const gone = await deleteGroup(ctx, one);
+    await updateGroup(ctx, two, { name: "One", hidden: true });
+    await expect(undoActivity(ctx, gone.activityId)).rejects.toMatchObject(taken);
+  });
+
+  it("still undoes and redoes other changes to names that are the same already", async () => {
+    const { ctx, groceries, dining } = await setup();
+    await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, dining));
+    const hidden = await updateCategory(ctx, groceries, { hidden: true });
+    await undoActivity(ctx, hidden.activityId);
+    await expect(redoActivity(ctx, hidden.activityId)).resolves.toBeTruthy();
+  });
+
+  it("redoes the first account with money in it, whatever has the income group's name by then", async () => {
+    const { ctx } = await setup();
+    const emptied = ulid();
+    await db.insert(s.plans).values({ id: emptied, householdId: ctx.user.householdId, name: "New", personName: "Sam" });
+    const fresh = { ...ctx, planId: emptied };
+    const added = await createAccount(fresh, { ...cash, name: "Wallet", startingBalance: cents(100) });
+    await undoActivity(fresh, added.activityId);
+    await createGroup(fresh, { name: "Income" });
+    await expect(redoActivity(fresh, added.activityId)).resolves.toBeTruthy();
+  });
 });
 
 describe("managing categories", () => {
@@ -1125,15 +1228,5 @@ describe("targets and notes", () => {
     await undoActivity(ctx, result.activityId);
     expect((await stored(planId, DECEMBER)).waiting).toBe(300000 - 5000);
     await expectConsistent(planId);
-  });
-
-  it("keeps a month's notes, and removes them when emptied", async () => {
-    const { ctx, planId } = await setup();
-    await setMonthNotes(ctx, { month: DECEMBER, notes: "  Car insurance renews on the 20th  " });
-    const note = await db.query.monthNotes.findFirst({ where: eq(s.monthNotes.planId, planId) });
-    expect(note?.notes).toBe("Car insurance renews on the 20th");
-    const removed = await setMonthNotes(ctx, { month: DECEMBER, notes: "" });
-    expect(removed.summary).toBe("Removed the notes for December 2026");
-    expect(await db.query.monthNotes.findFirst({ where: eq(s.monthNotes.planId, planId) })).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@
  * a bank page, so what's already in the account is left out and the rest waits to be approved.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { plural } from "../../domain/words";
+import { FILE_WAITS, plural } from "../../domain/words";
 import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import { useMemo, useState } from "react";
@@ -41,6 +41,7 @@ import { cx } from "../ui/cx";
 import { AppDialog } from "../ui/Dialog";
 import { Money } from "../ui/Money";
 import { Problem } from "../ui/Problem";
+import { UnlessFollowing } from "./UnlessFollowing";
 
 type Chosen =
   | { kind: "csv"; name: string; rows: string[][] }
@@ -62,7 +63,11 @@ export function FileImportDialog({
 }) {
   return (
     <AppDialog isOpen={isOpen} onClose={onClose} title={`Import a bank file into ${account.name}`} size="large">
-      {isOpen && <FileImport planId={planId} account={account} onClose={onClose} />}
+      {isOpen && (
+        <UnlessFollowing planId={planId} what={FILE_WAITS} onClose={onClose}>
+          <FileImport planId={planId} account={account} onClose={onClose} />
+        </UnlessFollowing>
+      )}
     </AppDialog>
   );
 }
@@ -164,7 +169,7 @@ function FileImport({
           onClose={onClose}
         />
       )}
-      {!chosen && (
+      {(!chosen || chosen.kind === "unreadable") && (
         <div className="flex justify-end">
           <Button onPress={onClose}>Close</Button>
         </div>

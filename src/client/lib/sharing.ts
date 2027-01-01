@@ -39,7 +39,10 @@ export function transactionSharedState(
         : null;
 }
 
-/** Ticks lines as shared, or unticks them. `now` is for a row; `save` is for a form, which waits for it. Either shows a toast. */
+/**
+ * Ticks lines as shared, or unticks them. `now` is for a row; `save` is for a form, which waits for it. Either shows a toast.
+ * `onSaved` gets the change's activity ID once the registers are read again.
+ */
 export function useShareLines(planId: string) {
   const queryClient = useQueryClient();
   const undo = useUndo(planId);
@@ -61,7 +64,11 @@ export function useShareLines(planId: string) {
     ...options,
   });
   return {
-    now: (lineIds: string[], shared: boolean) => (shared ? share : unshare).mutate(withKey({ lineIds })),
+    now: (lineIds: string[], shared: boolean, onSaved?: (activityId: string) => void) =>
+      void (shared ? share : unshare).mutateAsync(withKey({ lineIds })).then(
+        ({ activityId }) => onSaved?.(activityId),
+        () => undefined, // `onError` has said it.
+      ),
     save: (lineIds: string[], shared: boolean) => (shared ? share : unshare).mutateAsync(withKey({ lineIds })),
   };
 }

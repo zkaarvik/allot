@@ -1,13 +1,15 @@
 /** The whole plan screen, over a small plan played by the test: where the focus goes, the arrow keys, and the months beside. */
+import { onlineManager } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { addMonths, type Month, monthName } from "../../domain/months";
+import { addMonths, type Month, monthLabel } from "../../domain/months";
 import { cents } from "../../domain/money";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
+import { setConnection } from "../lib/connection";
 import type { MonthView } from "../lib/plan";
 import { smallPlan } from "../test/plan";
-import { type Answers, type Asked, button, choose, press, showScreen, thisMonth, written } from "../test/screen";
+import { type Answers, type Asked, button, choose, press, showScreen, thisMonth } from "../test/screen";
 import { PlanScreen } from "./PlanScreen";
 
 beforeEach(() => page.viewport(1280, 900));
@@ -81,7 +83,12 @@ test("the focus goes back to what opened a form, or what was renamed", async () 
   await expect.element(button("Everyday")).toHaveFocus();
   await choose(button("Everyday"), "Rename");
   await expect.element(page.getByRole("textbox", { name: "Group name" })).toHaveFocus();
-  await userEvent.keyboard("Most days{Enter}");
+  // Saving without a name asks for one, until there is one.
+  await userEvent.keyboard("{Backspace}{Enter}");
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await userEvent.keyboard("M");
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await userEvent.keyboard("ost days{Enter}");
   await expect.element(button("Most days")).toHaveFocus();
 });
 
@@ -163,6 +170,37 @@ test("the months beside the open one load in the background, and after a change 
   await userEvent.click(coin().getByRole("link").nth(1));
   await expect.element(page.getByRole("button", { name: /^Groceries: \$300\.00 available/ })).toBeVisible();
   expect(months()).toContain(read(next));
+});
+
+test("offline, a month that isn't saved says so, and loads once back online", async () => {
+  const { asked } = await open();
+  await press(button("Groceries"));
+  await expect.element(region("Groceries")).toBeVisible();
+  const later = addMonths(thisMonth, 2);
+  const next = (month: Month) => page.getByRole("link", { name: monthLabel(month), exact: true });
+  const unsaved = page.getByText("Not saved on this device.");
+  await expect.poll(() => asked).toContain(`GET /api/plans/p1/months/${addMonths(thisMonth, 1)}`);
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    // The month beside was loaded ahead, so only the one after it is missing.
+    await userEvent.click(next(addMonths(thisMonth, 1)));
+    await expect.element(field("Groceries")).toBeVisible();
+    await expect.element(unsaved).not.toBeInTheDocument();
+    await userEvent.click(next(later));
+    await expect.element(unsaved).toBeVisible();
+    // Nothing looks like it's still loading: not the categories or the open one's details.
+    expect(document.querySelector("[aria-busy=true]")).toBeNull();
+    await expect.element(page.getByText("Groceries", { exact: true })).not.toBeInTheDocument();
+    await expect.element(next(addMonths(thisMonth, 1))).toBeVisible();
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(field("Groceries")).toBeVisible();
+    await expect.element(region("Groceries")).toBeVisible();
+    await expect.element(unsaved).not.toBeInTheDocument();
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 test("on a phone, a long amount fits, in columns as wide in every row", async () => {
@@ -280,9 +318,16 @@ test("a month with only money in to categorize has the row too, without an amoun
 test("a month whose only spending to categorize is in another month has a reminder, and no row", async () => {
   const answers = withFigures({ needCategory: { count: 1, total: cents(-42_50) } });
   await showScreen(Screen, { at: `/${thisMonth}`, answers });
-  await expect.element(page.getByText(/1 transaction needs a category \(\$42\.50\)/)).toBeVisible();
+  await expect.element(page.getByText(/^1 transaction needs a category\. Categorize$/)).toBeVisible();
   await expect.element(region("Needs a category")).not.toBeInTheDocument();
   expect(categorizeLink()).toEqual({ view: "all", categories: [NEEDS_CATEGORY] });
+});
+
+test("the reminder doesn't show money in with purchases taken off it", async () => {
+  const answers = withFigures({ needCategory: { count: 2, total: cents(4957_50) } });
+  await showScreen(Screen, { at: `/${thisMonth}`, answers });
+  await expect.element(page.getByText(/^2 transactions need a category\. Categorize$/)).toBeVisible();
+  await expect.element(page.getByText(/4,957/)).not.toBeInTheDocument();
 });
 
 test("on a phone, the money waiting for a job is between the keys, as it will be left by what's typed, and fits", async () => {
@@ -381,39 +426,4 @@ test("a hidden group's money can all go to a category in another group first", a
   await expect.element(field("Gifts")).toHaveValue("$300.00");
   await expect.element(inHidden).not.toBeInTheDocument();
   await expect.element(button("Later")).toHaveFocus();
-});
-
-test("a month's note still being typed is saved on leaving the page or the month", async () => {
-  const notes: unknown[] = [];
-  const answers = {
-    ...smallPlan([groceries]).answers,
-    "PUT /api/plans/p1/months/:month/notes": ({ params, body }: Asked) => {
-      notes.push([params["month"], body]);
-      return written("Changed the notes.", []);
-    },
-  };
-  await showScreen(Screen, { at: `/${thisMonth}`, answers });
-  const answered = window.fetch;
-  const keptAlive: unknown[] = [];
-  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === "PUT") keptAlive.push(init.keepalive);
-    return answered(input, init);
-  });
-  const note = (month: Month) => page.getByRole("textbox", { name: `Notes for ${monthName(month, thisMonth)}` });
-
-  await userEvent.click(note(thisMonth));
-  await userEvent.keyboard("Snow tires");
-  expect(notes).toEqual([]);
-  window.dispatchEvent(new PageTransitionEvent("pagehide"));
-  await expect.poll(() => notes).toEqual([[thisMonth, { notes: "Snow tires" }]]);
-  // Or the browser would drop it along with the page.
-  expect(keptAlive).toEqual([true]);
-
-  const next = addMonths(thisMonth, 1);
-  await userEvent.click(coin().getByRole("link").nth(1));
-  await userEvent.click(note(next));
-  await userEvent.keyboard("Passports");
-  // As the browser's Back does, this leaves the focus where it is.
-  (coin().getByRole("link").nth(0).element() as HTMLElement).click();
-  await expect.poll(() => notes.slice(1)).toEqual([[next, { notes: "Passports" }]]);
 });

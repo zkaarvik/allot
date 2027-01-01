@@ -75,7 +75,7 @@ describe.skipIf(Object.keys(files).length === 0)("uploading the real plans", () 
           ynabImport.finish.$post({
             param,
             query: { upload: uploadId, position: String(requests.length + 1) },
-            json: finishBody(plan),
+            json: finishBody(plan, parsed.serverKnowledge),
           }),
         );
         written.finish = finish.rowsWritten;

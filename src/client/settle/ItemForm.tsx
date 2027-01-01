@@ -8,6 +8,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { useCurrency } from "../lib/planSettings";
 import type { SettleItem, SettleView, SettleWrites } from "../lib/settle";
 import { useToday } from "../lib/thisMonth";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { Money } from "../ui/Money";
@@ -101,7 +102,6 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
   const [amount, setAmount] = useState(
     formatMoney(cents(Math.abs(item.sharedAmount)), currency).replace(/^[^\d]+/, ""),
   );
-  const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const categories = v.sharedCategories.filter((c) => !c.archived || c.id === item.sharedCategoryId);
 
@@ -112,19 +112,24 @@ export function ItemForm({ item, v, me, tab, writes, onClose }: ItemFormProps) {
   const typed = parseAmount(amount, cents(0), currency);
   const sharedAmount = typed === null || typed === 0 ? null : Math.sign(item.originalAmount) * Math.abs(typed);
   const payerShare = shareFrom(choice, percent, usual);
+  const { problem, setProblem, needsFix } = useProblem(() => [
+    categoryId ? null : "Choose a shared category.",
+    typeof payerShare === "string" ? payerShare : null,
+    sharedPartProblem(),
+  ]);
+
+  function sharedPartProblem(): string | null {
+    const whole = cents(Math.abs(item.originalAmount));
+    if (typed === null && amount.trim() !== "")
+      return `${notAnAmount(amount, cents(0), currency)} Type one such as ${amountText(whole, currency)}.`;
+    if (sharedAmount === null) return "Type a shared part above zero.";
+    if (Math.abs(sharedAmount) > whole)
+      return `The shared part can't be more than the whole, ${formatMoney(whole, currency)}.`;
+    return null;
+  }
 
   async function save(addTo: string | null) {
-    if (!categoryId) return setProblem("Choose a shared category.");
-    if (typeof payerShare === "string") return setProblem(payerShare);
-    if (typed === null && amount.trim() !== "")
-      return setProblem(
-        `${notAnAmount(amount, cents(0), currency)} Type one such as ${amountText(cents(Math.abs(item.originalAmount)), currency)}.`,
-      );
-    if (sharedAmount === null) return setProblem("Type a shared part above zero.");
-    if (Math.abs(sharedAmount) > Math.abs(item.originalAmount))
-      return setProblem(
-        `The shared part can't be more than the whole, ${formatMoney(cents(Math.abs(item.originalAmount)), currency)}.`,
-      );
+    if (needsFix() || typeof payerShare === "string" || sharedAmount === null) return;
     setSaving(true);
     try {
       await writes.updateItem.run({

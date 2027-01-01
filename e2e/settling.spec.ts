@@ -174,7 +174,7 @@ test("choose a category and split for an item, add it to a second tab, and take 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Change tabs" }).click();
   await page.getByRole("menuitem", { name: "Open a new tab" }).click();
-  await expect(page.getByRole("textbox", { name: "Tab name" })).toHaveValue(tabName);
+  await expect(page.getByRole("textbox", { name: "Tab name" })).toHaveValue("");
   await page.getByRole("textbox", { name: "Tab name" }).fill("Japan trip");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   // The new tab opens, and its name goes in the address.

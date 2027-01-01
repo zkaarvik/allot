@@ -14,8 +14,10 @@ import { Button } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { Initial } from "../ui/Initial";
 import { Key } from "../ui/Key";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel, rowRule } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
+import { UnbrokenAmounts } from "../ui/UnbrokenAmounts";
 import { activityDays, type ActivityRow } from "./rows";
 
 /**
@@ -49,7 +51,7 @@ export function ActivityScreen({ planId }: { planId: string }) {
         )}
       </div>
       {activity.isPending ? (
-        <Panel aria-busy="true" className="h-[240px]" />
+        <LoadingPanel className="h-[240px]" />
       ) : activity.isError ? (
         <Panel>
           <p className="text-negative">{activity.error.message}</p>
@@ -145,7 +147,7 @@ function Row({
         </span>
         <div className="min-w-0 flex-1">
           <span className={cx(entry.undone ? "text-slate line-through decoration-slate/60" : big && "font-semibold")}>
-            {entry.summary}
+            <UnbrokenAmounts text={entry.summary} />
           </span>
           {earlier.length > 0 && <span className="ml-2 max-sm:hidden">{changes}</span>}
           <p className="tabular flex min-h-6 items-center gap-1.5 text-small text-slate sm:hidden">
@@ -184,7 +186,9 @@ function Row({
             <li key={e.id} className="flex min-h-7 items-center gap-x-2.5 sm:min-h-6">
               <span className="tabular w-[72px] flex-none whitespace-nowrap">{timeOf(e.at)}</span>
               <span aria-hidden="true" className="w-4 flex-none max-sm:hidden" />
-              <span className="min-w-0 flex-1">{e.summary}</span>
+              <span className="min-w-0 flex-1">
+                <UnbrokenAmounts text={e.summary} />
+              </span>
             </li>
           ))}
         </ul>

@@ -24,7 +24,7 @@ import { count, list, timeLabel } from "./words";
 import { SavedFileHelp } from "./SourceStep";
 import { StopFollowing } from "./StopFollowing";
 import { TokenForm } from "./TokenForm";
-import { changesText, type Followed, useUpdate } from "./useUpdate";
+import { changesText, type Followed, olderText, useUpdate } from "./useUpdate";
 import type { YnabToken } from "./useYnabToken";
 import { WorkProgress } from "./WorkProgress";
 
@@ -52,7 +52,7 @@ export function FollowScreen({
 
   const busy = state.status === "running";
   const result = state.status === "ended" ? state.result : null;
-  const plan = state.status === "ended" ? state.plan : null;
+  const from = state.status === "ended" ? state.from : null;
   const taking = busy ? (state.from.take ?? []) : [];
   // Taking YNAB's version of something shows on its own row.
   const showing = busy && taking.length === 0;
@@ -63,7 +63,7 @@ export function FollowScreen({
           <WorkProgress
             id="updating"
             title={`Updating from ${followed.ynabPlanName}`}
-            stages={updateStages(state.progress, state.from.plan ? null : state.from.file ? "file" : "ynab")}
+            stages={updateStages(state.progress, state.from.read ? null : state.from.file ? "file" : "ynab")}
             at={state.progress.stage}
             startedAt={state.since}
           >
@@ -116,7 +116,7 @@ export function FollowScreen({
         {result?.status === "blocked" && (
           <Issues title="Fix these in YNAB, then update again" issues={result.errors} tone="error" />
         )}
-        {result?.status === "asking" && plan && (
+        {result?.status === "asking" && from && (
           <section aria-labelledby="new-accounts" className="flex flex-col items-start gap-3">
             <div>
               <h3 id="new-accounts" className="font-display text-subtitle font-bold">
@@ -143,27 +143,43 @@ export function FollowScreen({
                   result.accounts.map((a) => [a.id, kinds[a.id] ?? result.suggested[a.id] ?? "chequing"]),
                 );
                 setKinds((k) => ({ ...k, ...chosen }));
-                void update({ plan, kinds: { ...kinds, ...chosen } });
+                void update({ ...from, kinds: { ...kinds, ...chosen } });
               }}
             >
               Finish the update
             </Button>
           </section>
         )}
+        {result?.status === "older" && from && (
+          <section aria-labelledby="older-file" className="flex flex-col items-start gap-3">
+            <div>
+              <h3 id="older-file" className="font-display text-subtitle font-bold">
+                This file is older than the last update
+              </h3>
+              <p>{olderText(result.counts)}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button saves variant="primary" onPress={() => void update({ ...from, older: true })}>
+                Update anyway
+              </Button>
+              <Button onPress={cancel}>Cancel</Button>
+            </div>
+          </section>
+        )}
         {result?.status === "done" && result.changes.length > 0 && <Changes changes={result.changes} />}
         <Check planId={planId} updated={result?.status === "done" || taking.length > 0} />
         {result?.status === "done" && <NextStep planId={planId} kept={result.kept.length} />}
-        {result?.status !== "asking" && (
+        {result?.status !== "asking" && result?.status !== "older" && (
           <TokenForm ynab={ynab} busy={busy} action="Update from YNAB" saves onSubmit={() => void update()} />
         )}
       </Panel>
 
-      {result?.status === "done" && result.kept.length > 0 && plan && (
+      {result?.status === "done" && result.kept.length > 0 && from && (
         <KeptItems
           kept={result.kept}
           busy={busy}
           taking={taking}
-          onTake={(keys) => void update({ plan, take: keys })}
+          onTake={(keys) => void update({ ...from, take: keys })}
         />
       )}
       {/* While YNAB's version is being taken there's no result, so the list would jump away. */}

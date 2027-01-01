@@ -20,11 +20,15 @@ export interface SearchWord {
   amount: { from: number; to: number } | null;
 }
 
+/** A currency symbol typed with a space between it and its amount, as in "62,18 $" or "-$ 62.18". */
+const LONE_SYMBOL = /^[+\-−–]?\p{Sc}$/u;
+
+/** The words of a search. A currency symbol on its own beside an amount is passed over, as in an amount field. */
 export function searchWords(search: string, currency: CurrencyCode): SearchWord[] {
-  return search
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
+  const typed = search.trim().split(/\s+/).filter(Boolean);
+  const isAmount = (word: string | undefined) => word !== undefined && amountOf(word, currency) !== null;
+  return typed
+    .filter((word, i) => !(LONE_SYMBOL.test(word) && (isAmount(typed[i - 1]) || isAmount(typed[i + 1]))))
     .slice(0, WORDS_MAX)
     .map((text) => ({ text, amount: amountOf(text, currency) }));
 }

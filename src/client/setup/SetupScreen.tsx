@@ -8,6 +8,7 @@ import { ApiError, api, call } from "../lib/api";
 import { errorMessage } from "../lib/errorMessage";
 import { usePageTitle } from "../lib/pageTitle";
 import { meQuery, type SetupView, setupQuery } from "../lib/queries";
+import { useProblem } from "../lib/useProblem";
 import { countryChoices, currencyChoices, timeZoneChoices } from "../settings/choices";
 import { Button } from "../ui/Button";
 import { ChoiceSelect } from "../ui/ChoiceSelect";
@@ -52,17 +53,16 @@ function SetupForm({ setup: { email, joining }, onMade }: { setup: SetupView; on
   const [chosenCurrency, setCurrency] = useState<string | null>(null);
   const [timeZone, setTimeZone] = useState(() => browserTimeZone());
   const [bankCountry, setBankCountry] = useState(() => countryOf(timeZone));
-  const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const planName = chosenPlanName ?? (name.trim() ? `${name.trim()}'s plan` : "");
   const currency = chosenCurrency ?? joining?.currency ?? currencyIn(bankCountry);
+  const { problem, setProblem, needsFix } = useProblem(() => [missingFrom({ name, planId, planName })]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const missing = missingFrom({ name, planId, planName });
-    setProblem(missing);
-    if (missing !== null || planId === null) return;
+    if (needsFix() || planId === null) return;
+    setProblem(null);
     setSaving(true);
     try {
       const made = await call(

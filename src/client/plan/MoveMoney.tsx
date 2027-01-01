@@ -15,6 +15,7 @@ import { type Cents, amountText, cents, formatMoney } from "../../domain/money";
 import { useCurrency } from "../lib/planSettings";
 
 import type { MonthCategory } from "../lib/plan";
+import { useProblem } from "../lib/useProblem";
 import { useWide } from "../accounts/rows";
 import { cx } from "../ui/cx";
 import { Money } from "../ui/Money";
@@ -113,10 +114,16 @@ function MoveForm({
 }: Omit<MoveMoneyProps, "children"> & { close: () => void }) {
   const currency = useCurrency();
   const [text, setText] = useState(() => amountText(request.amount, currency));
-  const [problem, setProblem] = useState<string | null>(null);
   const fixedId = request.fixed.kind === "category" ? request.fixed.category.id : null;
 
   const typed = parseAmount(text, request.amount, currency);
+  const { problem, needsFix } = useProblem(() => [
+    typed === null && text.trim() !== ""
+      ? `${notAnAmount(text, request.amount, currency)} Type one such as ${amountText(cents(1250), currency)}.`
+      : typed === null || typed <= 0
+        ? `Type an amount above ${formatMoney(cents(0), currency)}.`
+        : null,
+  ]);
   /** What a side with `available` has after giving the amount typed, or null while that isn't an amount to move. */
   const leftOf = (available: Cents) => (typed === null || typed <= 0 ? null : cents(available - typed));
 
@@ -131,27 +138,11 @@ function MoveForm({
   // By the amount asked for, not the one being typed, so the list doesn't move under the pointer.
   const options = request.direction === "to" ? sourcesFirst(pots, request.amount) : pots;
 
-  function amount(): Cents | null {
-    if (typed === null && text.trim() !== "") {
-      setProblem(
-        `${notAnAmount(text, request.amount, currency)} Type one such as ${amountText(cents(1250), currency)}.`,
-      );
-      return null;
-    }
-    if (typed === null || typed <= 0) {
-      setProblem(`Type an amount above ${formatMoney(cents(0), currency)}.`);
-      return null;
-    }
-    setProblem(null);
-    return typed;
-  }
-
   function choose(id: string) {
     const option = options.find((o) => o.id === id);
-    const value = amount();
-    if (!option || value === null) return;
-    if (request.direction === "from") onMove(request.fixed, option.pot, value);
-    else onMove(option.pot, request.fixed, value);
+    if (needsFix() || !option || typed === null) return;
+    if (request.direction === "from") onMove(request.fixed, option.pot, typed);
+    else onMove(option.pot, request.fixed, typed);
     close();
   }
 
@@ -161,7 +152,7 @@ function MoveForm({
   /** Enter in the amount goes on to the list, where Enter moves the money. */
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (amount() !== null) list.current?.focus();
+    if (!needsFix()) list.current?.focus();
   }
 
   const taking = request.direction === "to";

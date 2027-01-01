@@ -35,6 +35,13 @@ test("a setting opens in place, and asks before leaving changes behind", async (
   await expect.element(name).toHaveValue("Home B");
   expect(address()).toBe("/plans/p1/settings/plan");
 
+  // Saving without a name asks for one, until there is one.
+  await userEvent.fill(name, "");
+  await userEvent.click(button("Save"));
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await userEvent.fill(name, "Home B");
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+
   await userEvent.click(button("Save"));
   await expect.element(button("Plan name, Home B")).toHaveFocus();
   expect(saved).toMatchObject({ name: "Home B", personName: "Robin" });

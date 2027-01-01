@@ -9,7 +9,9 @@ import { type ReactNode, useMemo, useState } from "react";
 import { dayLabel } from "../../domain/dates";
 import { cents } from "../../domain/money";
 import { DEFAULT_TAB_NAME } from "../../domain/tabs";
+import { sameName } from "../../domain/words";
 import { useWide } from "../accounts/rows";
+import { useReadOnly } from "../lib/connection";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency } from "../lib/planSettings";
 import { type SettleItem, type SettleView, type SettleWrites, settleQuery, useSettleWrites } from "../lib/settle";
@@ -23,8 +25,9 @@ import { ActionItem, ActionMenu, MenuArea } from "../ui/Menu";
 import { MoreButton } from "../ui/MoreButton";
 import { Money } from "../ui/Money";
 import { NameDialog } from "../ui/NameDialog";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
-import { headingClass, StickyHeader } from "../ui/StickyHeader";
+import { headingClass, StickyHeader, titleRowClass } from "../ui/StickyHeader";
 import { CategoryTable } from "./CategoryTable";
 import { ItemForm } from "./ItemForm";
 import { ItemList } from "./ItemList";
@@ -48,7 +51,19 @@ export function SettleScreen({
 }) {
   usePageTitle("Settle up");
   const settle = useQuery(settleQuery(planId));
-  if (settle.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
+  const readOnly = useReadOnly();
+  if (settle.isPending)
+    return (
+      <main className="flex w-full flex-col gap-[18px] sm:gap-3">
+        {/* The heading is the open tab's name, which without a connection never comes. A phone has the screen's in its header. */}
+        {readOnly && (
+          <div className={cx(titleRowClass, "max-sm:sr-only")}>
+            <h1 className={headingClass}>Settle up</h1>
+          </div>
+        )}
+        <LoadingPanel className="h-[420px]" />
+      </main>
+    );
   if (settle.isError) {
     return (
       <Panel>
@@ -143,7 +158,10 @@ function OpenTab({
         menu={
           <TabMenu
             tab={tab}
-            onNew={() => setNaming({ tabId: null, name: DEFAULT_TAB_NAME })}
+            onNew={() => {
+              const taken = v.tabs.some((t) => sameName(t.name, DEFAULT_TAB_NAME));
+              setNaming({ tabId: null, name: taken ? "" : DEFAULT_TAB_NAME });
+            }}
             onRename={() => tab && setNaming({ tabId: tab.id, name: tab.name })}
             onRemove={() => tab && void writes.updateTab.run({ tabId: tab.id, remove: true }).catch(() => {})}
           />

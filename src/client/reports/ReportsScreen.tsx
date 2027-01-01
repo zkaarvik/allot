@@ -13,6 +13,7 @@ import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/
 import { addMonths, type Month, monthLabel, monthOf, monthRange } from "../../domain/months";
 import { NEEDS_CATEGORY } from "../../domain/registerSearch";
 import { useWide } from "../accounts/rows";
+import { useReadOnly } from "../lib/connection";
 import { useOld } from "../lib/oldFigures";
 import { usePageTitle } from "../lib/pageTitle";
 import { useCurrency } from "../lib/planSettings";
@@ -62,6 +63,7 @@ import { ChoiceSelect } from "../ui/ChoiceSelect";
 import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { MultiPicker } from "../ui/MultiPicker";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { Problem } from "../ui/Problem";
@@ -151,7 +153,35 @@ export function ReportsScreen({
   const title = REPORTS.find((r) => r.id === search.report)!.name;
   usePageTitle(`Reports: ${title}`);
 
-  if (lookups.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
+  // A phone's header already says Reports, and its filters have the choice of report.
+  const header = (
+    <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
+      <h1 className={cx(headingClass, "flex-none")}>Reports</h1>
+      <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
+        {REPORTS.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-current={search.report === r.id ? "page" : undefined}
+            onClick={() => setSearch({ report: r.id })}
+            className={cx(
+              "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-focus",
+              search.report === r.id ? "bg-raised" : "hover:bg-raised/60",
+            )}
+          >
+            {r.name}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+  if (lookups.isPending)
+    return (
+      <main className="flex flex-col gap-[18px] sm:gap-3">
+        {header}
+        <LoadingPanel className="h-[420px]" />
+      </main>
+    );
   if (lookups.isError)
     return (
       <Panel>
@@ -197,27 +227,7 @@ export function ReportsScreen({
 
   return (
     <main className="flex flex-col gap-[18px] sm:gap-3">
-      {/* A phone's header already says Reports, and its filters have the choice of report. */}
-      <div className={cx(titleRowClass, "gap-3 max-sm:sr-only")}>
-        <h1 className={headingClass}>Reports</h1>
-        <nav aria-label="Reports" className="ml-auto hidden flex-wrap gap-1 rounded-nav bg-track p-1 sm:flex">
-          {REPORTS.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-current={search.report === r.id ? "page" : undefined}
-              onClick={() => setSearch({ report: r.id })}
-              className={cx(
-                "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-focus",
-                search.report === r.id ? "bg-raised" : "hover:bg-raised/60",
-              )}
-            >
-              {r.name}
-            </button>
-          ))}
-        </nav>
-      </div>
-
+      {header}
       <Filters ctx={ctx} dates={dates} sharing={sharing} wide={wide} />
 
       <Panel aria-label={title} className="flex flex-col gap-4">
@@ -471,6 +481,20 @@ function Failed({
   );
 }
 
+/** Stands in for a report's figures until they load. Without a connection they never do. */
+function NoFigures() {
+  return <Empty>{useReadOnly() ? "Not saved on this device." : "Adding it up…"}</Empty>;
+}
+
+/**
+ * Whether a report has no figures of its own to show. The last dates' or accounts' figures dim while its own load.
+ * Without a connection its own never come, so the last ones would pass for them.
+ */
+function useMissing(figures: { isPending: boolean; isPlaceholderData: boolean }) {
+  const readOnly = useReadOnly();
+  return figures.isPending || (figures.isPlaceholderData && readOnly);
+}
+
 /** A category's name, or the plan's name for the row of spending that has none yet. */
 const categoryName = (names: ReturnType<typeof nameMaps>, id: string) =>
   id === NEEDS_CATEGORY ? "Needs a category" : (names.category.get(id)?.name ?? "A deleted category");
@@ -505,6 +529,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
     ...spendingQuery(ctx.planId, { ...(ctx.earlier ?? ctx.query), ...mine }),
     enabled: ctx.earlier !== null,
   });
+  const missing = useMissing(spending);
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, number>();
   for (const r of rows) totals.set(keyOf(r.categoryId), (totals.get(keyOf(r.categoryId)) ?? 0) + r.amount);
@@ -524,9 +549,10 @@ function SpendingReport({ ctx }: { ctx: Context }) {
   useReportTable(ctx, table);
 
   if (spending.isError) return <Failed message={spending.error.message} onRetry={() => void spending.refetch()} />;
+  if (missing) return <NoFigures />;
   // Nothing at all in the earlier dates is a plan that wasn't in use yet, not a month that cost nothing.
   const before = earlier.data?.rows ?? [];
-  const waiting = spending.isPending || spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
+  const waiting = spending.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
     ctx.earlier === null || earlier.isError ? undefined : waiting ? (
       COMPARING
@@ -546,7 +572,7 @@ function SpendingReport({ ctx }: { ctx: Context }) {
         note={ctx.search.mine ? "Your share only." : undefined}
       />
       {list.length === 0 ? (
-        <Empty>{spending.isPending ? "Adding it up…" : "No spending in these dates."}</Empty>
+        <Empty>No spending in these dates.</Empty>
       ) : (
         <RankedList
           rows={list.map(([key, v]) => ({
@@ -643,7 +669,7 @@ function ChangesReport({ ctx }: { ctx: Context }) {
       </Empty>
     );
   if (spent.isError) return <Failed message={spent.error.message} onRetry={() => void spent.refetch()} />;
-  if (spent.isPending || spent.isPlaceholderData) return <Empty>Adding it up…</Empty>;
+  if (spent.isPending || spent.isPlaceholderData) return <NoFigures />;
 
   const money = (amount: number) => formatMoney(cents(amount), currency);
   const press = (id: string) => setOpen(open === id ? null : id);
@@ -1065,6 +1091,7 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const options = netWorthQuery(ctx.planId, { ...ctx.query, from });
   const worth = useQuery(options);
   const old = useOld(options.queryKey, worth);
+  const missing = useMissing(worth);
   const today = useToday();
   // A month before the first in this range is only for the change, so it can't be where the chart starts.
   const months = fromFirstUsed(
@@ -1088,12 +1115,15 @@ function NetWorthReport({ ctx }: { ctx: Context }) {
   const change = netWorthChanges(net, opening);
   const table: ReportTable = {
     columns: ["Month", "Assets", "Debts", "Net worth", "Change"],
-    rows: months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
+    rows: missing
+      ? []
+      : months.map((m, i) => [monthLabel(m), assets[i]!, debts[i]!, net[i]!, change.months[i] ?? ""]).reverse(),
     signed: [4],
     strong: 3,
   };
   useReportTable(ctx, table);
   if (worth.isError) return <Failed message={worth.error.message} onRetry={() => void worth.refetch()} />;
+  if (missing) return <NoFigures />;
   const last = net[net.length - 1] ?? 0;
   // A range can stop partway through its last month, as one that reaches today does.
   const { to } = ctx.query;
@@ -1133,6 +1163,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
   const income = useQuery(options);
   const old = useOld(options.queryKey, income);
   const earlier = useQuery({ ...incomeQuery(ctx.planId, ctx.earlier ?? ctx.query), enabled: ctx.earlier !== null });
+  const missing = useMissing(income);
   const [open, setOpen] = useState<string | null>(null);
   const totals = new Map<string, { name: string; amount: number }>();
   for (const r of income.data?.rows ?? []) {
@@ -1149,8 +1180,9 @@ function IncomeReport({ ctx }: { ctx: Context }) {
   };
   useReportTable(ctx, table);
   if (income.isError) return <Failed message={income.error.message} onRetry={() => void income.refetch()} />;
+  if (missing) return <NoFigures />;
   const before = earlier.data?.rows ?? [];
-  const waiting = income.isPending || income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
+  const waiting = income.isPlaceholderData || earlier.isPending || earlier.isPlaceholderData;
   const compare =
     ctx.earlier === null || earlier.isError ? undefined : waiting ? (
       COMPARING
@@ -1166,7 +1198,7 @@ function IncomeReport({ ctx }: { ctx: Context }) {
         note="Starting balances and settle-up money aren't income."
       />
       {list.length === 0 ? (
-        <Empty>{income.isPending ? "Adding it up…" : "No income in these dates."}</Empty>
+        <Empty>No income in these dates.</Empty>
       ) : (
         <RankedList
           rows={list.map(([key, t]) => ({ id: key, name: t.name, amount: t.amount }))}

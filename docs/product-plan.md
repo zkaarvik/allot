@@ -208,8 +208,8 @@ A credit card is a budget account like chequing whose balance is usually negativ
 ### 5.1 Plan screen (giving every dollar a job)
 - Month grid: category groups and categories, with **Assigned / Spent / Available** columns.
 - A large **"Waiting for a job"** banner: marigold when there's money to assign, sage at $0, brick when below $0 (assigned ahead).
-- **A reminder under the banner** when transactions need a category and the month has no "Needs a category" row, with their count and total (for example, "3 transactions need a category ($64.20)"). Its link, like the row's, opens All accounts with only those, the ones to approve included (D19).
-- Edit amounts inline. Fields accept math (`+50`, `*2`), and a decimal comma (`12,50`, `1.250,50`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`).
+- **A reminder under the banner** when transactions need a category and the month has no "Needs a category" row, with their count (for example, "3 transactions need a category"). It has no amount, because money in and spending can both be among them. Its link, like the row's, opens All accounts with only those, the ones to approve included (D19).
+- Edit amounts inline. Fields accept math (`+50`, `*2`), and a decimal comma (`12,50`, `1.250,50`). In an Assigned field with an amount, a sign goes after it wherever the cursor is, so the whole sum shows (`300.00+50`). Clearing one makes it $0.00.
 - **Cover overspending:** tap a red Available amount and pick a category with money to pull from. A hidden category shows while it's overspent, so it can be covered too.
 - **Move money** between any two categories. Any amount can be moved, assigned or covered. Before you choose, it shows what the category giving the money will be left with, or what will be left waiting for a job when assigning.
 - **Quick-assign** per category: last month's assigned, last month's spent, the average spent over the last 3 months (or 2, in a plan that new), or enough to bring it to $0.
@@ -218,7 +218,7 @@ A credit card is a budget account like chequing whose balance is usually negativ
 - Rename, reorder, hide or merge categories. Deleting a category asks where its history goes.
 - **Names are different from each other,** so lists to choose from can tell them apart: categories in a group, and groups and accounts in a plan, hidden and closed ones included. Capitals don't make a name different. A second one is refused, and the message names the one that's there. Names that came from YNAB stay as they are. A new account for a bank account whose name is taken gets the bank account's last digits after its name.
 - **Hiding a category or group that has money** says how much it has, and offers to move it to Waiting for a job or another category first. The totals count hidden categories, so while they're left out, the plan says what they have available beside "Show hidden categories".
-- Month navigation, and a notes field per month, which a phone leaves out.
+- Month navigation.
 - **Plan switcher:** open any plan in the household at any time, with no new sign-in, and edit it like your own (§10.6). The plan's name is always visible in the header, so it's clear whose plan is open.
 
 ### 5.2 Approving transactions (in each account)
@@ -273,7 +273,7 @@ Reviewing what came from the bank happens in the accounts themselves, not in a s
 ### 5.7 Spending reports
 - **Spending by category:** a ranked list for any date range. A category opens its transactions.
 - **What changed:** one month's spending in each category against its usual, the median of the 6 months before. A month that isn't over goes with the same days of those months. Each change is a bar from one line, right for more and left for less, the largest first; the smaller ones fold into one line. A category opens on its months, how many purchases it had and its transactions. What isn't spent on in most months, such as a yearly bill, has no usual, so it's listed apart and not counted in the total. A menu compares with the last 12 months instead, or with the same month last year, where everything counts and a category lists last year's transactions too. Moving money to and from savings isn't spending, so it has its own list, "Saved and withdrawn", outside the total: any transfer with a tracking account that isn't a debt. Paying a debt, such as a mortgage, is spending.
-- **Spending over time:** monthly trend per category or group. With 10 years of history, long ranges and year-over-year comparisons must be fast.
+- **Spending over time:** monthly trend per category or group. Each month's bar is as tall as its total: a category with more refunds than spending isn't drawn, and its refunds come off the top of the bar. The table has every category's own amount. With 10 years of history, long ranges and year-over-year comparisons must be fast.
 - **Income by payee:** a ranked list (§10.11). An adjustment made while reconciling a budget account counts, as it does in Waiting for a job, under "Balance adjustment". Starting balances don't, here or in Income vs spending.
 - **Income vs spending:** monthly bars with the net amount.
 - **Net worth:** budget plus tracking accounts, minus debts, over time. The change at the top counts from the start of the range, so it's what the months in the table add up to. In the plan's first month there's nothing before it to count from, so a range that begins there counts from that month's end.
@@ -311,7 +311,7 @@ Expected differences are shown as explained, not as errors: in a past month when
 
 Anything that doesn't match is listed with the transactions involved. Every number should match, apart from what was changed in Allot since.
 
-**Following YNAB:** after the import you can keep budgeting in YNAB and try Allot alongside it. **Update from YNAB** brings in what changed since last time, lists what changed besides transactions, checks every figure again, and says what to do next. You can use Allot normally: what you change there is kept, listed, and one press puts back YNAB's version. Meanwhile bank links, bank files and settling up are off, because YNAB brings the transactions.
+**Following YNAB:** after the import you can keep budgeting in YNAB and try Allot alongside it. **Update from YNAB** brings in what changed since last time, lists what changed besides transactions, checks every figure again, and says what to do next. You can use Allot normally: what you change there is kept, listed, and one press puts back YNAB's version. A saved file older than the last update says what it would undo, and asks first. Meanwhile bank links, bank files and settling up are off, because YNAB brings the transactions.
 
 **Leaving YNAB:** when you're satisfied, **Stop following YNAB** updates one last time, says how many figures still differ, and stops following. From then on, linked banks supply new transactions (§5.5).
 
@@ -351,8 +351,8 @@ A shared item moves through three states, and the state is always visible wherev
 - Below it, the **list to add to a tab** (§6.2), then the **open tab**: every item on it from both plans, with date, payee, category, payer, cost, and what it does to the balance. The list says what the balance would be with those items added.
 - **By category** shows the same figures per category in place of the items.
 - **Either person can edit any shared item** (ratio, shared amount, remove it from the tab). Every change is logged and can be undone.
-- **The default tab is called "Everyday expenses"**, which sets it apart from a trip's, and can be renamed. After it's settled, adding items opens a new one. Opening any new tab asks for its name, with that one filled in.
-- **Several open tabs** are allowed, such as a separate "Japan trip" tab. One shows at a time, chosen by name at the top. Items can be moved between open tabs.
+- **The default tab is called "Everyday expenses"**, which sets it apart from a trip's, and can be renamed. After it's settled, adding items opens a new one. Opening any new tab asks for its name, with that one filled in unless an open tab has it.
+- **Several open tabs** are allowed, such as a separate "Japan trip" tab. One shows at a time, chosen by name at the top. Items can be moved between open tabs. No two can have the same name, so undoing a settlement waits if another open tab has taken its tab's name.
 - **Shared categories:** two people's categories won't match exactly ("Groceries" and "Food: Groceries"). Allot keeps a short list of shared categories, and each person maps their own categories to them once. Matching names are suggested automatically, and shared categories started from a plan's own are matched to them at once. Either person can rename a shared category, or remove one once everything in it is settled: past settlements keep it. Until it's settled, an item's shared category follows its transaction's category, unless someone chose another by hand.
 
 ### 6.4 Settling
@@ -440,7 +440,7 @@ The Fake provider has to be good enough to build and test almost everything with
 |---|---|---|
 | Approving (review, categorize, mark shared) | Full | Full |
 | Add a transaction | Full | Full |
-| Plan | Full, except the month's notes and the Spent column | Full |
+| Plan | Full, except the Spent column | Full |
 | Accounts and registers | View, search, edit one transaction | Full, including bulk edit and reconcile |
 | Settle up | View tabs, edit items, settle | Full |
 | Reports | All reports, with their dates and filters | All reports, and export to CSV |
@@ -459,7 +459,7 @@ These are also logged in §12.
 4. **Editing the past.** Any month can be edited, and changes ripple forward. Reconciled transactions aren't locked: they're edited and deleted like any other, without asking first. Changing one's amount or account makes it cleared instead of reconciled (a new category, payee, date or memo doesn't, since the bank's balance is the same), and marking it not cleared takes the mark off, unless the screen still showed it as only cleared. The bank is the source of truth, so its updates change and remove reconciled transactions too, by the same rule for the mark. Imported history is treated like any other history.
 5. **Offline on the phone.** The PWA opens offline and shows the last-synced data read-only. Changes need a connection.
 6. **Household access.** Nothing is secret: everyone in the household can open and edit every plan (§5.1), and the activity log shows who changed what. A plan isn't tied to a login, so plans for other people can be added later, such as a relative's.
-7. **Undo.** There's an activity log with undo. It covers most changes, small ones included. A YNAB import can't be undone; it can be run again.
+7. **Undo.** There's an activity log with undo. It covers most changes, small ones included. One that would bring back a name something else has taken since waits until that's renamed. A YNAB import can't be undone; it can be run again.
 8. **Shared categories.** See §6.3.
 9. **Dark mode:** yes, following the system setting.
 10. **Tags:** none.

@@ -12,6 +12,12 @@ export class Unreadable extends Error {
   }
 }
 
+/** A plan, with YNAB's count of the changes to it: the lower of two is the older. */
+export interface ReadPlan {
+  plan: YnabPlan;
+  serverKnowledge: number;
+}
+
 /** A plan the token can read, or a file of one. */
 export type PlanFrom = { id: string; name: string } | File;
 
@@ -20,7 +26,7 @@ export async function readPlanFrom(
   token: string,
   signal: AbortSignal,
   onProgress: (progress: ReadProgress) => void,
-): Promise<YnabPlan> {
+): Promise<ReadPlan> {
   const text = from instanceof File ? await from.text() : await ynabPlanText(token, from.id, { signal, onProgress });
   onProgress({ stage: "checking" });
   // Checking holds up the page, so this lets it show that first.
@@ -30,8 +36,8 @@ export async function readPlanFrom(
 }
 
 /** YNAB's answer, or a file of it, as a plan. */
-function readYnabPlan(text: string, name: string): YnabPlan {
+function readYnabPlan(text: string, name: string): ReadPlan {
   const parsed = parseYnabExport(text);
   if (!parsed.ok) throw new Unreadable(name, parsed.problems);
-  return parsed.plan;
+  return { plan: parsed.plan, serverKnowledge: parsed.serverKnowledge };
 }

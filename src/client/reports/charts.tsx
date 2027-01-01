@@ -23,7 +23,7 @@ import {
   YAxis,
 } from "recharts";
 import { cents, type CurrencyCode, formatMoney, minorUnits } from "../../domain/money";
-import { amountTicks, monthTicks, stackReach } from "../lib/chartTicks";
+import { amountTicks, monthTicks, stackToTotal } from "../lib/chartTicks";
 import { cx } from "../ui/cx";
 
 export const SERIES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `var(--color-series-${n})`);
@@ -200,7 +200,8 @@ const margin = { top: 8, right: 8, bottom: 0, left: 0 };
 
 /**
  * Spending each month by category. Up to two years, stacked columns; longer, stacked areas, which read
- * better than a hundred thin columns. Hovering a month lists every series and the total.
+ * better than a hundred thin columns. A month's stack ends at its total, so refunds are taken off the top
+ * (`stackToTotal`). Hovering a month lists every series as it is, and the total.
  * With one `picked` in the legend, the rest fade. `average` is a dashed line across the months.
  */
 export function StackedByMonth({
@@ -223,7 +224,13 @@ export function StackedByMonth({
   label: string;
 }) {
   const faded = (id: string) => picked !== null && picked !== id && series.some((s) => s.id === picked);
-  const reach = stackReach(data.map((row) => series.map((s) => Number(row[s.id]))));
+  const stacks = data.map((row) => stackToTotal(series.map((s) => Number(row[s.id]))));
+  const drawn = data.map(({ month }, i) => ({
+    month,
+    ...Object.fromEntries(series.map((s, j) => [s.id, stacks[i]![j]!])),
+  }));
+  const totals = stacks.map((values) => values.reduce((sum, value) => sum + value, 0));
+  const reach = { low: Math.min(0, ...totals), high: Math.max(0, ...totals) };
   const room = average === undefined ? margin : { ...margin, right: 60 };
   const averageLine = average !== undefined && (
     <ReferenceLine
@@ -257,7 +264,7 @@ export function StackedByMonth({
   return (
     <ChartBox>
       {data.length > 24 ? (
-        <AreaChart data={data} margin={room} accessibilityLayer title={label}>
+        <AreaChart data={drawn} margin={room} accessibilityLayer title={label}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <MonthAxis data={data} monthLabel={monthLabel} />
           <YAxis {...yAxisProps(currency, reach)} />
@@ -281,7 +288,7 @@ export function StackedByMonth({
           {averageLine}
         </AreaChart>
       ) : (
-        <BarChart data={data} margin={room} barCategoryGap="28%" accessibilityLayer title={label}>
+        <BarChart data={drawn} margin={room} barCategoryGap="28%" accessibilityLayer title={label}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <MonthAxis data={data} monthLabel={monthLabel} />
           <YAxis {...yAxisProps(currency, reach)} />

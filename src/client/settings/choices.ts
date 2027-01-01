@@ -9,14 +9,25 @@ const regionNames = new Intl.DisplayNames("en-CA", { type: "region" });
 
 const byName = (a: Choice, b: Choice) => a.name.localeCompare(b.name, "en-CA");
 
+/** New currencies that some browsers have no name for yet, and give back the code. */
+const newCurrencies: Record<string, string> = {
+  SLE: "Sierra Leonean Leone",
+  XCG: "Caribbean Guilder",
+  ZWG: "Zimbabwean Gold",
+};
+
+const currencyChoice = (code: string): Choice => ({
+  id: code,
+  name: `${newCurrencies[code] ?? currencyNames.of(code) ?? code} (${code})`,
+});
+
 let currencies: Choice[] | null = null;
 
-/** Every currency a plan can be kept in: "Canadian Dollar (CAD)". */
-export function currencyChoices(): Choice[] {
-  currencies ??= planCurrencies()
-    .map((code) => ({ id: code, name: `${currencyNames.of(code) ?? code} (${code})` }))
-    .sort(byName);
-  return currencies;
+/** Every currency in use: "Canadian Dollar (CAD)". A plan's own stays choosable when it's one that was retired. */
+export function currencyChoices(current?: string): Choice[] {
+  currencies ??= planCurrencies().map(currencyChoice).sort(byName);
+  if (!current || currencies.some((c) => c.id === current)) return currencies;
+  return [...currencies, currencyChoice(current)].sort(byName);
 }
 
 /** The countries whose banks Allot can link through Plaid. */

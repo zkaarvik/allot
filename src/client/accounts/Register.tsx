@@ -59,6 +59,7 @@ import { useOpener } from "../ui/focus";
 import { Key } from "../ui/Key";
 import { MenuArea, type MenuPoint, onRightClick } from "../ui/Menu";
 import { Money } from "../ui/Money";
+import { LoadingPanel } from "../ui/LoadingPanel";
 import { Panel } from "../ui/Panel";
 import { SwipeRow } from "../ui/SwipeRow";
 import { HEADER_HEIGHT, headingClass, StickyHeader, titleRowClass, underHeader } from "../ui/StickyHeader";
@@ -83,7 +84,7 @@ import { Upcoming } from "./Upcoming";
 import { TransactionDialog } from "./TransactionDialog";
 import { TransactionMenu } from "./TransactionMenu";
 import { SplitRows } from "./SplitRows";
-import type { Added } from "./useSaveDraft";
+import type { Saved } from "./useSaveDraft";
 import { AddRow, EditRow, type Field, NEW_ROW } from "./EditRow";
 import { columns, focusedIn, focusRow, moveOf, type RowEditing, rowsOf, useRowEditing, useWide } from "./rows";
 import { draftFrom, newDraft, type RowLabels, rowLabels, type TransactionDraft } from "./transactionForm";
@@ -170,8 +171,8 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
     }
   };
 
-  /** One added that this register doesn't show, such as one that doesn't match the search, is said on the screen. */
-  const sayUnlessListed = ({ activityId, transactionIds }: Added) => {
+  /** One added or changed that this register doesn't show, such as one that doesn't match the search, is said on the screen. */
+  const sayUnlessListed = ({ activityId, transactionIds }: Saved) => {
     // Scheduled ones are listed in Upcoming, which a search hides.
     const listed = transactionIds
       ? isListed(queryClient.getQueryData(registerQuery(planId, accountId, query).queryKey), transactionIds)
@@ -192,8 +193,8 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
       onDirty={editor.setDirty}
       nudge={editor.nudge}
       onHeld={editor.hold}
-      onAdded={(draft, added) => {
-        if (added) sayUnlessListed(added);
+      onSaved={sayUnlessListed}
+      onAdded={(draft) => {
         editor.setDirty(false);
         setAdding((a) => ({ key: a.key + 1, draft: newDraft(draft.accountId, draft.date) }));
       }}
@@ -283,6 +284,7 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         onAddAccount={() => setAddingAccount(true)}
         addRow={addRow}
         onOpen={setOpen}
+        onSaved={sayUnlessListed}
         query={query}
         onClear={() => changeFilters(NO_FILTERS)}
       />
@@ -314,7 +316,8 @@ export function Register({ planId, accountId, filters, setFilters }: RegisterPro
         accounts={list}
         groups={categories.data?.groups ?? []}
         onClose={() => setOpen(null)}
-        onAdded={sayUnlessListed}
+        // One to approve is listed above instead.
+        onSaved={open?.onApprove ? undefined : sayUnlessListed}
       />
     </>
   );
@@ -484,6 +487,8 @@ interface TransactionListProps {
   addRow: ReactNode;
   /** Opens the dialog for a transaction. */
   onOpen: (open: OpenTransaction) => void;
+  /** A row was changed, and the registers have been read again. */
+  onSaved: (saved: Saved) => void;
   /** The search and filters, or null when there are none. */
   query: FilterQuery | null;
   onClear: () => void;
@@ -502,6 +507,7 @@ function TransactionList({
   onAddAccount,
   addRow,
   onOpen,
+  onSaved,
   query,
   onClear,
 }: TransactionListProps) {
@@ -528,9 +534,12 @@ function TransactionList({
   const wide = useWide();
   const readOnly = useReadOnly();
   const { editing, nudge } = editor;
-  const setCleared = useSetCleared(planId);
+  const saveCleared = useSetCleared(planId);
   const pair = usePlanPair(planId);
-  const shareLines = useShareLines(planId).now;
+  const saveShared = useShareLines(planId).now;
+  const savedFor = (t: RegisterTransaction) => (activityId: string) => onSaved({ activityId, transactionIds: [t.id] });
+  const setCleared = (t: RegisterTransaction, cleared: boolean) => saveCleared(t, cleared, { onSaved: savedFor(t) });
+  const share = (t: RegisterTransaction, on: boolean) => saveShared(sharedLineIds(t, on), on, savedFor(t));
   const editingIndex = editing ? rows.findIndex((t) => t.id === editing.id) : -1;
 
   // Rows ticked for a bulk edit. Another account or search starts with none.
@@ -674,9 +683,8 @@ function TransactionList({
       if (key === "c" && hasCategory(t)) editRow(t, "category");
       else if (key === "s" && pair !== null) {
         const refusal = shareRefusal(t, isOnBudget(t));
-        const share = transactionSharedState(t.lines) === null;
         if (refusal !== null) showToast({ message: refusal });
-        else shareLines(sharedLineIds(t, share), share);
+        else share(t, transactionSharedState(t.lines) === null);
       } else if (key === "l" && t.cleared !== "reconciled") {
         // One key shouldn't take off a reconciled mark: pressed again, it would only be cleared.
         setCleared(t, t.cleared === "uncleared");
@@ -707,7 +715,7 @@ function TransactionList({
     </>
   );
   // The row for adding stays put, with what's typed in it, while the list under it loads, fails or is empty.
-  if (!addRow && register.isPending) return <Panel aria-busy="true" className="h-[420px]" />;
+  if (!addRow && register.isPending) return <LoadingPanel className="h-[420px]" />;
   if (!addRow && failed) return <Panel>{failed}</Panel>;
   const listed = isPlaceholderData ? null : (register.data?.pages[0]?.total ?? null);
   const results = filtered && register.data && (
@@ -718,8 +726,7 @@ function TransactionList({
     />
   );
   // While the next search loads, the last one's empty result isn't an answer yet.
-  if (!addRow && empty && (filtered || isPlaceholderData))
-    return results || <Panel aria-busy="true" className="h-[420px]" />;
+  if (!addRow && empty && (filtered || isPlaceholderData)) return results || <LoadingPanel className="h-[420px]" />;
   if (!addRow && empty) {
     // Transactions to approve are above; once approved, they move down here.
     if ((waiting.data?.transactions.length ?? 0) > 0) return null;
@@ -837,7 +844,7 @@ function TransactionList({
                     <SharedMarker
                       state={transactionSharedState(t.lines)}
                       description={`${labels.payee}, ${date}`}
-                      onToggle={(on) => shareLines(sharedLineIds(t, on), on)}
+                      onToggle={(on) => share(t, on)}
                     />
                   ) : null;
                   const open = () => openDetails(t);
@@ -931,6 +938,7 @@ function TransactionList({
                           onDirty={editor.setDirty}
                           nudge={nudge}
                           onHeld={editor.hold}
+                          onSaved={onSaved}
                           onMore={(draft, changed) => {
                             editor.done();
                             onOpen({ draft, changed, transaction: t });
@@ -959,6 +967,7 @@ function TransactionList({
           onCategory={wide && hasCategory(menuRow) ? () => editRow(menuRow, "category") : undefined}
           clears
           shares={canShare(menuRow)}
+          onSaved={onSaved}
         />
       )}
       {wide && selected.length > 0 && (

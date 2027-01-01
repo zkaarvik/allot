@@ -5,6 +5,7 @@
  */
 import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import * as s from "../../db/schema";
+import { among } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
 import { closingReads, refuseClosing } from "./accounts";
@@ -12,7 +13,9 @@ import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes"
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
+import { itemsFrom, itemsOnTransactionsRead, refuseSharedMove } from "./sharedItems";
 import { undoSettlement } from "./settlements";
+import { namesLeft, refuseTakenNames, takenNameReads } from "./takenNames";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
@@ -86,6 +89,56 @@ function accountClosed(changes: readonly RowChange[], from: "before" | "after", 
   return undefined;
 }
 
+/** The transactions that putting these rows from `from` to `to` moves to another account. */
+const movedTransactions = (changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") =>
+  changes.flatMap((c) => {
+    if (c.table !== "transactions") return [];
+    const [was, is] = [c[from], c[to]];
+    return was && is && was.accountId !== is.accountId ? [{ id: is.id, from: was.accountId, to: is.accountId }] : [];
+  });
+
+type Moved = ReturnType<typeof movedTransactions>;
+
+/** Finds the shared items on moved transactions, for `refuseSharedMoves`. Null when none is moved. */
+const movedItemsRead = (db: Db, moved: Moved) =>
+  moved.length === 0
+    ? null
+    : itemsOnTransactionsRead(
+        db,
+        among(
+          s.transactionLines.transactionId,
+          moved.map((m) => m.id),
+        ),
+      );
+
+/**
+ * Refuses to move a shared transaction to a tracking account. Sharing it doesn't change its own rows, so nothing else
+ * here notices. An item the same change removes doesn't count. A change moves one transaction, or both sides of a
+ * transfer, which is never shared, so the items are all on the one that moves.
+ */
+function refuseSharedMoves(
+  moved: Moved,
+  shared: Parameters<typeof itemsFrom>[0],
+  accounts: readonly s.Account[],
+  changes: readonly RowChange[],
+) {
+  const removed = new Set(
+    changes.flatMap((c) => (c.table === "shared_items" && c.before && !c.after ? c.before.id : [])),
+  );
+  const items = itemsFrom(shared).filter((item) => !removed.has(item.id));
+  if (items.length === 0) return;
+  for (const move of moved)
+    refuseSharedMove(
+      items,
+      move.from,
+      accounts.find((a) => a.id === move.to)!,
+    );
+}
+
+/** What undoing these changes does, in reverse order: rows are removed before those they depend on, and restored after. */
+const inverseOf = (changes: readonly RowChange[]) =>
+  [...changes].reverse().map((c) => ({ table: c.table, before: c.after, after: c.before }) as RowChange);
+
 /** Whether a stored row is as a recipe has it, by when it was last changed. Null when there's no row. */
 const sameRow = (current: object | null, expected: object | null) =>
   current === null || expected === null
@@ -123,6 +176,8 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
     );
   const closing = accountClosed(recipe.changes, "after", "before");
+  const moved = movedTransactions(recipe.changes, "after", "before");
+  const names = namesLeft(inverseOf(recipe.changes));
   const undoing = runWrite(
     {
       db: ctx.db,
@@ -135,17 +190,18 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     async ({ db, plan, now, activityId: undoId, found }) => {
       const inverse: RowChange[] = [];
       const stored = storedRowsIn(recipe.changes, found);
-      // Reverse order, so rows are removed before the rows they depend on, and restored after them.
-      for (const change of [...recipe.changes].reverse()) {
+      for (const change of inverseOf(recipe.changes)) {
         const current = stored(change);
-        if (!sameRow(current, change.after)) {
+        if (!sameRow(current, change.before)) {
           throw refused();
         }
         // As it was, when it was last changed included: the change before this one can then be undone too.
-        inverse.push({ table: change.table, before: current, after: change.before } as RowChange);
+        inverse.push({ ...change, before: current } as RowChange);
       }
+      refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
+      refuseSharedMoves(moved, found.movedItems, found.planAccounts, inverse);
       if (closing) refuseClosing(closing, plan.currency, found);
       return {
         value: null,
@@ -165,6 +221,8 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     {
       ...storedRowReads(ctx.db, recipe.changes),
       planAccounts: accountsRead(ctx.db, entry.planId),
+      movedItems: movedItemsRead(ctx.db, moved),
+      ...takenNameReads(ctx.db, entry.planId, names),
       ...closingReads(ctx.db, entry.planId, closing?.id),
     },
   );
@@ -195,6 +253,8 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
 
   const { changes } = entry.undo as UndoRecipe;
   const closing = accountClosed(changes, "before", "after");
+  const moved = movedTransactions(changes, "before", "after");
+  const names = namesLeft(changes);
   const refused = () =>
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
   try {
@@ -217,8 +277,10 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           seen.add(key);
         }
         if (found.deletedCategory.length > 0) throw refused();
+        refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
+        refuseSharedMoves(moved, found.movedItems, found.planAccounts, changes);
         if (closing) refuseClosing(closing, plan.currency, found);
         return {
           value: null,
@@ -239,6 +301,8 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
         planAccounts: accountsRead(ctx.db, entry.planId),
+        movedItems: movedItemsRead(ctx.db, moved),
+        ...takenNameReads(ctx.db, entry.planId, names),
         ...closingReads(ctx.db, entry.planId, closing?.id),
       },
     );

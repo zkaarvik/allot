@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../lib/errorMessage";
+import { useProblem } from "../lib/useProblem";
 import { Button } from "./Button";
 import { AppDialog } from "./Dialog";
 import { Field } from "./Field";
@@ -36,13 +37,15 @@ function NameForm({
   onClose,
 }: Omit<NameDialogProps, "name" | "title"> & { initial: string }) {
   const [name, setName] = useState(initial);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { problem, setProblem, needsFix } = useProblem(() => [
+    name.trim() ? null : isNew ? "Type a name." : `Type a name, or cancel to keep "${initial}".`,
+  ]);
   const [saving, setSaving] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (needsFix()) return;
     const trimmed = name.trim();
-    if (!trimmed) return setProblem(isNew ? "Type a name." : `Type a name, or cancel to keep "${initial}".`);
     if (trimmed === initial && !isNew) return onClose();
     setSaving(true);
     try {
