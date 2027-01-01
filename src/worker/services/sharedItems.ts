@@ -97,7 +97,7 @@ function checkPart(original: number, shared: number) {
   }
 }
 
-function refuseLocked(item: { state: SharedState }, what: string) {
+export function refuseLocked(item: { state: SharedState }, what: string) {
   if (item.state === "settled")
     throw conflict("shared_settled", `${what} is shared and already settled. Undo the settlement first.`);
   if (item.state === "on_tab")
@@ -152,7 +152,7 @@ type Categorised = Pick<s.TransactionLine, "categoryId">;
  * The shared category of an item whose line changed: the new category's match, when the item has none yet or still
  * has the old category's. One chosen by hand stays, as does a settled item's, and an item on a tab always keeps one.
  */
-function sharedCategoryAfter(
+export function sharedCategoryAfter(
   item: ItemWithState,
   { before, after }: { before: Categorised; after: Categorised },
   matches: CategoryMatches,

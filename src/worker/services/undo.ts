@@ -4,24 +4,26 @@
  * Redo makes an undone change again from the same recipe, with the same check.
  */
 import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { decodeTime } from "ulid";
 import * as s from "../../db/schema";
 import { among } from "../chunks";
 import type { Db } from "../env";
-import { together } from "../together";
+import { type Found, together } from "../together";
 import { closingReads, refuseClosing } from "./accounts";
 import { deletingGroupReads, refuseDeletingGroup } from "./categories";
-import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
+import { type RowChange, rowKey, type RowOf, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
 import {
-  itemsFrom,
-  itemsOnTransactionsRead,
   matchesFrom,
   matchesRead,
+  refuseLocked,
   refuseSharedMove,
   refuseTrackingShare,
+  sharedCategoryAfter,
   sharedItemNow,
+  stateOf,
 } from "./sharedItems";
 import { undoSettlement } from "./settlements";
 import { namesLeft, refuseDeletedGroups, refuseTakenNames, takenNameReads } from "./takenNames";
@@ -106,50 +108,145 @@ function groupDeleted(changes: readonly RowChange[]) {
   return undefined;
 }
 
-/** The transactions that putting these rows from `from` to `to` moves to another account. */
-const movedTransactions = (changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") =>
-  changes.flatMap((c) => {
-    if (c.table !== "transactions") return [];
-    const [was, is] = [c[from], c[to]];
-    return was && is && was.accountId !== is.accountId ? [{ id: is.id, from: was.accountId, to: is.accountId }] : [];
-  });
+/** The rows of a table that these changes change, as they were and as they'll be. Not ones they add or remove. */
+function edited<T extends "transactions" | "transaction_lines">(changes: readonly RowChange[], table: T) {
+  const rows = new Map<string, { was: RowOf<T> | null; is: RowOf<T> | null }>();
+  for (const c of changes) {
+    if (c.table !== table) continue;
+    const { id } = (c.before ?? c.after)!;
+    const was = rows.has(id) ? rows.get(id)!.was : c.before;
+    rows.set(id, { was, is: c.after });
+  }
+  return new Map([...rows].flatMap(([id, { was, is }]) => (was && is ? [[id, { was, is }] as const] : [])));
+}
 
-type Moved = ReturnType<typeof movedTransactions>;
+/** What the shared item on a transaction copies from it, or depends on. */
+const SHARED_FROM = ["accountId", "date", "payeeId", "memo", "deletedAt", "transferTransactionId"] as const;
 
-/** Finds the shared items on moved transactions, for `refuseSharedMoves`. Null when none is moved. */
-const movedItemsRead = (db: Db, moved: Moved) =>
-  moved.length === 0
-    ? null
-    : itemsOnTransactionsRead(
-        db,
-        among(
-          s.transactionLines.transactionId,
-          moved.map((m) => m.id),
-        ),
-      );
+/** Finds the shared items on the transactions these changes change, and the payees they get, for `refuseLeftBehind`. */
+function sharedOnReads(db: Db, changes: readonly RowChange[]) {
+  const transactions = [...edited(changes, "transactions").values()].filter(({ was, is }) =>
+    SHARED_FROM.some((k) => was[k] !== is[k]),
+  );
+  const lines = [...edited(changes, "transaction_lines").values()].filter(
+    ({ was, is }) => was.amount !== is.amount || was.categoryId !== is.categoryId,
+  );
+  const ids = [...new Set([...transactions.map(({ is }) => is.id), ...lines.map(({ is }) => is.transactionId)])];
+  const payeeIds = [...new Set(transactions.flatMap(({ was, is }) => (was.payeeId !== is.payeeId ? is.payeeId : [])))];
+  return {
+    sharedOn: ids.length === 0 ? null : sharedOnRead(db, ids),
+    payeesGiven: payeeIds.some((id) => id !== null)
+      ? db
+          .select({ id: s.payees.id, name: s.payees.name })
+          .from(s.payees)
+          .where(
+            among(
+              s.payees.id,
+              payeeIds.filter((id) => id !== null),
+            ),
+          )
+      : null,
+  };
+}
+
+const sharedOnRead = (db: Db, transactionIds: readonly string[]) =>
+  db
+    .select({ item: s.sharedItems, tabStatus: s.tabs.status, transactionId: s.transactionLines.transactionId })
+    .from(s.transactionLines)
+    .innerJoin(s.sharedItems, eq(s.sharedItems.lineId, s.transactionLines.id))
+    .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
+    .where(among(s.transactionLines.transactionId, transactionIds));
 
 /**
- * Refuses to move a shared transaction to a tracking account. Sharing it doesn't change its own rows, so nothing else
- * here notices. An item the same change removes doesn't count. A change moves one transaction, or both sides of a
- * transfer, which is never shared, so the items are all on the one that moves.
+ * Refuses to change a shared transaction and leave its shared item behind. Sharing and settling don't change the
+ * transaction's own rows, so the check on `updated_at` misses them. Items these changes change too go with it.
+ * - Moving it to a tracking account is refused, as the move itself is.
+ * - Deleting it, making it a transfer or giving it another amount is refused if the item wouldn't match.
+ * - So is giving it a date, payee or category the item should follow. A settled item keeps its own, as in an edit.
+ *
+ * It compares only what these changes change: a bank can have changed a settled one's amount, and that's no reason to
+ * refuse the undo of something else. The shared category can be chosen by hand, so it's only looked at on items
+ * changed after `since`, when these rows were last as they're about to be changed from.
  */
-function refuseSharedMoves(
-  moved: Moved,
-  shared: Parameters<typeof itemsFrom>[0],
-  accounts: readonly s.Account[],
+function refuseLeftBehind(
   changes: readonly RowChange[],
+  found: Found<ReturnType<typeof sharedOnReads>> & {
+    planAccounts: readonly s.Account[];
+    matches: Awaited<ReturnType<typeof matchesRead>>;
+  },
+  since: number,
+  refused: () => ServiceError,
 ) {
-  const removed = new Set(
-    changes.flatMap((c) => (c.table === "shared_items" && c.before && !c.after ? c.before.id : [])),
-  );
-  const items = itemsFrom(shared).filter((item) => !removed.has(item.id));
-  if (items.length === 0) return;
-  for (const move of moved)
-    refuseSharedMove(
-      items,
-      move.from,
-      accounts.find((a) => a.id === move.to)!,
-    );
+  const going = new Set(changes.flatMap((c) => (c.table === "shared_items" ? [(c.before ?? c.after)!.id] : [])));
+  const left = found.sharedOn.filter(({ item }) => !going.has(item.id));
+  if (left.length === 0) return;
+  const transactions = edited(changes, "transactions");
+  const lines = edited(changes, "transaction_lines");
+  const names = new Map(found.payeesGiven.map((p) => [p.id, p.name]));
+  const arriving: typeof found.matches = [];
+  for (const c of changes) {
+    if (c.table === "payees" && c.after) names.set(c.after.id, c.after.name);
+    if (c.table === "shared_category_mappings" && c.after?.kind === "import") arriving.push(c.after);
+  }
+  // Merging categories moves their matches too: both the ones there now and the ones these changes bring count.
+  const matches = matchesFrom([...found.matches, ...arriving]);
+
+  for (const { item: row, tabStatus, transactionId } of left) {
+    const item = { ...row, state: stateOf(tabStatus) };
+    const refuse = () => {
+      if (item.state === "settled") refuseLocked(item, left.length === 1 ? ONE : ONE_OF);
+      throw refused();
+    };
+    const transaction = transactions.get(transactionId);
+    const line = lines.get(row.lineId);
+    if (transaction) {
+      const { was, is } = transaction;
+      if (was.accountId !== is.accountId)
+        refuseSharedMove(
+          [item],
+          was.accountId,
+          found.planAccounts.find((a) => a.id === is.accountId)!,
+        );
+      if ((!was.deletedAt && is.deletedAt) || (!was.transferTransactionId && is.transferTransactionId)) refuse();
+      if (item.state !== "settled") {
+        if (was.date !== is.date && is.date !== row.date) refuse();
+        const description = (is.payeeId === null ? is.memo : names.get(is.payeeId)) ?? "";
+        const renamed = was.payeeId !== is.payeeId || (is.payeeId === null && was.memo !== is.memo);
+        if (renamed && description !== row.description) refuse();
+      }
+    }
+    if (!line) continue;
+    if (line.was.amount !== line.is.amount && line.is.amount !== -row.originalAmount) refuse();
+    const changedSince = row.updatedAt > since;
+    const category = sharedCategoryAfter(item, { before: line.was, after: line.is }, matches);
+    if (changedSince && category !== row.sharedCategoryId) refuse();
+  }
+}
+
+const ONE = "This transaction";
+const ONE_OF = "One of these transactions";
+
+/** The changes to shared items among these. */
+const itemChanges = (changes: readonly RowChange[]) => changes.flatMap((c) => (c.table === "shared_items" ? [c] : []));
+
+/** Finds which of the tabs these changes take shared items off, or put them on, are settled. Null when there are none. */
+function settledTabsRead(db: Db, changes: readonly RowChange[]) {
+  const ids = itemChanges(changes).flatMap((c) => [c.before?.tabId, c.after?.tabId]);
+  const tabIds = [...new Set(ids.filter((id) => typeof id === "string"))];
+  if (tabIds.length === 0) return null;
+  return db
+    .select({ id: s.tabs.id })
+    .from(s.tabs)
+    .where(and(among(s.tabs.id, tabIds), eq(s.tabs.status, "closed")));
+}
+
+/**
+ * Refuses to change an item on a settled tab, take one off it or put one on it, until the settlement is undone: what
+ * was paid is worked out from them. Settling closes the tab without changing the items on it, so nothing else notices.
+ */
+function refuseSettledItems(changes: readonly RowChange[], settledTabs: readonly { id: string }[]) {
+  if (settledTabs.length === 0) return;
+  refuseLocked({ state: "settled" }, itemChanges(changes).length === 1 ? ONE : ONE_OF);
 }
 
 /**
@@ -207,7 +304,6 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
       `"${entry.summary}" can't be undone, because some of the same items were changed afterwards.`,
     );
   const closing = accountClosed(recipe.changes, "after", "before");
-  const moved = movedTransactions(recipe.changes, "after", "before");
   const inverted = inverseOf(recipe.changes);
   const names = namesLeft(inverted);
   const undoing = runWrite(
@@ -230,13 +326,14 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         // As it was, when it was last changed included: the change before this one can then be undone too.
         restored.push({ ...change, before: current } as RowChange);
       }
-      if (sharesChanged(found.linesShared, restored)) throw refused();
+      refuseSettledItems(restored, found.settledTabs);
+      if (found.deletedCategory.length > 0 || sharesChanged(found.linesShared, restored)) throw refused();
       const { changes: inverse, saved } = sharedAsNow(recipe, restored, found, now);
       refuseDeletedGroups(names, found);
       refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
-      refuseSharedMoves(moved, found.movedItems, found.planAccounts, inverse);
+      refuseLeftBehind(inverse, found, entry.at, refused);
       refuseSharedAgain(found.linesShared, found.planAccounts, inverse);
       if (closing) refuseClosing(closing, plan.currency, found);
       return {
@@ -259,9 +356,9 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     },
     {
       ...storedRowReads(ctx.db, recipe.changes),
+      deletedCategory: deletedCategoryRead(ctx.db, inverted),
       ...sharedReads(ctx.db, entry.planId, inverted),
       planAccounts: accountsRead(ctx.db, entry.planId),
-      movedItems: movedItemsRead(ctx.db, moved),
       ...takenNameReads(ctx.db, entry.planId, names),
       ...closingReads(ctx.db, entry.planId, closing?.id),
     },
@@ -295,7 +392,6 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
   const { changes } = recipe;
   const closing = accountClosed(changes, "before", "after");
   const deleting = groupDeleted(changes);
-  const moved = movedTransactions(changes, "before", "after");
   const names = namesLeft(changes);
   const refused = () =>
     conflict("redo_conflict", `"${entry.summary}" can't be redone, because some of the same items were changed since.`);
@@ -318,6 +414,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           if (!seen.has(key) && !sameRow(stored(change), change.before)) throw refused();
           seen.add(key);
         }
+        refuseSettledItems(changes, found.settledTabs);
         if (found.deletedCategory.length > 0 || sharesChanged(found.linesShared, changes)) throw refused();
         const { changes: redone, saved } = sharedAsNow(recipe, changes, found, now);
         // Adding a category to the group, or moving one there, doesn't change the group's own row.
@@ -326,7 +423,8 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
-        refuseSharedMoves(moved, found.movedItems, found.planAccounts, changes);
+        // An entry's id has the time it was made: these rows were last changed by the undo.
+        refuseLeftBehind(changes, found, decodeTime(undoneBy), refused);
         refuseSharedAgain(found.linesShared, found.planAccounts, changes);
         if (closing) refuseClosing(closing, plan.currency, found);
         return {
@@ -353,7 +451,6 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         ...sharedReads(ctx.db, entry.planId, changes),
         ...deletingGroupReads(ctx.db, deleting?.id),
         planAccounts: accountsRead(ctx.db, entry.planId),
-        movedItems: movedItemsRead(ctx.db, moved),
         ...takenNameReads(ctx.db, entry.planId, names),
         ...closingReads(ctx.db, entry.planId, closing?.id),
       },
@@ -367,13 +464,15 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
 
 /**
  * Finds a deleted category that making these changes would put something in. With the change undone, the category may
- * have had nothing in it, so nothing had to be moved out first. Null when they put nothing in one.
+ * have had nothing in it, so nothing had to be moved out first. One they bring back doesn't count. Null when they put
+ * nothing in one.
  */
 function deletedCategoryRead(db: Db, changes: readonly RowChange[]) {
   const categoryOf = (row: RowChange["after"]) => (row && "categoryId" in row ? row.categoryId : null);
   const ids = new Set(
     changes.map((c) => categoryOf(c.after)).filter((id, i) => id && id !== categoryOf(changes[i]!.before)),
   );
+  for (const c of changes) if (c.table === "categories" && c.after?.deletedAt === null) ids.delete(c.after.id);
   if (ids.size === 0) return null;
   return db
     .select({ id: s.categories.id })
@@ -391,12 +490,19 @@ function deletedCategoryRead(db: Db, changes: readonly RowChange[]) {
 const itemsAdded = (changes: readonly RowChange[]) =>
   changes.flatMap((c) => (c.table === "shared_items" && !c.before && c.after ? [c.after] : []));
 
-/** Finds the lines these changes share, each with its transaction, and the plan's category matches. Nothing when they share none. */
+/**
+ * Finds what the checks on sharing need: the lines these changes share, each with its transaction, the shared items on
+ * transactions they change, the settled tabs among those they touch, and the plan's category matches.
+ */
 function sharedReads(db: Db, planId: string, changes: readonly RowChange[]) {
   const lineIds = itemsAdded(changes).map((item) => item.lineId);
-  return lineIds.length === 0
-    ? { linesShared: null, matches: null }
-    : { linesShared: linesSharedRead(db, lineIds), matches: matchesRead(db, planId) };
+  const on = sharedOnReads(db, changes);
+  return {
+    ...on,
+    settledTabs: settledTabsRead(db, changes),
+    linesShared: lineIds.length === 0 ? null : linesSharedRead(db, lineIds),
+    matches: lineIds.length === 0 && on.sharedOn === null ? null : matchesRead(db, planId),
+  };
 }
 
 const linesSharedRead = (db: Db, lineIds: readonly string[]) =>
