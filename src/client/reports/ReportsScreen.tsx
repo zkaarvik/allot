@@ -184,9 +184,12 @@ export function ReportsScreen({
     );
   if (lookups.isError)
     return (
-      <Panel>
-        <Failed message={lookups.error.message} onRetry={() => void lookups.refetch()} />
-      </Panel>
+      <main className="flex flex-col gap-[18px] sm:gap-3">
+        {header}
+        <Panel>
+          <Failed message={lookups.error.message} onRetry={() => void lookups.refetch()} />
+        </Panel>
+      </main>
     );
   const asked = reportDates(search, today, lookups.data.firstDate);
   // What changed is about one month: the last of the dates another report was left on.

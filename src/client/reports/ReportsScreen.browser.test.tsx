@@ -181,7 +181,7 @@ test("a filter on a category that no longer exists still opens on a first visit"
   await expect.element(page.getByRole("group", { name: "Filters" })).toBeVisible();
 });
 
-test("Try again asks again for the lists, then for only the figures that failed", async () => {
+test("when the lists can't load, the title and the choice of report stay, and Try again asks only for what failed", async () => {
   const failing = new Set(["lookups", "income"]);
   const answer = (name: string, body: unknown) => () =>
     failing.has(name)
@@ -201,6 +201,8 @@ test("Try again asks again for the lists, then for only the figures that failed"
     },
   );
   await expect.element(page.getByText("No lookups.")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("navigation", { name: "Reports" })).toBeVisible();
   failing.delete("lookups");
   await press(button("Try again"));
 
