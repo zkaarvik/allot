@@ -459,7 +459,7 @@ These are also logged in §12.
 4. **Editing the past.** Any month can be edited, and changes ripple forward. Reconciled transactions aren't locked: they're edited and deleted like any other, without asking first. Changing one's amount or account makes it cleared instead of reconciled (a new category, payee, date or memo doesn't, since the bank's balance is the same), and marking it not cleared takes the mark off, unless the screen still showed it as only cleared. The bank is the source of truth, so its updates change and remove reconciled transactions too, by the same rule for the mark. Imported history is treated like any other history.
 5. **Offline on the phone.** The PWA opens offline and shows the last-synced data read-only. Changes need a connection.
 6. **Household access.** Nothing is secret: everyone in the household can open and edit every plan (§5.1), and the activity log shows who changed what. A plan isn't tied to a login, so plans for other people can be added later, such as a relative's.
-7. **Undo.** There's an activity log with undo. It covers most changes, small ones included. One that would bring back a name something else has taken since waits until that's renamed. A YNAB import can't be undone; it can be run again.
+7. **Undo.** There's an activity log with undo. It covers most changes, small ones included. One that would bring back a name something else has taken since waits until that's renamed. One that would put a category back in a deleted group waits until the group is back. A YNAB import can't be undone; it can be run again.
 8. **Shared categories.** See §6.3.
 9. **Dark mode:** yes, following the system setting.
 10. **Tags:** none.
