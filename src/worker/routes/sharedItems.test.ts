@@ -415,6 +415,54 @@ describe("editing a shared transaction", () => {
     expect(await row(t.id)).toBeUndefined();
   });
 
+  it("undo and redo refuse to share it again while it's in a tracking account", async () => {
+    const shed = (
+      await parseResponse(
+        planApi.accounts.$post({
+          param,
+          json: { name: "Shed", kind: "investment", onBudget: false, startingBalance: 0, date: "2026-12-01" },
+        }),
+      )
+    ).value.id;
+    const t = await spend(5000);
+    const lineIds = [t.lines[0]!.id];
+    const moveTo = (to: string, categoryId: string | null) =>
+      parseResponse(
+        planApi.transactions[":transactionId"].$put({
+          param: { planId, transactionId: t.id },
+          json: { accountId: to, date: "2026-12-10", payee: "Costco", lines: [{ categoryId, amount: -5000 }] },
+        }),
+      );
+    const undo = (activityId: string) => planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } });
+    const redo = (activityId: string) => planApi.activity[":activityId"].redo.$post({ param: { planId, activityId } });
+    const item = () => db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, lineIds[0]!) });
+    const refusal = {
+      error: {
+        code: "tracking_account",
+        message: "Shed is a tracking account, so its transactions can't be shared.",
+      },
+    };
+
+    const ticked = (await parseResponse(planApi.shared.$post({ param, json: { lineIds } }))).activityId;
+    const unticked = (await parseResponse(planApi.shared.remove.$post({ param, json: { lineIds } }))).activityId;
+    await moveTo(shed, null);
+    expect(await (await undo(unticked)).json()).toMatchObject(refusal);
+    expect(await item()).toBeUndefined();
+
+    await moveTo(accountId, groceries);
+    await parseResponse(undo(unticked));
+    expect((await row(t.id)).lines[0]!.shared).toMatchObject({ state: "to_share" });
+
+    await parseResponse(undo(ticked));
+    await moveTo(shed, null);
+    expect(await (await redo(ticked)).json()).toMatchObject(refusal);
+    expect(await item()).toBeUndefined();
+
+    await moveTo(accountId, groceries);
+    await parseResponse(redo(ticked));
+    expect((await row(t.id)).lines[0]!.shared).toMatchObject({ state: "to_share" });
+  });
+
   it("deleting a transaction drops its To share item, and undo brings it back", async () => {
     const t = await spend(1200);
     await parseResponse(planApi.shared.$post({ param, json: { lineIds: [t.lines[0]!.id] } }));
