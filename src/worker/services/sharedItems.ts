@@ -13,11 +13,11 @@ import { FULL_BPS, usualShareOf, validateShareBps } from "../../domain/settlemen
 import * as s from "../../db/schema";
 import { among, checked, chunks } from "../chunks";
 import type { Db } from "../env";
-import type { Found } from "../together";
+import { type Found, together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { stamp } from "./lookups";
-import { newId, runWrite, type WriteContext } from "./write";
+import { type LineCategories, newId, runWrite, type WriteContext } from "./write";
 
 export type SharedState = "to_share" | "on_tab" | "settled";
 
@@ -146,12 +146,17 @@ const matchOf = (matches: CategoryMatches, categoryId: string | null) =>
   categoryId === null ? null : (matches.get(categoryId) ?? null);
 
 type LineChange = { before: s.TransactionLine; after: s.TransactionLine };
+type Categorised = Pick<s.TransactionLine, "categoryId">;
 
 /**
  * The shared category of an item whose line changed: the new category's match, when the item has none yet or still
  * has the old category's. One chosen by hand stays, as does a settled item's, and an item on a tab always keeps one.
  */
-function sharedCategoryAfter(item: ItemWithState, { before, after }: LineChange, matches: CategoryMatches) {
+function sharedCategoryAfter(
+  item: ItemWithState,
+  { before, after }: { before: Categorised; after: Categorised },
+  matches: CategoryMatches,
+) {
   const current = item.sharedCategoryId;
   if (item.state === "settled" || before.categoryId === after.categoryId) return current;
   if (current !== null && current !== matchOf(matches, before.categoryId)) return current;
@@ -237,6 +242,32 @@ export function sharedLineChanges(
     }
   }
   return changes;
+}
+
+/**
+ * A shared item that undo or redo brings back, with its transaction's date and payee as they are now, and the shared
+ * category that goes with its line's category now, as if it had stayed shared. `categoryThen` is the category the line
+ * had when the item was saved; without it, the shared category stays. The item itself when nothing differs.
+ */
+export function sharedItemNow(
+  item: s.SharedItem,
+  transaction: { date: string; description: string },
+  line: Categorised,
+  categoryThen: string | null | undefined,
+  matches: CategoryMatches,
+  now: number,
+): s.SharedItem {
+  const sharedCategoryId =
+    categoryThen === undefined
+      ? item.sharedCategoryId
+      : sharedCategoryAfter(
+          { ...item, state: stateOf(item.tabId === null ? null : "open") },
+          { before: { categoryId: categoryThen }, after: line },
+          matches,
+        );
+  const { date, description } = transaction;
+  if (date === item.date && description === item.description && sharedCategoryId === item.sharedCategoryId) return item;
+  return { ...item, date, description, sharedCategoryId, updatedAt: now };
 }
 
 /** The changes to the shared items of transactions being deleted (their lines stay, marked by the transaction). */
@@ -352,8 +383,12 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
     };
     changes.push(created("shared_items", item));
   }
-  return { changes };
+  return { changes, lineCategories: categoriesOf(rows.map((r) => r.line)) };
 }
+
+/** The category each line has, for a recipe. */
+export const categoriesOf = (lines: readonly Pick<s.TransactionLine, "id" | "categoryId">[]): LineCategories =>
+  Object.fromEntries(lines.map((l) => [l.id, l.categoryId]));
 
 /** "$89.80 at Meat & Bread", or "2 lines at Costco" when they're all from there. */
 function describeItems(changes: readonly RowChange[], currency: string): string {
@@ -367,10 +402,11 @@ function describeItems(changes: readonly RowChange[], currency: string): string 
 /** Ticks lines as shared (To share). */
 export function shareLines(ctx: WriteContext, input: ShareInput) {
   return runWrite(ctx, async ({ db, plan, now }) => {
-    const { changes } = await shareChanges(db, plan, now, input);
+    const { changes, lineCategories } = await shareChanges(db, plan, now, input);
     return {
       value: { shared: changes.length },
       changes,
+      lineCategories,
       action: "shared.tick",
       summary: `Marked ${describeItems(changes, plan.currency)} as shared`,
     };
@@ -389,12 +425,18 @@ export function unshareChanges(items: readonly (s.SharedItem & { state: SharedSt
 /** Unticks lines: To share items go; items on a tab or settled are refused. */
 export function unshareLines(ctx: WriteContext, lineIds: string[]) {
   return runWrite(ctx, async ({ db, plan }) => {
-    const changes = unshareChanges(
-      (await itemsOnLines(db, [...new Set(lineIds)])).filter((i) => i.payerPlanId === plan.id),
-    );
+    const { items, lines } = await together(db, {
+      items: itemsRead(db, among(s.sharedItems.lineId, lineIds)),
+      lines: db
+        .select({ id: s.transactionLines.id, categoryId: s.transactionLines.categoryId })
+        .from(s.transactionLines)
+        .where(and(among(s.transactionLines.id, lineIds), checked(s.transactionLines.planId, plan.id))),
+    });
+    const changes = unshareChanges(itemsFrom(items).filter((i) => i.payerPlanId === plan.id));
     return {
       value: { unshared: changes.length },
       changes,
+      lineCategories: categoriesOf(lines),
       action: "shared.untick",
       summary: `Marked ${describeItems(changes, plan.currency)} as not shared`,
     };

@@ -523,6 +523,87 @@ describe("editing a shared transaction", () => {
       expect(await item(t.lineId)).toMatchObject({ originalAmount: 5000 });
     });
 
+    /** Changes its date, payee and category, but not its amount. */
+    const edit = (transactionId: string, date: string, payee: string, categoryId: string) =>
+      parseResponse(
+        planApi.transactions[":transactionId"].$put({
+          param: { planId, transactionId },
+          json: { accountId, date, payee, lines: [{ categoryId, amount: -5000 }] },
+        }),
+      );
+
+    /** Another category, matched to a shared category of its own. */
+    async function matched(name: string) {
+      const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+      const categoryId = (await parseResponse(planApi.categories.$post({ param, json: { groupId, name } }))).value.id;
+      const made = await parseResponse(api.sharing.categories.$post({ json: { names: [name] } }));
+      const sharedCategoryId = made.sharedCategories.find((c) => c.name === name)!.id;
+      await db
+        .insert(s.sharedCategoryMappings)
+        .values({ planId, kind: "import", categoryId, sharedCategoryId, createdAt: 0, updatedAt: 0 });
+      return { categoryId, sharedCategoryId };
+    }
+
+    it("undo and redo share it with its date, payee and category as they are now", async () => {
+      const fun = await matched("Fun");
+      const t = await unticked();
+      const then = { date: "2026-12-10", description: "Costco", sharedCategoryId: sharedGroceries };
+      const now = { date: "2026-12-12", description: "Cinema", sharedCategoryId: fun.sharedCategoryId };
+
+      await edit(t.id, "2026-12-12", "Cinema", fun.categoryId);
+      await parseResponse(undo(t.untick));
+      expect(await item(t.lineId)).toMatchObject(now);
+      // It can be redone and undone again, and follows a change made in between.
+      await parseResponse(redo(t.untick));
+      expect(await item(t.lineId)).toBeUndefined();
+      await edit(t.id, "2026-12-10", "Costco", groceries);
+      await parseResponse(undo(t.untick));
+      expect(await item(t.lineId)).toMatchObject(then);
+
+      const u = await unticked();
+      await parseResponse(undo(u.untick));
+      await parseResponse(undo(u.tick));
+      await edit(u.id, "2026-12-12", "Cinema", fun.categoryId);
+      await parseResponse(redo(u.tick));
+      expect(await item(u.lineId)).toMatchObject(now);
+      await parseResponse(undo(u.tick));
+      expect(await item(u.lineId)).toBeUndefined();
+    });
+
+    it("undo follows each one's own category after unticking several at once", async () => {
+      const pets = await matched("Pets");
+      const two = [await spend(5000), await spend(5000)];
+      const transactionIds = two.map((t) => t.id);
+      const mark = (shared: boolean) =>
+        parseResponse(
+          planApi.transactions.bulk.$post({ param, json: { transactionIds, change: { kind: "share", shared } } }),
+        );
+      await mark(true);
+      const { activityId } = await mark(false);
+      await edit(two[0]!.id, "2026-12-10", "Costco", pets.categoryId);
+      await parseResponse(undo(activityId));
+      expect(await item(two[0]!.lines[0]!.id)).toMatchObject({ sharedCategoryId: pets.sharedCategoryId });
+      expect(await item(two[1]!.lines[0]!.id)).toMatchObject({ sharedCategoryId: sharedGroceries });
+    });
+
+    it("undo keeps a shared category chosen by hand", async () => {
+      const [gifts, travel] = [await matched("Gifts"), await matched("Travel")];
+      const t = await spend(5000);
+      const lineIds = [t.lines[0]!.id];
+      await parseResponse(planApi.shared.$post({ param, json: { lineIds } }));
+      const itemId = (await item(lineIds[0]!))!.id;
+      await parseResponse(
+        planApi.shared[":itemId"].$patch({
+          param: { planId, itemId },
+          json: { sharedCategoryId: gifts.sharedCategoryId },
+        }),
+      );
+      const { activityId } = await parseResponse(planApi.shared.remove.$post({ param, json: { lineIds } }));
+      await edit(t.id, "2026-12-12", "Costco", travel.categoryId);
+      await parseResponse(undo(activityId));
+      expect(await item(lineIds[0]!)).toMatchObject({ date: "2026-12-12", sharedCategoryId: gifts.sharedCategoryId });
+    });
+
     it("undo refuses to share it while it's deleted", async () => {
       const t = await unticked();
       const gone = await parseResponse(

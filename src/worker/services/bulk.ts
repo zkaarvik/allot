@@ -15,6 +15,7 @@ import { type RowChange, updated } from "./changes";
 import { invalid, notFound } from "./errors";
 import { categoryInPlan } from "./lookups";
 import {
+  categoriesOf,
   itemsFrom,
   itemsOnLines,
   itemsOnTransactionsRead,
@@ -203,14 +204,21 @@ export function bulkEdit(ctx: WriteContext, input: { transactionIds: string[]; c
       const shareable = rows
         .filter((t) => !t.transferTransactionId && accounts.get(t.accountId)?.onBudget)
         .flatMap((t) => (lines.get(t.id) ?? []).filter((l) => l.amount !== 0 && !taken.has(l.id)));
-      const { changes } = await shareChanges(db, plan, now, { lineIds: shareable.map((l) => l.id) });
+      const { changes, lineCategories } = await shareChanges(db, plan, now, { lineIds: shareable.map((l) => l.id) });
       const count = new Set(shareable.map((l) => l.transactionId)).size;
-      return result(changes, count, `Marked ${counted(count)} as shared`, "transaction.bulk_share");
+      return {
+        ...result(changes, count, `Marked ${counted(count)} as shared`, "transaction.bulk_share"),
+        lineCategories,
+      };
     }
     // Only what isn't on a tab yet: the rest is taken off on the Settle up screen.
     const open = items.filter((i) => i.state === "to_share" && i.payerPlanId === plan.id);
     const count = new Set(open.map((i) => ownerOf.get(i.lineId))).size;
-    return result(unshareChanges(open), count, `Marked ${counted(count)} as not shared`, "transaction.bulk_share");
+    const shared = new Set(open.map((i) => i.lineId));
+    return {
+      ...result(unshareChanges(open), count, `Marked ${counted(count)} as not shared`, "transaction.bulk_share"),
+      lineCategories: categoriesOf(own.filter((l) => shared.has(l.id))),
+    };
   };
   return runWrite(ctx, build, reads);
 }

@@ -55,6 +55,8 @@ export interface Planned<T> {
    * the recipe says which ones instead of listing them. Undo recipes already saved use this name.
    */
   locked?: ReconciledTransactions;
+  /** Set by ticking and unticking shared: the category each line has. */
+  lineCategories?: LineCategories;
   /** `extra` changes transactions that `changes` doesn't list, so everything is read again, the registers in full. */
   registerUnknown?: boolean;
   /** Undoing or redoing: everything in the plan is read again, whatever `changes` lists. */
@@ -68,6 +70,12 @@ export interface ReconciledTransactions {
   /** The earliest date among them, so Undo needn't look before it. Recipes saved before this was added have none. */
   from?: string;
 }
+
+/**
+ * The category each line had when it was ticked or unticked, by the line's id, so that sharing it again can tell
+ * whether the category has changed since. Recipes saved before this was added have none.
+ */
+export type LineCategories = Record<string, string | null>;
 
 export interface OtherPlan extends ReadOtherPlan {
   changes: RowChange[];
@@ -164,6 +172,7 @@ export interface UndoRecipe {
   /** A second plan's changes (`Planned.other`). */
   other?: { planId: string; changes: RowChange[] };
   locked?: ReconciledTransactions;
+  lineCategories?: LineCategories;
 }
 
 const ATTEMPTS = 3;
@@ -249,6 +258,7 @@ export async function runWrite<T, R extends Reads = Record<never, never>>(
           changes: planned.changes,
           ...(planned.other ? { other: { planId: planned.other.plan.id, changes: planned.other.changes } } : {}),
           ...(planned.locked ? { locked: planned.locked } : {}),
+          ...(planned.lineCategories ? { lineCategories: planned.lineCategories } : {}),
         } satisfies UndoRecipe,
         undoable: planned.undoable ?? true,
       }),
