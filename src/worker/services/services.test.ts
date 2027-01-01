@@ -953,6 +953,44 @@ describe("names already taken", () => {
     await expect(undoActivity(ctx, gone.activityId)).rejects.toMatchObject(taken);
   });
 
+  it("refuses to undo deleting or moving a category once its group is deleted, until the group is back", async () => {
+    const { ctx, planId, groceries } = await setup();
+    const { groupId } = (await db.query.categories.findFirst({ where: eq(s.categories.id, groceries) }))!;
+    const bills = (await createGroup(ctx, { name: "Bills" })).value.id;
+    const rent = (await createCategory(ctx, { groupId: bills, name: "Rent" })).value.id;
+    const power = (await createCategory(ctx, { groupId: bills, name: "Power" })).value.id;
+    await assign(ctx, { categoryId: rent, month: DECEMBER, amount: cents(5000) });
+    const refused = {
+      status: 409,
+      code: "group_deleted",
+      message: "The Bills group was deleted. Undo deleting the group first.",
+    };
+
+    const moved = await updateCategory(ctx, power, { groupId });
+    const gone = await deleteCategory(ctx, rent, { moveTo: groceries });
+    const group = await deleteGroup(ctx, bills);
+    await expect(undoActivity(ctx, gone.activityId)).rejects.toMatchObject(refused);
+    await expect(undoActivity(ctx, moved.activityId)).rejects.toMatchObject(refused);
+    expect((await stored(planId, DECEMBER)).available(rent)).toBe(0);
+
+    await undoActivity(ctx, group.activityId);
+    await undoActivity(ctx, gone.activityId);
+    await undoActivity(ctx, moved.activityId);
+    expect((await stored(planId, DECEMBER)).available(rent)).toBe(5000);
+    await expectConsistent(planId);
+  });
+
+  it("refuses to redo moving a category to a group deleted since", async () => {
+    const { ctx, groceries } = await setup();
+    const bills = (await createGroup(ctx, { name: "Bills" })).value.id;
+    const rent = (await createCategory(ctx, { groupId: bills, name: "Rent" })).value.id;
+    const moved = await updateCategory(ctx, groceries, { groupId: bills });
+    await undoActivity(ctx, moved.activityId);
+    await deleteCategory(ctx, rent, {});
+    await deleteGroup(ctx, bills);
+    await expect(redoActivity(ctx, moved.activityId)).rejects.toMatchObject({ code: "group_deleted" });
+  });
+
   it("still undoes and redoes other changes to names that are the same already", async () => {
     const { ctx, groceries, dining } = await setup();
     await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, dining));

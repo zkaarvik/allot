@@ -15,7 +15,7 @@ import { unreconcileStatement } from "./reconcile";
 import { refuseClosedSchedules } from "./scheduled";
 import { itemsFrom, itemsOnTransactionsRead, refuseSharedMove } from "./sharedItems";
 import { undoSettlement } from "./settlements";
-import { namesLeft, refuseTakenNames, takenNameReads } from "./takenNames";
+import { namesLeft, refuseDeletedGroups, refuseTakenNames, takenNameReads } from "./takenNames";
 import { refuseClosedBalances } from "./transactions";
 import { replayRead, resultFrom, runWrite, type UndoRecipe, type WriteContext, type WriteResult } from "./write";
 
@@ -198,6 +198,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         // As it was, when it was last changed included: the change before this one can then be undone too.
         inverse.push({ ...change, before: current } as RowChange);
       }
+      refuseDeletedGroups(names, found);
       refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
       refuseClosedSchedules(found.planAccounts, inverse);
@@ -277,6 +278,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           seen.add(key);
         }
         if (found.deletedCategory.length > 0) throw refused();
+        refuseDeletedGroups(names, found);
         refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
         refuseClosedSchedules(found.planAccounts, changes);
