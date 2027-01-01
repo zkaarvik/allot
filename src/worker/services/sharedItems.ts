@@ -120,6 +120,12 @@ export function refuseSharedMove(items: readonly ItemWithState[], fromAccountId:
   );
 }
 
+/** Refuses to share what's in a tracking account. */
+export function refuseTrackingShare(account: Pick<s.Account, "name" | "onBudget">) {
+  if (!account.onBudget)
+    throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
+}
+
 /** The shared category each of a plan's categories is matched to in Settings. */
 export type CategoryMatches = ReadonlyMap<string, string>;
 
@@ -356,8 +362,7 @@ export async function shareChanges(db: Db, plan: s.Plan, now: number, input: Sha
     if (transaction.deletedAt) throw notFound("transaction_not_found", "This transaction was deleted.");
     if (transaction.transferTransactionId)
       throw invalid("is_transfer", "A transfer between your own accounts isn't spending, so it can't be shared.");
-    if (!account.onBudget)
-      throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
+    refuseTrackingShare(account);
     if (line.amount === 0) throw invalid("shared_amount_zero", "A line of zero has nothing to share.");
     const original = costOf(line.amount);
     const sharedAmount = input.sharedAmount ?? original;
@@ -551,8 +556,7 @@ export function sharedItemsForNew(
 ): RowChange[] {
   if (!context)
     throw invalid("not_sharing", `${plan.name} doesn't share expenses with another plan yet. Set it up in Settings.`);
-  if (!account.onBudget)
-    throw invalid("tracking_account", `${account.name} is a tracking account, so its transactions can't be shared.`);
+  refuseTrackingShare(account);
   const shared = lines.filter((l) => l.amount !== 0);
   if (shared.length === 0) throw invalid("shared_amount_zero", "A transaction of zero has nothing to share.");
   return shared.map((l) => created("shared_items", newSharedItem(context, l, transaction, description, now)));
