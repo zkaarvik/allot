@@ -9,6 +9,7 @@ import { among } from "../chunks";
 import type { Db } from "../env";
 import { together } from "../together";
 import { closingReads, refuseClosing } from "./accounts";
+import { deletingGroupReads, refuseDeletingGroup } from "./categories";
 import { type RowChange, rowKey, storedRowReads, storedRowsIn } from "./changes";
 import { conflict, invalid, notFound, ServiceError } from "./errors";
 import { unreconcileStatement } from "./reconcile";
@@ -86,6 +87,14 @@ function syncAgainStatements(db: Db, inverse: readonly RowChange[], at: number, 
 function accountClosed(changes: readonly RowChange[], from: "before" | "after", to: "before" | "after") {
   for (const change of changes)
     if (change.table === "accounts" && change[from]?.closed === false && change[to]?.closed) return change[to];
+  return undefined;
+}
+
+/** The group that redoing these changes deletes, if any: marked deleted, or removed. A change deletes one at most. */
+function groupDeleted(changes: readonly RowChange[]) {
+  for (const change of changes)
+    if (change.table === "category_groups" && change.before?.deletedAt === null && change.after?.deletedAt !== null)
+      return change.before;
   return undefined;
 }
 
@@ -256,6 +265,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
 
   const { changes } = entry.undo as UndoRecipe;
   const closing = accountClosed(changes, "before", "after");
+  const deleting = groupDeleted(changes);
   const moved = movedTransactions(changes, "before", "after");
   const names = namesLeft(changes);
   const refused = () =>
@@ -280,6 +290,8 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           seen.add(key);
         }
         if (found.deletedCategory.length > 0 || sharesChanged(found.linesShared, changes)) throw refused();
+        // Adding a category to the group, or moving one there, doesn't change the group's own row.
+        if (deleting) refuseDeletingGroup(deleting, found);
         refuseDeletedGroups(names, found);
         refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
@@ -305,6 +317,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
         linesShared: linesSharedRead(ctx.db, changes),
+        ...deletingGroupReads(ctx.db, deleting?.id),
         planAccounts: accountsRead(ctx.db, entry.planId),
         movedItems: movedItemsRead(ctx.db, moved),
         ...takenNameReads(ctx.db, entry.planId, names),

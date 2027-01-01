@@ -6,7 +6,7 @@ import { sameName } from "../../domain/words";
 import * as s from "../../db/schema";
 import { among } from "../chunks";
 import type { Db } from "../env";
-import { together } from "../together";
+import { type Found, together } from "../together";
 import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid } from "./errors";
 import { categoryInPlan, groupInPlan, newCategory, reorder, stamp } from "./lookups";
@@ -466,18 +466,32 @@ async function followingChanges(
   ];
 }
 
+/** Finds whether a group has categories in use, for `refuseDeletingGroup`. Null without a group. */
+export const deletingGroupReads = (db: Db, groupId: string | undefined) => ({
+  categoriesLeft: groupId
+    ? db
+        .select({ id: s.categories.id })
+        .from(s.categories)
+        .where(and(eq(s.categories.groupId, groupId), isNull(s.categories.deletedAt)))
+        .limit(1)
+    : null,
+});
+
+/** Refuses to delete a group with categories in use, given what `deletingGroupReads` found. */
+export function refuseDeletingGroup(
+  { name }: Pick<s.CategoryGroup, "name">,
+  { categoriesLeft }: Found<ReturnType<typeof deletingGroupReads>>,
+) {
+  if (categoriesLeft.length > 0)
+    throw invalid("group_not_empty", `${name} still has categories. Delete or move them first.`);
+}
+
 /** Deletes a group with no categories left in it. */
 export function deleteGroup(ctx: WriteContext, groupId: string) {
   return runWrite(ctx, async ({ db, plan, now }) => {
     const group = await groupInPlan(db, plan.id, groupId);
     if (group.system) throw invalid("system_group", `${group.name} is managed by Allot, so it can't be deleted.`);
-    const live = await db
-      .select({ id: s.categories.id })
-      .from(s.categories)
-      .where(and(eq(s.categories.groupId, group.id), isNull(s.categories.deletedAt)))
-      .limit(1);
-    if (live.length > 0)
-      throw invalid("group_not_empty", `${group.name} still has categories. Delete or move them first.`);
+    refuseDeletingGroup(group, await together(db, deletingGroupReads(db, group.id)));
     // Deleted categories still point at the group (for undo), so then the group is marked deleted instead.
     const anyCategories = await db
       .select({ id: s.categories.id })

@@ -991,6 +991,37 @@ describe("names already taken", () => {
     await expect(redoActivity(ctx, moved.activityId)).rejects.toMatchObject({ code: "group_deleted" });
   });
 
+  it("refuses to redo deleting a group while it has categories, as deleting it is", async () => {
+    const { ctx, groceries } = await setup();
+    const refused = {
+      status: 422,
+      code: "group_not_empty",
+      message: "Bills still has categories. Delete or move them first.",
+    };
+    const bills = (await createGroup(ctx, { name: "Bills" })).value.id;
+    const inUse = async () =>
+      (await db.query.categoryGroups.findFirst({ where: eq(s.categoryGroups.id, bills) }))?.deletedAt === null;
+
+    // With no category ever in it, deleting the group removes its row.
+    const removed = await deleteGroup(ctx, bills);
+    await undoActivity(ctx, removed.activityId);
+    const rent = (await createCategory(ctx, { groupId: bills, name: "Rent" })).value.id;
+    await expect(redoActivity(ctx, removed.activityId)).rejects.toMatchObject(refused);
+    expect(await inUse()).toBe(true);
+
+    // With a deleted one still pointing at it, the group is marked deleted.
+    await deleteCategory(ctx, rent, {});
+    const marked = await deleteGroup(ctx, bills);
+    await undoActivity(ctx, marked.activityId);
+    const moved = await updateCategory(ctx, groceries, { groupId: bills });
+    await expect(redoActivity(ctx, marked.activityId)).rejects.toMatchObject(refused);
+    expect(await inUse()).toBe(true);
+
+    await undoActivity(ctx, moved.activityId);
+    await redoActivity(ctx, marked.activityId);
+    expect(await inUse()).toBe(false);
+  });
+
   it("still undoes and redoes other changes to names that are the same already", async () => {
     const { ctx, groceries, dining } = await setup();
     await db.update(s.categories).set({ name: "Groceries" }).where(eq(s.categories.id, dining));
