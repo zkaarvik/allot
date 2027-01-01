@@ -198,6 +198,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
         // As it was, when it was last changed included: the change before this one can then be undone too.
         inverse.push({ ...change, before: current } as RowChange);
       }
+      if (sharesChanged(found.linesShared, inverse)) throw refused();
       refuseDeletedGroups(names, found);
       refuseTakenNames(names, found, "undo the change");
       refuseClosedBalances(found.planAccounts, inverse);
@@ -221,6 +222,7 @@ export async function undoActivity(ctx: UndoContext, activityId: string, inPlan?
     },
     {
       ...storedRowReads(ctx.db, recipe.changes),
+      linesShared: linesSharedRead(ctx.db, inverseOf(recipe.changes)),
       planAccounts: accountsRead(ctx.db, entry.planId),
       movedItems: movedItemsRead(ctx.db, moved),
       ...takenNameReads(ctx.db, entry.planId, names),
@@ -277,7 +279,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
           if (!seen.has(key) && !sameRow(stored(change), change.before)) throw refused();
           seen.add(key);
         }
-        if (found.deletedCategory.length > 0) throw refused();
+        if (found.deletedCategory.length > 0 || sharesChanged(found.linesShared, changes)) throw refused();
         refuseDeletedGroups(names, found);
         refuseTakenNames(names, found, "redo the change");
         refuseClosedBalances(found.planAccounts, changes);
@@ -302,6 +304,7 @@ export async function redoActivity(ctx: UndoContext, activityId: string, inPlan?
       {
         ...storedRowReads(ctx.db, changes),
         deletedCategory: deletedCategoryRead(ctx.db, changes),
+        linesShared: linesSharedRead(ctx.db, changes),
         planAccounts: accountsRead(ctx.db, entry.planId),
         movedItems: movedItemsRead(ctx.db, moved),
         ...takenNameReads(ctx.db, entry.planId, names),
@@ -335,6 +338,58 @@ function deletedCategoryRead(db: Db, changes: readonly RowChange[]) {
       ),
     )
     .limit(1);
+}
+
+/** The shared items these changes add. */
+const itemsAdded = (changes: readonly RowChange[]) =>
+  changes.flatMap((c) => (c.table === "shared_items" && !c.before && c.after ? [c.after] : []));
+
+/** Finds the lines these changes share, each with its transaction, for `sharesChanged`. Null when they share none. */
+function linesSharedRead(db: Db, changes: readonly RowChange[]) {
+  const lineIds = itemsAdded(changes).map((item) => item.lineId);
+  if (lineIds.length === 0) return null;
+  return db
+    .select({
+      id: s.transactionLines.id,
+      amount: s.transactionLines.amount,
+      transactionId: s.transactionLines.transactionId,
+      deletedAt: s.transactions.deletedAt,
+      transferTransactionId: s.transactions.transferTransactionId,
+    })
+    .from(s.transactionLines)
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .where(among(s.transactionLines.id, lineIds));
+}
+
+/**
+ * Whether these changes would share a line whose amount isn't what the shared item has, or whose transaction has been
+ * deleted or made a transfer. Ticking shared changes only the item, so the check on `updated_at` misses what has
+ * happened to its transaction since. One that the same changes put back is as they have it. A shared cost is its
+ * line's amount with the sign changed.
+ */
+function sharesChanged(
+  lines: readonly {
+    id: string;
+    amount: number;
+    transactionId: string;
+    deletedAt: number | null;
+    transferTransactionId: string | null;
+  }[],
+  changes: readonly RowChange[],
+) {
+  const putBack = new Set(
+    changes.flatMap((c) =>
+      (c.table === "transactions" || c.table === "transaction_lines") && c.after ? [c.after.id] : [],
+    ),
+  );
+  const items = new Map(itemsAdded(changes).map((item) => [item.lineId, item]));
+  return lines.some(
+    (line) =>
+      !putBack.has(line.transactionId) &&
+      (line.deletedAt !== null ||
+        line.transferTransactionId !== null ||
+        (!putBack.has(line.id) && line.amount !== -items.get(line.id)!.originalAmount)),
+  );
 }
 
 function brokeConstraint(err: unknown): boolean {

@@ -428,4 +428,64 @@ describe("editing a shared transaction", () => {
     );
     expect((await row(t.id)).lines[0]!.shared).toMatchObject({ state: "to_share" });
   });
+
+  describe("once the transaction has changed", () => {
+    const undo = (activityId: string) => planApi.activity[":activityId"].undo.$post({ param: { planId, activityId } });
+    const redo = (activityId: string) => planApi.activity[":activityId"].redo.$post({ param: { planId, activityId } });
+    const item = (lineId: string) => db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, lineId) });
+
+    /** A $50.00 purchase that was shared and unticked, and how to change its amount. */
+    async function unticked() {
+      const t = await spend(5000);
+      const lineIds = [t.lines[0]!.id];
+      const tick = (await parseResponse(planApi.shared.$post({ param, json: { lineIds } }))).activityId;
+      const untick = (await parseResponse(planApi.shared.remove.$post({ param, json: { lineIds } }))).activityId;
+      const spendInstead = (amount: number) =>
+        parseResponse(
+          planApi.transactions[":transactionId"].$put({
+            param: { planId, transactionId: t.id },
+            json: {
+              accountId,
+              date: "2026-12-10",
+              payee: "Costco",
+              lines: [{ categoryId: groceries, amount: -amount }],
+            },
+          }),
+        );
+      return { id: t.id, lineId: lineIds[0]!, tick, untick, spendInstead };
+    }
+
+    it("undo and redo refuse to share its old amount", async () => {
+      const t = await unticked();
+      await t.spendInstead(2000);
+      expect(await (await undo(t.untick)).json()).toMatchObject({ error: { code: "undo_conflict" } });
+      expect(await item(t.lineId)).toBeUndefined();
+
+      await t.spendInstead(5000);
+      await parseResponse(undo(t.untick));
+      expect(await item(t.lineId)).toMatchObject({ originalAmount: 5000 });
+
+      await parseResponse(undo(t.tick));
+      await t.spendInstead(2000);
+      expect(await (await redo(t.tick)).json()).toMatchObject({ error: { code: "redo_conflict" } });
+      expect(await item(t.lineId)).toBeUndefined();
+
+      await t.spendInstead(5000);
+      await parseResponse(redo(t.tick));
+      expect(await item(t.lineId)).toMatchObject({ originalAmount: 5000 });
+    });
+
+    it("undo refuses to share it while it's deleted", async () => {
+      const t = await unticked();
+      const gone = await parseResponse(
+        planApi.transactions[":transactionId"].$delete({ param: { planId, transactionId: t.id } }),
+      );
+      expect(await (await undo(t.untick)).json()).toMatchObject({ error: { code: "undo_conflict" } });
+      expect(await item(t.lineId)).toBeUndefined();
+
+      await parseResponse(undo(gone.activityId));
+      await parseResponse(undo(t.untick));
+      expect(await item(t.lineId)).toMatchObject({ originalAmount: 5000 });
+    });
+  });
 });
