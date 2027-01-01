@@ -64,6 +64,7 @@ import { cx } from "../ui/cx";
 import { Dims } from "../ui/Dims";
 import { MultiPicker } from "../ui/MultiPicker";
 import { LoadingPanel } from "../ui/LoadingPanel";
+import { NotSaved } from "../ui/NotSaved";
 import { Panel } from "../ui/Panel";
 import { headingClass, titleRowClass } from "../ui/StickyHeader";
 import { Problem } from "../ui/Problem";
@@ -1246,11 +1247,16 @@ function Lines({
   const today = useToday();
   const [all, setAll] = useState(false);
   const lines = useQuery(linesQuery(ctx.planId, { ...ctx.query, ...dates, ...filter }));
+  const readOnly = useReadOnly();
   return (
     <section aria-label={title}>
       {heading && <h3 className="font-semibold">{heading}</h3>}
       {lines.isPending ? (
-        <p className="text-slate">Loading…</p>
+        readOnly ? (
+          <NotSaved />
+        ) : (
+          <p className="text-slate">Loading…</p>
+        )
       ) : lines.isError ? (
         <Failed size="small" message={lines.error.message} onRetry={() => void lines.refetch()} />
       ) : (
