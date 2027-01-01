@@ -308,6 +308,25 @@ test.each<[ReportKind, string, string]>([
   }
 });
 
+test("offline, a row's transactions that aren't saved say so, and load once back online", async () => {
+  await open([...[1, 2, 3].map((ago) => spent(ago, "Groceries", 100)), spent(0, "Groceries", 180)]);
+  const row = report().getByRole("button", { name: /^Groceries/ });
+  await expect.element(row).toBeVisible();
+  setConnection("offline");
+  onlineManager.setOnline(false);
+  try {
+    await userEvent.click(row);
+    const lines = report().getByRole("region", { name: "Spending in Groceries" });
+    await expect.element(lines).toMatchTextContent(/^Not saved on this device\.$/);
+    setConnection("online");
+    onlineManager.setOnline(true);
+    await expect.element(lines).toMatchTextContent("Costco");
+  } finally {
+    setConnection("online");
+    onlineManager.setOnline(true);
+  }
+});
+
 test("on a tablet held upright, the screen's name stays on one line beside the reports", async () => {
   // What a 768 px screen leaves beside the sidebar, which isn't shown here.
   await page.viewport(660, 1024);

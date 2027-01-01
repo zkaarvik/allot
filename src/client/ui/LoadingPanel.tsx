@@ -1,4 +1,5 @@
 import { useReadOnly } from "../lib/connection";
+import { NotSaved } from "./NotSaved";
 import { Panel } from "./Panel";
 
 /**
@@ -9,7 +10,7 @@ export function LoadingPanel({ className }: { className: string }) {
   if (!useReadOnly()) return <Panel aria-busy="true" className={className} />;
   return (
     <Panel>
-      <p className="text-slate">Not saved on this device.</p>
+      <NotSaved />
     </Panel>
   );
 }

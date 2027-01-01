@@ -20,6 +20,7 @@ import { clipped } from "../ui/clipped";
 import { cx } from "../ui/cx";
 import { keepFocus } from "../ui/focus";
 import { Money } from "../ui/Money";
+import { NotSaved } from "../ui/NotSaved";
 import { Panel } from "../ui/Panel";
 import { Check, Cross } from "../ui/icons";
 import { MoveMoney, type Pot } from "./MoveMoney";
@@ -257,6 +258,7 @@ function Figure({ label, amount, signed = false }: { label: string; amount: Cent
 /**
  * The open month against the ones before it, with a line at their average (`averageSpent`). Grey, as a longer bar here is
  * more spent, where a slot's green is more left. It asks for this category only, and keeps its space while that loads.
+ * Without a connection that never comes, so it says it isn't saved instead.
  */
 function SpentByMonth({
   planId,
@@ -274,6 +276,7 @@ function SpentByMonth({
   );
   // While another month's or category's figures load, the ones it has are the last one's.
   const rows = spending.isPlaceholderData ? undefined : spending.data?.rows;
+  const unsaved = useReadOnly() && !rows;
   const months = monthRange(first, month).map((m) => ({
     month: m,
     amount: cents(rows?.find((r) => r.month === m)?.amount ?? 0),
@@ -285,6 +288,8 @@ function SpentByMonth({
     <Section title="Spent by month">
       {spending.isError ? (
         <p className="text-small text-negative">{spending.error.message}</p>
+      ) : unsaved ? (
+        <NotSaved />
       ) : (
         <>
           <ul aria-busy={!rows || undefined}>
@@ -340,14 +345,19 @@ function Transactions({ planId, month, categoryId }: { planId: string; month: Mo
   const dates = monthDates(month);
   const query = useQuery(linesQuery(planId, { ...dates, categoryId }));
   const lines = query.data?.lines ?? [];
+  const unsaved = useReadOnly() && query.isPending;
   const filters = { categories: [categoryId], range: "custom" as const, ...dates };
   const link = "rounded-tab outline-none focus-visible:outline-2 focus-visible:outline-focus";
   return (
     <Section title={`Transactions in ${monthName(month, thisMonth)}`}>
       {query.isError && <p className="text-small text-negative">{query.error.message}</p>}
       {query.isSuccess && lines.length === 0 && <p className="text-slate">None</p>}
+      {unsaved && <NotSaved />}
       {/* The dates' column is as wide as the longest of them. */}
-      <ul aria-busy={query.isPending || undefined} className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2">
+      <ul
+        aria-busy={(query.isPending && !unsaved) || undefined}
+        className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2"
+      >
         {lines.slice(0, LISTED).map((line, i) => {
           // A day's date shows once, on its first transaction.
           const sameDay = lines[i - 1]?.date === line.date;
