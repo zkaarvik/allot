@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { addDays } from "../../domain/dates";
 import { cents } from "../../domain/money";
+import { DEFAULT_TIME_ZONE, monthOf, todayIn } from "../../domain/months";
 import * as s from "../../db/schema";
 import { DEV_SEED, seedDevData } from "../devSeed";
 import { DEV_USER_COOKIE } from "../middleware";
@@ -123,7 +124,9 @@ describe("a month of Fake bank activity", () => {
     }
     const chequing = await bankRows(feeds[0]!.accountId);
     expect(chequing.toApprove).toBeGreaterThan(20);
-    expect(await rebuildStatements(db, planId, "2026-12")).toHaveLength(0);
+    // Syncing stores the totals up to this month by the real clock, whatever day the Fake bank is on.
+    const thisMonth = monthOf(todayIn(DEFAULT_TIME_ZONE, Date.now()));
+    expect(await rebuildStatements(db, planId, thisMonth)).toHaveLength(0);
 
     // The bank's balances are stored on its accounts after each sync.
     const listed = await parseResponse(connections.$get({ param: { planId } }));
