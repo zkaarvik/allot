@@ -2,7 +2,7 @@
  * A made-up budget for each development plan, dated around this month, so the screens have
  * something to show (never real data, technical design §24). Added only to a plan with no accounts.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notInArray, or } from "drizzle-orm";
 import { cents } from "../domain/money";
 import { addMonths, DEFAULT_TIME_ZONE, monthOf, todayIn } from "../domain/months";
 import * as s from "../db/schema";
@@ -187,7 +187,7 @@ export async function seedDevBudgets(db: Db) {
   }
 }
 
-/** Removes the development plans' budgets, so `seedDevBudgets` can add them again from scratch. */
+/** Removes the development plans' budgets and what they share, so `seedDevBudgets` can add them again from scratch. */
 export async function resetDevBudgets(db: Db) {
   const ids = DEV_SEED.plans.map((p) => p.id);
   const accountIds = db.select({ id: s.accounts.id }).from(s.accounts).where(inArray(s.accounts.planId, ids));
@@ -195,6 +195,15 @@ export async function resetDevBudgets(db: Db) {
     .select({ id: s.connections.id })
     .from(s.connections)
     .where(inArray(s.connections.planId, ids));
+  const pairIds = db
+    .select({ id: s.sharingPairs.id })
+    .from(s.sharingPairs)
+    .where(or(inArray(s.sharingPairs.planAId, ids), inArray(s.sharingPairs.planBId, ids)));
+  const tabIds = db.select({ id: s.tabs.id }).from(s.tabs).where(inArray(s.tabs.sharingPairId, pairIds));
+  const settlementIds = db
+    .select({ id: s.settlements.id })
+    .from(s.settlements)
+    .where(inArray(s.settlements.tabId, tabIds));
   // Children first, so foreign keys never point at a removed row.
   await db.batch([
     db.delete(s.idempotencyKeys).where(
@@ -213,6 +222,32 @@ export async function resetDevBudgets(db: Db) {
     db.delete(s.monthNotes).where(inArray(s.monthNotes.planId, ids)),
     db.delete(s.scheduledTransactionLines).where(inArray(s.scheduledTransactionLines.planId, ids)),
     db.delete(s.scheduledTransactions).where(inArray(s.scheduledTransactions.planId, ids)),
+    db.delete(s.settlementLegs).where(inArray(s.settlementLegs.settlementId, settlementIds)),
+    db.delete(s.settlements).where(inArray(s.settlements.tabId, tabIds)),
+    db.delete(s.sharedItems).where(inArray(s.sharedItems.sharingPairId, pairIds)),
+    db.delete(s.tabs).where(inArray(s.tabs.sharingPairId, pairIds)),
+    db.delete(s.sharingPairs).where(or(inArray(s.sharingPairs.planAId, ids), inArray(s.sharingPairs.planBId, ids))),
+    db.delete(s.sharedCategoryMappings).where(inArray(s.sharedCategoryMappings.planId, ids)),
+    // The household's shared categories, apart from any that another of its plans still uses.
+    db
+      .delete(s.sharedCategories)
+      .where(
+        and(
+          eq(s.sharedCategories.householdId, DEV_SEED.household.id),
+          notInArray(
+            s.sharedCategories.id,
+            db.select({ id: s.sharedCategoryMappings.sharedCategoryId }).from(s.sharedCategoryMappings),
+          ),
+          notInArray(
+            s.sharedCategories.id,
+            db
+              .select({ id: s.sharedItems.sharedCategoryId })
+              .from(s.sharedItems)
+              .where(isNotNull(s.sharedItems.sharedCategoryId)),
+          ),
+        ),
+      ),
+    db.update(s.plans).set({ settlementAccountId: null }).where(inArray(s.plans.id, ids)),
     db.delete(s.transactionLines).where(inArray(s.transactionLines.planId, ids)),
     db.update(s.transactions).set({ transferTransactionId: null }).where(inArray(s.transactions.planId, ids)),
     db.delete(s.transactions).where(inArray(s.transactions.planId, ids)),
