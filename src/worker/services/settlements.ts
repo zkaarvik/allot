@@ -30,7 +30,7 @@ import { created, deleted, type RowChange, updated } from "./changes";
 import { conflict, invalid, notFound } from "./errors";
 import { followingRead, refuseIfFollowing } from "./followYnab";
 import { payeeFrom, payeeRead, stamp } from "./lookups";
-import { pairsRead, requiredPair, requirePair } from "./sharedItems";
+import { leftBehindRead, pairsRead, reopenedItemChanges, requiredPair, requirePair } from "./sharedItems";
 import { refuseClosedBalances } from "./transactions";
 import {
   newId,
@@ -563,14 +563,18 @@ function undoReads(db: Db, planId: string, settlementId: string) {
           eq(s.sharedItems.tabId, sql`(${db.select({ id: s.tabs.id }).from(s.tabs).where(newerTab).limit(1)})`),
         ),
       ),
+    leftBehind: leftBehindRead(
+      db,
+      and(eq(s.sharedItems.tabId, tabId), eq(s.sharedItems.sharingPairId, pairOfTab(tabId)))!,
+    ),
     entry: settleEntryRead(db, tabId, settlementId),
   };
 }
 
 /**
  * Undoes a settlement from either plan: both transactions go (an e-Transfer already matched to one is
- * kept as its own transaction to approve), and the tab reopens with its items. When a new default tab
- * was opened since, its items join the reopened one and it goes.
+ * kept as its own transaction to approve), and the tab reopens with its items, which follow what the bank
+ * changed since. When a new default tab was opened since, its items join the reopened one and it goes.
  */
 export function undoSettlement(ctx: WriteContext, settlementId: string, options: { activityId?: string } = {}) {
   type Reads = ReturnType<typeof undoReads>;
@@ -620,6 +624,7 @@ export function undoSettlement(ctx: WriteContext, settlementId: string, options:
     const unmatched = matched.length;
     mine.push(updated("settlements", settlement, { ...settlement, status: "undone", updatedAt: now }));
     mine.push(updated("tabs", tab, { ...tab, status: "open", closedAt: null, closedBy: null, updatedAt: now }));
+    mine.push(...reopenedItemChanges(found.leftBehind, now));
     if (newer) {
       for (const item of found.onNewer)
         mine.push(updated("shared_items", item, { ...item, tabId: tab.id, updatedAt: now }));

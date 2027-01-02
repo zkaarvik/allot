@@ -7,7 +7,7 @@
  * Changing or removing a shared line also goes through `sharedLineChanges`, so an item never points at
  * a line that's gone, and a settled item's amount never changes behind its settlement.
  */
-import { and, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { cents, formatMoney } from "../../domain/money";
 import { FULL_BPS, usualShareOf, validateShareBps } from "../../domain/settlement";
 import * as s from "../../db/schema";
@@ -565,9 +565,44 @@ export function sharedItemsForNew(
 }
 
 /**
+ * An item that isn't settled, following its line's new amount: a whole-line share stays whole, a part stays while it
+ * still fits, and a line of zero has nothing to share, so its item goes.
+ */
+function itemAtAmount(row: s.SharedItem, lineAmount: number, now: number): RowChange {
+  const original = costOf(lineAmount);
+  if (original === 0) return deleted("shared_items", row);
+  const fits = Math.sign(row.sharedAmount) === Math.sign(original) && Math.abs(row.sharedAmount) <= Math.abs(original);
+  const sharedAmount = row.sharedAmount === row.originalAmount || !fits ? original : row.sharedAmount;
+  return updated("shared_items", row, { ...row, originalAmount: original, sharedAmount, updatedAt: now });
+}
+
+/**
+ * Finds the items on a tab that the bank has left behind since it was settled, for `reopenedItemChanges`: their line
+ * has another amount, or their transaction is gone. Not run yet, so it can be read together with other things.
+ */
+export const leftBehindRead = (db: Db, onTab: SQL) =>
+  db
+    .select({ item: s.sharedItems, lineAmount: s.transactionLines.amount, deletedAt: s.transactions.deletedAt })
+    .from(s.sharedItems)
+    .innerJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
+    .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .where(
+      and(
+        onTab,
+        or(ne(s.sharedItems.originalAmount, sql`-${s.transactionLines.amount}`), isNotNull(s.transactions.deletedAt)),
+      ),
+    );
+
+/** What the bank changed while a tab was settled, for its items to follow once it's open again (`sharedChangesFromBank`). */
+export const reopenedItemChanges = (found: Awaited<ReturnType<typeof leftBehindRead>>, now: number): RowChange[] =>
+  found.map(({ item, lineAmount, deletedAt }) =>
+    deletedAt === null ? itemAtAmount(item, lineAmount, now) : deleted("shared_items", item),
+  );
+
+/**
  * Shared items that follow what a bank sync changed. The bank's data isn't refused: a shared line
- * whose amount changed follows it unless its item is settled (the settlement stays as it was), and a
- * transaction the bank removed takes its unsettled items with it, off their tab too.
+ * whose amount changed follows it unless its item is settled (the settlement stays as it was, until
+ * it's undone), and a transaction the bank removed takes its unsettled items with it, off their tab too.
  */
 export async function sharedChangesFromBank(db: Db, changes: readonly RowChange[], now: number): Promise<RowChange[]> {
   const amounts = new Map<string, number>();
@@ -606,15 +641,7 @@ export async function sharedChangesFromBank(db: Db, changes: readonly RowChange[
       out.push(deleted("shared_items", row));
       continue;
     }
-    const original = costOf(amounts.get(row.lineId)!);
-    if (original === 0) {
-      out.push(deleted("shared_items", row));
-      continue;
-    }
-    const fits =
-      Math.sign(row.sharedAmount) === Math.sign(original) && Math.abs(row.sharedAmount) <= Math.abs(original);
-    const sharedAmount = row.sharedAmount === row.originalAmount || !fits ? original : row.sharedAmount;
-    out.push(updated("shared_items", row, { ...row, originalAmount: original, sharedAmount, updatedAt: now }));
+    out.push(itemAtAmount(row, amounts.get(row.lineId)!, now));
   }
   return out;
 }
