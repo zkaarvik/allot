@@ -9,7 +9,7 @@ import { MoreButton } from "../ui/MoreButton";
 type Group = MonthView["groups"][number];
 
 export const nameButton =
-  "max-w-full truncate rounded-tab text-left outline-none data-hovered:underline data-focus-visible:outline-2 data-focus-visible:outline-focus data-pressed:underline";
+  "-mx-1 max-w-[calc(100%+0.5rem)] truncate rounded-tab px-1 text-left outline-none data-hovered:underline data-focus-visible:outline-2 data-focus-visible:outline-offset-0 data-focus-visible:outline-focus data-pressed:underline";
 
 /** A list's ids with one moved a place up or down, or null at the end of the list. */
 function moved(ids: string[], id: string, step: -1 | 1): string[] | null {

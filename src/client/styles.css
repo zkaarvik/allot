@@ -210,8 +210,13 @@
     line-height: 1.15;
   }
 
+  /*
+   * The focus ring, 4px out from a control with room around it. Where there's less, it would be cut off or covered
+   * by the next row: one that fills its row, list or track draws it inside its own edges (`-outline-offset-2`), and a
+   * name in a row has it close around the text (`outline-offset-0`, with `-mx-1 px-1` for room at the sides).
+   */
   :focus-visible {
-    outline: 3px solid var(--color-focus);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 

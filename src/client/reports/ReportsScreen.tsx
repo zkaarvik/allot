@@ -166,7 +166,7 @@ export function ReportsScreen({
             aria-current={search.report === r.id ? "page" : undefined}
             onClick={() => setSearch({ report: r.id })}
             className={cx(
-              "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-focus",
+              "cursor-default rounded-tab px-3 py-[6px] text-small font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
               search.report === r.id ? "bg-raised" : "hover:bg-raised/60",
             )}
           >

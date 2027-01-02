@@ -54,7 +54,7 @@ export function RankedList({
               aria-expanded={details ? isOpen : undefined}
               aria-controls={isOpen ? `${id}-${i}` : undefined}
               onClick={() => onPress(row.id)}
-              className="-mx-2.5 grid min-h-11 w-[calc(100%+1.25rem)] cursor-default grid-cols-[0.75rem_minmax(0,1fr)_auto_3.25rem] items-center gap-x-2 gap-y-1 rounded-tab px-2.5 py-1.5 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-focus sm:min-h-8 sm:grid-cols-[0.75rem_minmax(0,15rem)_minmax(0,1fr)_7rem_3.25rem]"
+              className="-mx-2.5 grid min-h-11 w-[calc(100%+1.25rem)] cursor-default grid-cols-[0.75rem_minmax(0,1fr)_auto_3.25rem] items-center gap-x-2 gap-y-1 rounded-tab px-2.5 py-1.5 text-left outline-none hover:bg-raised/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:min-h-8 sm:grid-cols-[0.75rem_minmax(0,15rem)_minmax(0,1fr)_7rem_3.25rem]"
             >
               <RowArrow className={cx("size-3 text-slate transition-transform", isOpen && "rotate-90")} />
               <span className="flex min-w-0 items-baseline gap-2">

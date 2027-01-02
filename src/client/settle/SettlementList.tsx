@@ -52,7 +52,7 @@ export function SettlementList({
               params={{ planId: me.id, settlementId: settlement.id }}
               search={full ? { from: "all", ...pageSearch(page) } : {}}
               className={cx(
-                "group flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-focus sm:min-h-7",
+                "group -mx-2.5 flex min-h-10 min-w-0 flex-1 cursor-default items-center gap-x-2.5 rounded-tab px-2.5 text-left outline-none hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:min-h-7",
                 full && "max-sm:flex-wrap max-sm:justify-between max-sm:py-2",
               )}
             >

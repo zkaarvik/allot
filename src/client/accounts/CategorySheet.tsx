@@ -101,7 +101,7 @@ function Choices({ groups, value, onPick }: Pick<CategorySheetProps, "groups" | 
                     aria-current={c.id === value || undefined}
                     onPress={() => onPick(c.id)}
                     className={cx(
-                      "-mx-2.5 flex min-h-12 w-[calc(100%+20px)] cursor-default items-center justify-between gap-3 rounded-tab px-2.5 text-left outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus data-pressed:bg-nav",
+                      "-mx-2.5 flex min-h-12 w-[calc(100%+20px)] cursor-default items-center justify-between gap-3 rounded-tab px-2.5 text-left outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-pressed:bg-nav",
                       c.id === value && "bg-nav font-semibold",
                     )}
                   >

@@ -1248,7 +1248,10 @@ const RowName = memo(function RowName({ id, name, open, inSheet, onOpen }: RowNa
       id={nameId(id)}
       aria-haspopup="dialog"
       onPress={() => onOpen(id)}
-      className={cx(nameButton, "flex min-h-11 w-full items-center leading-tight font-medium whitespace-normal")}
+      className={cx(
+        nameButton,
+        "flex min-h-11 w-[calc(100%+0.5rem)] items-center leading-tight font-medium whitespace-normal",
+      )}
     >
       <span className="line-clamp-2 text-ellipsis @max-[88px]/name:text-small">{name}</span>
     </AriaButton>
@@ -1265,7 +1268,7 @@ const RowAvailable = memo(function RowAvailable({ off }: { off: boolean }) {
         className={cx(
           cell.available,
           slotWidth,
-          "relative flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-focus",
+          "relative flex w-full items-center justify-self-end rounded-round max-sm:min-h-11 outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-1 data-focus-visible:outline-focus",
         )}
       >
         <AvailableAmount />

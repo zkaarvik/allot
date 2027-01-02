@@ -29,7 +29,7 @@ export function ClearedToggle({ cleared, onChange, description, className }: Cle
       aria-label={description ? `${label}: ${description}` : label}
       className={cx(
         "group inline-grid size-9 sm:size-7 cursor-default place-items-center rounded-full outline-none",
-        "data-focus-visible:outline-2 data-focus-visible:outline-focus",
+        "data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus",
         className,
       )}
     >

@@ -86,7 +86,7 @@ export function AccountNav({ planId, selected, all: allOpen = false, sidebar = f
           search={{ view: "all" }}
           aria-current={allOpen ? "page" : undefined}
           className={cx(
-            "-ml-2.5 flex min-h-11 flex-1 items-center gap-2 rounded-tab px-2.5 outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav sm:min-h-7",
+            "-ml-2.5 flex min-h-11 flex-1 items-center gap-2 rounded-tab px-2.5 outline-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus aria-[current=page]:bg-nav sm:min-h-7",
             sidebar ? "font-semibold" : "font-display text-subtitle font-bold",
           )}
         >

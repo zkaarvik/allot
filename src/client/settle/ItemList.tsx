@@ -129,7 +129,7 @@ interface RowProps {
 }
 
 const opens =
-  "cursor-default rounded-tab text-left outline-none after:absolute after:inset-0 after:rounded-tab focus-visible:after:outline-2 focus-visible:after:outline-focus";
+  "cursor-default rounded-tab text-left outline-none after:absolute after:inset-0 after:rounded-tab focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus";
 
 /** What's missing, which is also the button that asks for it. */
 function NeedsCategory({ what, onOpen }: { what: string; onOpen: () => void }) {
@@ -142,7 +142,7 @@ function NeedsCategory({ what, onOpen }: { what: string; onOpen: () => void }) {
         e.stopPropagation();
         onOpen();
       }}
-      className="inline-block h-6 max-w-full cursor-default truncate rounded-tab bg-needs px-2 align-middle text-small font-semibold whitespace-nowrap text-needs-text outline-none hover:underline focus-visible:outline-2 focus-visible:outline-focus"
+      className="inline-block h-6 max-w-full cursor-default truncate rounded-tab bg-needs px-2 align-middle text-small font-semibold whitespace-nowrap text-needs-text outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus"
     >
       Needs a category
     </button>

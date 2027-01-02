@@ -129,9 +129,13 @@ export function ToApprove({
   const grid = accountId ? columns.approveOne : columns.approveAll;
 
   /** Every row has one: a square with a sign on a phone, which leaves the row two lines, and its word on a wider screen. */
-  const rowButton = {
-    variant: "secondary",
-    className: wide ? "min-h-6! px-2! py-0!" : "size-11 flex-none px-0!",
+  const buttonShape = wide ? "min-h-6! px-2! py-0!" : "size-11 flex-none px-0!";
+  // Its focus ring is close around it, clear of the next row's button.
+  const rowButton = { variant: "secondary", className: cx(buttonShape, "focus-visible:outline-offset-0") } as const;
+  // Around this one it would blend into the button, so it's inside, in the colour of the text.
+  const mainButton = {
+    variant: "primary",
+    className: cx(buttonShape, "focus-visible:-outline-offset-4 focus-visible:outline-on-ink"),
   } as const;
 
   /** Approves one; `saved` when its category was saved with other changes just before. */
@@ -402,8 +406,7 @@ export function ToApprove({
               ) : (
                 <Button
                   saves
-                  {...rowButton}
-                  variant={t.id === only ? "primary" : rowButton.variant}
+                  {...(t.id === only ? mainButton : rowButton)}
                   size="small"
                   onPress={() => approveOne(t)}
                   aria-label={`Approve ${labels.payee}, ${date}`}
@@ -669,7 +672,7 @@ function ApproveRow({
               }}
               aria-label={`Change ${labels.payee}, ${date}`}
               className={cx(
-                "min-w-0 cursor-default truncate rounded-tab text-left font-medium outline-none focus-visible:outline-2 focus-visible:outline-focus",
+                "-mx-1 min-w-0 cursor-default truncate rounded-tab px-1 text-left font-medium outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus",
                 t.transferAccountId && "text-slate",
               )}
             >

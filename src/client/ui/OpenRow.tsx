@@ -51,7 +51,7 @@ export function OpenRow({
               aria-label={label}
               aria-expanded={false}
               onClick={() => setOpen(true)}
-              className="group/row -mx-2.5 flex min-h-11 sm:min-h-9 w-[calc(100%+1.25rem)] cursor-default items-center gap-2 rounded-tab px-2.5 py-1.5 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
+              className="group/row -mx-2.5 flex min-h-11 sm:min-h-9 w-[calc(100%+1.25rem)] cursor-default items-center gap-2 rounded-tab px-2.5 py-1.5 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <span className={cx("min-w-0 flex-1", className)}>{display}</span>
               {cue === null ? (

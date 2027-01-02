@@ -29,7 +29,8 @@ const variants: Record<ButtonVariant, string> = {
   secondary: "bg-raised font-semibold text-ink data-hovered:bg-raised/70",
   outline: "border-2 border-ink bg-raised font-bold text-ink data-hovered:bg-ink/5",
   coin: "bg-marigold font-bold text-coin-text data-hovered:bg-marigold-light",
-  quiet: "bg-transparent font-semibold text-ink data-hovered:bg-ink/5",
+  // It often fills its row's height, so its focus ring stays inside.
+  quiet: "bg-transparent font-semibold text-ink data-hovered:bg-ink/5 focus-visible:-outline-offset-2",
 };
 
 /** The same answer to the pointer, for a link, which isn't React Aria's. */
@@ -52,7 +53,7 @@ const shape = "inline-flex items-center justify-center gap-2 rounded-control tra
 export function buttonLinkClass(variant: ButtonVariant = "secondary", size: keyof typeof sizes = "medium"): string {
   return cx(
     shape,
-    "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+    "outline-none focus-visible:outline-2 focus-visible:outline-focus",
     variants[variant],
     linkHover[variant],
     sizes[size],

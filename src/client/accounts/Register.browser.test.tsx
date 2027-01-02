@@ -149,6 +149,34 @@ function datesLinedUp(name: string) {
   return lines.every((n) => n < 1.5) && new Set(rows.map(([, beside]) => beside!.offsetLeft)).size === 1;
 }
 
+/** How far the outline around what has the focus goes above or below a box. */
+function outlinePast(box: Element) {
+  const style = getComputedStyle(document.activeElement!);
+  const out = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  const inner = document.activeElement!.getBoundingClientRect();
+  const outer = box.getBoundingClientRect();
+  return Math.max(outer.top - (inner.top - out), inner.bottom + out - outer.bottom);
+}
+
+test("the outline around what has the focus stays inside its row, where the next one can't cover it", async () => {
+  await open({
+    waiting: [toApprove("Starbucks", null), toApprove("Safeway", "groceries")],
+    upcoming: [scheduled("Rent", 3)],
+  });
+  const upcoming = region("Upcoming").getByRole("button", { name: /upcoming/ });
+  await expect.element(upcoming).toBeVisible();
+  await userEvent.keyboard("{Tab}");
+  const inside = async (control: Element, box: Element) => {
+    (control as HTMLElement).focus();
+    await expect.poll(() => getComputedStyle(control).outlineStyle).toBe("solid");
+    expect(outlinePast(box), control.getAttribute("aria-label") ?? control.textContent).toBeLessThanOrEqual(0);
+  };
+  await inside(upcoming.element(), region("Upcoming").element());
+  const rows = [...document.querySelectorAll("[data-approve], [data-register]")];
+  expect(rows).toHaveLength(5);
+  for (const row of rows) for (const control of row.querySelectorAll("button")) await inside(control, row);
+});
+
 test("removing a split's line goes on to the next one's button, or to a field when the last can't go", async () => {
   await open();
   await press(button("Add a transaction"));

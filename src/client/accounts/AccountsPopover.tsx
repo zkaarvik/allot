@@ -61,7 +61,7 @@ export function AccountsPopover({ planId, selected, all, children }: AccountsPop
                     params={{ planId }}
                     search={{ view: "all" }}
                     aria-current={all ? "page" : undefined}
-                    className="flex min-h-8 flex-1 items-center rounded-tab px-2.5 font-semibold outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-nav"
+                    className="flex min-h-8 flex-1 items-center rounded-tab px-2.5 font-semibold outline-none hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus aria-[current=page]:bg-nav"
                   >
                     All accounts
                   </Link>

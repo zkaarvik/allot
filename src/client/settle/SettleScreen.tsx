@@ -432,7 +432,7 @@ function ViewSwitch({ byCategory, onChange }: { byCategory: boolean; onChange: (
           aria-pressed={byCategory === view}
           onClick={() => onChange(view)}
           className={cx(
-            "min-h-10 cursor-default rounded-tab px-3 font-semibold outline-none focus-visible:outline-2 focus-visible:outline-focus sm:min-h-6 sm:px-2",
+            "min-h-10 cursor-default rounded-tab px-3 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:min-h-6 sm:px-2",
             byCategory === view ? "bg-raised" : "text-slate hover:text-ink",
           )}
         >

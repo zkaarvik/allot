@@ -134,7 +134,7 @@ export function CategoryDetails({
                     }
                     onPress={() => onAssign(option.amount)}
                     className={cx(
-                      "flex min-h-7 w-full cursor-default items-center gap-2 rounded-control border px-2 text-left max-sm:min-h-11 max-sm:px-3 outline-none transition-colors data-focus-visible:outline-2 data-focus-visible:outline-focus",
+                      "flex min-h-7 w-full cursor-default items-center gap-2 rounded-control border px-2 text-left max-sm:min-h-11 max-sm:px-3 outline-none transition-colors data-focus-visible:outline-2 data-focus-visible:-outline-offset-1 data-focus-visible:outline-focus",
                       current
                         ? "border-rule"
                         : "border-edge/60 bg-raised data-disabled:opacity-50 data-hovered:border-edge-strong data-pressed:scale-[0.99]",

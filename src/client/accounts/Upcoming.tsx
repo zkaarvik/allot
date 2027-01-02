@@ -90,7 +90,7 @@ export function Upcoming({ planId, accountId, accounts, groups, today, onOpen }:
         <AriaButton
           aria-expanded={open}
           onPress={toggle}
-          className="flex min-h-10 sm:min-h-8 w-full cursor-default items-center gap-2 rounded-tab text-left outline-none data-focus-visible:outline-2 data-focus-visible:outline-focus"
+          className="-mx-2.5 flex min-h-10 sm:min-h-8 w-[calc(100%+1.25rem)] cursor-default items-center gap-2 rounded-tab px-2.5 text-left outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus"
         >
           <ArrowRight className={cx("size-4 flex-none transition-transform", open && "rotate-90")} />
           <span className="flex-none font-display text-subtitle font-bold">{items.length} upcoming</span>

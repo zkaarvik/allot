@@ -1141,7 +1141,7 @@ function Row({
               onClick={() => onEdit(t.transferAccountId ? "date" : "payee")}
               aria-label={`Change ${labels.payee}, ${date}`}
               className={cx(
-                "min-w-0 cursor-default truncate rounded-tab text-left font-medium outline-none focus-visible:outline-2 focus-visible:outline-focus",
+                "-mx-1 min-w-0 cursor-default truncate rounded-tab px-1 text-left font-medium outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus",
                 t.transferAccountId && "text-slate",
               )}
             >
