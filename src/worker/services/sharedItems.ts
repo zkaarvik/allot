@@ -184,8 +184,8 @@ export function sharedCategoryChanges(
 /**
  * The shared-item changes that go with changing a transaction's lines: `items` are those on its lines, `kept`
  * lines keep their id (with their new amount and category), and `removed` lines go away.
- * A To share item follows its line; an item on a tab follows its amount and category; a settled item's amount
- * can't change, and only a To share item can lose its line.
+ * An item that isn't settled follows its line. A settled one stays as it was settled, and its line can't be given
+ * another amount. Only a To share item can lose its line.
  */
 export function sharedLineChanges(
   items: readonly ItemWithState[],
@@ -205,13 +205,15 @@ export function sharedLineChanges(
       continue;
     }
     const change = kept.find((k) => k.before.id === item.lineId)!;
-    const line = change.after;
-    const original = costOf(line.amount);
-    if (original !== item.originalAmount && state === "settled") {
-      throw conflict(
-        "shared_settled",
-        "This line is shared and already settled, so its amount can't change. Undo the settlement first.",
-      );
+    const original = costOf(change.after.amount);
+    if (state === "settled") {
+      // A bank can have changed the line's amount since it was settled, so leaving it as it is now is allowed too.
+      if (original !== item.originalAmount && change.before.amount !== change.after.amount)
+        throw conflict(
+          "shared_settled",
+          "This line is shared and already settled, so its amount can't change. Undo the settlement first.",
+        );
+      continue;
     }
     let sharedAmount = item.sharedAmount;
     if (original !== item.originalAmount) {
@@ -228,8 +230,8 @@ export function sharedLineChanges(
       originalAmount: original,
       sharedAmount,
       sharedCategoryId: sharedCategoryAfter(item, change, matches),
-      date: state === "settled" ? row.date : transaction.date,
-      description: state === "settled" ? row.description : transaction.description,
+      date: transaction.date,
+      description: transaction.description,
     };
     if (
       after.originalAmount !== row.originalAmount ||
