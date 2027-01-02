@@ -23,6 +23,7 @@ import {
   refuseSettlementChange,
   sharedCategoryChanges,
   sharedChangesForDelete,
+  sharedChangesFromBank,
   sharedLineChanges,
 } from "./sharedItems";
 import { lineRows, transferSides, usableAccount } from "./transactions";
@@ -266,6 +267,7 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
     const payee = kept.payeeId
       ? await db.query.payees.findFirst({ columns: { name: true }, where: eq(s.payees.id, kept.payeeId) })
       : undefined;
+    const joined = updated("transactions", kept, after);
     return {
       value: { transactionId: kept.id },
       changes: [
@@ -279,7 +281,8 @@ export function joinSame(ctx: WriteContext, input: { transactionId: string; same
           deletedAt: now,
           updatedAt: now,
         }),
-        updated("transactions", kept, after),
+        joined,
+        ...(await sharedChangesFromBank(db, [joined], now)),
         ...lines
           .filter((l) => l.month !== month)
           .map((l) => updated("transaction_lines", l, { ...l, month, updatedAt: now })),

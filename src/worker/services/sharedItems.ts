@@ -565,83 +565,103 @@ export function sharedItemsForNew(
 }
 
 /**
- * An item that isn't settled, following its line's new amount: a whole-line share stays whole, a part stays while it
- * still fits, and a line of zero has nothing to share, so its item goes.
+ * An item that isn't settled, following its transaction: a whole-line share stays whole, a part stays while it still
+ * fits, and a line of zero has nothing to share, so its item goes.
  */
-function itemAtAmount(row: s.SharedItem, lineAmount: number, now: number): RowChange {
+function itemFollowing(
+  row: s.SharedItem,
+  lineAmount: number,
+  transaction: { date: string; description?: string },
+  now: number,
+): RowChange {
   const original = costOf(lineAmount);
   if (original === 0) return deleted("shared_items", row);
   const fits = Math.sign(row.sharedAmount) === Math.sign(original) && Math.abs(row.sharedAmount) <= Math.abs(original);
   const sharedAmount = row.sharedAmount === row.originalAmount || !fits ? original : row.sharedAmount;
-  return updated("shared_items", row, { ...row, originalAmount: original, sharedAmount, updatedAt: now });
+  return updated("shared_items", row, {
+    ...row,
+    ...transaction,
+    originalAmount: original,
+    sharedAmount,
+    updatedAt: now,
+  });
 }
 
+/** A transaction's payee, or its memo without one, as its shared items have it. */
+const descriptionNow = sql<string>`coalesce(${s.payees.name}, ${s.transactions.memo}, '')`;
+
 /**
- * Finds the items on a tab that the bank has left behind since it was settled, for `reopenedItemChanges`: their line
- * has another amount, or their transaction is gone. Not run yet, so it can be read together with other things.
+ * Finds the items on a tab that no longer match their transaction since it was settled, for `reopenedItemChanges`:
+ * it has another amount, date or payee, or is gone. Not run yet, so it can be read together with other things.
  */
 export const leftBehindRead = (db: Db, onTab: SQL) =>
   db
-    .select({ item: s.sharedItems, lineAmount: s.transactionLines.amount, deletedAt: s.transactions.deletedAt })
+    .select({
+      item: s.sharedItems,
+      lineAmount: s.transactionLines.amount,
+      date: sql<string>`${s.transactions.date}`.as("transaction_date"),
+      description: descriptionNow.as("description_now"),
+      deletedAt: s.transactions.deletedAt,
+    })
     .from(s.sharedItems)
     .innerJoin(s.transactionLines, eq(s.transactionLines.id, s.sharedItems.lineId))
     .innerJoin(s.transactions, eq(s.transactions.id, s.transactionLines.transactionId))
+    .leftJoin(s.payees, eq(s.payees.id, s.transactions.payeeId))
     .where(
       and(
         onTab,
-        or(ne(s.sharedItems.originalAmount, sql`-${s.transactionLines.amount}`), isNotNull(s.transactions.deletedAt)),
+        or(
+          ne(s.sharedItems.originalAmount, sql`-${s.transactionLines.amount}`),
+          ne(s.sharedItems.date, s.transactions.date),
+          ne(s.sharedItems.description, descriptionNow),
+          isNotNull(s.transactions.deletedAt),
+        ),
       ),
     );
 
-/** What the bank changed while a tab was settled, for its items to follow once it's open again (`sharedChangesFromBank`). */
+/** What changed while a tab was settled, for its items to follow once it's open again. */
 export const reopenedItemChanges = (found: Awaited<ReturnType<typeof leftBehindRead>>, now: number): RowChange[] =>
-  found.map(({ item, lineAmount, deletedAt }) =>
-    deletedAt === null ? itemAtAmount(item, lineAmount, now) : deleted("shared_items", item),
+  found.map(({ item, lineAmount, date, description, deletedAt }) =>
+    deletedAt === null ? itemFollowing(item, lineAmount, { date, description }, now) : deleted("shared_items", item),
   );
 
 /**
- * Shared items that follow what a bank sync changed. The bank's data isn't refused: a shared line
- * whose amount changed follows it unless its item is settled (the settlement stays as it was, until
- * it's undone), and a transaction the bank removed takes its unsettled items with it, off their tab too.
+ * Shared items that follow what the bank changed. The bank's data isn't refused: an item follows its line's
+ * amount and its transaction's date unless it's settled (the settlement stays as it was, until it's undone),
+ * and a transaction the bank removed takes its unsettled items with it, off their tab too.
  */
 export async function sharedChangesFromBank(db: Db, changes: readonly RowChange[], now: number): Promise<RowChange[]> {
   const amounts = new Map<string, number>();
-  const removedTransactions = new Set<string>();
+  const dates = new Map<string, string>();
+  const removed = new Set<string>();
+  const changed = new Set<string>();
   for (const change of changes) {
-    if (
-      change.table === "transaction_lines" &&
-      change.before &&
-      change.after &&
-      change.before.amount !== change.after.amount
-    )
+    if (!change.before || !change.after) continue;
+    if (change.table === "transaction_lines" && change.before.amount !== change.after.amount) {
       amounts.set(change.after.id, change.after.amount);
-    if (
-      change.table === "transactions" &&
-      change.before &&
-      change.after &&
-      !change.before.deletedAt &&
-      change.after.deletedAt
-    )
-      removedTransactions.add(change.after.id);
-  }
-  const removedLines =
-    removedTransactions.size === 0
-      ? []
-      : (
-          await db
-            .select({ id: s.transactionLines.id })
-            .from(s.transactionLines)
-            .where(inArray(s.transactionLines.transactionId, [...removedTransactions]))
-        ).map((l) => l.id);
-  const items = await itemsOnLines(db, [...amounts.keys(), ...removedLines]);
-  const out: RowChange[] = [];
-  for (const { state, ...row } of items) {
-    if (state === "settled") continue;
-    if (removedLines.includes(row.lineId)) {
-      out.push(deleted("shared_items", row));
-      continue;
+      changed.add(change.after.transactionId);
     }
-    out.push(itemAtAmount(row, amounts.get(row.lineId)!, now));
+    if (change.table === "transactions") {
+      const { id, date, deletedAt } = change.after;
+      if (!change.before.deletedAt && deletedAt) removed.add(id);
+      else if (change.before.date !== date) dates.set(id, date);
+      else continue;
+      changed.add(id);
+    }
   }
-  return out;
+  if (changed.size === 0) return [];
+  const items = await db
+    .select({ item: s.sharedItems, tabStatus: s.tabs.status, transactionId: s.transactionLines.transactionId })
+    .from(s.transactionLines)
+    .innerJoin(s.sharedItems, eq(s.sharedItems.lineId, s.transactionLines.id))
+    .leftJoin(s.tabs, eq(s.tabs.id, s.sharedItems.tabId))
+    .where(among(s.transactionLines.transactionId, [...changed]));
+  return items.flatMap(({ item, tabStatus, transactionId }) => {
+    if (stateOf(tabStatus) === "settled") return [];
+    if (removed.has(transactionId)) return [deleted("shared_items", item)];
+    const amount = amounts.get(item.lineId);
+    const date = dates.get(transactionId);
+    if (amount === undefined && date === undefined) return [];
+    return [itemFollowing(item, amount ?? -item.originalAmount, { date: date ?? item.date }, now)];
+  });
 }

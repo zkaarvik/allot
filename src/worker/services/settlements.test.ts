@@ -437,7 +437,7 @@ describe("settling a tab", () => {
     await expectConsistent();
   });
 
-  it("undone, its items follow what the bank changed while it was settled", async () => {
+  it("undone, its items follow what changed while it was settled", async () => {
     const connection = await db.query.connectionAccounts.findFirst({
       where: eq(s.connectionAccounts.id, connectionAccountId),
     });
@@ -451,7 +451,13 @@ describe("settling a tab", () => {
       pending: true,
     });
     await applyBankPage(sync, {
-      added: [bought("whole", -4_000), bought("part", -5_000), bought("gone", -1_000), bought("same", -2_000)],
+      added: [
+        bought("whole", -4_000),
+        bought("part", -5_000),
+        bought("gone", -1_000),
+        bought("same", -2_000),
+        bought("renamed", -3_000),
+      ],
       nextCursor: "b1",
     });
     const share = async (providerTxnId: string, sharedAmount?: number) => {
@@ -462,14 +468,20 @@ describe("settling a tab", () => {
       await shareLines(sam.ctx, { lineIds: [line.id], sharedAmount });
       return (await db.query.sharedItems.findFirst({ where: eq(s.sharedItems.lineId, line.id) }))!.id;
     };
-    const itemIds = [await share("whole"), await share("part", 2_000), await share("gone"), await share("same")];
+    const itemIds = [
+      await share("whole"),
+      await share("part", 2_000),
+      await share("gone"),
+      await share("same"),
+      await share("renamed"),
+    ];
     const tab = (await createTab(sam.ctx, "Bistro")).value;
     await moveItems(sam.ctx, { itemIds, tabId: tab.id });
     await db.batch([
       ...(await rebuildStatements(db, sam.plan.id, "2026-12")),
       accountTotalsStatement(db, sam.plan.id),
     ] as never);
-    const settled = await settleTab(sam.ctx, tab.id, { netA: 4_500 });
+    const settled = await settleTab(sam.ctx, tab.id, { netA: 6_000 });
     const onTab = async () =>
       (await db.query.sharedItems.findMany({ where: eq(s.sharedItems.tabId, tab.id) })).sort(
         (a, b) => itemIds.indexOf(a.id) - itemIds.indexOf(b.id),
@@ -478,21 +490,32 @@ describe("settling a tab", () => {
 
     await applyBankPage(sync, {
       added: [],
-      modified: [bought("whole", -4_720), bought("part", -5_900)],
+      modified: [{ ...bought("whole", -4_720), date: "2026-12-14" }, bought("part", -5_900)],
       removed: [{ providerTxnId: "gone" }],
       nextCursor: "b2",
+    });
+    const renamed = (await db.query.transactions.findFirst({ where: eq(s.transactions.externalId, "renamed") }))!;
+    const [line] = await db.query.transactionLines.findMany({
+      where: eq(s.transactionLines.transactionId, renamed.id),
+    });
+    await updateTransaction(sam.ctx, renamed.id, {
+      accountId: renamed.accountId,
+      date: "2026-12-12",
+      payee: "Harbour Bistro",
+      lines: [{ id: line!.id, categoryId: sam.groceries, amount: cents(-3_000) }],
     });
     expect(await onTab()).toEqual(before);
 
     // From the other plan too: what it reopens belongs to both.
     await undoSettlement({ ...riley.ctx, now: NOW + 1_000 }, settled.value.settlementId);
-    const [whole, part, , same] = before;
+    const [whole, part, , same, edited] = before;
     expect(await onTab()).toEqual([
-      { ...whole, originalAmount: 4_720, sharedAmount: 4_720, updatedAt: NOW + 1_000 },
+      { ...whole, date: "2026-12-14", originalAmount: 4_720, sharedAmount: 4_720, updatedAt: NOW + 1_000 },
       { ...part, originalAmount: 5_900, updatedAt: NOW + 1_000 },
       same,
+      { ...edited, date: "2026-12-12", description: "Harbour Bistro", updatedAt: NOW + 1_000 },
     ]);
-    expect((await settlementPreview(db, sam.plan, tab.id)).result.netA).toBe(4_360);
+    expect((await settlementPreview(db, sam.plan, tab.id)).result.netA).toBe(5_860);
     await expectConsistent();
   });
 
