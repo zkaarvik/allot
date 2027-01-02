@@ -49,7 +49,7 @@ There's no Cloudflare Access locally, so the app opens a dev picker instead. Sel
 ### Local data
 
 - **Where it lives:** `.cloudflare/state`, ignored by git. To use another folder, such as a copy for an experiment, set `ALLOT_STATE` to its path when starting the dev server.
-- **Starting the made-up budgets again:** run `await fetch("/api/dev/reset-budgets", { method: "POST" })` in the browser console on the dev server. This clears the test users' budgets first.
+- **Starting the made-up budgets again:** run `await fetch("/api/dev/reset-budgets", { method: "POST" })` in the browser console on the dev server. This clears the test users' budgets first, and everything they share.
 - **Backups:** the dev server encrypts them to a key pair of its own, in `.cloudflare/dev-backup-key.txt`. It makes the pair the first time it starts. Without that file, the backups it made can't be opened.
 - **Real data:** keep bank files and YNAB exports in `private/`, and never commit them.
 
