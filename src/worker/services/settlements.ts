@@ -573,8 +573,8 @@ function undoReads(db: Db, planId: string, settlementId: string) {
 
 /**
  * Undoes a settlement from either plan: both transactions go (an e-Transfer already matched to one is
- * kept as its own transaction to approve), and the tab reopens with its items, which follow what the bank
- * changed since. When a new default tab was opened since, its items join the reopened one and it goes.
+ * kept as its own transaction to approve), and the tab reopens with its items, which follow what changed
+ * since. When a new default tab was opened since, its items join the reopened one and it goes.
  */
 export function undoSettlement(ctx: WriteContext, settlementId: string, options: { activityId?: string } = {}) {
   type Reads = ReturnType<typeof undoReads>;
